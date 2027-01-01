@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,6 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class BoundClientsTest {
+    private static final IntegrationKind NOTEBOOK =
+            new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook");
+
     private final WorkspaceApps apps = mock();
     private final Connection row = mock();
     private final ConnectionConfig config = mock();
@@ -73,7 +77,7 @@ class BoundClientsTest {
         var locks = mock(WorkspaceLocks.class);
         when(locks.holdActive(1)).thenReturn(true);
         when(row.getConfig()).thenReturn(config);
-        when(row.getKind()).thenReturn(new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook"));
+        when(row.getKind()).thenReturn(NOTEBOOK);
         when(row.getState()).thenReturn(ConnectionState.ACTIVE);
         when(row.getServerId()).thenReturn(3L);
         when(row.getVersion()).thenReturn(7L);
@@ -118,8 +122,8 @@ class BoundClientsTest {
     void reportsATokenThatCouldNotBeRenewedApartFromALostGrant() {
         var expired = new CredentialBundle.OAuthToken(UUID.randomUUID(), "old", "refresh", Instant.EPOCH);
         when(config.renewsToken()).thenReturn(true);
-        when(config.kind()).thenReturn(row.getKind());
-        when(credentials.credentialsOf(row)).thenReturn(Optional.of(expired));
+        when(config.kind()).thenReturn(NOTEBOOK);
+        doReturn(Optional.of(expired)).when(credentials).credentialsOf(row);
         when(upkeep.refreshExpired(eq(1L), any(), eq(Instant.EPOCH))).thenReturn(true);
         assertThatThrownBy(() -> clients.open(receiver)).isInstanceOf(ExpiredCredentialException.class);
 

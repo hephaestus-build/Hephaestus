@@ -142,7 +142,7 @@ class SessionCallsTest {
         var cause = ArgumentCaptor.forClass(UUID.class);
         verify(tools).shared(eq(11L), eq(5L), cause.capture(), eq("open"), eq(input));
         if (op.equals("ended")) body.put("end", end);
-        else body.put("id", UUID.randomUUID().toString());
+        else body.put("id", UUID.randomUUID().toString()).put("outcome", "answered");
         work.invoke(WORK, op, body);
         verify(reads).endTrace(11L, cause.getValue());
         if (end.equals("stopped"))
