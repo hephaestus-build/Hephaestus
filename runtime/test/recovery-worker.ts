@@ -376,7 +376,7 @@ const worker = {
 				if (state.stopping?.some((row) => row.key === key) === true) {
 					await record(env, "stopConfirm", key, body.id);
 				}
-				await record(env, "done", key, body.id);
+				await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
 				return ok({ recorded: true });
 			}
 			await record(env, "reply", key, body.request);

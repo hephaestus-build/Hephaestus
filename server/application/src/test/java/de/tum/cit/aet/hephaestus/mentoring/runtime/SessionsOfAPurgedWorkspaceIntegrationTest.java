@@ -180,10 +180,10 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
 
         works.invoke(asWork(), "ended", json.readTree("""
-                {"end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}
+                {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}
                 """));
         mentors.invoke(asMentor(), "ended", json.readTree("""
-                {"end":"failed","unfinished":{"reason":"The turn could not finish.","items":["%d"]}}
+                {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"failed","unfinished":{"reason":"The turn could not finish.","items":["%d"]}}
                 """.formatted(item)));
         mentors.invoke(asMentor(), "together", json.readTree("""
                 {"op":"spoken","key":"late","request":

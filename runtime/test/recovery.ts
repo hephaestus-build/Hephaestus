@@ -162,7 +162,7 @@ assert.deepEqual(final.reply, [
 ]);
 assert.deepEqual(
 	final.done,
-	Array.from({ length: 2 }, () => ({ key: id, details: JSON.stringify(id) })),
+	Array.from({ length: 2 }, () => ({ key: id, details: JSON.stringify({ id, turn }) })),
 );
 assert.equal(await request(question), first);
 assert.equal(

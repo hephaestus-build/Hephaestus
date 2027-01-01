@@ -95,7 +95,7 @@ type Debt =
 	| { op: "read"; key: string; body: Together["read"]["request"] }
 	| { op: "removed"; key: string; body: Together["removed"]["request"] }
 	| { op: "spoken"; key: string; body: Together["spoken"]["request"] }
-	| { op: "ended"; key: string; body: { end: TurnEnd; unfinished?: Unfinished } };
+	| { op: "ended"; key: string; body: { turn: string; end: TurnEnd; unfinished?: Unfinished } };
 export type Owed = Debt & { n: number };
 export type End = Delivery | { state: "quiet" | "stopped" | "superseded"; reason: string };
 // The limits of one cause: of one question, or of the news that a session read together. They hold
@@ -613,17 +613,17 @@ export class Journal {
 	}
 	// `over`: no turn reads this news again by itself, so the plan says why nothing was decided.
 	private report({ id, seen }: Turn, end: End, over: boolean) {
-		if (end.state === "stopped" || end.state === "superseded") {
-			return;
-		}
+		const stopped = end.state === "stopped" || end.state === "superseded";
 		const reason = "reason" in end ? end.reason : end.state;
 		const missed = reason === limits.steps || reason === limits.time ? "limited" : "failed";
 		const stands = end.state === "confirmed" || end.state === "pending" || end.state === "quiet";
+		const outcome = stands ? "decided" : missed;
 		this.owe({
 			op: "ended",
 			key: JSON.stringify([this.address, id, "ended"]),
 			body: {
-				end: stands ? "decided" : missed,
+				turn: id,
+				end: stopped ? "stopped" : outcome,
 				...(over ? { unfinished: { reason, items: seen.items.map(({ item }) => item) } } : {}),
 			},
 		});
@@ -1184,7 +1184,9 @@ export class Journal {
 			});
 		}
 		// The news that it took is still to be decided.
-		this.release(turn, { state: "superseded", reason: "Superseded" });
+		const end = { state: "superseded", reason: "Superseded" } as const;
+		this.release(turn, end);
+		this.report(turn, end, false);
 		this.kv.delete(key("pending:", turn.position));
 		this.kv.delete(`status:${turn.id}`);
 		this.settle(turn);

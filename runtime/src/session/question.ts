@@ -215,7 +215,12 @@ export function questions(java: Java) {
 				const { id } = task.input.cause;
 				try {
 					// An already withdrawn delivery has no row to update.
-					await java.call("decided", { id }, z.strictObject({ recorded: z.boolean() }), id);
+					await java.call(
+						"decided",
+						{ id, turn: task.input.turn },
+						z.strictObject({ recorded: z.boolean() }),
+						id,
+					);
 				} catch (error) {
 					if (!(error instanceof RefusedError)) {
 						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);

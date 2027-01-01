@@ -110,7 +110,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			assert.equal(journal.pending().length, 0);
 			assert.deepEqual(
 				journal.owed().map(({ body }) => body),
-				[{ end: "limited", unfinished: { reason, items: [] } }],
+				[{ turn: turn.id, end: "limited", unfinished: { reason, items: [] } }],
 			);
 			assert.equal(journal.unread, false, "only new news starts another turn");
 		}
@@ -192,6 +192,20 @@ await test("news that arrives during a turn does not start the count of that tur
 	assert.equal(journal.unread, true, "the later news is not read with it");
 	const next = journal.wake();
 	assert.ok(next && journal.step(next.position), "and it has its own count");
+});
+await test("a stopped or replaced turn releases its reads without reporting a failure", () => {
+	for (const state of ["stopped", "superseded"] as const) {
+		const journal = new Journal(store(), "shared:pr1", standing);
+		wake(journal);
+		const turn = journal.wake();
+		assert.ok(turn);
+		journal.begin(turn, { items: [] });
+		journal.finish(turn, { state, reason: "Interrupted" });
+		assert.deepEqual(
+			journal.owed().map(({ body }) => body),
+			[{ turn: turn.id, end: "stopped" }],
+		);
+	}
 });
 await test("a turn that decided nothing ends its news, and an emergency stop costs nothing", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });

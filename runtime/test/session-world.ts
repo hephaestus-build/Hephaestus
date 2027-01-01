@@ -234,7 +234,8 @@ export class World extends AsyncDisposableStack {
 	private ended(owner: string, body: unknown) {
 		const { end, unfinished } = z
 			.object({
-				end: z.string(),
+				turn: z.uuid(),
+				end: z.enum(["decided", "limited", "failed", "stopped"]),
 				unfinished: z.object({ reason: z.string(), items: z.array(z.string()) }).optional(),
 			})
 			.parse(body);

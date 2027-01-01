@@ -351,7 +351,10 @@ console.log("ok an emergency stop ends the turn of a personal session, and nothi
 		/- 1: reply .*- 45: reply .*- 46: reply /u,
 		"nothing is lost",
 	);
-	assert.deepEqual(world.ends, [`session:${work}|decided`]);
+	assert.deepEqual(world.ends, [
+		...Array.from({ length: 45 }, () => `session:${work}|stopped`),
+		`session:${work}|decided`,
+	]);
 }
 console.log("ok an emergency stop keeps the news of a shared session, and costs it no request");
 {
