@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -251,6 +253,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
                     var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                    if (index < 500)
+                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
                     Member.field(fields, "state", row.getString("state"));
                     Member.field(fields, "author", author.subject());
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));

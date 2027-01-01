@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Ref;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.net.URI;
 import java.time.Instant;
@@ -152,7 +154,12 @@ class GitHubReadTest extends BaseUnitTest {
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, edit));
-        var whole = (ItemParts.Content) provider.open(access, discussion);
+        var references = new CapturedReferences();
+        var whole = (ItemParts.Content) references.during(() -> provider.open(access, discussion));
+        assertThat(references.entries())
+                .containsExactlyInAnyOrder(
+                        new DiscussionEntries.Entry(DiscussionEntries.Kind.INLINE_COMMENT, 5),
+                        new DiscussionEntries.Entry(DiscussionEntries.Kind.INLINE_COMMENT, 6));
         assertThat(whole.gap()).isEmpty();
         assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(whole.value().parts()).extracting(part -> part.place()).contains("review:5:body", "review:6:body");

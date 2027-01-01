@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -31,6 +32,7 @@ record CaseParts(WorkReads work, ItemReaders readers, SharedParts receipts) {
     void save(Read read, String kind, String item, String revision) {
         var connections = connections(read);
         var selected = parts(read, kind, item, Optional.of(revision));
+        CapturedReferences.endRoot();
         if (selected.isEmpty()) throw new SecurityException();
         var linked = new LinkedHashSet<Target>();
         for (var address : selected) {

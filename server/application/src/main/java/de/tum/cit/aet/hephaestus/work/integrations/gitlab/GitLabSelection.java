@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -333,7 +335,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     ItemMembers reviews(Work work) {
         var reviews = jdbc.sql("""
-                 SELECT a.native_id AS member,
+                 SELECT a.native_id AS member, v.id AS approval_id,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN 'APPROVED'
                              WHEN r.state IS NOT NULL AND r.state <> 'APPROVED' THEN r.state
                              WHEN v.withdrawn_at IS NOT NULL THEN 'UNAPPROVED' END AS state,
@@ -355,7 +357,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
                     var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
-                    Member.field(fields, "state", row.getString("state"));
+                    var state = row.getString("state");
+                    if (index < 500 && "APPROVED".equals(state))
+                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("approval_id"));
+                    if (index < 500 && "REQUESTED_CHANGES".equals(state))
+                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
+                    Member.field(fields, "state", state);
                     Member.field(fields, "author", author.subject());
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
                     if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
@@ -370,23 +377,26 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
     }
 
-    record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
+    record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt, boolean onCode) {}
 
     Map<String, Times> times(Work work) {
         var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
                 ? jdbc.sql("""
-                SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
+                SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
+                       c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 WHERE c.merge_request_id=? AND t.merge_request_id=?
                 """).params(work.row(), work.row())
                 : jdbc.sql("""
-                SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
+                SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
+                       c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 WHERE c.issue_id=? AND t.issue_id=c.issue_id
                 """).param(work.row());
         return query
                 .query((row, index) -> Map.entry(
-                        row.getString("member"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
+                        row.getString("member"),
+                        new Times(instant(row, "created_at"), instant(row, "resolved_at"), row.getBoolean("on_code"))))
                 .list()
                 .stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));

@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Not
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -146,7 +148,10 @@ class GitLabReadTest extends BaseUnitTest {
                 .thenReturn(
                         List.of(new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
         var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
-        var whole = (ItemParts.Content) provider.open(access, root);
+        var references = new CapturedReferences();
+        var whole = (ItemParts.Content) references.during(() -> provider.open(access, root));
+        assertThat(references.entries())
+                .containsExactlyInAnyOrder(new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, 6));
         assertThat(whole.value().parts())
                 .extracting(part -> part.place())
                 .containsExactly("note:6:thread", "note:6:author", "note:6:createdAt", "note:6:body");
@@ -159,10 +164,10 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(member.member()).contains("note:6");
         var thread = new Discussion("thread", List.of(reply));
         when(selection.times(WORK))
-                .thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null)));
+                .thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null, false)));
         assertThat(discussions.pin(WORK, 3, thread, reply)).contains(member);
         var undated = new Note(6, author, reply.body(), false, false, 44, null);
-        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
+        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null, false)));
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(undated)), undated))
                 .contains(member);
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(reply, hidden)), reply))
