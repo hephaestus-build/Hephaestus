@@ -121,13 +121,13 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     private FailedEventReplayService replays;
 
     @Autowired
-    private WebTestClient http;
+    protected WebTestClient http;
 
     @Autowired
     private ApplicationContext context;
 
     @Autowired
-    private SqlRequestTrace trace;
+    protected SqlRequestTrace trace;
 
     @Value("${hephaestus.connections.webhook.max-payload-bytes}")
     private long maxPayloadBytes;
@@ -563,7 +563,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         return HttpStatus.valueOf(status.value());
     }
 
-    private String answer(WebTestClient client, Delivery delivery) {
+    protected final String answer(WebTestClient client, Delivery delivery) {
         var answer = client.post()
                 .uri(ApiWebTestClient.root(context, delivery.path()))
                 .headers(values -> delivery.headers().forEach(values::set))

@@ -43,6 +43,10 @@ public class OrganizationJobs {
         return stored.active(organizationId);
     }
 
+    public Optional<OrganizationContext> active(String host) {
+        return stored.active(host);
+    }
+
     public List<OrganizationContext> active() {
         return stored.active();
     }

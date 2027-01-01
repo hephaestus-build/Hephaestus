@@ -144,18 +144,12 @@ public class WebhookIngestPipeline {
 
         Optional<OrganizationContext> organization;
         try {
-            organization = organizationAt(host);
+            organization = organizations.active(host);
         } catch (RuntimeException e) {
             throw verifierFault(kind, e);
         }
         if (organization.isEmpty()) return refused();
         return organization.orElseThrow().bind().call(() -> handle(verifier, request, host));
-    }
-
-    private Optional<OrganizationContext> organizationAt(String host) {
-        return organizations.active().stream()
-                .filter(organization -> organization.host().equalsIgnoreCase(host))
-                .findFirst();
     }
 
     private ResponseEntity<?> handle(WebhookSignatureVerifier verifier, WebhookRequest request, String host) {
@@ -278,7 +272,7 @@ public class WebhookIngestPipeline {
                 // One app serves every organization, so the receiver visits each of them.
                 reception = receiver.receive(kind, event, dedupId, content);
             } else {
-                var organization = OrganizationContext.current().or(() -> organizationAt(host));
+                var organization = OrganizationContext.current().or(() -> organizations.active(host));
                 if (organization.isEmpty()) {
                     log.info("Refused webhook address: kind={}, reason=no-organization", kind);
                     return refused();

@@ -7,6 +7,9 @@ import java.util.Optional;
 public interface StoredOrganizations {
     Optional<OrganizationContext> active(long organizationId);
 
+    /** The active organization at a host name of an address, in any letter case. */
+    Optional<OrganizationContext> active(String host);
+
     List<OrganizationContext> active();
 
     OrganizationContext require(long organizationId);

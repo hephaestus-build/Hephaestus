@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -24,6 +25,11 @@ public final class GaugeFixtures {
                 ? List.of(OrganizationContext.current().orElseGet(() -> new OrganizationContext(1, "first.test", true)))
                 : List.of(entries);
         lenient().when(jobs.active()).thenReturn(organizations);
+        lenient()
+                .when(jobs.active(anyString()))
+                .thenAnswer(call -> organizations.stream()
+                        .filter(organization -> organization.host().equals(call.getArgument(0)))
+                        .findFirst());
         lenient().when(jobs.all()).thenReturn(organizations);
         return jobs;
     }

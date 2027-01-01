@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.organizations.organization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.StoredOrganizations;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
@@ -22,6 +23,14 @@ public class OrganizationEntries implements StoredOrganizations {
     public Optional<OrganizationContext> active(long organizationId) {
         return jdbc.sql(DIRECTORY + " WHERE id = ? AND state = 'ACTIVE'")
                 .param(organizationId)
+                .query(CONTEXT)
+                .optional();
+    }
+
+    @Override
+    public Optional<OrganizationContext> active(String host) {
+        return jdbc.sql(DIRECTORY + " WHERE host = ? AND state = 'ACTIVE'")
+                .param(host.toLowerCase(Locale.ROOT))
                 .query(CONTEXT)
                 .optional();
     }
