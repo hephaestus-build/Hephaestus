@@ -79,12 +79,15 @@ class ProductItemQueryTest extends BaseUnitTest {
         var pinned = mock(ItemSnapshot.class);
         when(source.supports(item)).thenReturn(true);
         when(source.pin(item, version)).thenAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isTrue();
             return pinned;
         });
 
-        assertThat(queryFor(reader).pinOccasion(item, version, UUID.randomUUID())).isSameAs(pinned);
-        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+        assertThat(queryFor(reader).pinOccasion(item, version, UUID.randomUUID()))
+                .isSameAs(pinned);
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                .isFalse();
     }
 
     @ParameterizedTest

@@ -459,7 +459,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .bind()
                 .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
                     assertThat(authors.identitiesForSource(workspace, FigmaSync.KIND, ref.itemId()))
-                            .containsExactly(new PersonIdentity(Objects.requireNonNull(connection.getServerId()), "reader", null));
+                            .containsExactly(new PersonIdentity(
+                                    Objects.requireNonNull(connection.getServerId()), "reader", null));
                     assertThat(authors.sourcesOfErasedAuthors(workspace, FigmaSync.KIND, List.of(ref.itemId())))
                             .isEmpty();
                     var snapshot = source.pin(ref, null);

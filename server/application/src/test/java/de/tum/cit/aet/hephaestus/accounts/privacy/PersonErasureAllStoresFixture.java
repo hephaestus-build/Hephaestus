@@ -1662,7 +1662,8 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,figma_user_id,expires_at)
                 VALUES (?,?,?,?,?,now()+interval '15 minutes')
                 """, file.workspace(), file.connection(), file.item(), identity, subject);
-        seeded.add(new SeededRow("figma.member_grant", Map.of("connection_id", file.connection(), "identity_id", identity)));
+        seeded.add(new SeededRow(
+                "figma.member_grant", Map.of("connection_id", file.connection(), "identity_id", identity)));
         seeded.add(new SeededRow("figma.file_access", Map.of("item_id", file.item(), "identity_id", identity)));
     }
 

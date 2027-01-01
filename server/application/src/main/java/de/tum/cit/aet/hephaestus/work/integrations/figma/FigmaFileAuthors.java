@@ -48,7 +48,8 @@ class FigmaFileAuthors implements SourcePeople {
     @Override
     @Transactional(readOnly = true)
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
-        return Objects.requireNonNull(identitiesForSources(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
+        return Objects.requireNonNull(
+                identitiesForSources(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
     }
 
     @Override
@@ -65,10 +66,11 @@ class FigmaFileAuthors implements SourcePeople {
                   AND f.version_author_subject IS NOT NULL
                 """)
                 .params(workspaceId, sourceIds.toArray(Long[]::new))
-                .query((row, index) -> Map.entry(row.getLong(1),
+                .query((row, index) -> Map.entry(
+                        row.getLong(1),
                         new PersonIdentity(row.getLong(2), Objects.requireNonNull(row.getString(3)), null)))
                 .list()
-                .forEach(entry -> people.get(entry.getKey()).add(entry.getValue()));
+                .forEach(entry -> Objects.requireNonNull(people.get(entry.getKey())).add(entry.getValue()));
         return people;
     }
 
@@ -81,6 +83,7 @@ class FigmaFileAuthors implements SourcePeople {
                 WHERE workspace_id=? AND item_id=ANY(CAST(? AS bigint[])) AND version_author_subject IS NULL
                 """)
                 .params(workspaceId, sourceIds.toArray(Long[]::new))
-                .query(Long.class).list());
+                .query(Long.class)
+                .list());
     }
 }
