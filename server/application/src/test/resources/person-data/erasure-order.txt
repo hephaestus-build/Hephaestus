@@ -8,8 +8,6 @@ WORK artifact
 ACCOUNTS event_publication
 WORK captured_version
 MENTORING feedback_response
-DELIVERY feedback_thread_resolution_actor
-MENTORING feedback_thread_resolution
 MENTORING slack_reply_deletion
 MENTORING work_copy_generation
 MENTORING feedback_copy
