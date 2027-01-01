@@ -43,9 +43,9 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
 
     @NativeQuery("""
             SELECT CAST(n.delivery AS text), n.n FROM item_news n
-            JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            JOIN public.current_item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
             WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.news_id=:cause AND n.delivery_id=:id
-            AND i.removed_at IS NULL AND i.acting_connection_id=CAST(n.delivery->>'connection' AS bigint)
+            AND i.acting_connection_id=CAST(n.delivery->>'connection' AS bigint)
             AND n.decided_at IS NULL
             """)
     Optional<Delivery> pending(
@@ -121,23 +121,24 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
 
     @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
-            SELECT n.news_id FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            SELECT n.news_id FROM item_news n
             WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id AND n.news_id=:cause
             AND n.delivery->>'effect'='RECHECK' AND n.decided_at IS NULL
-            AND i.acting_connection_id=CAST(n.delivery->>'connection' AS bigint) AND i.removed_at IS NULL
-            FOR UPDATE OF n FOR SHARE OF i
+            AND CAST(n.delivery->>'connection' AS bigint)=:connection
+            FOR UPDATE OF n
             """)
     Optional<String> objection(
             @Param("workspace") long workspace,
             @Param("item") long item,
             @Param("id") UUID id,
-            @Param("cause") String cause);
+            @Param("cause") String cause,
+            @Param("connection") long connection);
 
     @NativeQuery("""
-            SELECT EXISTS (SELECT FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            SELECT EXISTS (SELECT FROM item_news n JOIN public.current_item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
             WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id AND n.news_id=:cause
             AND n.decided_at IS NULL AND CAST(n.delivery->>'connection' AS bigint)=:connection
-            AND i.acting_connection_id=:connection AND i.removed_at IS NULL)
+            AND i.acting_connection_id=:connection)
             """)
     boolean answering(
             @Param("workspace") long workspace,

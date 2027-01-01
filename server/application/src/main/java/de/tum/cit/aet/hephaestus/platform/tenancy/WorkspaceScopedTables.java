@@ -270,6 +270,7 @@ public class WorkspaceScopedTables {
         }
         // The membership view has the same boundary as membership, but no entity maps it.
         tables.add("member_view");
+        tables.add("current_item");
         // Native SQL also reads mirror tables that have no entity or collection mapping.
         tables.addAll(MIRROR_TABLES);
         this.scopedTables = Set.copyOf(tables);

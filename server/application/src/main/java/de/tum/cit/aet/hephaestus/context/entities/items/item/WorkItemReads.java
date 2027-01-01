@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
@@ -35,6 +37,15 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @Override
     @Query(value = "SELECT id FROM item WHERE workspace_id = :workspaceId AND kind IN (:kinds)", nativeQuery = true)
     List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+            SELECT acting_connection_id FROM item
+            WHERE workspace_id=:workspaceId AND id=:itemId AND removed_at IS NULL
+              AND acting_connection_id IS NOT NULL FOR SHARE
+            """, nativeQuery = true)
+    Optional<Long> holdActingConnection(long workspaceId, long itemId);
 
     interface KindRow {
         long getId();

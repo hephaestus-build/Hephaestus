@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Ef
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +21,23 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class SessionDeliveriesTest {
+    @Test
+    void anObjectionNeedsTheConnectionThatCurrentlyActsForTheItem() {
+        var items = mock(WorkItems.class);
+        var news = mock(ItemNewsRepository.class);
+        var deliveries = new SessionDeliveries(news, items, mock());
+        var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, 11L);
+        when(items.holdActingConnection(1, 11))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(2L))
+                .thenReturn(Optional.of(3L));
+        when(news.objection(1, 11, wake.id(), wake.cause(), 2)).thenReturn(Optional.of(wake.cause()));
+
+        assertThat(deliveries.holdsObjection(wake, 11)).isFalse();
+        assertThat(deliveries.holdsObjection(wake, 11)).isTrue();
+        assertThat(deliveries.holdsObjection(wake, 11)).isFalse();
+    }
+
     @Test
     void theSameCauseRaisesOneNumberAndCannotChangeTheAnswerOnRetry() {
         var events = new ArrayList<Object>();

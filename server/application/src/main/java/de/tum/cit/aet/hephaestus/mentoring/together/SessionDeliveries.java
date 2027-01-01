@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
@@ -27,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class SessionDeliveries {
     private final ItemNewsRepository news;
+    private final WorkItems items;
     private final JsonMapper json;
 
     record Input(
@@ -134,7 +136,9 @@ public class SessionDeliveries {
 
     /** The Review holds the item and its question while admitting the request. */
     public boolean holdsObjection(SessionWoken wake, long item) {
-        return news.objection(wake.workspaceId(), item, wake.id(), wake.cause()).isPresent();
+        return items.holdActingConnection(wake.workspaceId(), item)
+                .flatMap(connection -> news.objection(wake.workspaceId(), item, wake.id(), wake.cause(), connection))
+                .isPresent();
     }
 
     boolean answering(long workspace, long item, long connection, UUID delivery, String cause) {
