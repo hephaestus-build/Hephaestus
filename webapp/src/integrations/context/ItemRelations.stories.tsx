@@ -1,0 +1,141 @@
+import type { StoryContext } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { figma, github, gitlab, outline, slack, wordsFor } from "./fixtures";
+import { ItemRelations } from "./ItemRelations";
+
+const meta = preview.meta({
+	component: ItemRelations,
+	parameters: { layout: "padded" },
+	args: { here: github.here, relations: github.relations, wordsFor },
+});
+
+function rowsOf(canvas: StoryContext["canvas"]) {
+	return within(canvas.getByRole("list", { name: "Linked work" }))
+		.getAllByRole("listitem")
+		.map((row) => row.textContent);
+}
+
+/** A pull request. The status belongs to its place in the Project, and people have their own list. */
+export const GitHub = meta.story({
+	play: async ({ canvas }) => {
+		const rows = rowsOf(canvas);
+		await expect(rows).toHaveLength(5);
+		await expect(rows[0]).toMatch(/^Closes.*#41/u);
+		await expect(rows[2]).toMatch(/^Project.*Atlas roadmap.*Status: In review/u);
+		await expect(rows[4]).toMatch(/^Mentioned in.*#52.*found in a comment/u);
+		await expect(canvas.queryByText("Moss Pier")).toBeNull();
+	},
+});
+
+/** An issue. GitLab names both directions of a block, and the closing merge request points here. */
+export const GitLab = meta.story({
+	args: { here: gitlab.here, relations: gitlab.relations },
+	play: async ({ canvas }) => {
+		const rows = rowsOf(canvas);
+		await expect(rows[0]).toMatch(/^Parent.*Offline routes/u);
+		await expect(rows.find((row) => row.startsWith("Is blocked by"))).toMatch(/#4/u);
+		await expect(rows.find((row) => row.startsWith("Blocks"))).toMatch(/#9/u);
+		await expect(rows.find((row) => row.startsWith("Closed by"))).toMatch(/!18/u);
+	},
+});
+
+/** A thread. A message in it names an issue in another tool, and a message elsewhere shares it. */
+export const Slack = meta.story({
+	args: { here: slack.here, relations: slack.relations },
+	play: async ({ canvas }) => {
+		const rows = rowsOf(canvas);
+		await expect(rows[0]).toMatch(/^In.*maps/u);
+		await expect(rows.find((row) => row.startsWith("Also sent to"))).toMatch(/maps/u);
+		await expect(rows.find((row) => row.startsWith("Shared in"))).toMatch(/message$/u);
+		await expect(rows.find((row) => row.startsWith("Mentions"))).toMatch(
+			/#41.*found in a message/u,
+		);
+	},
+});
+
+/** A document. A backlink is a relation of Outline. A link in its text to a pull request is found. */
+export const Outline = meta.story({
+	args: { here: outline.here, relations: outline.relations },
+	play: async ({ canvas }) => {
+		const rows = rowsOf(canvas);
+		await expect(rows[0]).toMatch(/^Collection.*Field notes/u);
+		await expect(rows[1]).toMatch(/^Nested under.*Routes/u);
+		await expect(rows[2]).toMatch(/^Nested document.*Ferry timetable/u);
+		await expect(rows.find((row) => row.startsWith("Backlink"))).toMatch(/Harbour handbook/u);
+		await expect(rows.find((row) => row.startsWith("Links to"))).toMatch(/#18.*found in the text/u);
+	},
+});
+
+/** A design file. Only Figma has a branch, an instance and a dev resource, so each keeps its name. */
+export const Figma = meta.story({
+	args: { here: figma.here, relations: figma.relations },
+	play: async ({ canvas }) => {
+		const rows = rowsOf(canvas);
+		await expect(rows[0]).toMatch(/^Project.*Mobile/u);
+		await expect(rows[1]).toMatch(/^Branch.*Saved stops/u);
+		await expect(rows.find((row) => row.startsWith("Dev resource"))).toMatch(/#18/u);
+		await expect(rows.find((row) => row.startsWith("Instance of"))).toMatch(
+			/Trail library.*layer/u,
+		);
+		await expect(rows.find((row) => row.startsWith("Mentioned in"))).toMatch(
+			/found in a message$/u,
+		);
+	},
+});
+
+/** The reader cannot open one end. The row stays, and the end says so in one sentence. */
+export const EndNotAvailable = meta.story({
+	args: {
+		relations: [
+			{
+				from: { reference: github.here },
+				type: "closes",
+				to: { reference: { availability: "UNAVAILABLE" } },
+				fields: {},
+				origin: "PROVIDER",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(rowsOf(canvas)[0]).toMatch(/^Closes/u);
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
+/** A type that this build does not know keeps its own name. */
+export const UnknownType = meta.story({
+	args: {
+		relations: github.relations
+			.slice(0, 1)
+			.map((relation) => ({ ...relation, type: "github.tracked_in" })),
+	},
+	play: async ({ canvas }) => {
+		await expect(rowsOf(canvas)[0]).toMatch(/^Tracked in/u);
+	},
+});
+
+/** The read gave less than the tool has. The list says so and concludes nothing from it. */
+export const Missing = meta.story({
+	args: { missing: "refused" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The tool refused to give part of this.")).toBeVisible();
+	},
+});
+
+export const Empty = meta.story({
+	args: { relations: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("list")).toBeNull();
+		await expect(canvas.queryByRole("paragraph")).toBeNull();
+	},
+});
+
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(rowsOf(canvas)).toHaveLength(5);
+		await expectNoPageOverflow();
+	},
+});
