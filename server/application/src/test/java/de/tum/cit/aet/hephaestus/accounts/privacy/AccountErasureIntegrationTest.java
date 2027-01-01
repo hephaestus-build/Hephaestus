@@ -2547,7 +2547,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         link(otherAccount, scm, "84", null);
         List<DerivedConversation> targetDerived = new ArrayList<>();
         List<DerivedConversation> otherDerived = new ArrayList<>();
-        List<Long> sharedThreads = new ArrayList<>();
+        List<SlackThread> sharedThreads = new ArrayList<>();
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
@@ -2589,11 +2589,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     Objects.requireNonNull(target.getId()).toString());
             new SlackThreadTestSupport(fixtureRows, connection).seedChannel(workspace.getId(), team, "C1", "PENDING");
             SlackThread shared = slackThread(workspace, connection, team, "100.1", target, other);
-            sharedThreads.add(shared.getId());
-            message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
-            message(workspace, team, "100.1", "200.1", "UOTHER", other, "Other person's shared reply");
+            sharedThreads.add(shared);
+            message(workspace, connection, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
+            message(workspace, connection, team, "100.1", "200.1", "UOTHER", other, "Other person's shared reply");
             SlackThread unrelated = slackThread(workspace, connection, team, "300.1", other);
-            message(workspace, team, "300.1", "300.1", "UOTHER", other, "Unrelated conversation");
+            message(workspace, connection, team, "300.1", "300.1", "UOTHER", other, "Unrelated conversation");
             targetDerived.add(seedDerivedConversation(
                     workspace,
                     new ItemRef(workspace.getId(), shared.getItemId(), ThreadEvents.THREAD, connection),
@@ -3113,12 +3113,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             assertThat(conversation.refusal(derived.workspaceId(), otherAccount.getId()))
                     .isNotEqualTo(Optional.of(ConversationRefusal.PERSON_ERASED));
         }
-        for (long threadId : sharedThreads) {
-            long workspaceId = Objects.requireNonNull(fixtureRows.queryForObject(
-                    "SELECT workspace_id FROM slack.thread WHERE id=?", Long.class, threadId));
-            assertThat(sources.isSuppressed(workspaceId, "slack.thread", threadId))
+        for (SlackThread shared : sharedThreads) {
+            assertThat(sources.isSuppressed(shared.getWorkspaceId(), "slack.thread", shared.getItemId()))
                     .isTrue();
-            assertThat(sources.isSuppressed(-1L, "slack.thread", threadId)).isFalse();
+            assertThat(sources.isSuppressed(-1L, "slack.thread", shared.getItemId()))
+                    .isFalse();
         }
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.
@@ -3289,7 +3288,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         Long.class,
                         administrator.getId()))
                 .isEqualTo(2L);
-        for (long threadId : sharedThreads) {
+        for (SlackThread shared : sharedThreads) {
+            long threadId = shared.getId();
             assertThat(fixtureRows.queryForObject(
                             "SELECT message_count FROM slack.thread WHERE id=?", Integer.class, threadId))
                     .isEqualTo(1);
@@ -3325,7 +3325,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         ProviderUser target = users.saveAndFlush(TestUserFactory.createUser(42L, "cached-person", scm));
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("cached-person"));
         membership(workspace, target);
-        message(workspace, "TCACHE", "100.1", "100.1", "UCACHE", target, "Captured contribution");
+        message(workspace, null, "TCACHE", "100.1", "100.1", "UCACHE", target, "Captured contribution");
         PersonIdentity gitlabKey = new PersonIdentity(Objects.requireNonNull(scm.getId()), "42", null);
         PersonIdentity slackKey = new PersonIdentity(Objects.requireNonNull(slack.getId()), "UCACHE", "TCACHE");
         var scmScope = resolver.resolve(null, List.of(gitlabKey));
@@ -3528,6 +3528,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private void message(
             Workspace workspace,
+            @Nullable Long connection,
             String team,
             String root,
             String timestamp,
@@ -3536,6 +3537,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             String text) {
         SlackMessage message = new SlackMessage();
         message.setWorkspaceId(workspace.getId());
+        message.setConnectionId(connection);
         message.setSlackTeamId(team);
         message.setSlackChannelId("C1");
         message.setSlackThreadTs(root);
