@@ -40,7 +40,8 @@ public class RegisteredItemLabels {
 
     public Map<Long, ItemLabel> modelLabels(Authorized reader, Collection<ItemRef> items) {
         for (var item : items) {
-            if (item.connectionId() == null || item.connectionId() != reader.connectionId()) throw new SecurityException();
+            if (item.connectionId() == null || item.connectionId() != reader.connectionId())
+                throw new SecurityException();
         }
         return read(
                 reader.workspaceId(),

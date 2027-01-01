@@ -67,17 +67,17 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess, ModelItemLabels {
     }
 
     private static ItemLabel label(FigmaFileRepository.Selected file) {
-            String name = file.name().isBlank() ? "Design" : file.name();
-            var link = new FigmaFileLink(file.key(), Optional.empty(), Optional.of(file.version()));
-            return new ItemLabel(
-                    Long.parseLong(file.item()),
-                    name,
-                    name,
-                    "design",
-                    null,
-                    null,
-                    link.uri(file.editor()).toASCIIString(),
-                    IntegrationKind.FIGMA);
+        String name = file.name().isBlank() ? "Design" : file.name();
+        var link = new FigmaFileLink(file.key(), Optional.empty(), Optional.of(file.version()));
+        return new ItemLabel(
+                Long.parseLong(file.item()),
+                name,
+                name,
+                "design",
+                null,
+                null,
+                link.uri(file.editor()).toASCIIString(),
+                IntegrationKind.FIGMA);
     }
 
     private Map<Long, Version> selected(long workspace, Collection<ItemRef> items) {
@@ -122,7 +122,9 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess, ModelItemLabels {
         for (var file : files.personal(reader.workspaceId(), reader.connectionId(), allowed.keySet())) {
             long id = Long.parseLong(file.item());
             if (!file.projection().equals(allowed.get(id))
-                    || reader.visibility(metadata(id)).filter(file.projection()::equals).isEmpty()) throw new SecurityException();
+                    || reader.visibility(metadata(id))
+                            .filter(file.projection()::equals)
+                            .isEmpty()) throw new SecurityException();
             result.put(id, label(file));
         }
         return result;

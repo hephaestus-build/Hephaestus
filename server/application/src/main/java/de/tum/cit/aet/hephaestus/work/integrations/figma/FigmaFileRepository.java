@@ -150,14 +150,18 @@ class FigmaFileRepository {
         String order = " ORDER BY f.name,f.item_id OFFSET ? LIMIT ?";
         JdbcClient.StatementSpec query;
         if (filter.isBlank()) query = visible(access, COLUMNS, order);
-        else if (folder(filter)) query = visible(access, COLUMNS, " AND s.scope=?" + order).param(filter);
+        else if (folder(filter))
+            query = visible(access, COLUMNS, " AND s.scope=?" + order).param(filter);
         else if (access.parameters().request().purpose().equals("VIEW"))
-            query = visible(access, COLUMNS, " AND strpos(lower(f.name),lower(?))>0" + order).param(filter);
-        else query = visible(access, COLUMNS, " AND ic.item_id IN (SELECT public.matching_items(?,?,?))" + order)
-                    .params(access.parameters().workspaceId(), access.parameters().connectionId(), filter);
-        return query.params(offset, limit)
-                .query(FigmaFileRepository::read)
-                .list();
+            query = visible(access, COLUMNS, " AND strpos(lower(f.name),lower(?))>0" + order)
+                    .param(filter);
+        else
+            query = visible(access, COLUMNS, " AND ic.item_id IN (SELECT public.matching_items(?,?,?))" + order)
+                    .params(
+                            access.parameters().workspaceId(),
+                            access.parameters().connectionId(),
+                            filter);
+        return query.params(offset, limit).query(FigmaFileRepository::read).list();
     }
 
     public long count(ItemAccess<Access> access) {

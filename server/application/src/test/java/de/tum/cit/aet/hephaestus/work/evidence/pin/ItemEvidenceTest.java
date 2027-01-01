@@ -650,7 +650,10 @@ class ItemEvidenceTest {
                 "Search by number.",
                 Map.of("description", "Title and body"),
                 Map.of("mentions", "References"),
-                Set.of(), Set.of(), Set.of(), List.of("File contents"));
+                Set.of(),
+                Set.of(),
+                Set.of(),
+                List.of("File contents"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
                 .when(provider)
@@ -669,7 +672,8 @@ class ItemEvidenceTest {
                 null);
         var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock(), labels);
         var session = read(3, "PERSONAL");
-        when(labels.modelLabels(session.reader(), Set.of(new ItemRef(1, 3, nativeKind, 2L)))).thenReturn(Map.of(3L, label));
+        when(labels.modelLabels(session.reader(), Set.of(new ItemRef(1, 3, nativeKind, 2L))))
+                .thenReturn(Map.of(3L, label));
         var find = EvidenceService.JSON.createObjectNode().put("kind", name).put("filter", "");
         var first = tools.invoke(session, List.of(), "find", find).at("/items/0");
         var input = EvidenceService.JSON

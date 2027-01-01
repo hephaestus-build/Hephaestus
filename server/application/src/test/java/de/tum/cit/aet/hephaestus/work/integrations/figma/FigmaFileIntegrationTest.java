@@ -433,11 +433,14 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .run(() -> OrganizationJobs.workspace(workspace.getId()).run(() -> {
                     var reader = reads.bind(workspace.getId(), connection.getId(), 0, Purpose.WORK);
                     var names = reader.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10)));
-                    assertThat(names.items()).extracting(address -> address.item()).containsExactly(item);
+                    assertThat(names.items())
+                            .extracting(address -> address.item())
+                            .containsExactly(item);
                     assertThat(names.gap()).contains(Gap.INCOMPLETE);
                     var folder = reader.find(new Find(FigmaSync.KIND, "12345", new Page(0, 10)));
                     assertThat(folder.items()).isEqualTo(names.items());
-                    assertThat(reader.find(new Find(FigmaSync.KIND, "folder:12345", new Page(0, 10))).items())
+                    assertThat(reader.find(new Find(FigmaSync.KIND, "folder:12345", new Page(0, 10)))
+                                    .items())
                             .isEqualTo(names.items());
                     var text = reader.find(new Find(FigmaSync.KIND, "Pay", new Page(0, 10)));
                     assertThat(text.items()).isEmpty();
@@ -708,22 +711,28 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void personalSearch(ItemRef file, long account, boolean confirmed) {
         long workspace = file.workspaceId();
-        fixtureSql.first().bind().run(() -> OrganizationJobs.workspace(workspace).run(() -> {
-            var reader = reads.bind(workspace, Objects.requireNonNull(file.connectionId()), account, Purpose.PERSONAL);
-            var matches = reader.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10)));
-            assertThat(labels.modelLabels(workspace, List.of(file))).isEmpty();
-            var visible = labels.modelLabels(reader, List.of(file));
-            if (confirmed) {
-                assertThat(matches.items()).extracting(address -> address.item()).containsExactly(Long.toString(file.itemId()));
-                assertThat(visible).containsOnlyKeys(file.itemId());
-                var label = Objects.requireNonNull(visible.get(file.itemId()));
-                assertThat(label.title()).isEqualTo("Checkout");
-                assertThat(label.url()).isEqualTo("https://www.figma.com/design/abc123/Design?version-id=41");
-            } else {
-                assertThat(matches.items()).isEmpty();
-                assertThat(visible).isEmpty();
-            }
-        }));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+                    var reader = reads.bind(
+                            workspace, Objects.requireNonNull(file.connectionId()), account, Purpose.PERSONAL);
+                    var matches = reader.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10)));
+                    assertThat(labels.modelLabels(workspace, List.of(file))).isEmpty();
+                    var visible = labels.modelLabels(reader, List.of(file));
+                    if (confirmed) {
+                        assertThat(matches.items())
+                                .extracting(address -> address.item())
+                                .containsExactly(Long.toString(file.itemId()));
+                        assertThat(visible).containsOnlyKeys(file.itemId());
+                        var label = Objects.requireNonNull(visible.get(file.itemId()));
+                        assertThat(label.title()).isEqualTo("Checkout");
+                        assertThat(label.url()).isEqualTo("https://www.figma.com/design/abc123/Design?version-id=41");
+                    } else {
+                        assertThat(matches.items()).isEmpty();
+                        assertThat(visible).isEmpty();
+                    }
+                }));
     }
 
     private void assertHiddenFromSharedReader(long workspace, long connection, URI link) {
@@ -733,7 +742,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
                     var shared = reads.bind(workspace, connection, 0, Purpose.WORK);
                     assertThat(shared.match(link)).isEmpty();
-                    assertThat(shared.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10))).items()).isEmpty();
+                    assertThat(shared.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10)))
+                                    .items())
+                            .isEmpty();
                 }));
     }
 

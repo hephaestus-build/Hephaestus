@@ -53,7 +53,8 @@ public class CommitEmailErasure {
      * a commit whose writer looked for the address before the admission and commits after it.
      */
     public void removeUnlinked(PersonScope person) {
-        // The restriction and provider lookups need the organization of the request. Each write batch still commits alone.
+        // The restriction and provider lookups need the organization of the request. Each write batch still commits
+        // alone.
         var matches = Objects.requireNonNull(
                 transactions.execute(status -> erasedAddresses.beingErased(person, erasures::unlinkedAddresses)));
         matches.forEach((providerId, found) -> {
