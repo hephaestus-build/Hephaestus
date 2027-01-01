@@ -323,6 +323,7 @@
   "review.change.bot": "A bot made this change.",
   "review.change.already-current": "Hephaestus already reviewed this version.",
   "review.change.waiting": "The review is waiting to start.",
+  "review.change.start-unconfirmed": "Hephaestus tried five times to start a check. The runtime did not confirm that it started.",
   "review.change.unavailable": "Hephaestus could not read this version.",
   "review.change.withheld": "Hephaestus did not start a review for this change.",
   "review.refused.address-unknown": "No pull request, merge request or issue of this workspace has this address.",

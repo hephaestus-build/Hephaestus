@@ -6,7 +6,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
 type Change = { kind: "authorize" | "revoke" } | { kind: "confirm"; fileKey: string };
-export function FigmaAccess({
+export default function FigmaAccess({
 	workspaceSlug,
 	connectionId,
 	onChange,

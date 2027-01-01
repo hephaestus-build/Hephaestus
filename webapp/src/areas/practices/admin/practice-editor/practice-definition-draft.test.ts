@@ -45,8 +45,8 @@ describe("definitionOfDraft", () => {
 			},
 		});
 		expect(
-			saved({ ...draftOf(loaded), lineNotes: !loaded.definition.lineNotes }).definition,
-		).toStrictEqual({ ...loaded.definition, lineNotes: !loaded.definition.lineNotes });
+			saved({ ...draftOf(loaded), commentAtPlace: !loaded.definition.commentAtPlace }).definition,
+		).toStrictEqual({ ...loaded.definition, commentAtPlace: !loaded.definition.commentAtPlace });
 	});
 
 	it("keeps the reads and limits when people review the practice", () => {

@@ -1075,7 +1075,7 @@ for ((taskName, command) in
                 // their export and erasure. Only an earlier release wrote it.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
-                // ClientSessionMigratedSchemaTest
+                // ClientSessionDatabaseTest
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.

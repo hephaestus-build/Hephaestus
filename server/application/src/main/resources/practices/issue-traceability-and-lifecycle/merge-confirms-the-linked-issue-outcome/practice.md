@@ -29,7 +29,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A linked issue with its outcome unconfirmed tells the next person little about what was delivered. After a change merges, recording what landed and naming what moves elsewhere keeps the tracker true.
   whatGoodLooksLike: "After a change merges, its linked issue accounts for what landed: delivered outcomes are marked or reported, any remainder is named, and the issue's state matches."

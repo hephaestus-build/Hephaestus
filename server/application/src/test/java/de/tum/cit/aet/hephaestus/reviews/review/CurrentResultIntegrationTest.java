@@ -109,7 +109,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var occasion = Set.of(new ItemEventName("github.pull_request.closed"));
         var current = Map.of(earlier.getId(), Currentness.CURRENT);
         var definition = versions.definitionOf(s.practice().getCurrentVersion());
-        versions.append(s.practice(), DefinitionTestFixtures.withLineNotes(definition, false), developer);
+        versions.append(s.practice(), DefinitionTestFixtures.withCommentAtPlace(definition, false), developer);
 
         assertThatThrownBy(() -> readiness.pending(pinned, occasion, selected(), current))
                 .isInstanceOfSatisfying(

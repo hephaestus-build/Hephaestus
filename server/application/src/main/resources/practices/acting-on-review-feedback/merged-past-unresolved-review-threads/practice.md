@@ -27,7 +27,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "Merging while a reviewer still has changes requested skips the very check they asked for, and tells them their review did not count. It is also evidence of review quality, not just a courtesy: changes that land with little reviewer discussion tend to carry more defects that surface after release. Resolving the threads first keeps review worth doing."
   whatGoodLooksLike: By the time you merge, every open thread is resolved and anyone who requested changes has come back with an approval, so nothing lands over an objection.

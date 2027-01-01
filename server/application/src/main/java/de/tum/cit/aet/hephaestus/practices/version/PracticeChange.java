@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 public enum PracticeChange {
     NONE,
     /**
-     * What people read beside the result (what good looks like, going well, the visual and the guide), the line notes
+     * What people read beside the Check (what good looks like, going well, the visual and the guide), where to comment
      * or when a review starts. It takes effect at once and needs no test.
      */
     BESIDE_THE_CHECK,

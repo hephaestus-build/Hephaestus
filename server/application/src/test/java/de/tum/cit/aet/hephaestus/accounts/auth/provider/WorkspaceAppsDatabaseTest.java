@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 import static de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.FIGMA;
 import static de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
@@ -14,7 +16,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -79,6 +83,38 @@ class WorkspaceAppsDatabaseTest {
                 assertThat(apps.find(first, FIGMA, local.appId())).isEmpty();
             });
         }
+    }
+
+    @Test
+    void shouldOnlyChangeAnInstallationOfferFromTheFirstHost() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("instance_offers");
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PostgreSQLTestContainer.ownerJdbc(database).update("""
+                INSERT INTO organization(id,name,host,first_organization)
+                VALUES (978000,'Setup','setup.example.test',true)
+                """);
+        var first = client(PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database)));
+        var other = client(NativeOrganization.otherApplication(owner));
+        var offer = app(first, null, null, null);
+        var id = offer.appId();
+        assertThat(other.sql("SELECT type FROM integration_app WHERE id=?")
+                        .param(id)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("FIGMA");
+        assertThatThrownBy(() -> app(other, null, null, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasStackTraceContaining("row-level security");
+        String rotate = "UPDATE integration_app SET version=version+1 WHERE id=?";
+        assertThat(other.sql(rotate).param(id).update()).isZero();
+        assertThat(other.sql("DELETE FROM integration_app WHERE id=?").param(id).update())
+                .isZero();
+        assertThat(first.sql(rotate).param(id).update()).isOne();
+    }
+
+    private static JdbcClient client(PostgreSQLTestContainer.TestDatabase database) {
+        return JdbcClient.create(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }
 
     private long workspace(JdbcClient jdbc, long organization, String slug) {

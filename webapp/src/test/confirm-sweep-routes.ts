@@ -309,7 +309,7 @@ export const MEMBER_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-/** The workflow runs and the workflows of the workspace, and the reader's own run and mentor activity. */
+/** The workflow runs and the workflows of the workspace, and the reader's own run and Hephaestus activity. */
 export const RUNTIME_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/runs/": { url: "/w/acme/admin/runs", heading: "Runs" },
 	"/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run": {

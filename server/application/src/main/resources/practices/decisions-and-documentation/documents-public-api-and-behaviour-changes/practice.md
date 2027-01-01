@@ -25,7 +25,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: People outside your code depend on what you export. Change a public function or endpoint without a note and they find out at runtime, in their own project, with no warning, and they trust your library a little less each time.
   whatGoodLooksLike: A renamed parameter or a changed response shape lands with its reference docs and a changelog line updated in the same change, so the people building on your API hear about it from you, not from a broken build.

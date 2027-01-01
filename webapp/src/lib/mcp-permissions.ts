@@ -17,7 +17,7 @@ export const MCP_PERMISSIONS: Record<
 		summary: "Edit, test or delete practices. Some edits take effect immediately.",
 		details: [
 			"Create, edit or delete drafts. Move, stop or resume practices.",
-			"Change review triggers, line notes and most guidance immediately.",
+			"Change review triggers, comment positions and most guidance immediately.",
 			"Some changes make the whole edit a proposal. Examples include changes to the criteria, the reviewer or “Why it matters”.",
 			"Choose whose work and which repositories to review. Set feedback modes and pause or resume feedback.",
 			"Test practices on real work, compare results and save or delete test cases. Tests can incur model costs.",

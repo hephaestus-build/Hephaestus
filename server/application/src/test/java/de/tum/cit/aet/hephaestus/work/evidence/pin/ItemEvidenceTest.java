@@ -570,8 +570,10 @@ class ItemEvidenceTest {
         var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock());
         var other = bound(7, "3", "other connection");
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
-        var local = tools.invoke(root, List.of(), "find", find).at("/items/0/item").asString();
-        var linked = tools.invoke(other, List.of(), "find", find).at("/items/0/item").asString();
+        var local =
+                tools.invoke(root, List.of(), "find", find).at("/items/0/item").asString();
+        var linked =
+                tools.invoke(other, List.of(), "find", find).at("/items/0/item").asString();
         assertThat(local).startsWith("item:3:").isNotEqualTo(linked);
         when(bindings.linked(root.reader())).thenReturn(List.of(other.reader()));
         var input = EvidenceService.JSON.createObjectNode().put("part", "body").put("version", "v1");

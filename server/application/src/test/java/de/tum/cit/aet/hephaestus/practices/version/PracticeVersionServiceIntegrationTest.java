@@ -108,7 +108,7 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(presenter.viewCurrent(practice).changed())
                 .containsExactly(
                         PracticeDefinitionField.REVIEW_ON,
-                        PracticeDefinitionField.LINE_NOTES,
+                        PracticeDefinitionField.COMMENT_AT_PLACE,
                         PracticeDefinitionField.GUIDANCE);
     }
 

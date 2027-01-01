@@ -191,9 +191,8 @@ public class WorkTools {
         boolean bare = token.equals(item);
         // A candidate can name the same item on a different connection. Only this import is the reviewed work.
         boolean rootToken = bare || token.equals("item:" + item) || token.equals(reference(read.reader(), item));
-        var args = bare && input instanceof ObjectNode fields
-                ? fields.deepCopy().put("item", "item:" + item)
-                : input;
+        var args =
+                bare && input instanceof ObjectNode fields ? fields.deepCopy().put("item", "item:" + item) : input;
         if (rootToken
                 && operation.equals("follow")
                 && !descriptors.permitsFollow(

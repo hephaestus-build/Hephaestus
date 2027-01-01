@@ -94,7 +94,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Every dependency you add is code you now trust and have to keep patched, and many malicious packages slip in disguised as a real name a letter or two off. A one-line note on why a package is there, plus a lockfile that moves with the manifest, lets a reviewer sanity-check the addition and keeps the build reproducible.
   whatGoodLooksLike: A new package arrives with a sentence on what it is for. The manifest and resolution stay consistent with the ecosystem and the repository policy, updating a lockfile when needed rather than requiring one for every edit.

@@ -167,9 +167,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.pull_request", "slack.thread", "docs.document"})
-    void shouldKeepNoResultOfTheErasedWorkWhenAReviewStoresItBesideTheErasure(String kind) {
-        var other = running(kind.equals("slack.thread") ? "scm.pull_request" : "slack.thread");
+    @ValueSource(strings = {ItemKind.GITHUB_PULL_REQUEST, "slack.thread", ItemKind.DOCUMENT})
+    void shouldKeepNoCheckOfTheErasedWorkWhenAReviewStoresItBesideTheErasure(String kind) {
+        var other = running(kind.equals("slack.thread") ? ItemKind.GITHUB_PULL_REQUEST : "slack.thread");
         var current = new AtomicReference<>(running(kind));
         var refused = new AtomicReference<@Nullable RuntimeException>();
 
@@ -200,7 +200,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @ParameterizedTest
     @CsvSource({"REMOVED_HERE, true", "REMOVED_HERE, false", "TOO_OLD, true", "TOO_OLD, false"})
-    void shouldKeepNoResultWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
+    void shouldKeepNoCheckWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
         var review = reviewOfOldThread();
         var kept = running("slack.thread");
         var refused = new AtomicReference<@Nullable RuntimeException>();
@@ -283,7 +283,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 1,
-                hold -> erase(ErasedWork.CODE, hold),
+                hold -> erase(work(ItemKind.GITHUB_PULL_REQUEST), hold),
                 hold -> {
                     inTransaction.set(hold);
                     try {
@@ -361,7 +361,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var held = new CountDownLatch(1);
         var read = new CountDownLatch(1);
         try (var threads = Executors.newFixedThreadPool(2)) {
-            var erasure = threads.submit(() -> erase(ErasedWork.CODE, () -> {
+            var erasure = threads.submit(() -> erase(work(ItemKind.GITHUB_PULL_REQUEST), () -> {
                 held.countDown();
                 // The source goes only after the request has read it.
                 await(read);
@@ -385,7 +385,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     /** A mark holds the review and the check, which the erasure of their document takes first. */
     @Test
-    void shouldLeaveNoMarkWhenAResultIsMarkedBesideTheErasureOfItsDocument() {
+    void shouldLeaveNoMarkWhenACheckIsMarkedBesideTheErasureOfItsDocument() {
         var connection = OutlineTestFixtures.connection(connections, base.workspace());
         var marked = new AtomicReference<>(checkOnADocument(connection));
         var refused = new AtomicReference<@Nullable RuntimeException>();
@@ -537,11 +537,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     private static ErasedWork work(String kind) {
-        return switch (kind) {
-            case "scm.pull_request" -> ErasedWork.CODE;
-            case "docs.document" -> ErasedWork.DOCUMENTS;
-            default -> ErasedWork.THREADS;
-        };
+        return new ErasedWork(kind, null, null, null, null);
     }
 
     private void erase(ErasedWork work, Runnable hold) {

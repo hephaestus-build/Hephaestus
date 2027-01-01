@@ -110,7 +110,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 					24,
 					"export async function finishRetry(job: Job) {\n  await queue.ack(job);\n}",
 				),
-				lineNotes: false,
+				commentAtPlace: false,
 			},
 		],
 		said: [],
@@ -223,7 +223,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 	const nothingOnWork: Reader = {
 		...work,
 		id: "nothing-work",
-		checks: [{ ...repeated, lineNotes: false }],
+		checks: [{ ...repeated, commentAtPlace: false }],
 		said: [
 			{
 				at: "2026-12-28T15:00:00Z",
@@ -291,7 +291,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		37,
 		"function finishNewsletter(job: Job) {\n  if (job.exhausted) return;\n  return queue.schedule(job);\n}",
 	);
-	const placedWork = { ...work, id: "place-work", checks: [{ ...welcome, lineNotes: true }] };
+	const placedWork = { ...work, id: "place-work", checks: [{ ...welcome, commentAtPlace: true }] };
 	const placedPage = {
 		...first,
 		id: "place-page",

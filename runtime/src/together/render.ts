@@ -40,9 +40,20 @@ export function inboxText(inbox: Inbox) {
 		),
 	].join("\n\n");
 }
-function findingText({ practice, severity, statement, why, nextStep, quotes }: Finding) {
+function findingText({
+	practice,
+	commentAtPlace,
+	severity,
+	statement,
+	why,
+	nextStep,
+	quotes,
+}: Finding) {
 	return [
 		`${severity}, practice ${quote(practice)}: ${quote(statement)}`,
+		commentAtPlace
+			? "  Comment at the relevant place if the integration supports it."
+			: "  Comment on the whole item. Omit place.",
 		...(why === undefined ? [] : [`  Why: ${quote(why)}`]),
 		...(nextStep === undefined ? [] : [`  Next step: ${quote(nextStep)}`]),
 		...quotes.map(

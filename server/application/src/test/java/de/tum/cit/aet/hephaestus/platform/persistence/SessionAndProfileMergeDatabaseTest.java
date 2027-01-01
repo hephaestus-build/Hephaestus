@@ -47,13 +47,11 @@ class SessionAndProfileMergeDatabaseTest {
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_session_merge");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
         NativeOrganization.seed(database);
+        NativeOrganization.workspaces(database, 1, 2);
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             RowSweepAdmissionDatabaseFixture.installKey(connection);
             var owner = jdbc(connection);
             owner.execute("""
-                    INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
-                    VALUES (1, 'first-org', 'ORG', 'First', 'first-org', 'ACTIVE'),
-                           (2, 'second-org', 'ORG', 'Second', 'second-org', 'ACTIVE');
                     INSERT INTO account (id, display_name, status) VALUES (11, 'Ada', 'ACTIVE'), (12, 'Bo', 'UNCLAIMED');
                     INSERT INTO session (address, workspace_id, account_id, state)
                     VALUES ('personal:1/12', 1, 12, 'CLOSED'), ('personal:2/12', 2, 12, 'OPEN'),
@@ -123,10 +121,9 @@ class SessionAndProfileMergeDatabaseTest {
     @Test
     void shouldKeepWhatEitherSessionMustStillEndAndBringNothingBackWhenItRunsAgain() throws Exception {
         var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_copies", SEEDED);
+        NativeOrganization.workspaces(database, 3, 4, 5, 6, 7);
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             jdbc(connection).execute("""
-                    INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
-                    SELECT n, 'org-' || n, 'ORG', 'Org', 'org-' || n, 'ACTIVE' FROM generate_series(3, 7) n;
                     INSERT INTO session (address, workspace_id, account_id, copies_gone_from, copies_gone_to,
                         copies_gone_items)
                     VALUES ('personal:3/12', 3, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),

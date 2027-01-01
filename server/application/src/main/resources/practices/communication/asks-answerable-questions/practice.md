@@ -15,7 +15,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A vague question forces the person helping you to stop and ask what you actually mean before they can even start, turning a one-message answer into a slow exchange. A question that carries its own context gets answered on the first reply.
   whatGoodLooksLike: A question that says what you are trying to do, what you already tried, and exactly where it broke, so a teammate can answer it in a single reply without asking you anything first.

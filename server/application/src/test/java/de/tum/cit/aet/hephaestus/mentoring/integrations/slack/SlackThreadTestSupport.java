@@ -169,7 +169,7 @@ public final class SlackThreadTestSupport {
             {"name":"Test practice","reviewOn":{"events":["settled"],"state":{}},
              "appliesWhen":null,"about":"AUTHOR","reads":{"sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
              "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"criteria":"Give a clear answer.",
-             "script":null,"lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
+             "script":null,"commentAtPlace":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
             """), PracticeDefinition.class);
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),

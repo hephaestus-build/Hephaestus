@@ -27,7 +27,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "A wiki that contradicts the code is worse than no wiki: teammates act on documented behaviour that no longer holds, and the drift compounds silently until someone is burned by it."
   whatGoodLooksLike: When a change alters something the team's design or reference doc describes, the same PR brings the doc along, so the wiki keeps telling the truth about the system.

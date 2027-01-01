@@ -31,7 +31,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A reviewer's ask answered with 'later' and nothing else is a promise that evaporates at the merge. Turning a deferred ask into a tracked issue, or getting the reviewer's explicit agreement to drop it, keeps the review's value after the thread is resolved.
   whatGoodLooksLike: Every review ask the author does not address in the change is either turned into an issue the thread links, or explicitly waived by the reviewer; nothing is resolved with a bare 'will do later'.

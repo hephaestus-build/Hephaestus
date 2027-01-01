@@ -58,8 +58,8 @@ public final class PracticeDefinitionMerge {
                         .criteria(),
                 source(PracticeDefinitionField.SCRIPT, current, offered, choices)
                         .script(),
-                source(PracticeDefinitionField.LINE_NOTES, current, offered, choices)
-                        .lineNotes(),
+                source(PracticeDefinitionField.COMMENT_AT_PLACE, current, offered, choices)
+                        .commentAtPlace(),
                 source(PracticeDefinitionField.GUIDANCE, current, offered, choices)
                         .guidance());
     }
@@ -82,7 +82,7 @@ public final class PracticeDefinitionMerge {
             case REVIEWED_BY -> definition.reviewedBy();
             case CRITERIA -> definition.criteria();
             case SCRIPT -> definition.script();
-            case LINE_NOTES -> definition.lineNotes();
+            case COMMENT_AT_PLACE -> definition.commentAtPlace();
             case GUIDANCE -> definition.guidance();
         };
     }

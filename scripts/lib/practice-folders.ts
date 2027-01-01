@@ -42,7 +42,7 @@ const header = z.object({
 	reviewOn: z.object({ events: z.array(z.string()) }),
 	reads,
 	reviewedBy: z.object({ by: z.string() }),
-	lineNotes: z.boolean().default(false),
+	commentAtPlace: z.boolean().default(false),
 	guidance: z
 		.object({
 			whyItMatters: z.string().nullable().default(null),

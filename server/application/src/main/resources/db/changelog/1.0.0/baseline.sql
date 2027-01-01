@@ -636,6 +636,16 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION github.pull_request_keeps_details_erased() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF NEW.authored_text_erased THEN
+        NEW.head_ref_name := NULL;
+        NEW.checks_runs := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
 CREATE FUNCTION github.work_keeps_authored_text_erased() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -803,7 +813,11 @@ CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigge
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN  -- runs after the rule that all work shares: the name decides the order
-    IF NEW.authored_text_erased THEN NEW.head_pipeline := NULL; END IF; RETURN NEW;
+    IF NEW.authored_text_erased THEN
+        NEW.head_pipeline := NULL;
+        NEW.source_branch := NULL;
+    END IF;
+    RETURN NEW;
 END $$;
 
 CREATE FUNCTION gitlab.merge_user_skips_erased_user() RETURNS trigger
@@ -1919,8 +1933,7 @@ CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bi
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws
-        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds OR
-             (kinds IN ('scm.', 'docs.', 'chat.') AND starts_with(c.dependencies->>'kind',kinds)))
+        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
         AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
@@ -2450,6 +2463,9 @@ BEGIN
      AND to_jsonb(NEW)-'actor_account_id'-'reason'-'note' IS NOT DISTINCT FROM to_jsonb(OLD)-'actor_account_id'-'reason'-'note'
      AND (NEW.reason IS NOT DISTINCT FROM OLD.reason OR (OLD.reason IS NOT NULL AND NEW.reason='Erased administrator text'))
      AND (NEW.note IS NULL OR NEW.note IS NOT DISTINCT FROM OLD.note) THEN RETURN NEW; END IF;
+ ELSIF TG_TABLE_NAME='feedback_response' THEN
+  IF OLD.comment IS NOT NULL AND NEW.comment='[erased]'
+     AND to_jsonb(NEW)-'comment' IS NOT DISTINCT FROM to_jsonb(OLD)-'comment' THEN RETURN NEW; END IF;
  END IF;
  RAISE EXCEPTION 'feedback history is append-only' USING ERRCODE='55000';
 END $$;
@@ -3593,9 +3609,9 @@ DECLARE
 BEGIN
   IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
     'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] THEN RETURN false; END IF;
   IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
   IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
     OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
     OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
@@ -3691,7 +3707,7 @@ BEGIN
       WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
   IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
     OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
-  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'commentAtPlace')<>'boolean' THEN RETURN false; END IF;
   IF jsonb_typeof(d->'guidance')<>'object'
     OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
     OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb
@@ -4118,6 +4134,7 @@ CREATE TABLE public.connection (
     CONSTRAINT ck_connection_kind CHECK ((((kind)::text COLLATE "C") ~ '^[A-Z][A-Z0-9_]{0,15}$'::text)),
     CONSTRAINT ck_connection_origin CHECK (
 CASE
+    WHEN kind='FIGMA' THEN origin IS NOT DISTINCT FROM 'https://www.figma.com'
     WHEN ((kind)::text = 'SLACK'::text) THEN (NOT ((origin)::text IS DISTINCT FROM 'https://slack.com'::text))
     ELSE (((origin IS NULL) = (server_url IS NULL)) AND (((kind)::text <> 'OUTLINE'::text) OR ((state)::text <> 'ACTIVE'::text) OR (origin IS NOT NULL)))
 END),
@@ -10699,6 +10716,13 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_closer_sk
 CREATE TRIGGER trg_pull_request_keeps_authored_text_erased BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON github.pull_request FOR EACH ROW EXECUTE FUNCTION github.work_keeps_authored_text_erased();
 
 ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_authored_text_erased;
+
+-- PostgreSQL runs the shared authored text guard before this guard in name order.
+CREATE TRIGGER trg_pull_request_keeps_details_erased BEFORE INSERT OR UPDATE ON github.pull_request
+    FOR EACH ROW EXECUTE FUNCTION github.pull_request_keeps_details_erased();
+ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_details_erased;
+REVOKE ALL ON FUNCTION github.pull_request_keeps_details_erased() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.pull_request_keeps_details_erased() TO hephaestus_app;
 
 CREATE TRIGGER trg_pull_request_merger_skips_erased_user BEFORE INSERT OR UPDATE OF merged_by_id ON github.pull_request FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
 

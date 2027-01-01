@@ -19,7 +19,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Without a clear line for 'done', nobody can tell when the work is finished, including the person doing it. A checkable outcome turns 'improve performance' from an open-ended wish into a task someone can actually complete.
   whatGoodLooksLike: A short acceptance checklist a maintainer can tick off when the work is truly finished, such as 'export downloads a valid CSV' and 'an empty result shows a friendly message', rather than a vague hope of improvement.

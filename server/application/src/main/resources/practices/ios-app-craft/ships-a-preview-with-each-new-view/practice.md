@@ -24,7 +24,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A SwiftUI view without a preview is a screen nobody can see without running the whole app to it, and the first thing the next person deletes when it breaks. A preview with representative data is the cheapest verification a view can have, and the way a reviewer sees what changed.
   whatGoodLooksLike: The new screens and presentation a change adds can be seen in a `#Preview` with representative sample data — including an empty, loading or error state when they have one — so they can be checked without launching the app.
