@@ -2,14 +2,14 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Ask questions a teammate can answer",
-	inputs: ["discussion", "targets"],
+	inputs: ["messages", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["discussion"] as const;
+	const scopes = ["messages"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {

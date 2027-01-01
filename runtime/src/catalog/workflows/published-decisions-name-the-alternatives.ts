@@ -2,14 +2,14 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Say what else you considered",
-	inputs: ["document", "targets"],
+	inputs: ["body", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["document"] as const;
+	const scopes = ["body"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -75,7 +75,7 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const pages = parts.filter(({ page }) => page.path === "item/document.md");
+		const pages = parts.filter(({ page }) => page.path === "text");
 		if (pages.length === 0 || (parts.length > 1 && focus.length === 0)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}

@@ -2,11 +2,11 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Merge only after someone else approved",
-	inputs: ["record", "decisions", "targets"],
+	inputs: ["description", "reviews", "targets"],
 	roles: {},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["record", "decisions"] as const;
+	const scopes = ["description", "reviews"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -41,11 +41,18 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const record = evidence[0]?.pages[0];
-		const change = parse(record?.text ?? "");
-		if (!record || !change || typeof change.state !== "string") {
+		const description = evidence
+			.filter((r) => r.receipt.scope === "description")
+			.flatMap((r) => r.pages);
+		const record = description.find((p) => p.path === "state");
+		if (!record || !["OPEN", "OPENED", "CLOSED", "MERGED", "LOCKED"].includes(record.text)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
+		const change = {
+			state: record.text,
+			mergedAt: description.find((p) => p.path === "mergedAt")?.text,
+			mergedByAuthor: description.find((p) => p.path === "mergedByAuthor")?.text === "true",
+		};
 		if (change.state !== "MERGED") {
 			const summary = "The change has not merged.";
 			return {
@@ -57,23 +64,15 @@ export default (async (kit) => {
 				},
 			};
 		}
-		const pages = evidence.filter((r) => r.receipt.scope === "decisions").flatMap((r) => r.pages);
-		const [history, ...more] = pages.filter(({ path }) => path.startsWith("item/decisions"));
-		const lists = [history, ...more].map((page) => parse(page?.text ?? ""));
-		const rows = lists.flatMap((list) =>
-			Array.isArray(list?.decisions) ? (list.decisions as unknown[]) : [undefined],
-		);
-		if (!history || !rows.every(validDecision)) {
-			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-		}
-		const quotes = [cite(record), cite(history), ...more.map(cite)] as const;
-
-		return decide(
-			change,
-			rows,
-			lists.every((list) => list?.decisionHistoryComplete === true),
-			quotes,
-		);
+		const pages = evidence.filter((r) => r.receipt.scope === "reviews").flatMap((r) => r.pages);
+		const rows: unknown[] = members(pages);
+		if (!rows.every(validDecision)) return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+		const quotes = [
+			cite(record),
+			...description.filter((p) => p.path === "mergedAt" || p.path === "mergedByAuthor").map(cite),
+			...pages.map(cite),
+		] as const;
+		return decide(change, rows, quotes);
 	});
 }) satisfies Workflow;
 function cite({ source, revision, from, to, text }: Page): Quote {
@@ -82,13 +81,23 @@ function cite({ source, revision, from, to, text }: Page): Quote {
 function object(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function parse(text: string) {
-	try {
-		const value: unknown = JSON.parse(text);
-		return object(value) ? value : undefined;
-	} catch {
-		return null;
-	}
+function members(pages: Page[]) {
+	const groups = Map.groupBy(pages, (p) => p.path.slice(0, p.path.lastIndexOf(":")));
+	return [...groups.values()].map((group) =>
+		Object.fromEntries(
+			group.map((page) => {
+				const key = page.path.slice(page.path.lastIndexOf(":") + 1);
+				const value = ["bot", "byAuthor", "dismissed"].includes(key)
+					? page.text === "true"
+						? true
+						: page.text === "false"
+							? false
+							: undefined
+					: page.text;
+				return [key, value] as const;
+			}),
+		),
+	);
 }
 
 interface Decision {
@@ -187,19 +196,18 @@ function standing(decisions: Decision[], mergeTime: number) {
 	};
 }
 
-function decide(
-	change: Record<string, unknown>,
-	rows: Decision[],
-	complete: boolean,
-	quotes: Quotes,
-): Answer {
+function decide(change: Record<string, unknown>, rows: Decision[], quotes: Quotes): Answer {
 	const { mergedAt, mergedByAuthor } = change;
 	const mergeTime = typeof mergedAt === "string" ? Date.parse(mergedAt) : Number.NaN;
 	if (!Number.isFinite(mergeTime)) {
 		return undecided(quotes);
 	}
 	const decisions = rows.filter((d) => !d.bot && d.byAuthor !== true);
-	if (decisions.some((d) => d.byAuthor === undefined && decisive.has(d.state))) {
+	if (
+		decisions.some(
+			(d) => (d.byAuthor === undefined || d.dismissed === undefined) && decisive.has(d.state),
+		)
+	) {
 		return undecided(quotes);
 	}
 	const people = Map.groupBy(
@@ -230,7 +238,7 @@ function decide(
 			},
 		};
 	}
-	if (mayBlock || !complete || unassigned.length > 0 || states.some((s) => s.unknown)) {
+	if (mayBlock || unassigned.length > 0 || states.some((s) => s.unknown)) {
 		return undecided(quotes);
 	}
 	return problem(

@@ -23,7 +23,7 @@ export default (async (kit) =>
 	kit.each("targets", kit.targets, async (target): Promise<Answer> => {
 		const evidence: Read[] = [];
 		const { required, key } = target.practice;
-		const scopes = new Set(required.length === 0 ? (["record"] as const) : required);
+		const scopes = new Set(required.length === 0 ? (["description"] as const) : required);
 		const overview = [
 			"scope-one-reviewable-change",
 			"ships-tests-with-the-change",
@@ -31,35 +31,49 @@ export default (async (kit) =>
 			"excludes-generated-and-build-artifacts",
 		].includes(key);
 		if (overview) {
-			scopes.add("record");
+			scopes.add("description");
 		}
+		if (key === "ready-and-traceable-handoff") scopes.add("closes");
 		for (const scope of scopes) {
+			if (scope === "repository") continue;
 			let cursor: string | undefined;
 			const seen = new Set<string>();
 			for (;;) {
-				const part = await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
+				const part =
+					scope === "closes" || scope === "mentions"
+						? await kit.follow({
+								item: kit.pin.work,
+								part: "description",
+								relation: scope,
+								...at(cursor),
+							})
+						: await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
 				evidence.push(part);
+				if (part.result.state === "candidates") {
+					for (const link of part.result.items) {
+						if (!link.version) return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+						const opened = await kit.open({
+							item: link.item,
+							part: link.part,
+							member: link.member,
+							version: link.version,
+						});
+						evidence.push(opened);
+						if (opened.receipt.status !== "complete")
+							return { kind: "partial", missing: opened.receipt.omitted };
+					}
+				}
 				if (part.receipt.status === "complete") {
 					break;
 				}
 				cursor = part.receipt.cursor;
 				// An oversized match can be omitted even when a later page is available.
-				if (lost(part) || ended(cursor, seen)) {
+				if ((part.result.state !== "candidates" && lost(part)) || ended(cursor, seen)) {
 					return { kind: "partial", missing: part.receipt.omitted };
 				}
 			}
 		}
 		const commits = withdrawLongCommits(evidence);
-		if (key === "ready-and-traceable-handoff") {
-			const references = await kit.follow({
-				item: kit.pin.work,
-				part: "record",
-				relation: "issues",
-			});
-			if (emptySearch(references)) {
-				evidence.push(references);
-			}
-		}
 		const names = scopes.has("repository") ? changedNames(evidence) : [];
 		const matches = await repositoryUses(kit, evidence, names);
 		const question =
@@ -140,7 +154,7 @@ function fits(evidence: Read[], apart: boolean) {
 	return (
 		!apart &&
 		evidence.every(({ receipt }) =>
-			["record", "commits", "change", "issues"].includes(receipt.scope),
+			["description", "commits", "change", "closes"].includes(receipt.scope),
 		)
 	);
 }
@@ -491,8 +505,4 @@ function plan(evidence: Read[], target: Target, overview: boolean) {
 		selected = select(evidence, eligible);
 	}
 	return { selected, context, parts: [], skipped };
-}
-
-function emptySearch(result: Read) {
-	return result.receipt.status === "complete" && result.receipt.matches === 0;
 }
