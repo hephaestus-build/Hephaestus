@@ -62,7 +62,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
 
     @NamedInterface(name = "spi", propagate = false)
     public interface Read<T, P, A extends AccessParameters>
-            extends IntegrationSync<T, P>, ItemReads.Source<ItemContent, ItemContent, A>, ItemContent.Links {
+            extends IntegrationSync<T, P>, ItemReads.Source<ItemContent, ItemContent, A>, ItemContent.Links<A> {
         ItemParts<A> parts();
 
         /** Empty when access or the item is gone. Check the native audience and conversation before sending. */

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
@@ -54,8 +54,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentEventRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -64,12 +66,12 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -84,6 +86,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -97,8 +100,8 @@ import reactor.core.publisher.Mono;
  *
  * <p>{@link OutlineMirrorWriter}, {@link OutlineMirrorTransactions} and {@link OutlineMirrorRetentionService}
  * are the real production objects over mocked repositories, so the load-or-create + mutate + save +
- * retry-in-a-fresh-transaction shape is under test rather than stubbed — and so the tombstone, sweep and
- * eviction assertions below still run through the erasure code that ships, not a stub of it. The
+ * retry-in-a-fresh-transaction shape is under test rather than stubbed — and so the tombstone and sweep
+ * assertions below still run through the erasure code that ships, not a stub of it. The
  * {@code @Transactional} boundaries themselves need a container and are pinned by
  * {@code OutlineDocumentSyncIntegrationTest}.
  */
@@ -138,7 +141,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
-    private OutlineRosterIdentityResolver people;
+    private OutlineAuthors people;
 
     @Mock
     private OutlineDocumentErasure erasure;
@@ -149,38 +152,34 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service(int exportBudget) {
-        return service(exportBudget, 200);
-    }
-
-    private OutlineDocumentSyncService service(int exportBudget, int cacheMaxSizeMb) {
-        OutlineProperties properties = properties(exportBudget, cacheMaxSizeMb);
+        var properties = new OutlineProperties(new OutlineProperties.Sync(exportBudget), Duration.ofDays(30));
         // Every collection these tests write into is registered.
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString(), eq(false)))
                 .thenReturn(Optional.of(1L));
         var access = access();
         OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
-        OutlineMirrorRetentionService retention =
-                new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties);
+        OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
+        var content = Mockito.spy(OutlineClientFixture.content(access, outlineApiClient));
+        lenient()
+                .doReturn(Optional.of(new OutlineContent.CollectionAccess(List.of(), List.of())))
+                .when(content)
+                .collectionAccess(any(), anyString(), any());
+        lenient().doReturn(List.of()).when(content).listDocumentUsers(any(), anyString(), any(), any());
+        var memberships = mock(OutlineMembershipSync.class);
+        lenient().when(memberships.store(any(), any(), any(), any(), any())).thenReturn(Optional.of(Set.of()));
         return new OutlineDocumentSyncService(
                 OutlineClientFixture.sources(access),
-                OutlineClientFixture.content(access, outlineApiClient),
-                new OutlineDeletionSweep(
-                        OutlineClientFixture.content(access, outlineApiClient), collectionRepository, retention),
+                content,
+                new OutlineDeletionSweep(content, collectionRepository, retention),
                 documentRepository,
                 collectionRepository,
                 properties,
                 mirrorWriter,
                 retention,
                 mock(OutlineDocumentEventRecorder.class),
-                mock(OutlineReaderSync.class));
-    }
-
-    private static OutlineProperties properties(int exportBudget, int cacheMaxSizeMb) {
-        return new OutlineProperties(
-                new OutlineProperties.Sync(exportBudget),
-                new OutlineProperties.Cache(cacheMaxSizeMb),
-                Duration.ofDays(30));
+                mock(OutlineDocumentAccessSync.class),
+                memberships);
     }
 
     private OutlineConnectionResolver access() {
@@ -194,7 +193,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private OutlineMirrorWriter mirrorWriter(OutlineConnectionResolver access) {
         lenient()
                 .when(collectionRepository.shareForWrite(WORKSPACE, CONNECTION, COLLECTION_ID, true))
-                .thenAnswer(call -> collection.getState() == MirrorState.DELETED ? Optional.of(1L) : Optional.empty());
+                .thenAnswer(call -> collection.getState() == MirrorState.DELETED
+                        ? Optional.of(collection.getId())
+                        : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 OutlineClientFixture.sources(access),
                 locks,
@@ -203,7 +204,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 collectionRepository,
                 people,
                 erasure,
-                inbox));
+                inbox,
+                mock(OutlineMembershipRepository.class)));
     }
 
     @BeforeEach
@@ -226,8 +228,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
-        lenient().when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(0L);
-        lenient().when(documentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient()
+                .when(documentRepository.saveAndFlush(any(OutlineDocument.class)))
+                .thenAnswer(inv -> {
+                    OutlineDocument row = inv.getArgument(0);
+                    if (row.getId() == null) row.setId(mirrorIds.incrementAndGet());
+                    return row;
+                });
         lenient().when(collectionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         collection = new OutlineCollection();
@@ -469,9 +476,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(List.of());
         var sync = service(10);
         if (waitingPass) {
-            when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                            WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
-                    .thenReturn(List.of(collection));
             sync.syncPendingCollections(REF, null);
         } else {
             sync.syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
@@ -516,7 +520,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(List.of());
         when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
-        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-tree"))
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
                 .thenReturn(Optional.of(OutlineClientModels.document(
                         "doc-tree",
                         "/doc/doc-tree",
@@ -535,23 +539,386 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         verify(documentRepository).saveAndFlush(argThat(d -> {
-            List<String> collaborators = d.getCollaboratorSubjects();
-            // The listed people reach the write, which admits them.
+            var collaborators = d.getCollaboratorSubjects();
             return "doc-tree".equals(d.getDocumentId())
+                    && T2.equals(d.getOutlineUpdatedAt())
                     && "# team words".equals(d.getBodyMarkdown())
-                    && collaborators != null
                     && collaborators.contains("collaborator");
         }));
+    }
+
+    private void listTreeOnlyNode() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                .thenReturn(List.of());
+        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"tree,false", "tree,true", "list,false", "archive,true"})
+    void shouldSkipExportWhenOutlineReportsADraftOrDeletion(String source, boolean deleted) {
+        reportDocument(
+                source,
+                OutlineClientModels.document(
+                        "doc-tree", deleted ? COLLECTION_ID : null, deleted ? T1 : null, deleted ? T2 : null));
+
+        reconcile();
+
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+        verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    private void reportDocument(String source, OutlineDocumentModel document) {
+        if (source.equals("tree")) {
+            listTreeOnlyNode();
+            when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                    .thenReturn(Optional.of(document));
+        } else if (source.equals("list")) {
+            when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                    .thenReturn(List.of(document));
+        } else {
+            when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                    .thenReturn(List.of(document));
+        }
+    }
+
+    @Test
+    void shouldClearThePreviousCopyWhenTheTreeStillShowsADraft() {
+        var previous = mirrored("doc-tree");
+        previous.setBodyMarkdown("previous body");
+        previous.setOutlineUpdatedAt(T1);
+        inMirror(previous);
+        reportDocument("tree", OutlineClientModels.document("doc-tree", null, null, null));
+
+        reconcile();
+
+        assertThat(previous.isDeleted()).isTrue();
+        assertThat(previous.getBodyMarkdown()).isNull();
+        verify(erasure).deletedInOutline(WORKSPACE, previous.getId());
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+    }
+
+    @Test
+    void shouldContinueAfterARefusedTreeDocumentAndClearItsDatedCopyAtTheEnd() {
+        var previous = mirrored("doc-tree");
+        previous.setBodyMarkdown("previous body");
+        previous.setOutlineUpdatedAt(T1);
+        inMirror(previous);
+        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(
+                        OutlineClientModels.node("doc-tree", "Hidden", "/doc/doc-tree", List.of()),
+                        OutlineClientModels.node("later", "Later", "/doc/later", List.of())));
+        var client = OutlineClientFixture.client(
+                request -> Mono.just(ClientResponse.create(HttpStatus.FORBIDDEN)
+                        .header("Content-Type", "application/json")
+                        .body("{\"error\":\"authorization_error\"}")
+                        .build()),
+                SERVER_URL);
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-tree"))
+                .thenAnswer(call -> client.getDocumentInfo(SERVER_URL, "token", "doc-tree"));
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenCallRealMethod();
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "later"))
+                .thenReturn(Optional.of(meta("later", T2)));
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "later")).thenReturn("later body");
+        when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                .thenAnswer(call -> {
+                    assertThat(previous.isDeleted()).isFalse();
+                    return List.of(archivedMeta("archive", T1, T2));
+                });
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "archive")).thenReturn("archive body");
+
+        reconcile();
+
+        assertThat(collection.getLastSyncError()).isNull();
+        verify(outlineApiClient).exportDocument(SERVER_URL, "token", "later");
+        verify(outlineApiClient).exportDocument(SERVER_URL, "token", "archive");
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+        assertThat(previous.isDeleted()).isTrue();
+        verify(erasure).deletedInOutline(WORKSPACE, previous.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepAnUnreadableTreeNodeUntilACompleteReconciliation(boolean initial) {
+        var previous = vanished("doc-tree");
+        listTreeOnlyNode();
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.empty());
+        if (!initial) {
+            when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                    .thenThrow(new OutlineApiException("Archive unavailable"));
+        }
+
+        service(10)
+                .syncWorkspace(
+                        REF, null, initial ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION, EventSteps.untracked());
+
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# body");
+        verifyNoInteractions(erasure);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldKeepAnUnreadableTreeNodeListedByAnotherCollection(boolean treeFirst, boolean exportFails) {
+        var source = registerSecondCollection();
+        if (treeFirst) {
+            when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
+                    .thenReturn(List.of(source, collection));
+        }
+        var previous = mirrored("doc-tree");
+        previous.setBodyMarkdown("moved");
+        previous.setCollectionId(COLLECTION_ID_B);
+        inMirror(previous);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                .thenReturn(List.of(meta("doc-tree", T2)));
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
+                .thenReturn(List.of());
+        var export = when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-tree"));
+        if (exportFails) export.thenThrow(new OutlineApiException("Export failed"));
+        else export.thenReturn("new body");
+        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Moved", "/doc/doc-tree", List.of())));
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.empty());
+
+        reconcile();
+
+        assertThat(previous.getBodyMarkdown()).isEqualTo(exportFails ? "moved" : "new body");
+        verifyNoInteractions(erasure);
+        assertThat(source.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheMoveWhenTheDestinationListsItButItsTreeFails(boolean inTree) {
+        var destination = registerSecondCollection();
+        var previous = vanished("doc-tree");
+        if (inTree) {
+            listTreeOnlyNode();
+        } else {
+            // The source sweeps a vanished row immediately. Only the earlier listing can protect it.
+            when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
+                    .thenReturn(List.of(destination, collection));
+        }
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
+                .thenReturn(List.of(OutlineClientModels.document("doc-tree", COLLECTION_ID_B, T2, null)));
+        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenThrow(new OutlineApiException("Tree unavailable"));
+
+        reconcile();
+
+        assertThat(destination.getLastSyncError()).isNotNull();
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# body");
+        if (!inTree) verify(outlineApiClient, never()).findReadableDocument(SERVER_URL, "token", "doc-tree");
+        verifyNoInteractions(erasure);
+    }
+
+    @Test
+    void shouldKeepTheMoveWhenAWaitingPassSkipsTheDestinationAfterCancellation() {
+        var destination = registerSecondCollection();
+        destination.setSyncStatus(SyncStatus.COMPLETE);
+        var previous = vanished("doc-tree");
+        listTreeOnlyNode();
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB))
+                .thenReturn(List.of(OutlineClientModels.document("doc-tree", COLLECTION_ID_B, T2, null)));
+        var cancelled = new AtomicBoolean();
+        var job = mock(SyncExecutionHandle.class);
+        when(job.isCancellationRequested()).thenAnswer(call -> cancelled.get());
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-tree")).thenAnswer(call -> {
+            cancelled.set(true);
+            throw new OutlineApiException("Export failed");
+        });
+        var sync = service(10);
+        sync.syncWorkspace(REF, job, SyncJobType.RECONCILIATION, EventSteps.untracked());
+
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(destination.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        sync.syncPendingCollections(REF, null);
+
+        verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB);
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verifyNoInteractions(erasure);
+    }
+
+    @Test
+    void shouldKeepTheCopyWhenTheJobAlreadyReadTheOtherCollection() {
+        var other = registerSecondCollection();
+        other.setDocumentsSyncedAt(T2);
+        other.setSyncStatus(SyncStatus.COMPLETE);
+        var previous = vanished("doc-tree");
+        listTreeOnlyNode();
+        var job = mock(SyncExecutionHandle.class);
+        when(job.startedAt()).thenReturn(T1);
+
+        service(10).syncWorkspace(REF, job, SyncJobType.RECONCILIATION, EventSteps.untracked());
+
+        verify(outlineApiClient, never()).listDocuments(SERVER_URL, "token", COLLECTION_ID_B, LimitWaits.JOB);
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verifyNoInteractions(erasure);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cancel", "limit", "outage", "grant"})
+    void shouldLeaveTheCollectionPendingWhenTreeConfirmationStops(String reason) {
+        var previous = vanished("doc-tree");
+        collection.setSyncStatus(SyncStatus.COMPLETE);
+        listTreeOnlyNode();
+        var handle = mock(SyncExecutionHandle.class);
+        when(handle.isCancellationRequested())
+                .thenAnswer(call -> reason.equals("cancel") && collection.getSyncStatus() == SyncStatus.PENDING);
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.empty())
+                .thenAnswer(call -> {
+                    if (reason.equals("limit"))
+                        throw new ThrottleException(Instant.now().plusSeconds(600));
+                    if (reason.equals("outage")) throw new OutlineApiException("Unavailable");
+                    workspaces.disconnect(WORKSPACE);
+                    when(locks.share(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
+                            .thenReturn(false);
+                    return Optional.empty();
+                });
+
+        service(10).syncWorkspace(REF, handle, SyncJobType.RECONCILIATION, EventSteps.untracked());
+
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(collection.getDocumentsSyncedAt()).isNull();
+        verifyNoInteractions(erasure);
+    }
+
+    @Test
+    void shouldRetryTreeConfirmationInAPendingSyncAndCompleteOnlyOnce() {
+        var previous = vanished("doc-tree");
+        listTreeOnlyNode();
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.empty());
+        when(documentRepository.saveAndFlush(any()))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, previous.getId()))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, previous.getId()))
+                .thenAnswer(call -> call.getArgument(0));
+        var handle = mock(SyncExecutionHandle.class);
+
+        service(10).syncPendingCollections(REF, handle);
+
+        verify(documentRepository, times(3)).saveAndFlush(previous);
+        verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB);
+        verify(handle).progress(eq(1), eq(1), any());
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(previous.isDeleted()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCheckTheTimeOfADraftButNotOfAMoveWhenTheSweepReadsTheNodeAgain(boolean moved) {
+        var previous = mirrored("doc-tree");
+        previous.setBodyMarkdown("newer publication");
+        previous.setOutlineUpdatedAt(T2);
+        inMirror(previous);
+        listTreeOnlyNode();
+        var current = mock(OutlineDocumentModel.class);
+        when(current.getId()).thenReturn("doc-tree");
+        when(current.getUpdatedAt()).thenReturn(T1);
+        if (moved) {
+            when(current.getPublishedAt()).thenReturn(T1);
+            when(current.getCollectionId()).thenReturn("not-mirrored");
+        }
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(current));
+
+        reconcile();
+
+        verify(outlineApiClient, times(2)).findReadableDocument(SERVER_URL, "token", "doc-tree");
+        assertThat(previous.isDeleted()).isEqualTo(moved);
+        if (!moved) {
+            assertThat(previous.getBodyMarkdown()).isEqualTo("newer publication");
+            verifyNoInteractions(erasure);
+        }
+    }
+
+    @Test
+    void shouldKeepANewerPublicationWhenTheDeletionHasOnlyADeletionTime() {
+        var previous = mirrored("doc-tree");
+        previous.setBodyMarkdown("published again");
+        previous.setOutlineUpdatedAt(T2);
+        inMirror(previous);
+        reportDocument("list", OutlineClientModels.document("doc-tree", COLLECTION_ID, T1, T1));
+
+        reconcile();
+
+        assertThat(previous.getBodyMarkdown()).isEqualTo("published again");
+        verifyNoInteractions(erasure);
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"list,false", "list,true", "archive,false", "archive,true"})
+    void shouldConfirmAnUndatedListingBeforeClearingADatedCopy(String source, boolean confirmed) {
+        var previous = mirrored("doc-tree");
+        previous.setBodyMarkdown("published body");
+        previous.setOutlineUpdatedAt(T2);
+        inMirror(previous);
+        var draft = OutlineClientModels.document("doc-tree", null, null, null);
+        reportDocument(source, draft);
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(confirmed ? Optional.of(draft) : Optional.empty());
+
+        reconcile();
+
+        verify(outlineApiClient).findReadableDocument(SERVER_URL, "token", "doc-tree");
+        assertThat(previous.isDeleted()).isEqualTo(confirmed);
+        if (!confirmed) verifyNoInteractions(erasure);
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheCopyPublishedWhileTheTreeNodeWasRead(boolean hidden) {
+        var previous = vanished("doc-tree");
+        listTreeOnlyNode();
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenAnswer(call -> {
+                    previous.setVersion(2L);
+                    previous.setOutlineUpdatedAt(T2);
+                    previous.setBodyMarkdown("published again");
+                    return hidden
+                            ? Optional.empty()
+                            : Optional.of(OutlineClientModels.document("doc-tree", null, null, null));
+                });
+
+        reconcile();
+
+        assertThat(previous.getBodyMarkdown()).isEqualTo("published again");
+        verifyNoInteractions(erasure);
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+    }
+
+    @Test
+    void shouldKeepThePreviousCopyWhenTheTreeReadCannotBeConfirmed() {
+        var previous = vanished("doc-tree");
+        listTreeOnlyNode();
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenThrow(new OutlineApiException("Outline is down"));
+
+        reconcile();
+
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# body");
+        assertThat(collection.getLastSyncError()).isNotNull();
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+        verify(documentRepository, never()).saveAndFlush(any());
     }
 
     /** A tree-only node whose authorship cannot be read is skipped in this pass: no body without its people. */
     @Test
     void treeOnlyNode_withoutReadableAuthorship_isNotWritten() {
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(List.of());
-        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
-                .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
-        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-tree")).thenReturn(Optional.empty());
+        listTreeOnlyNode();
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.empty());
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
@@ -584,10 +951,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         verify(documentRepository).saveAndFlush(argThat(d -> {
-            List<String> collaborators = d.getCollaboratorSubjects();
+            var collaborators = d.getCollaboratorSubjects();
             return "doc-archived".equals(d.getDocumentId())
                     && "# archived words".equals(d.getBodyMarkdown())
-                    && collaborators != null
                     && collaborators.contains("collaborator");
         }));
     }
@@ -1257,6 +1623,22 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
     }
 
+    @Test
+    void losingMembershipInvalidatesTheListingBeforeARateLimit() {
+        collection.recordAccess(collection.selection(), T1, "read");
+        var previous = collection.selection();
+        var limited = new ThrottleException(Instant.now().plusSeconds(60));
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
+                .thenThrow(limited);
+
+        assertThatThrownBy(() -> service(10).refreshAccess(REF, EventSteps.untracked()))
+                .isSameAs(limited);
+
+        assertThat(collection.getReadersSyncedAt()).isNull();
+        assertThat(collection.selection().generation()).isGreaterThan(previous.generation());
+        assertThat(collection.confirmAccess(previous, 1, 1)).isFalse();
+    }
+
     /** A delivery that names no document reads the whole workspace. It holds a worker of the inbox, so it never sleeps. */
     @Test
     void shouldGiveALimitedDeliveryBackToTheInboxWhenItNamesNoDocument() {
@@ -1418,17 +1800,16 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void applyDeletion(Resource type, String id, @Nullable Instant at) {
-        new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200))
+        new OutlineMirrorRetentionService(mirrorWriter(access()))
                 .applyDeletion(new Removal(REF.grant().connection(), type, id, at), EventSteps.untracked());
     }
 
     @Test
-    void export_capturesTimestampsAndCollaborators_andClearsTheEvictionMarker() {
-        OutlineDocument evicted = mirrored("doc-1");
-        evicted.setContentHash("stale-hash"); // an evicted row keeps its hash…
-        evicted.setOutlineUpdatedAt(T1);
-        evicted.setBodyEvictedAt(T1); // …and carries the eviction marker
-        inMirror(evicted);
+    void export_capturesTimestampsAndCollaborators() {
+        OutlineDocument previous = mirrored("doc-1");
+        previous.setContentHash("stale-hash");
+        previous.setOutlineUpdatedAt(T1);
+        inMirror(previous);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
                 .thenReturn(List.of(OutlineClientModels.document(
                         "doc-1",
@@ -1447,35 +1828,19 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
-        assertThat(evicted.getBodyMarkdown()).isEqualTo("# fresh");
-        assertThat(evicted.getBodyEvictedAt()).isNull(); // the body is back — the marker must go
-        assertThat(evicted.getOutlineCreatedAt()).isEqualTo(T1);
-        assertThat(evicted.getOutlineUpdatedAt()).isEqualTo(T2);
-        assertThat(evicted.getCollaboratorSubjects()).containsExactly("user-1", "user-2", "user-3");
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# fresh");
+        assertThat(previous.getOutlineCreatedAt()).isEqualTo(T1);
+        assertThat(previous.getOutlineUpdatedAt()).isEqualTo(T2);
+        assertThat(previous.getCollaboratorSubjects()).containsExactlyInAnyOrder("user-1", "user-2", "user-3");
     }
 
     @Test
-    void evictedButUnmodifiedDocument_isNotReExported_theRetainedHashHoldsTheCap() {
-        OutlineDocument evicted = mirrored("doc-1");
-        evicted.setContentHash("kept-hash");
-        evicted.setOutlineUpdatedAt(T1);
-        evicted.setBodyEvictedAt(T1);
-        inMirror(evicted);
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(
-                        List.of(meta("doc-1", T1)) // upstream unchanged
-                        );
-
-        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
-
-        // No thrash loop: the unchanged fast path holds because eviction kept the hash.
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
-        assertThat(evicted.getBodyEvictedAt()).isEqualTo(T1);
-    }
-
-    @Test
-    void tombstone_clearsCollaboratorSubjectsAlongsideAuthors() {
+    void deletionRemovesTextAndAttribution() {
         OutlineDocument row = mirrored("doc-1");
+        row.setTitle("Private title");
+        row.setSlug("private-title");
+        row.setCollectionSlug("private-collection");
+        row.setParentDocumentId("parent");
         row.setBodyMarkdown("# body");
         row.setContentHash("hash");
         row.setCollaboratorSubjects(List.of("user-1", "user-3"));
@@ -1484,84 +1849,45 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         service(10).refreshDocument(REF, "documents.delete", "doc-1", UNDATED, EventSteps.untracked());
 
         assertThat(row.isDeleted()).isTrue();
+        assertThat(row.getTitle()).isNull();
+        assertThat(row.getSlug()).isNull();
+        assertThat(row.getCollectionSlug()).isNull();
+        assertThat(row.getParentDocumentId()).isNull();
         assertThat(row.getBodyMarkdown()).isNull();
         assertThat(row.getContentHash()).isNull();
-        assertThat(row.getCollaboratorSubjects()).isNull();
+        assertThat(row.getCollaboratorSubjects()).isEmpty();
     }
 
     @Test
-    void syncPendingCollections_enforcesTheSizeCapAfterThePass() {
-        when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                        WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
-                .thenReturn(List.of(collection));
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(List.of(meta("doc-1", T2)));
-        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
-        // Cap of 0 MB with a non-empty mirror → the eviction path must run.
-        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
-        when(documentRepository.findEvictionCandidates(WORKSPACE, 1000))
-                .thenReturn(List.of(new Object[][] {{11L, 1_000L}}));
+    void onlyANewerDocumentCanReplaceADeletion() {
+        var row = mirrored("doc-1");
+        row.setOutlineUpdatedAt(T1);
+        row.setDeletedAt(T2);
+        inMirror(row);
+        var writer = mirrorWriter(access());
+        writer.upsertDocument(REF, "doc-1", T1, doc -> doc.setTitle("stale"), EventSteps.untracked());
+        assertThat(row.getTitle()).isNull();
+        verify(documentRepository, never()).saveAndFlush(any());
 
-        service(10, 0).syncPendingCollections(REF, null);
-
-        verify(documentRepository).evictBodies(WORKSPACE, List.of(11L));
+        when(collectionRepository.shareForWrite(WORKSPACE, CONNECTION, COLLECTION_ID, false))
+                .thenReturn(Optional.of(1L));
+        writer.upsertDocument(REF, "doc-1", T2, doc -> doc.setTitle("restored"), EventSteps.untracked());
+        assertThat(row.getTitle()).isEqualTo("restored");
     }
 
     @Test
-    void shouldStopEvictionAndPruningIfTheGrantChangesAfterSelectingCandidates() {
-        when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
-                .thenReturn(List.of());
-        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
-        when(documentRepository.findEvictionCandidates(WORKSPACE, 1000)).thenAnswer(invocation -> {
-            when(locks.share(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
-                    .thenReturn(false);
-            when(locks.hold(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
-                    .thenReturn(Optional.empty());
-            return List.of(new Object[][] {{11L, 1_000L}});
-        });
+    void shouldLeaveDeletionMarkersAloneWhenTheGrantEnds() {
+        when(locks.hold(WORKSPACE, ConnectionFencingToken.from(REF.grant()))).thenReturn(Optional.empty());
 
-        service(10, 0).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
+        assertThat(mirrorWriter(access()).dropStaleTombstones(REF, T1, EventSteps.untracked()))
+                .isZero();
 
-        verify(documentRepository).findEvictionCandidates(WORKSPACE, 1000);
-        verify(documentRepository, never()).evictBodies(anyLong(), any());
         verify(documentRepository, never()).deleteByWorkspaceIdAndDeletedAtBefore(anyLong(), any());
     }
 
     @Test
-    void sizeCap_chunksTheEviction_neverBuildingOneUnboundedInList() {
-        // 2500 over-cap bodies. The candidate query is paged (never "give me every row that has a body")
-        // and evictBodies is called per page — one IN-list per 1000 ids, not a single 2500-parameter
-        // statement that Postgres would refuse well before its 65 535-parameter ceiling.
-        when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                        WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
-                .thenReturn(List.of(collection));
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(List.of());
-        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(2_500L);
-
-        List<Object[]> remaining = new ArrayList<>();
-        for (long id = 1; id <= 2_500; id++) {
-            remaining.add(new Object[] {id, 1L});
-        }
-        // Evicted rows drop out of the candidate query — model that by handing back successive pages.
-        when(documentRepository.findEvictionCandidates(eq(WORKSPACE), eq(1000)))
-                .thenAnswer(inv -> List.copyOf(remaining.subList(0, Math.min(1000, remaining.size()))));
-        when(documentRepository.evictBodies(eq(WORKSPACE), any())).thenAnswer(inv -> {
-            List<Long> ids = inv.getArgument(1);
-            remaining.subList(0, ids.size()).clear();
-            return ids.size();
-        });
-
-        service(10, 0).syncPendingCollections(REF, null);
-
-        verify(documentRepository, times(3)).evictBodies(eq(WORKSPACE), argThat(ids -> ids.size() <= 1000));
-        assertThat(remaining).isEmpty();
-    }
-
-    @Test
     void syncPendingCollections_makesNoApiCallsWhenNothingIsPending() {
-        when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                        WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
+        when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
                 .thenReturn(List.of());
 
         service(10).syncPendingCollections(REF, null);
@@ -1653,10 +1979,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                     .thenReturn(false);
             return collection;
         });
-        var retention =
-                new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200));
+        var retention = new OutlineMirrorRetentionService(mirrorWriter(access()));
 
-        retention.clearDeletedCollection(REF, COLLECTION_ID, EventSteps.untracked());
+        retention.clearDeletedCollection(new Cleanup(REF, collection), EventSteps.untracked());
 
         assertThat(access().isCurrent(REF)).isFalse();
         verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, CONNECTION, Resource.COLLECTION.key(COLLECTION_ID));
@@ -1688,7 +2013,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepTheDocumentsOfACollectionThatIsOnlyHidden(boolean outlineFails) {
-        collection.recordTeamAccess(collection.selection(), T1, "read");
+        collection.recordAccess(collection.selection(), T1, "read");
         OutlineDocument row = vanished("doc-1");
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
                 .thenReturn(List.of());
@@ -1701,19 +2026,19 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(row.getBodyMarkdown()).isEqualTo("# body");
         assertThat(collection.getState()).isEqualTo(MirrorState.ENABLED);
         assertThat(collection.getLastSyncError()).isNotNull();
-        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+        assertThat(collection.getReadersSyncedAt()).isNull();
     }
 
     @Test
     void shouldLeaveThePreviousProofToExpireAndRetryAFailedCollectionEvent() {
-        collection.recordTeamAccess(collection.selection(), T1, "read");
+        collection.recordAccess(collection.selection(), T1, "read");
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
                 .thenThrow(new OutlineApiException("Outline is down"));
         var sync = service(10);
 
         assertThatThrownBy(() -> sync.refreshCollectionCatalog(REF, TestEventAttempt.receivedAt(T2)))
                 .isInstanceOf(MirrorRead.Failure.class);
-        assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(T1);
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(T1);
         verify(collectionRepository, never()).saveAndFlush(any());
     }
 
@@ -1876,9 +2201,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void syncPendingCollections_rateLimit_abortsThePassWithoutMarkingComplete() {
-        when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                        WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
-                .thenReturn(List.of(collection));
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
                 .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
 
@@ -1886,8 +2208,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
-        // An under-cap mirror needs no eviction, so the abort never reaches the candidate query.
-        verify(documentRepository, never()).findEvictionCandidates(anyLong(), anyInt());
     }
 
     @Test
@@ -2088,7 +2408,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void shouldFailTheJobWhenItCannotStoreACollectionWithdrawal() {
-        collection.recordTeamAccess(collection.selection(), T1, "read");
+        collection.recordAccess(collection.selection(), T1, "read");
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
                 .thenReturn(List.of());
         when(collectionRepository.saveAndFlush(same(collection)))

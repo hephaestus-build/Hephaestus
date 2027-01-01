@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivit
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -29,45 +28,42 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
 
     @Modifying
     @NativeQuery("""
-            UPDATE outline.document
-            SET outline_comments=COALESCE(CAST(:discussion AS jsonb),outline_comments),
-                outline_revisions=COALESCE(CAST(:history AS jsonb),outline_revisions),version=version+1
+            UPDATE outline.document SET version=version+1
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id AND version=:version
             """)
-    void replace(
+    void advance(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("id") long id,
-            @Param("version") long version,
-            @Param("discussion") @Nullable String discussion,
-            @Param("history") @Nullable String history);
+            @Param("version") long version);
 
     @NativeQuery("""
-            SELECT d.id,d.outline_revision,p.kind,CAST(e.value->>p.date_field AS timestamptz) AS occurred,
-                   e.value->>'author' AS author,p.page->'entries'->(e.value->>'parent')->>'author' AS parent_author,
-                   e.value->>'resolver' AS resolver,d.reader_registration,d.reader_generation
+            SELECT d.id,d.outline_revision,a.kind,a.occurred,a.author,a.parent_author,a.resolver,
+                   d.reader_registration,d.reader_generation
             FROM outline.document d
-            CROSS JOIN LATERAL (VALUES ('COMMENTED',d.outline_comments,'updatedAt'),
-                                       ('REVISED',d.outline_revisions,'createdAt')) p(kind,page,date_field)
-            CROSS JOIN LATERAL jsonb_each(p.page->'entries') e
+            CROSS JOIN LATERAL (
+                SELECT 'COMMENTED' AS kind,c.updated_at AS occurred,c.author_subject AS author,
+                       p.author_subject AS parent_author,c.resolver_subject AS resolver
+                FROM outline.comment c
+                LEFT JOIN outline.comment p ON p.workspace_id=c.workspace_id AND p.connection_id=c.connection_id
+                    AND p.document_id=c.document_id AND p.comment_id=c.parent_comment_id
+                    AND p.reader_registration=c.reader_registration AND p.reader_generation=c.reader_generation
+                    AND p.document_revision=c.document_revision
+                WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id AND c.document_id=d.id
+                    AND c.reader_registration=d.reader_registration AND c.reader_generation=d.reader_generation
+                    AND c.document_revision=d.outline_revision AND btrim(c.author_subject)<>''
+                    AND (c.parent_comment_id IS NULL OR p.author_subject IS NOT NULL)
+                    AND (c.resolved_at IS NULL OR c.resolver_subject IS NOT NULL)
+                UNION ALL
+                SELECT 'REVISED',r.created_at,r.author_subject,NULL,NULL
+                FROM outline.revision r
+                WHERE r.workspace_id=d.workspace_id AND r.connection_id=d.connection_id AND r.document_id=d.id
+                    AND r.reader_registration=d.reader_registration AND r.reader_generation=d.reader_generation
+                    AND r.document_revision=d.outline_revision AND btrim(r.author_subject)<>''
+            ) a
             WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
               AND d.id=ANY(CAST(:ids AS bigint[])) AND d.deleted_at IS NULL
-              AND p.page->>'registration'=d.reader_registration::text
-              AND p.page->>'generation'=d.reader_generation::text
-              AND p.page->>'revision'=d.outline_revision::text
-              AND e.value->>p.date_field IS NOT NULL AND btrim(e.value->>'author')<>''
-              AND (e.value->>'parent' IS NULL OR p.page->'entries'->(e.value->>'parent')->>'author' IS NOT NULL)
-              AND (e.value->>'resolvedAt' IS NULL OR e.value->>'resolver' IS NOT NULL)
             """)
     List<Activity> activity(
-            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("ids") Long[] ids);
-
-    @Modifying
-    @NativeQuery("""
-            UPDATE outline.document SET outline_comments=NULL,outline_revisions=NULL
-            WHERE workspace_id=:workspaceId AND connection_id=:connectionId
-              AND id=ANY(CAST(:ids AS bigint[])) AND deleted_at IS NOT NULL
-            """)
-    void withdraw(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("ids") Long[] ids);
 }

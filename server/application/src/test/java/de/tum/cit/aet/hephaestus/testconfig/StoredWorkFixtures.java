@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import java.sql.Timestamp;
 import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -25,6 +27,11 @@ public final class StoredWorkFixtures {
             return gitHub ? "github.repository" : "gitlab.project";
         }
 
+        public ItemRef select(long workspaceId,long connectionId) {
+            var kind = new ItemKind(gitHub ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
+            return WorkFixtures.supply(workspaceId,connectionId,kind,Long.toString(nativeId),null);
+        }
+
         public String connectedTable() {
             return gitHub ? "github.connected_repository" : "gitlab.connected_project";
         }
@@ -37,6 +44,14 @@ public final class StoredWorkFixtures {
 
     /** An issue, or with {@code change} a pull request or merge request. */
     public record Work(Place place, boolean change, long id, long nativeId, int number, String url) {
+        public ItemRef select(long workspaceId,long connectionId) {
+            var root=place.select(workspaceId,connectionId);
+            var kind = new ItemKind(place.gitHub()
+                    ? (change ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_ISSUE)
+                    : (change ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITLAB_WORK_ITEM));
+            return WorkFixtures.supply(workspaceId,connectionId,kind,Long.toString(nativeId),root.itemId());
+        }
+
         public String table() {
             return workTable(place.gitHub(), change);
         }

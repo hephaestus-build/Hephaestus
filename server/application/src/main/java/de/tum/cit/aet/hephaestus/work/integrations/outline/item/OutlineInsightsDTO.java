@@ -61,7 +61,8 @@ public record OutlineInsightsDTO(
             @NonNull String id,
             @NonNull Visible reference,
 
-            @NonNull String collectionId,
+            @Nullable @Schema(description = "Absent if you can open the document but not its collection")
+            String collectionId,
 
             @Nullable
             @Schema(description = "The document that contains it; absent at the top, and if you may not open that one")

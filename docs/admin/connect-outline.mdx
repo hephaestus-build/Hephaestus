@@ -10,6 +10,20 @@ Members also find the documents and their activity under **Work**.
 Hephaestus must confirm that the linked Outline account of the member can read a document.
 If it cannot, it does not show the document to that member or use it in an answer to them.
 
+## Check the API key permissions
+
+Use an Outline version that supports [`documents.users`](https://www.getoutline.com/developers).
+The API key must have permission to list document users, collection memberships and group members.
+An author can share a document directly with a person or group.
+If the collection permissions do not explain a user's access, Hephaestus also checks the document memberships.
+Outline requires permission to update the document for these membership queries.
+
+A successful sync records access for linked accounts only.
+A sync does not add authors or group members to the workspace.
+Sharing one document does not give a person access to the collection member list.
+If a query fails or returns an incomplete list, Hephaestus does not replace the previous list or extend its expiry time.
+Access expires eight hours after the last successful check.
+
 You approve each Outline instance by its origin. A workspace admin cannot approve one by entering its address.
 After this setup, a workspace admin connects Outline in the web app, as [Connect Slack and Outline to a workspace](/user/integrations#connect-outline) describes.
 

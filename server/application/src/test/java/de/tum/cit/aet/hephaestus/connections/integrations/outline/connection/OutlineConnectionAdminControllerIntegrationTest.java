@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -966,8 +967,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private long documentsOf(Workspace owner) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM outline.document WHERE workspace_id = ?", Long.class, owner.getId()));
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT count(*) FROM outline.document WHERE workspace_id = ?", Long.class, owner.getId()));
     }
 
     private void changeStatus(String status) {
@@ -1040,7 +1042,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         collection.setCollectionId(COLLECTION);
         collection.setState(MirrorState.ENABLED);
         collection.setSyncStatus(SyncStatus.COMPLETE);
-        collectionRepository.save(collection);
+        databaseTestUtils.saveInWorkspace(owner.getWorkspaceId(), collectionRepository, collection);
         var document = new OutlineDocument();
         document.setWorkspaceId(owner.getWorkspaceId());
         document.setConnectionId(owner.getId());
@@ -1048,7 +1050,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         document.setDocumentId(DOCUMENT);
         document.setTitle("Old");
         document.setBodyMarkdown("# Old address");
-        documentRepository.save(document);
+        databaseTestUtils.saveInWorkspace(owner.getWorkspaceId(), documentRepository, document);
     }
 
     /** The client reads the key of the grant itself, so the address tells the connections apart. */

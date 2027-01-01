@@ -2,100 +2,64 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
-import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
-import java.time.Duration;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-@Tag("unit")
-class OutlineCollectionTest {
-    private static final Instant REQUESTED = Instant.parse("2026-12-29T01:00:00Z");
-
-    @Test
-    void shouldTrustOnlyTheTeamFromTheRequestUntilExpiry() {
-        var collection = selected(1L);
-        collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
-
-        assertThat(collection.getReaders().getProofReason()).isEqualTo(ProofReason.OPEN_TO_TEAM);
-        var maxAge = Duration.ofDays(2);
-        var expiry = REQUESTED.plus(maxAge);
-        var readers = collection.getReaders();
-        assertThat(readers.trustedClass(REQUESTED.minusNanos(1), maxAge)).isEqualTo(VisibilityClass.UNPROVEN);
-        assertThat(readers.trustedClass(expiry.minusNanos(1), maxAge)).isEqualTo(VisibilityClass.PROVIDER_TEAM);
-        assertThat(readers.trustedClass(expiry, maxAge)).isEqualTo(VisibilityClass.UNPROVEN);
-        assertThat(readers.trustedClass(expiry.plusSeconds(1), maxAge)).isEqualTo(VisibilityClass.UNPROVEN);
-        collection.recordTeamAccess(collection.selection(), expiry.plusSeconds(1), "read");
-        assertThat(readers.trustedClass(expiry.plusSeconds(1), maxAge)).isEqualTo(VisibilityClass.PROVIDER_TEAM);
-    }
-
-    @Test
-    void shouldWithdrawAccessInEitherOrderOfOverlappingAnswers() {
-        var collection = selected(1L);
-        var first = collection.selection();
-        collection.recordTeamAccess(first, REQUESTED, "read");
-        collection.recordTeamAccess(first, REQUESTED, null);
-        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
-
-        var second = collection.selection();
-        collection.recordTeamAccess(second, REQUESTED, "unknown");
-        collection.recordTeamAccess(second, REQUESTED.plusSeconds(1), "read");
-        assertThat(collection.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-    }
-
-    @Test
-    void shouldRequireANewCatalogBeforeAnotherCredentialCanUseTheCollection() {
-        var collection = selected(1L);
-        collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
-        var listed = collection.selection();
-        assertThat(collection.confirmReader(listed, "reader", 1, 2)).isTrue();
-        assertThat(collection.confirmReader(listed, "other", 1, 2)).isFalse();
-        assertThat(collection.confirmReader(listed, "reader", 1, 3)).isFalse();
-        assertThat(collection.confirmReader(listed, "reader", 2, 2)).isFalse();
-        collection.recordTeamAccess(listed, REQUESTED.plusSeconds(1), "read");
-        assertThat(collection.confirmReader(collection.selection(), "other", 2, 3))
-                .isTrue();
-    }
-
-    @Test
-    void shouldRequireANewAnswerAfterPauseAndIgnoreRepliesForARemovedSelection() {
-        var collection = selected(1L);
-        collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
-        var request = collection.selection();
-        assertThat(collection.confirmReader(request, " ", 1, 2)).isFalse();
-        assertThat(collection.confirmReader(request, "x".repeat(65), 1, 2)).isFalse();
-        assertThat(collection.confirmReader(request, "owner", 1, 2)).isTrue();
-        assertThat(collection.getReaderSubject()).isEqualTo("owner");
-        collection.setState(MirrorState.PAUSED);
-        assertThat(collection.getReaderSubject()).isNull();
-        assertThat(collection.confirmReader(request, "owner", 1, 2)).isFalse();
-        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
-        collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
-        assertThat(collection.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-        collection.setState(MirrorState.ENABLED);
-        assertThat(collection.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-        collection.recordTeamAccess(request, REQUESTED, "read");
-        assertThat(collection.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-
-        var replacement = selected(2L);
-        replacement.recordTeamAccess(request, REQUESTED, "read");
-        assertThat(replacement.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-        replacement.recordTeamAccess(replacement.selection(), REQUESTED, "read_write");
-        assertThat(replacement.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
-        assertThat(replacement.confirmReader(request, "owner", 1, 2)).isFalse();
-        replacement.setState(MirrorState.DELETED);
-        assertThat(replacement.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-        var selectedAgain = selected(3L);
-        selectedAgain.recordTeamAccess(replacement.selection(), REQUESTED, "read");
-        assertThat(selectedAgain.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-    }
-
-    private static OutlineCollection selected(long id) {
+class OutlineCollectionTest extends BaseUnitTest {
+    private static OutlineCollection selected() {
         var collection = new OutlineCollection();
-        collection.setId(id);
-        collection.setCollectionId("handbook");
+        collection.setId(42L);
+        collection.setCollectionId("docs");
         return collection;
+    }
+
+    @Test
+    void privateCollectionCanHaveDocumentUsersWithoutAnyTeamPermission() {
+        var collection = selected();
+        collection.recordAccess(collection.selection(), Instant.EPOCH, null);
+        assertThat(collection.getPermission()).isNull();
+        assertThat(collection.confirmAccess(collection.selection(), 1, 1)).isTrue();
+        assertThat(collection.confirmAccess(collection.selection(), 1, 2)).isFalse();
+        assertThat(collection.confirmAccess(collection.selection(), 2, 1)).isFalse();
+    }
+
+    @Test
+    void olderCatalogCannotReopenAPrivateCollectionOrBackdateTheLastCheck() {
+        var collection = selected();
+        var selection = collection.selection();
+        Instant newer = Instant.EPOCH.plusSeconds(5);
+        collection.recordAccess(selection, newer, null);
+        collection.recordAccess(selection, Instant.EPOCH, "read");
+        assertThat(collection.getPermission()).isNull();
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(newer);
+        assertThat(collection.selection()).isEqualTo(selection);
+    }
+
+    @Test
+    void pauseAndResumeRejectAResponseFromBeforeThePause() {
+        var collection = selected();
+        collection.recordAccess(collection.selection(), Instant.EPOCH, "read");
+        var before = collection.selection();
+        collection.setState(OutlineCollection.MirrorState.PAUSED);
+        collection.setState(OutlineCollection.MirrorState.ENABLED);
+        collection.recordAccess(before, Instant.EPOCH.plusSeconds(5), "read");
+        assertThat(collection.getReadersSyncedAt()).isNull();
+        assertThat(collection.confirmAccess(before, 1, 1)).isFalse();
+        collection.recordAccess(collection.selection(), Instant.EPOCH.plusSeconds(6), "read");
+        assertThat(collection.confirmAccess(collection.selection(), 2, 2)).isTrue();
+    }
+
+    @Test
+    void permissionChangeAndNewRegistrationInvalidateTheEarlierSelection() {
+        var collection = selected();
+        collection.recordAccess(collection.selection(), Instant.EPOCH, "read");
+        var before = collection.selection();
+        collection.recordAccess(before, Instant.EPOCH.plusSeconds(1), null);
+        assertThat(collection.confirmAccess(before, 1, 1)).isFalse();
+        var replacement = selected();
+        replacement.setId(43L);
+        replacement.recordAccess(before, Instant.EPOCH.plusSeconds(2), "read");
+        assertThat(replacement.getReadersSyncedAt()).isNull();
     }
 }

@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -19,13 +23,14 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -62,13 +67,15 @@ public class OutlineMirrorTransactions {
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
     private final Outline access;
+    private final ItemImports imports;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
-    private final OutlineRosterIdentityResolver people;
+    private final OutlineAuthors people;
     private final OutlineDocumentErasure erasure;
     private final StoredEvents inbox;
+    private final OutlineMembershipRepository memberships;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -103,16 +110,17 @@ public class OutlineMirrorTransactions {
             fresh.setDocumentId(documentId);
             return fresh;
         });
-        boolean older = ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt());
+        // A replay of the revision we deleted cannot establish that the document was restored.
+        boolean older = doc.isDeleted()
+                ? sourceUpdatedAt == null
+                        || ProviderStateVersion.cannotReplace(sourceUpdatedAt, doc.getOutlineUpdatedAt())
+                : ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt());
         if (!older) {
-            // Roster admission can flush the persistence context. Keep the document out of it until
+            // The privacy check can flush the persistence context. Keep the document out of it until
             // the collection is held. saveAndFlush merges it with its original optimistic version.
             if (existing.isPresent() && entityManager != null) entityManager.detach(doc);
             mutator.accept(doc);
             people.admitAuthors(doc);
-            // The roster takes the authors' ownership keys, workspace and account rows. Purge
-            // takes the workspace before the connection, so never wait for the roster after either share.
-            people.recordAuthors(doc);
         }
         // Disconnect locks the connection before the collection. Take the nonblocking share in that
         // order too, before an insert can wait for the connection through its foreign key.
@@ -127,9 +135,14 @@ public class OutlineMirrorTransactions {
                 && collectionRepository
                         .shareForWrite(workspaceId, connectionId, collectionId, false)
                         .isEmpty()) {
-            // Losing the registration must also undo any author admissions and the inbox claim.
+            // Losing the registration must also undo the inbox claim.
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return null;
+        }
+        if (doc.getItemId()==null && !doc.isDeleted()) {
+            var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE,workspaceId,grant.teamId(),connectionId);
+            var version = new ConnectionVersion(grant.grant().lifecycleGeneration(),grant.grant().credentialGeneration());
+            doc.setItemId(imports.supply(source,version,DocumentEvents.DOCUMENT,documentId,null).itemId());
         }
         return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
     }
@@ -167,14 +180,23 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(Delivery proof, Resource resource, String id, EventSteps attempt) {
-        if (shares(proof, resource == Resource.COLLECTION ? id : null)
-                && attempt.claim("outline.deletion.end-events." + id))
+    public void endEvents(Cleanup cleanup, EventSteps attempt) {
+        var proof = cleanup.proof();
+        if (!sharesStored(proof)) return;
+        var source = proof.source();
+        if (proof instanceof Access && !holdsMark(cleanup, cleanup.registrationId())) return;
+        var type = proof instanceof Removal removal ? removal.type() : Resource.COLLECTION;
+        if (attempt.claim("outline.deletion.end-events." + cleanup.id()))
             inbox.endAbout(
-                    proof.source().workspaceId(),
-                    IntegrationKind.OUTLINE,
-                    proof.source().connectionId(),
-                    resource.key(id));
+                    source.workspaceId(), IntegrationKind.OUTLINE, source.connectionId(), type.key(cleanup.id()));
+    }
+
+    private boolean holdsMark(Cleanup cleanup, @Nullable Long registration) {
+        var source = cleanup.proof().source();
+        return collectionRepository
+                .shareForWrite(source.workspaceId(), source.connectionId(), cleanup.id(), true)
+                .filter(id -> id.equals(registration))
+                .isPresent();
     }
 
     /**
@@ -184,7 +206,7 @@ public class OutlineMirrorTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void clearDocument(Removal proof, EventSteps attempt) {
         Instant deletedAt = Objects.requireNonNull(proof.at());
-        if (!shares(proof, null)) return;
+        if (!sharesStored(proof)) return;
         var source = proof.source();
         change(
                 source.workspaceId(),
@@ -200,8 +222,10 @@ public class OutlineMirrorTransactions {
      * Hold even an existing mark until the documents are clear, so a replacement cannot take its place.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
-        if (!shares(proof, null)) return false;
+    public boolean markCollectionDeleted(Cleanup cleanup, EventSteps attempt) {
+        var proof = cleanup.proof();
+        if (proof instanceof Access grant ? !shares(grant) : !sharesStored(proof)) return false;
+        String collectionId = cleanup.id();
         var source = proof.source();
         long workspace = source.workspaceId();
         long connection = source.connectionId();
@@ -209,13 +233,11 @@ public class OutlineMirrorTransactions {
         var row = collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace, connection, collectionId)
                 .orElse(null);
-        if (row == null) {
-            if (!(proof instanceof Removal)) return false;
-        } else if (row.getState() == MirrorState.DELETED) {
-            if (collectionRepository
-                    .shareForWrite(workspace, connection, collectionId, true)
-                    .isEmpty()) return false;
-        } else {
+        if (proof instanceof Access && (row == null || !row.getId().equals(cleanup.registrationId()))) return false;
+        if (row != null && row.getState() == MirrorState.DELETED) {
+            if (!holdsMark(cleanup, row.getId())) return false;
+        } else if (row != null) {
+            memberships.delete(row);
             row.setState(MirrorState.DELETED);
             row.setSyncStatus(SyncStatus.COMPLETE);
             row.setLastSyncError("Collection was deleted in Outline");
@@ -270,7 +292,9 @@ public class OutlineMirrorTransactions {
                 .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresentOrElse(
                         row -> {
+                            var previous = row.selection();
                             mutator.accept(row);
+                            if (!previous.equals(row.selection())) memberships.delete(row);
                             collectionRepository.saveAndFlush(row);
                         },
                         () -> log.debug(
@@ -278,13 +302,6 @@ public class OutlineMirrorTransactions {
                                         + " skipping its bookkeeping write",
                                 collectionId,
                                 workspaceId));
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean evictBodies(Access grant, List<Long> ids) {
-        if (!shares(grant)) return false;
-        documentRepository.evictBodies(grant.workspaceId(), ids);
-        return true;
     }
 
     /**
@@ -305,18 +322,13 @@ public class OutlineMirrorTransactions {
     }
 
     /** The grant authorizes the mark. The committed mark lets cleanup finish after a pause or key change. */
-    private boolean shares(Delivery proof, @Nullable String markedCollection) {
-        if (proof instanceof Access grant && markedCollection == null) return shares(grant);
+    private boolean sharesStored(Delivery proof) {
         var source = proof.source();
         if (!locks.shareStored(
                 source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId())))
             return false;
         fence.check();
-        if (proof instanceof Removal) return true;
-        String id = Objects.requireNonNull(markedCollection);
-        return collectionRepository
-                .shareForWrite(source.workspaceId(), source.connectionId(), id, true)
-                .isPresent();
+        return true;
     }
 
     private boolean shares(Access grant) {
