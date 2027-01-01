@@ -15,7 +15,7 @@ import { HephaestusVersionPanel } from "./HephaestusVersionPanel";
 function shippedPractice(...overrides: Parameters<typeof catalogPracticeDefinition>) {
 	return practiceVersionFields(
 		catalogPracticeDefinition(...overrides),
-		"scm.pull_request",
+		"change",
 		mockPracticeDefinitionOptions,
 	);
 }
@@ -254,7 +254,7 @@ export const ShippedWorkflow = meta.story({
 		status: status({ state: "EDITED_HERE" }),
 		shipped: practiceVersionFields(
 			catalogPracticeDefinition(),
-			"scm.pull_request",
+			"change",
 			mockPracticeDefinitionOptions,
 			handOffWorkflow,
 		),

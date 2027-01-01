@@ -43,7 +43,7 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
     }
 
     private static ReviewContextDTO known(long workspaceId) {
-        var item = new ItemRefDTO("1", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE);
+        var item = new ItemRefDTO("1", "github.pull_request", null, null, ProviderReference.UNAVAILABLE);
         return new ReviewContextDTO(Long.toString(workspaceId), "slug", item, true, false, null, null);
     }
 

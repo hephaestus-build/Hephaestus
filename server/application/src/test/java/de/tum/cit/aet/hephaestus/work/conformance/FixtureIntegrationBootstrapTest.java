@@ -136,7 +136,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private static PracticeFacts practiceBoundTo(ItemEventName... events) {
         var definition = new PracticeDefinition(
                 "Assemble widgets carefully",
-                new ReviewOn(List.of(events), Map.of()),
+                new ReviewOn(java.util.Arrays.stream(events).map(ItemEventName::common).toList(), Map.of()),
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(List.of(FixtureIntegration.need())),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -106,7 +106,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
                 transactions.execute(status -> practiceVersions.create(new PracticeVersionService.NewPractice(
                         workspaceId,
                         "ended-version",
-                        new ItemKind(ItemKind.CAPTURED_BOARD),
+                        new PracticeKind("design"),
                         DefinitionTestFixtures.capturedBoard(),
                         null,
                         0,

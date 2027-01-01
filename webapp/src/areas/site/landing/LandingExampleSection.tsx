@@ -135,7 +135,7 @@ export function LandingExampleSection() {
 				</h2>
 				<p className="mt-4 max-w-prose text-lg text-muted-foreground">
 					You fixed a rounding error in a shopping cart. Hephaestus noticed that no test covers the
-					discount from the bug report. You add one and ask Hephaestus to check again.{" "}
+					discount from the bug report. You add one and ask Hephaestus to review it again.{" "}
 					<InlineLink render={<Link to="/example" />}>See an example of feedback</InlineLink>
 				</p>
 

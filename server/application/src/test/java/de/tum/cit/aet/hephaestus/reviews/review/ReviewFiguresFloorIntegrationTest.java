@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -403,7 +403,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

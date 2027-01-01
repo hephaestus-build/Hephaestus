@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Grants;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -47,32 +47,29 @@ class ConnectionReaders implements ItemReaders {
         return reader(workspaceId, connectionId, accountId, purpose, Optional.empty());
     }
 
-    private PartReads<?> reader(
-            long workspaceId, long connectionId, long accountId, Purpose purpose, Optional<Shared> shared) {
+    private PartReads<?> reader(long workspaceId, long connectionId, long accountId, Purpose purpose,
+            Optional<Shared> shared) {
         var provider = current(workspaceId, connectionId).kind().path();
-        return new PartReads<>(
-                integration(provider),
-                grants(workspaceId, connectionId, accountId, purpose, provider),
-                purpose.name(),
-                shared);
+        return new PartReads<>(integration(provider), grants(workspaceId, connectionId, accountId, purpose, provider),
+                purpose.name(), shared);
     }
 
     @Override
     public Authorized shared(long workspaceId, long connectionId, Address destination) {
         var origin = reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.empty());
-        return reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.of(sharing(origin, destination, this)));
+        return reader(workspaceId, connectionId, 0, Purpose.SHARED,
+                Optional.of(sharing(origin, destination, this)));
     }
 
     static Shared sharing(PartReads<?> origin, Address destination, ItemReaders readers) {
         return (connection, address, projection, workspace, members) -> {
+            if (connection == origin.connectionId() && destination.kind().equals(address.kind())
+                    && destination.item().equals(address.item()) && destination.version().isPresent()
+                    && destination.version().equals(address.version())
+                    && origin.visibleToItemReaders(destination,address,projection)) return true;
             if (workspace && origin.visibility(destination).isPresent()) return true;
             var audience = origin.audience(destination);
             if (audience.isEmpty()) return false;
-            if (connection == origin.connectionId()
-                    && destination.kind().equals(address.kind())
-                    && destination.item().equals(address.item())
-                    && destination.part().equals(address.part())
-                    && destination.member().equals(address.member())) return true;
             if (!(workspace || members)) return false;
             for (long account : audience.get()) {
                 var member = readers.bind(origin.workspaceId(), connection, account, Purpose.VIEW);
@@ -108,25 +105,19 @@ class ConnectionReaders implements ItemReaders {
 
     private Integration<?, ?, ?, ?> integration(String provider) {
         return ConnectionRepository.unique(integrations.stream()
-                        .filter(value -> value.connect().provider().equals(provider))
-                        .toList())
-                .orElseThrow(SecurityException::new);
+                .filter(value -> value.connect().provider().equals(provider)).toList()).orElseThrow(SecurityException::new);
     }
 
     private boolean usable(SourceConnectionRow row) {
-        return row.state() == ConnectionState.ACTIVE
-                && row.kind().equals(row.config().kind())
+        return row.state() == ConnectionState.ACTIVE && row.kind().equals(row.config().kind())
                 && catalog.turnedOn(row.kind())
-                && ConnectionProblems.of(new ConnectionProblems.Facts(
-                                row.state(), row.config().credentialUse(), row.rotationFailedAt(), row.reported()))
-                        .stream()
-                        .noneMatch(problem -> problem.type().stopsSync());
+                && ConnectionProblems.of(new ConnectionProblems.Facts(row.state(), row.config().credentialUse(),
+                        row.rotationFailedAt(), row.reported())).stream().noneMatch(problem -> problem.type().stopsSync());
     }
 
     private SourceConnectionRow current(long workspace, long connection) {
         return ConnectionRepository.unique(connections.findActiveOrNamed(workspace, connection))
-                .filter(row -> row.id() == connection && usable(row))
-                .orElseThrow(SecurityException::new);
+                .filter(row -> row.id() == connection && usable(row)).orElseThrow(SecurityException::new);
     }
 
     private void checkAudience(long workspace, long account, Purpose purpose) {
@@ -135,17 +126,15 @@ class ConnectionReaders implements ItemReaders {
         if (account == 0) {
             if (space.personal() || purpose == Purpose.PERSONAL || purpose == Purpose.VIEW || purpose == Purpose.CASE)
                 throw new SecurityException();
-        } else if (purpose == Purpose.SHARED
-                || purpose == Purpose.WORK
-                || (space.personal()
-                        ? !workspaces.personalId(account).equals(Optional.of(workspace))
-                        : !access.isMember(workspace, account))) throw new SecurityException();
+        } else if (purpose == Purpose.SHARED || purpose == Purpose.WORK || (space.personal()
+                ? !workspaces.personalId(account).equals(Optional.of(workspace))
+                : !access.isMember(workspace, account))) throw new SecurityException();
         if (purpose == Purpose.CASE && !access.mayAdminister(workspace, account)) throw new SecurityException();
         if (purpose == Purpose.VIEW || purpose == Purpose.WORK) return;
         Members.Audience audience = account == 0 ? new Members.Nobody() : new Members.People(Set.of(account));
         var use = purpose == Purpose.PERSONAL ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
-        if (!(members.mayServe(new Members.Work(workspace, audience, use, clock.instant()))
-                instanceof ServingAnswer.Go)) throw new SecurityException();
+        if (!(members.mayServe(new Members.Work(workspace, audience, use, clock.instant())) instanceof ServingAnswer.Go))
+            throw new SecurityException();
     }
 
     private Grants grants(long workspace, long connection, long account, Purpose purpose, String provider) {
@@ -156,11 +145,7 @@ class ConnectionReaders implements ItemReaders {
                 var row = current(workspace, connection);
                 if (!row.kind().path().equals(provider)) throw new SecurityException();
                 var origin = row.config().sourceOrigin(row.kind()).orElseThrow(SecurityException::new);
-                return new Reader(
-                        workspace,
-                        connection,
-                        account,
-                        origin,
+                return new Reader(workspace, connection, account, origin,
                         new ConnectionVersion(row.lifecycleGeneration(), row.credentialsGeneration()),
                         subjects(row, origin, account));
             }
@@ -175,16 +160,11 @@ class ConnectionReaders implements ItemReaders {
     private Set<String> subjects(SourceConnectionRow row, String origin, long account) {
         var type = row.kind().providerType();
         if (account == 0 || type == null) return Set.of();
-        var team = row.config()
-                .accountLink()
-                .map(ConnectionConfig.AccountLink::teamId)
-                .orElse("");
+        var team = row.config().accountLink().map(ConnectionConfig.AccountLink::teamId).orElse("");
         var ids = providers.atOrigins(type, Set.of(origin)).stream()
-                .map(IdentityProviderLookup.Provider::id)
-                .collect(Collectors.toSet());
+                .map(IdentityProviderLookup.Provider::id).collect(Collectors.toSet());
         return accounts.activeLinksForAccount(account).stream()
                 .filter(link -> ids.contains(link.providerId()) && team.equals(link.providerTeamId()))
-                .map(AccountIdentityQuery.IdentityView::providerUserKey)
-                .collect(Collectors.toUnmodifiableSet());
+                .map(AccountIdentityQuery.IdentityView::providerUserKey).collect(Collectors.toUnmodifiableSet());
     }
 }

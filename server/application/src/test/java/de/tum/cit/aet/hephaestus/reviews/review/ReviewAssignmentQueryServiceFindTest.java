@@ -93,7 +93,7 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                 WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), VERSION, definition);
         when(practices.versions(WORKSPACE, Set.of(VERSION))).thenReturn(Map.of(VERSION, version));
         when(itemQuery.find(WORKSPACE, ITEM))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), null)));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("github.pull_request"), null)));
 
         var found = service.find(WORKSPACE, new ReviewAssignmentId(REVIEW, PRACTICE, ITEM));
 

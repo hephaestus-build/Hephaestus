@@ -16,7 +16,7 @@ export const meta = {
 };
 
 export default (async ({ practices }) => {
-	const { messages, truncated } = work.as("chat.thread").record;
+	const { messages, truncated } = work.as("conversation").record;
 	if (truncated) {
 		throw new Error("Could not read the whole thread.");
 	}

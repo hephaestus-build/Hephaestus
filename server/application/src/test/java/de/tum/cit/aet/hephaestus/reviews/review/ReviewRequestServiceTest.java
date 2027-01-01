@@ -387,7 +387,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
 
     ItemSnapshot snapshot(long ws, AboutRole role, boolean human) {
         var person = new PersonIdentity(1, "native-user", null);
-        return ItemFixtures.snapshot(new ItemRef(ws, 3, new ItemKind("scm.pull_request"), null), Map.of())
+        return ItemFixtures.snapshot(new ItemRef(ws, 3, new ItemKind("github.pull_request"), null), Map.of())
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .roles(List.of(new RoleHolder(role, person, human, false)))
                 .label(ItemFixtures.label()

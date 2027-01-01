@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.itemevent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -16,6 +17,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -26,14 +29,29 @@ import org.springframework.context.ApplicationEventPublisher;
 /** An occasion that an invalid stored record withholds reaches an operator: one ERROR line and one refusal count. */
 class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final ItemEventRepository repository = mock(ItemEventRepository.class);
     private final ItemEventService events = new ItemEventService(
-            mock(ItemEventRepository.class),
+            repository,
             mock(ItemRepository.class),
             mock(ApplicationEventPublisher.class),
             MutableClock.atFixedInstant(),
             new Binder(new MapConfigurationPropertySource())
                     .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class),
             meters);
+
+    @Test
+    void readsARecordWhileItsEventIsKeptButHonorsAnExplicitEarlierDeadline() {
+        var id = UUID.randomUUID();
+        var row = mock(ItemEventRepository.EvidenceRow.class);
+        when(repository.findEvidence(1, 2, id)).thenReturn(Optional.of(row));
+        when(row.getName()).thenReturn("github.issue.opened");
+        when(row.getItemVersion()).thenReturn("version");
+        when(row.getRetained()).thenReturn(true);
+        when(row.getEvidence()).thenReturn("{}");
+        assertThat(events.evidence(1, 2, id).record()).isEqualTo("{}");
+        when(row.getEvidenceExpiresAt()).thenReturn(Instant.EPOCH);
+        assertThat(events.evidence(1, 2, id).record()).isNull();
+    }
 
     @Test
     void shouldLogTheOccasionIdsAndCountTheRefusalWithoutTheRecordContent() {

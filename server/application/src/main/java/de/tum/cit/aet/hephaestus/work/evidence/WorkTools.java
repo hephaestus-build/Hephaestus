@@ -22,10 +22,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -50,6 +52,44 @@ public class WorkTools {
         this.readers = readers;
         inputs = JSON.readTree(new ClassPathResource("contracts/work-reads.json").getContentAsByteArray())
                 .required("inputs");
+    }
+
+    /** The caller has checked ownership of the pin. Only a selected item can supply its connection. */
+    public JsonNode pinned(
+            PinnedSources.Access access, UUID cause, long item, String revision, String operation, JsonNode input) {
+        var roots = items.items(access.workspaceId(), Set.of(item)).stream()
+                .filter(row -> row.removedAt() == null && row.connectionId() != null)
+                .toList();
+        if (roots.size() != 1) return gap(Gap.REFUSED);
+        var root = roots.getFirst();
+        boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
+        try {
+            var reader = work.bind(
+                    access.workspaceId(),
+                    Objects.requireNonNull(root.connectionId()),
+                    access.accountId(),
+                    saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
+            var fixed = Optional.ofNullable(reader.kinds().get(root.kind())).stream()
+                    .flatMap(kind -> kind.parts().keySet().stream())
+                    .map(part -> new Address(
+                            root.kind(), Long.toString(item), part, Optional.empty(), Optional.of(revision)))
+                    .toList();
+            if (fixed.isEmpty()) return gap(Gap.REFUSED);
+            boolean rootToken = Long.toString(item).equals(input.path("item").asString(""));
+            var args = rootToken && input instanceof ObjectNode fields
+                    ? fields.deepCopy().put("item", "item:" + item)
+                    : input;
+            var answer = invoke(
+                    new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
+                    fixed,
+                    operation,
+                    args);
+            if (rootToken && answer instanceof ObjectNode value && value.has("item"))
+                value.put("item", Long.toString(item));
+            return answer;
+        } catch (SecurityException denied) {
+            return gap(Gap.REFUSED);
+        }
     }
 
     /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
@@ -93,11 +133,25 @@ public class WorkTools {
                     return gap(Gap.REFUSED);
                 version = bound.version();
             }
-            var address = new Address(kind, id, part, member, version);
             var bound = new Read(source, read.cause(), read.owner());
+            if (version.isEmpty()) {
+                var known = work.references(bound).stream()
+                        .map(WorkReads.Reference::address)
+                        .filter(prior -> prior.kind().equals(kind)
+                                && prior.item().equals(id)
+                                && prior.part().equals(part)
+                                && prior.member().equals(member))
+                        .map(Address::version)
+                        .distinct()
+                        .limit(2)
+                        .toList();
+                if (known.size() > 1) return gap(Gap.INCOMPLETE);
+                if (!known.isEmpty()) version = known.getFirst();
+            }
+            var address = new Address(kind, id, part, member, version);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {
-                case "open" -> open(bound, address);
+                case "open" -> open(bound, address, page.offset(), token);
                 case "search" ->
                     list(
                             connections,
@@ -156,19 +210,38 @@ public class WorkTools {
                         query));
     }
 
-    private JsonNode open(Read read, Address address) {
+    private JsonNode open(Read read, Address address, int offset, String token) {
         var result = work.open(read, address);
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
         var answer = describe(read.reader(), opened.reference().address());
-        answer.put("state", "opened")
+        answer.put("item", token)
+                .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());
         var content = answer.putArray("content");
-        for (var part : opened.content().parts())
-            content.addObject()
-                    .put("place", part.place())
-                    .put("kind", lower(part.kind()))
-                    .put("content", part.content());
+        int position = 0;
+        int remaining = 32 * 1024;
+        for (var part : opened.content().parts()) {
+            var text = part.content();
+            int start = 0;
+            do {
+                int end = Math.min(start + 32 * 1024, text.length());
+                if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) end--;
+                if (position >= offset) {
+                    if (content.size() == 25 || end - start > remaining) {
+                        return answer.put("cursor", Integer.toString(position)).put("gap", "incomplete");
+                    }
+                    content.addObject()
+                            .put("place", part.place())
+                            .put("kind", lower(part.kind()))
+                            .put("content", text.substring(start, end));
+                    remaining -= end - start;
+                }
+                start = end;
+                position++;
+            } while (start < text.length());
+        }
+        if (offset > 0 && offset >= position) return gap(Gap.UNSUPPORTED);
         opened.gap().ifPresent(reason -> answer.put("gap", lower(reason)));
         return answer;
     }
@@ -211,8 +284,8 @@ public class WorkTools {
                 .put("common", type.common())
                 .put("instructions", type.instructions())
                 .put("filterHelp", type.filterHelp());
-        result.set("parts", JSON.valueToTree(type.parts()));
-        result.set("relations", JSON.valueToTree(type.relations()));
+        result.set("parts", JSON.valueToTree(new TreeMap<>(type.parts())));
+        result.set("relations", JSON.valueToTree(new TreeMap<>(type.relations())));
         address.version().ifPresent(v -> result.put("version", v));
         address.member().ifPresent(v -> result.put("member", v));
         return result;

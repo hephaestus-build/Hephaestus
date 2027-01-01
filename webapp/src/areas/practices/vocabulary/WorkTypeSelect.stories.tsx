@@ -8,11 +8,11 @@ const meta = preview.meta({
 	component: WorkTypeSelect,
 	args: {
 		"aria-label": "Kind of work",
-		value: "scm.pull_request",
+		value: "change",
 		items: [
 			{ value: "ALL", label: "All work" },
-			{ value: "scm.pull_request", label: "Pull requests and merge requests" },
-			{ value: "chat.thread", label: "Threads" },
+			{ value: "change", label: "Pull requests and merge requests" },
+			{ value: "conversation", label: "Threads" },
 		],
 		onChange: fn(),
 	},
@@ -32,6 +32,6 @@ export const MixedTools = meta.story({
 		await userEvent.click(trigger);
 		const thread = await screen.findByRole("option", { name: "Threads" });
 		await userEvent.click(thread);
-		await expect(args.onChange).toHaveBeenCalledWith("chat.thread", expect.anything());
+		await expect(args.onChange).toHaveBeenCalledWith("conversation", expect.anything());
 	},
 });

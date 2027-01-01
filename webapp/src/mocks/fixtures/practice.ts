@@ -29,7 +29,7 @@ export const mockPullRequestReviewedBy = {
 
 export const mockPullRequestReviewFields = {
 	reviewOn: {
-		events: ["scm.pull_request.opened", "scm.pull_request.ready", "scm.pull_request.synchronized"],
+		events: ["opened", "ready_for_review", "new_version"],
 		state: { draftStatus: ["NOT_DRAFT"] },
 	},
 	about: "AUTHOR",
@@ -44,7 +44,7 @@ export const mockPullRequestReviewFields = {
 } satisfies ReviewFields;
 
 export const mockMergeReviewFields = {
-	reviewOn: { events: ["scm.pull_request.merged"], state: {} },
+	reviewOn: { events: ["merged"], state: {} },
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
@@ -57,7 +57,7 @@ export const mockMergeReviewFields = {
 } satisfies ReviewFields;
 
 export const mockIssueReviewFields = {
-	reviewOn: { events: ["scm.issue.opened", "scm.issue.updated"], state: {} },
+	reviewOn: { events: ["opened", "new_version"], state: {} },
 	about: "AUTHOR",
 	appliesWhen: null,
 	reads: {
@@ -85,46 +85,46 @@ const SCM_PROVIDERS = [
 export const mockPracticeDefinitionOptions = {
 	itemTypes: [
 		{
-			kind: "scm.pull_request",
+			kind: "change",
 			label: "Pull or merge request",
 			events: [
 				{
-					name: "scm.pull_request.opened",
+					name: "opened",
 					label: "Opened",
 					recommended: true,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.pull_request.ready",
+					name: "ready_for_review",
 					label: "Marked ready for review",
 					recommended: true,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.pull_request.synchronized",
+					name: "new_version",
 					label: "New commits pushed",
 					recommended: true,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.pull_request.edited",
+					name: "edited",
 					label: "Title or description edited",
 					recommended: false,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.pull_request.merged",
+					name: "merged",
 					label: "Merged",
 					recommended: false,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.pull_request.closed",
+					name: "closed",
 					label: "Closed without merging",
 					recommended: false,
 					connected: true,
@@ -181,25 +181,25 @@ export const mockPracticeDefinitionOptions = {
 			],
 		},
 		{
-			kind: "scm.issue",
+			kind: "issue",
 			label: "Issue",
 			events: [
 				{
-					name: "scm.issue.opened",
+					name: "opened",
 					label: "Opened",
 					recommended: true,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.issue.updated",
+					name: "new_version",
 					label: "Details changed",
 					recommended: true,
 					connected: true,
 					raisedBy: SCM_PROVIDERS,
 				},
 				{
-					name: "scm.issue.closed",
+					name: "closed",
 					label: "Closed",
 					recommended: false,
 					connected: true,
@@ -226,11 +226,11 @@ export const mockPracticeDefinitionOptions = {
 			applicabilitySources: [],
 		},
 		{
-			kind: "chat.thread",
+			kind: "conversation",
 			label: "Conversation thread",
 			events: [
 				{
-					name: "chat.thread.settled",
+					name: "settled",
 					label: "Discussion settled",
 					recommended: true,
 					connected: true,
@@ -245,25 +245,25 @@ export const mockPracticeDefinitionOptions = {
 			applicabilitySources: [],
 		},
 		{
-			kind: "docs.document",
+			kind: "document",
 			label: "Document",
 			events: [
 				{
-					name: "docs.document.published",
+					name: "published",
 					label: "Published",
 					recommended: true,
 					connected: true,
 					raisedBy: ["OUTLINE"],
 				},
 				{
-					name: "docs.document.updated",
+					name: "new_version",
 					label: "Content changed",
 					recommended: true,
 					connected: true,
 					raisedBy: ["OUTLINE"],
 				},
 				{
-					name: "docs.document.archived",
+					name: "archived",
 					label: "Archived",
 					recommended: false,
 					connected: true,
@@ -300,9 +300,9 @@ function itemTypeOf(kind: string): PracticeItemTypeOption {
 	return itemType;
 }
 
-export const mockPullRequestItemType = itemTypeOf("scm.pull_request");
-export const mockIssueItemType = itemTypeOf("scm.issue");
-export const mockDocumentItemType = itemTypeOf("docs.document");
+export const mockPullRequestItemType = itemTypeOf("change");
+export const mockIssueItemType = itemTypeOf("issue");
+export const mockDocumentItemType = itemTypeOf("document");
 
 /**
  * A complete pull request definition, reviewed by Hephaestus, with the given fields replaced. Every
@@ -312,7 +312,7 @@ export function definitionOf(overrides: Partial<PracticeDefinition> = {}): Pract
 	return {
 		name: "Keep the change reviewable",
 		reviewOn: {
-			events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+			events: ["opened", "ready_for_review"],
 			state: { draftStatus: ["NOT_DRAFT"] },
 		},
 		appliesWhen: null,
@@ -428,7 +428,7 @@ interface MockPracticeInput {
 export function mockPracticeOf({
 	id,
 	slug,
-	kind = "scm.pull_request",
+	kind = "change",
 	groupSlug = "review-ready-work",
 	position = 0,
 	definition,

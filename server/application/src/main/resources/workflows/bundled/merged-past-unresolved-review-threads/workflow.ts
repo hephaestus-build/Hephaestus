@@ -23,7 +23,7 @@ const timeOf = (time?: string) => {
 };
 
 async function check(practice: Practice, person: Person | null): Promise<ReviewCheck> {
-	const pr = work.as("scm.pull_request");
+	const pr = work.as("change");
 	const { state, mergedAt, author } = pr.record;
 	if (state !== "MERGED") {
 		return {

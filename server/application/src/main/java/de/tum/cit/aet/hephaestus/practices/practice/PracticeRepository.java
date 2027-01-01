@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
@@ -67,7 +67,7 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId AND p.kind = :kind
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
-    List<Practice> findByWorkspaceIdAndKind(Long workspaceId, ItemKind kind);
+    List<Practice> findByWorkspaceIdAndKind(Long workspaceId, PracticeKind kind);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""

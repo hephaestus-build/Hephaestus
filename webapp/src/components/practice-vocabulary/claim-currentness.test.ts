@@ -24,8 +24,8 @@ describe("currentnessCopy", () => {
 		});
 
 		expect(copy?.badge).toBe("Unverified check");
-		expect(copy?.note).toBe("We cannot verify what this check was based on.");
-		expect(copy?.description).toMatch(/^The record of what this check was based on is missing/u);
+		expect(copy?.note).toBe("We cannot verify what this Check was based on.");
+		expect(copy?.description).toMatch(/^The record of what this Check was based on is missing/u);
 	});
 
 	it("says that the work could not be read, and the time of the work it is based on, when the work is unreadable", () => {
@@ -37,9 +37,11 @@ describe("currentnessCopy", () => {
 
 		expect(copy?.badge).toBe("Cannot verify now");
 		expect(copy?.note).toBe(
-			"We could not read the current work to check this check. It is based on the work as of 3 November 2026, 2:05 pm.",
+			"We could not read the latest version of the work. It is based on the work as of 3 November 2026, 2:05 pm.",
 		);
-		expect(copy?.description).toContain("It is not shown as current until we can check it again.");
+		expect(copy?.description).toContain(
+			"We can show this Check as current once we verify it against the latest version.",
+		);
 		expect(copy?.description).not.toContain("missing");
 	});
 
@@ -50,7 +52,7 @@ describe("currentnessCopy", () => {
 				unverifiableReason: "WORK_UNREADABLE",
 				capturedAt: null,
 			}),
-		).toBe("We could not read the current work to check this check.");
+		).toBe("We could not read the latest version of the work.");
 	});
 
 	it("claims no reason when an unverifiable check names none", () => {
@@ -60,6 +62,6 @@ describe("currentnessCopy", () => {
 				unverifiableReason: null,
 				capturedAt: null,
 			}),
-		).toBe("We cannot check this check against the current work.");
+		).toBe("We cannot tell whether this Check still describes the work.");
 	});
 });

@@ -59,7 +59,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
     }
 
     private static Feature feature(ItemKind kind) {
-        if (kind.equals(ScmItemEvents.ISSUE)) return Feature.ISSUES;
+        if (kind.isIssue()) return Feature.ISSUES;
         if (ScmItemEvents.CHANGES.contains(kind)) return Feature.CHANGES;
         return Feature.FILES;
     }
@@ -88,7 +88,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
             var connection = readers.getOrDefault(row.item().getRootId(), List.of()).stream()
                     .filter(one -> {
                         var granted = granted(allowed, one, repositoryId);
-                        return kind.equals(ScmItemEvents.REPOSITORY)
+                        return kind.isRepository()
                                 ? !granted.isEmpty()
                                 : granted.contains(feature(kind));
                     })

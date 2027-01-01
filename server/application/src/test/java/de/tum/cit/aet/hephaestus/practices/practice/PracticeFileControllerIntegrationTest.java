@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckDTO;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -47,7 +47,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "files-definition",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -70,7 +70,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "names-issue",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

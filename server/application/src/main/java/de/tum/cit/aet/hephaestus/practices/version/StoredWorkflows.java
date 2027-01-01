@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,14 +80,14 @@ public class StoredWorkflows implements PracticeWorkflows {
                 .orElse(Map.of());
     }
 
-    public void requireFit(long workspaceId, ItemKind kind, PracticeDefinition definition, @Nullable WorkflowPin pin) {
+    public void requireFit(long workspaceId, PracticeKind kind, PracticeDefinition definition, @Nullable WorkflowPin pin) {
         if (pin == null) return;
         var files = files(workspaceId, pin.workflowVersionId());
         if (files.isEmpty()) throw new InvalidInputException("Choose a workflow of this workspace.");
         requireDefinition(definition);
     }
 
-    public void requireFit(ItemKind kind, PracticeDefinition definition, FolderWorkflow workflow) {
+    public void requireFit(PracticeKind kind, PracticeDefinition definition, FolderWorkflow workflow) {
         packages.check(workflow.files());
         requireDefinition(definition);
     }
@@ -123,7 +123,7 @@ public class StoredWorkflows implements PracticeWorkflows {
             throw new InvalidInputException("Remove the script. The workflow checks this practice.");
     }
 
-    public List<PinnedWorkflow> fitting(List<WorkflowVersionRepository.Stored> stored, ItemKind kind) {
+    public List<PinnedWorkflow> fitting(List<WorkflowVersionRepository.Stored> stored, PracticeKind kind) {
         return stored.stream().map(row -> pinned(row, row.getWorkflowKey())).toList();
     }
 

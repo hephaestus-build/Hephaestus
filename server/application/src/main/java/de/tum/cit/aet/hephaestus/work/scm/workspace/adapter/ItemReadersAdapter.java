@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ItemReadersAdapter implements ItemReaders {
-    private static final Set<String> PLACES = Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value());
+    private static final Set<String> PLACES = Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value(), ScmItemEvents.WORK_ITEM.value(), ScmItemEvents.MERGE_REQUEST.value());
 
     private final WorkItems work;
     private final ScmItemQueryRepository places;

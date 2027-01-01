@@ -142,7 +142,7 @@ describe("an open enum value that this build does not know", () => {
 		expect(currentnessCopy({ currentness: value })).toBe(UNKNOWN_CURRENTNESS);
 		expect(UNKNOWN_CURRENTNESS.badge).toBe("Status unknown");
 		expect(claimCurrentnessNote({ currentness: value })).toBe(
-			"This version of Hephaestus cannot tell whether this check is current.",
+			"This version of Hephaestus cannot tell whether this Check is current.",
 		);
 	});
 

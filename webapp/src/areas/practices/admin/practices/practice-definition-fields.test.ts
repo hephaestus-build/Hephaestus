@@ -15,7 +15,7 @@ const changes = {
 	extensions: { reads: { ...reads, extensions: [".java", ".ts"] } },
 } satisfies Record<string, Partial<PracticeDefinition>>;
 const preview = (definition: PracticeDefinition) =>
-	practiceVersionFields(definition, "scm.pull_request", mockPracticeDefinitionOptions);
+	practiceVersionFields(definition, "change", mockPracticeDefinitionOptions);
 it.each(Object.entries(changes))("shows a change to %s in both comparisons", (_name, patch) => {
 	const offered = { ...base, ...patch };
 	const [field] = definitionDifferences(base, offered);

@@ -106,7 +106,7 @@ public class ScmWorkLookup {
      */
     Work current(ItemRef item) {
         long sourceId = items.rowId(item);
-        if (item.kind().equals(ScmItemEvents.ISSUE)) {
+        if (item.kind().isIssue()) {
             var issue = stored.issue(sourceId).orElseThrow(ScmItemAccess::gone);
             return new Work(issue.work(), issue, null, null);
         }
@@ -114,7 +114,7 @@ public class ScmWorkLookup {
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
             review = stored.review(sourceId).orElseThrow(ScmItemAccess::gone);
             sourceId = review.changeId();
-        } else if (!item.kind().equals(ScmItemEvents.PULL_REQUEST)) throw ScmItemAccess.gone();
+        } else if (!item.kind().isChange()) throw ScmItemAccess.gone();
         var change = stored.change(sourceId).orElseThrow(ScmItemAccess::gone);
         return new Work(change.work(), null, change, review);
     }

@@ -266,7 +266,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
                 switch (kind.family()) {
                     case MESSAGING -> "chat.thread";
                     case DOCUMENTATION -> "docs.document";
-                    default -> "scm.pull_request";
+                    default -> "github.pull_request";
                 });
     }
 

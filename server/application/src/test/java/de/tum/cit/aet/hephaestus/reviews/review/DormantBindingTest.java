@@ -14,7 +14,7 @@ class DormantBindingTest {
     void namesEventsAndProvidersWithoutRawKeys() {
         var binding = new DormantBinding(
                 1L,
-                Set.of(new ItemEventName("scm.issue.opened"), new ItemEventName("scm.issue.closed")),
+                Set.of(new ItemEventName("github.issue.opened"), new ItemEventName("github.issue.closed")),
                 Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         assertThat(binding.reason(
                         e -> e.value().endsWith("opened") ? "Opened" : "Closed",
@@ -25,7 +25,7 @@ class DormantBindingTest {
 
     @Test
     void distinguishesNoProducerFromAnUnconnectedProducer() {
-        var binding = new DormantBinding(1L, Set.of(new ItemEventName("scm.pull_request.merged")), Set.of());
+        var binding = new DormantBinding(1L, Set.of(new ItemEventName("github.pull_request.merged")), Set.of());
         assertThat(binding.reason(e -> "Merged", p -> "GitHub"))
                 .contains("Nothing that Hephaestus can connect")
                 .contains("Merged");

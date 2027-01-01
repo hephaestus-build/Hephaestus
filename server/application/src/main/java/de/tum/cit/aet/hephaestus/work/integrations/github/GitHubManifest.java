@@ -42,7 +42,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
 
     @Override
     public Optional<Reader> reader(ItemKind kind) {
-        if (!ScmItemEvents.ALL.contains(kind)) return Optional.empty();
+        if (!"GITHUB".equals(kind.sourceTool()) || !ScmItemEvents.ALL.contains(kind)) return Optional.empty();
         return operations.get();
     }
 
@@ -161,14 +161,14 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     public List<WorkType> workTypes() {
         return List.of(
                 new WorkType("pull_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Checks failed")),
-                ScmManifest.issues(),
+                ScmManifest.issues(ScmItemEvents.ISSUE),
                 new WorkType("pull_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
                 new WorkType("repository", ScmItemEvents.REPOSITORY));
     }
 
     @Override
     public List<ActivityWord> activityWords() {
-        return ScmManifest.activityWords(new ItemDescriptor.Words("pull request", "pull requests"));
+        return ScmManifest.activityWords(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, new ItemDescriptor.Words("pull request", "pull requests"));
     }
 
     @Override

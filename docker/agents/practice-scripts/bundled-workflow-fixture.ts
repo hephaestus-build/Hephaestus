@@ -92,7 +92,7 @@ export function fixture(slug: string) {
 		people = practice.people,
 	}: Fixture) =>
 		createWork(
-			primary?.kind ?? "scm.pull_request",
+			primary?.kind ?? "change",
 			"Sample change",
 			by ?? Object.fromEntries(people.map((person) => [person.name, person.id])),
 			{

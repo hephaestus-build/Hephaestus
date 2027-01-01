@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Resolve open threads before merging
-kind: scm.pull_request
+kind: change
 group: acting-on-review-feedback
 reviewOn:
   events:
-    - scm.pull_request.merged
+    - merged
   state: {}
 appliesWhen:
   anyOf:

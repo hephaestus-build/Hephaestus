@@ -35,7 +35,6 @@ class SessionCalls {
 
     private final TransactionTemplate transactions;
     private final SessionModel models;
-    private final SessionRetention retention;
     private final TogetherCalls together;
     private final FeedbackPractices practices;
     private final Workspaces workspaces;
@@ -80,8 +79,6 @@ class SessionCalls {
                     together.operations().forEach(operations::add);
                     return model;
                 });
-            // A person who left asks nothing any more, but what they wrote still ends by age.
-            case "retention" -> retention.answer(caller.workspace());
             case "together" -> together(caller, body);
             // It carries no content, so a session whose person left reports its last turn too.
             case "ended" -> {

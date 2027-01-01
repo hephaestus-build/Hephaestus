@@ -17,11 +17,11 @@ describe("normalizeReviewOn", () => {
 	it("puts Review on in the shape the server stores it so an untouched form is not dirty", () => {
 		expect(
 			normalizeReviewOn({
-				events: ["scm.pull_request.ready", "scm.pull_request.opened", "scm.pull_request.ready"],
+				events: ["ready_for_review", "opened", "ready_for_review"],
 				state: { state: ["OPEN", "CLOSED", "OPEN"], draftStatus: ["NOT_DRAFT"] },
 			}),
 		).toStrictEqual({
-			events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+			events: ["opened", "ready_for_review"],
 			state: { draftStatus: ["NOT_DRAFT"], state: ["CLOSED", "OPEN"] },
 		});
 	});
@@ -30,7 +30,7 @@ describe("normalizeReviewOn", () => {
 describe("recommendedReviewOn", () => {
 	it("takes the recommended events and leaves every state open", () => {
 		expect(recommendedReviewOn(mockPullRequestItemType)).toStrictEqual({
-			events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+			events: ["opened", "ready_for_review"],
 			state: {},
 		});
 	});
@@ -82,7 +82,7 @@ describe("read needs", () => {
 });
 
 describe("reviewSettingsProblem", () => {
-	const reviewOn = { events: ["scm.pull_request.opened"], state: {} };
+	const reviewOn = { events: ["opened"], state: {} };
 
 	it("accepts a practice with no event, which runs only when someone requests a review", () => {
 		expect(
@@ -98,7 +98,7 @@ describe("reviewSettingsProblem", () => {
 	it("names an event the item kind does not offer", () => {
 		expect(
 			reviewSettingsProblem(
-				{ events: ["scm.pull_request.reviewed"], state: {} },
+				{ events: ["reviewed"], state: {} },
 				[core],
 				"HEPHAESTUS",
 				mockPullRequestItemType,

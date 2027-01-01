@@ -276,7 +276,7 @@ export const FirstReviewStopped = meta.story({
 			groups,
 			firstRun: {
 				workspaceName: "Project team",
-				readiness: { blocker: null, events: ["scm.pull_request.opened"] },
+				readiness: { blocker: null, events: ["change.opened"] },
 				finishedWithoutChecks: { ...LATEST_REVIEW, status: "FAILED" },
 			},
 		}),
@@ -301,7 +301,7 @@ export const DayOne = meta.story({
 				workspaceName: "Intro course",
 				readiness: {
 					blocker: null,
-					events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+					events: ["change.opened", "change.ready_for_review"],
 				},
 			},
 		}),

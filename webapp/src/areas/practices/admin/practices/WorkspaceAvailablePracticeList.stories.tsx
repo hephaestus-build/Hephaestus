@@ -14,7 +14,7 @@ const detailParamOf = (link: HTMLElement) =>
 const describeWhatAndWhy: AdoptablePractice = {
 	slug: "describe-what-and-why",
 	name: "Describe what changed and why",
-	kind: "scm.pull_request",
+	kind: "change",
 	groupSlug: "review-ready-work",
 	groupName: "Review-ready work",
 	availability: "AVAILABLE",
@@ -24,7 +24,7 @@ const describeWhatAndWhy: AdoptablePractice = {
 const reviewScope: AdoptablePractice = {
 	slug: "review-scope",
 	name: "Keep pull requests focused",
-	kind: "scm.pull_request",
+	kind: "change",
 	groupSlug: "review-ready-work",
 	groupName: "Review-ready work",
 	availability: "ADOPTED",
@@ -34,7 +34,7 @@ const reviewScope: AdoptablePractice = {
 const issueContext: AdoptablePractice = {
 	slug: "issue-context",
 	name: "Include enough issue context",
-	kind: "scm.issue",
+	kind: "issue",
 	availability: "SLUG_CONFLICT",
 	reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 };

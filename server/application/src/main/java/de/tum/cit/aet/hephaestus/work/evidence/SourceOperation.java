@@ -92,7 +92,6 @@ record SourceOperation(
                     if (scope.equals("record")
                             && section.entries().isEmpty()
                             && !Objects.requireNonNull(outputs.get(evidence.recordSource()))
-                                    .completenessPolicy()
                                     .supportsEmpty()) {
                         return refuse(workspace, "RECORD_EMPTY", scope, evidence.recordSource());
                     }
@@ -167,8 +166,7 @@ record SourceOperation(
         if (section.scope().equals("record") && !entry.kind().equals(evidence.recordSource())) {
             return "NOT_THE_RECORD_SOURCE";
         }
-        if (section.status().equals("complete")
-                && !contract.completenessPolicy().supportsComplete()) {
+        if (section.status().equals("complete") && !contract.supportsComplete()) {
             return "COMPLETE_NOT_SUPPORTED";
         }
         var base = entry.base();

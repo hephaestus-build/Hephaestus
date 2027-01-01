@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Change dependencies deliberately
-kind: scm.pull_request
+kind: change
 group: secure-by-default-changes
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
-    - scm.pull_request.synchronized
+    - opened
+    - ready_for_review
+    - new_version
   state: {}
 appliesWhen:
   anyOf:

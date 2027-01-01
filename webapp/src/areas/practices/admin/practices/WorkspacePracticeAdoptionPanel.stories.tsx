@@ -19,7 +19,7 @@ import {
 
 const preview: PracticeAdoptionPreview = {
 	slug: "describe-what-and-why",
-	kind: "scm.pull_request",
+	kind: "change",
 	availability: "AVAILABLE",
 	etag: '"adoption-plan"',
 	inheritedFeedbackMode: "AUTOMATIC",

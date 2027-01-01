@@ -74,7 +74,7 @@ class PracticePageWordsTest {
                 null,
                 inUse,
                 inUse ? "ACTIVE" : "DRAFT",
-                "scm.pull_request",
+                "github.pull_request",
                 false,
                 feedbackMode,
                 null,

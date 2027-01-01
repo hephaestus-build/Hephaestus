@@ -41,8 +41,8 @@
 				"defaultRequirement",
 				"authority",
 				"identity",
-				"completeness",
-				"requiredQuality",
+				"supportsComplete",
+				"supportsEmpty",
 				"privacyClass",
 				"supportedAbsenceStates",
 				"retentionPolicy",
@@ -93,17 +93,13 @@
 					"$ref": "#/$defs/identity",
 					"description": "Whether a capture of this source can be anchored to an identity that cannot drift."
 				},
-				"completeness": {
-					"$ref": "#/$defs/completeness",
-					"description": "Completeness and valid-empty states the source can represent."
+				"supportsComplete": {
+					"type": "boolean",
+					"description": "Whether the runtime can establish complete capture of the selected scope."
 				},
-				"requiredQuality": {
-					"enum": [
-						"ANY_CAPTURE",
-						"COMPLETE",
-						"COMPLETE_AND_NON_EMPTY"
-					],
-					"description": "What a practice that requires this source is thereby requiring of the capture."
+				"supportsEmpty": {
+					"type": "boolean",
+					"description": "Whether a successful complete capture may legitimately contain no logical items."
 				},
 				"privacyClass": {
 					"enum": [
@@ -197,30 +193,6 @@
 				}
 			},
 			"description": "Whether the runtime can demonstrate that captured evidence is current."
-		},
-		"completeness": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": [
-				"supportsComplete",
-				"supportsPartial",
-				"supportsEmpty"
-			],
-			"properties": {
-				"supportsComplete": {
-					"type": "boolean",
-					"description": "Whether the runtime can establish complete capture of the selected scope."
-				},
-				"supportsPartial": {
-					"type": "boolean",
-					"description": "Whether bounded or truncated capture is supported."
-				},
-				"supportsEmpty": {
-					"type": "boolean",
-					"description": "Whether a successful complete capture may legitimately contain no logical items."
-				}
-			},
-			"description": "Which completeness and valid-empty states this source can represent."
 		}
 	}
 }

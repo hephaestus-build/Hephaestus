@@ -208,6 +208,12 @@ public interface ItemParts<A extends AccessParameters> {
     /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
     Optional<String> visibility(ItemAccess<A> access, Address address);
 
+    /** True for a part or member with a narrower audience than the item, such as an internal note.
+     * A collection containing such members must exclude them or mark the collection restricted too. */
+    default boolean restricted(ItemAccess<A> access, Address address) {
+        return false;
+    }
+
     /** A system or shared read must not follow a link to a narrower audience. */
     default boolean workspaceVisible(ItemAccess<A> access, Address address) {
         return false;

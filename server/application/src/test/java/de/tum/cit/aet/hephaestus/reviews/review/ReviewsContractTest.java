@@ -81,12 +81,12 @@ class ReviewsContractTest {
     void shouldHoldOnlyValuesThatAClosedReviewCanProduce() throws IOException {
         List<String> impossible = new ArrayList<>();
         for (var schedule : fixture().get("schedules"))
-            if (!schedule.get("itemKind").asString().equals("scm.pull_request"))
+            if (!schedule.get("itemKind").asString().equals("github.pull_request"))
                 impossible.add("schedule itemKind " + schedule.get("itemKind"));
         for (var review : fixture().get("reviews").properties()) {
             var summary = review.getValue().get("summary");
             var kind = summary.get("item").get("kind").asString();
-            if (!List.of("scm.pull_request", "design.board").contains(kind))
+            if (!List.of("github.pull_request", "design.board").contains(kind))
                 impossible.add(review.getKey() + " item kind " + kind);
             if (!summary.get("contentState").asString().equals("SHOWN")) {
                 // A read that does not show the content sends no practice and no count of outcomes, never zeros.
@@ -209,13 +209,13 @@ class ReviewsContractTest {
     private static ReviewCase olderItemReview() {
         var pullRequest = new ItemRefDTO(
                 "5150",
-                "scm.pull_request",
+                "github.pull_request",
                 "4711",
                 null,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         "5150",
-                        "scm.pull_request",
+                        "github.pull_request",
                         ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                         new ProviderReference.Noun("work", "work"),
                         "acme/shop#42",
@@ -241,7 +241,7 @@ class ReviewsContractTest {
     /** Today's recurring check. */
     private static ReviewScheduleDTO recurringCheck() {
         return new ReviewScheduleDTO(
-                "scm.pull_request",
+                "github.pull_request",
                 ReviewCadence.WEEKLY,
                 7,
                 true,

@@ -28,7 +28,7 @@ const verdict = z.discriminatedUnion("says", [
 ]);
 
 async function check(practice: Practice, person: Person | null): Promise<ReviewCheck> {
-	const pr = work.as("scm.pull_request");
+	const pr = work.as("change");
 	const change = pr.record;
 	const commits = await pr.commits({ excludeMerges: true });
 	if (commits === null) {

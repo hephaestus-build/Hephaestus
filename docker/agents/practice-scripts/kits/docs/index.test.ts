@@ -29,7 +29,7 @@ void test("document records preserve native metadata and bigint ids", () => {
 void test("the docs kit gives each captured line its evidence", async () => {
 	let body: string | null = null;
 	const document = createWork(
-		"docs.document",
+		"document",
 		"Deploy safely",
 		{},
 		{
@@ -43,7 +43,7 @@ void test("the docs kit gives each captured line its evidence", async () => {
 			grep: async () => [],
 			parts: async () => [],
 		},
-	).as("docs.document");
+	).as("document");
 	assert.equal(await document.body(), null);
 	body = "# Release\nRun the checks first.";
 	const lines = await document.body();

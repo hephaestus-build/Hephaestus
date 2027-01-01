@@ -27,7 +27,7 @@ class ItemControllerTest extends BaseUnitTest {
     private final ItemController controller = new ItemController(
             mock(ProductItemDirectoryQuery.class), items, trace, mock(PracticeProfileReviewService.class));
     private final WorkspaceContext workspace = new WorkspaceContext(1L, "pilot", "Pilot", null, null, Set.of());
-    private final ItemRef item = new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), null);
+    private final ItemRef item = new ItemRef(1L, 2L, new ItemKind("github.pull_request"), null);
 
     @ParameterizedTest
     @EnumSource(
@@ -36,7 +36,7 @@ class ItemControllerTest extends BaseUnitTest {
     void shouldReturnAnItemWithUnknownFactsWhenItsVersionIsUnavailable(ItemCaptureCode code) {
         when(items.require(1L, 2L)).thenReturn(item);
         when(items.currentState(item)).thenThrow(new ItemCaptureException(code, "Unknown"));
-        var reference = new ItemRefDTO("2", "scm.pull_request", "4", null, ProviderReference.UNAVAILABLE);
+        var reference = new ItemRefDTO("2", "github.pull_request", "4", null, ProviderReference.UNAVAILABLE);
         when(trace.requireItem(1L, 2L)).thenReturn(reference);
 
         var result = controller.facts(workspace, 2L);
