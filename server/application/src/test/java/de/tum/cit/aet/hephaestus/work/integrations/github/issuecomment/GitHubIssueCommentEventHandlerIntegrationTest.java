@@ -271,7 +271,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
                         testIssue.getTitle(),
                         testIssue.getBody()),
                 "issue:" + deleteEvent.comment().id(),
-                "issue:" + (deleteEvent.comment().id() + 1));
+                "issue:" + (required(deleteEvent.comment().id()) + 1));
         handleIn(workspaceId, handler, deleteEvent);
         shared.assertTakenBack(true, false);
         handleIn(shared.second(), handler, deleteEvent);
