@@ -5,8 +5,10 @@ import { isConversationOutOfReach } from "@/lib/conversation-availability";
 
 /**
  * The address of a workspace opens Mentoring: the conversation with Hephaestus, or the person's
- * feedback where they cannot have a conversation. It opens their work where the workspace reviews
- * no practices either, and when the gate could not read the workspace list or the member's setup.
+ * feedback where they cannot have a conversation or chose No AI. A person who chose No AI can still
+ * open the conversation from its tab, and the workspace does not greet them with a refusal.
+ * It opens their work where the workspace reviews no practices either, and when the gate could not
+ * read the workspace list or the member's setup.
  * The search travels along, since the app chrome reads its own parameters from the page that opens.
  */
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/")({
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/")({
 				replace: true,
 			});
 		}
-		if (isConversationOutOfReach(setup)) {
+		if (isConversationOutOfReach(setup) || setup.conversationRefusal === "NO_AI") {
 			throw redirect(
 				workspace?.practicesEnabled === true
 					? { to: "/w/$workspaceSlug/feedback", params, search: location.search, replace: true }

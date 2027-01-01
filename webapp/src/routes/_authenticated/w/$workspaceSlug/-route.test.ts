@@ -124,17 +124,19 @@ describe("workspace route gate", () => {
 	});
 
 	it.each([
-		[true, "/w/acme/feedback"],
-		[false, WORK],
-	])(
-		"opens elsewhere for a person who cannot have a conversation (practices reviewed: %s)",
-		async (practicesEnabled, home) => {
+		["PERSON_ERASED", true, "/w/acme/feedback"],
+		["PERSON_ERASED", false, WORK],
+		["NO_AI", true, "/w/acme/feedback"],
+		["NO_AI", false, WORK],
+	] as const)(
+		"opens elsewhere for a person who cannot have a conversation or chose No AI (%s, practices reviewed: %s)",
+		async (conversationRefusal, practicesEnabled, home) => {
 			server.use(
 				http.get("*/workspaces", () =>
 					HttpResponse.json([workspaceListItem("acme", { practicesEnabled })]),
 				),
 				http.get("*/workspaces/acme/onboarding/me", () =>
-					HttpResponse.json({ ...workspaceOnboarding(), conversationRefusal: "PERSON_ERASED" }),
+					HttpResponse.json({ ...workspaceOnboarding(), conversationRefusal }),
 				),
 			);
 			const location = await land("/w/acme?chromeWorkspace=acme");
