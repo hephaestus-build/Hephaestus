@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visi
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -251,7 +252,8 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     @Override
     public Answer open(ItemAccess<Visibility> access, Address address) {
         var item = get(access, address.item()).orElseThrow();
-        var writer = new PersonIdentity(1, stored.get(address.item()).author(), null);
+        var writer = new PersonIdentity(
+                1, Objects.requireNonNull(stored.get(address.item())).author(), null);
         return new Content(item, Set.of(writer), Optional.empty());
     }
 
