@@ -24,7 +24,7 @@ import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
-import { character, report } from "./tools.ts";
+import { character, practiceTool, report } from "./tools.ts";
 
 const instructions = `${character}
 Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
@@ -50,7 +50,7 @@ const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: st
 });
 const questionEntry = z.object({
 	kind: z.literal("session.question"),
-	data: z.object({ turn: z.uuid(), cause: source }),
+	data: z.object({ turn: z.uuid(), cause: source, thread: z.string() }),
 });
 // A follow-up can already be queued. Only the placed submission owns this tool call.
 export async function activeQuestion(tx: Tx, room: ConversationId) {
@@ -231,6 +231,35 @@ export function questions(java: Java) {
 		tasks: [confirm],
 		hooks: [
 			hook(GenerationTask, {
+				async beforeRequest({ messages }, api, ctx) {
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const first = live?.run?.first;
+					if (first === undefined) {
+						return;
+					}
+					const { data } = questionEntry.parse(await api.entry(first, ctx));
+					const { offers: available } = await java.call("offers", {}, offers);
+					// The same comment may be offered for editing and removal. Show it once,
+					// only in its thread, without keeping a second copy in Pi's history.
+					const earlier = new Map<string, { at: string; text: string }>();
+					for (const { own } of available) {
+						for (const { key, thread, at, text } of own) {
+							if (thread === data.thread && text !== undefined) {
+								earlier.set(key, { at, text });
+							}
+						}
+					}
+					if (earlier.size === 0) {
+						return;
+					}
+					const current = messages.findLastIndex((message) => message.role === "user");
+					const feedback = {
+						role: "user" as const,
+						content: JSON.stringify({ earlierFeedback: [...earlier.values()] }),
+						timestamp: Date.parse(data.cause.at),
+					};
+					return { messages: messages.toSpliced(Math.max(current, 0), 0, feedback) };
+				},
 				async onYield(answer, api, ctx) {
 					if (
 						answer.stopReason !== "stop" ||
@@ -259,6 +288,7 @@ export function questions(java: Java) {
 			}),
 		],
 		tools: [
+			practiceTool(java),
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 				return readWork(java, active, op, input, api);

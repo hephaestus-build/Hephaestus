@@ -111,6 +111,21 @@ const call = z.object({
 	}),
 });
 const ok = (value: object) => Response.json({ ok: true, value });
+function checkFeedback(raw: string, content: string) {
+	let thread = "9";
+	if (content.includes("Which check passed?")) {
+		thread = "10";
+	} else if (content.includes("Did that check fail?")) {
+		thread = "11";
+	}
+	if (
+		!raw.includes(`Earlier on thread ${thread}.`) ||
+		raw.match(/Earlier on thread/gu)?.length !== 1 ||
+		raw.includes("internal-key")
+	) {
+		throw new Error("Missing or unrelated feedback in the question");
+	}
+}
 function answer(raw: string, image: typeof png) {
 	const { messages, tools } = z
 		.object({
@@ -122,7 +137,7 @@ function answer(raw: string, image: typeof png) {
 		tools
 			.map((tool) => tool.function.name)
 			.toSorted()
-			.join(",") !== "end,find,follow,open,search"
+			.join(",") !== "end,find,follow,open,practices,search"
 	) {
 		throw new Error("Wrong tools for an addressed question");
 	}
@@ -134,6 +149,7 @@ function answer(raw: string, image: typeof png) {
 	}
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
+	checkFeedback(raw, content);
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
 		return { words: " " };
 	}
@@ -280,11 +296,21 @@ const worker = {
 			}
 			if (op === "offers") {
 				const state = await receiver.inspect();
+				const own = ["9", "10", "11"].map((thread) => ({
+					thread,
+					key: `internal-key-${thread}`,
+					name: "comment",
+					at: "2026-03-01T10:00:00Z",
+					text: `Earlier on thread ${thread}.`,
+				}));
 				return ok({
 					offers:
 						(state.blocked?.length ?? 0) > 0
 							? []
-							: [{ name: "reply", words: "Answer the thread.", inputs: [], own: [] }],
+							: [
+									{ name: "reply", words: "Answer the thread.", inputs: [], own },
+									{ name: "edit", words: "Edit a comment.", inputs: [], own },
+								],
 				});
 			}
 			if (op === "open") {
