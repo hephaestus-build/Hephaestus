@@ -64,7 +64,7 @@ class CommentRequests {
                     case REVIEWED ->
                         "the review that a person asked for in a comment ended, and the comment has no answer";
                     case NOT_REVIEWED ->
-                        "the review that a person asked for in a comment ended without a result, and the comment has no"
+                        "the review that a person asked for in a comment ended without a check, and the comment has no"
                                 + " answer";
                 });
     }
