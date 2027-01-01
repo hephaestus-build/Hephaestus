@@ -383,10 +383,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             nativeQuery = true)
     int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
-    @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject, d.outlineRevision, d.publishedAt) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.id = :id AND d.archivedAt IS NOT NULL AND d.deletedAt IS NULL")
-    Optional<OutlineDocumentSnapshot> archivedVersion(long workspaceId, long id, long connectionId);
-
     /** One mirrored document by its Outline id — the row a write transaction re-reads before mutating it. */
     @EntityGraph(attributePaths = "collaboratorSubjects")
     Optional<OutlineDocument> findByWorkspaceIdAndConnectionIdAndDocumentId(
