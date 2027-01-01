@@ -72,7 +72,8 @@ export function SlackConnection({
 			channels={manageable && channels.enabled ? { ...channels, reviewModel } : undefined}
 			excludedSenders={manageable ? slack.optOutsProps : undefined}
 			conversations={
-				ready &&
+				manageable &&
+				channels.enabled &&
 				slack.entry?.connectionId !== undefined && (
 					<ConversationSetup
 						key={slack.entry.connectionId}

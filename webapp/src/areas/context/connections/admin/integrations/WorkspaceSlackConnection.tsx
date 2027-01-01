@@ -81,7 +81,7 @@ export interface WorkspaceSlackConnectionProps extends Pick<
 	};
 	/** The people whose messages Hephaestus does not read. */
 	excludedSenders?: ComponentProps<typeof WorkspaceSlackExcludedSenders>;
-	/** The switches for conversations, as `ConnectionConversations`. Absent until the workspace stores a connection. */
+	/** The switches for conversations, as `ConnectionConversations`. Absent while the app is not connected. */
 	conversations?: ReactNode;
 	/** Absent until the workspace stores a connection. */
 	history?: ComponentProps<typeof WorkspaceSyncHistory>;

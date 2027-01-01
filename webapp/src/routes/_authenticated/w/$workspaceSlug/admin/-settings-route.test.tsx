@@ -18,7 +18,7 @@ import { SETUP_SYNC_POLL_MS } from "@/areas/organizations/workspaces/hooks/use-w
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { apiPathOf } from "@/test/api-path";
@@ -50,11 +50,7 @@ beforeEach(() => {
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/mentoring-settings", () =>
-			HttpResponse.json({
-				sharedConversations: true,
-				privateConversations: true,
-				offForOrganization: false,
-			}),
+			HttpResponse.json(mentoringSettings),
 		),
 	);
 });

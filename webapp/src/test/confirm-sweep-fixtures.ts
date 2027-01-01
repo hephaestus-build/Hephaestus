@@ -83,7 +83,7 @@ import {
 import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
 import {
@@ -1085,11 +1085,7 @@ export function workspaceHandlers() {
 			HttpResponse.json(reviewSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/mentoring-settings", () =>
-			HttpResponse.json({
-				sharedConversations: true,
-				privateConversations: true,
-				offForOrganization: false,
-			}),
+			HttpResponse.json(mentoringSettings),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
 			HttpResponse.json(practiceSettings()),
