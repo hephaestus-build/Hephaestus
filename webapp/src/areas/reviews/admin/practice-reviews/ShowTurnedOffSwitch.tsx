@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useId } from "react";
 
 import type { Practice } from "@/api/types.gen";
@@ -22,7 +23,7 @@ export function isTurnedOff(
 export interface ShowTurnedOffSwitchProps {
 	checked: boolean;
 	onCheckedChange: (checked: boolean) => void;
-	/** How many practices the switch hides while it is off; the label says it when there are some. */
+	/** How many practices the switch hides while it is off; the label says it when there are some, and keeps its place when there are none. */
 	hidden?: number;
 }
 
@@ -46,10 +47,16 @@ export function ShowTurnedOffSwitch({
 			/>
 			<Label id={labelId} htmlFor={id} className="block font-normal">
 				Show turned-off practices
-				{!checked && hidden !== undefined && hidden > 0 && (
+				{hidden !== undefined && (
 					<>
 						{" "}
-						<span className="text-xs whitespace-nowrap text-muted-foreground">
+						{/* The count keeps its place while there is none, so the row of filters does not wrap when the practices arrive. */}
+						<span
+							className={cn(
+								"text-xs whitespace-nowrap text-muted-foreground tabular-nums",
+								(checked || hidden === 0) && "invisible",
+							)}
+						>
 							({hidden} hidden)
 						</span>
 					</>
