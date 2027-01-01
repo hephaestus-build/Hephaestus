@@ -103,7 +103,7 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
 
         // A check of an earlier release can have no recorded kinds: a history then names none.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.execute("SELECT set_config('session_replication_role', 'replica', true)");
             jdbc.update("UPDATE review_check SET source_kinds = NULL WHERE workspace_id=? AND id=?", workspaceId, id);
         });
         assertThat(history(workspaceId, pending.developerId()).sourceKinds()).isNull();
