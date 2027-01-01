@@ -159,7 +159,7 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentoring.runtime.ToolDisconnectsTest"
                                     + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
                     "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
-                            + " it wrote after a look at that time. The notes of a work session stay after its"
+                            + " it wrote after a look at that time. The notes of a shared session stay after its"
                             + " repository is removed, until the workspace is purged: a gap."),
             new Cell(
                     CascadeCause.ERASURE,

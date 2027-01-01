@@ -970,7 +970,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldForgetAgainAMessageToHephaestusThatItsAuthorDeletedInSlack() throws Exception {
         String ts = "1700000004.000400";
-        String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
+        String address = "personal:" + workspace.getId() + "/" + ownerAccount;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO session (address, workspace_id, account_id, state, created_at)"
@@ -1116,7 +1116,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** What the session of the owner is told, in order. */
     private List<String> tellTheOwnersSession() {
-        String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
+        String address = "personal:" + workspace.getId() + "/" + ownerAccount;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO session (address, workspace_id, account_id, state, created_at)"

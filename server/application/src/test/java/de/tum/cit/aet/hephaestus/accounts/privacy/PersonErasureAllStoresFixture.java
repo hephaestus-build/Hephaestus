@@ -1069,7 +1069,7 @@ final class PersonErasureAllStoresFixture {
 
     void seedFeedbackPlan(long workspace, long item, long account) {
         UUID problem = UUID.randomUUID();
-        String mentor = "mentor:" + workspace + "/" + account;
+        String mentor = "personal:" + workspace + "/" + account;
         String entry = problem + "|" + account + "|private";
         String name = Long.toString(account);
         owner.update(
@@ -1110,7 +1110,7 @@ final class PersonErasureAllStoresFixture {
         owner.update(
                 "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
                 workspace,
-                "work:" + item,
+                "shared:" + item,
                 name);
         seeded.add(new SeededRow("item_news_head", Map.of("item_id", item)));
         seeded.add(new SeededRow("feedback_plan_problem", Map.of("problem_id", problem)));
