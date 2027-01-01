@@ -315,7 +315,7 @@ export function WorkspaceSyncStatusHeader({
 	const controls = isConnectionActive &&
 		!notEnabled &&
 		(offersSync || cancel != null || management !== undefined) && (
-			<div className="ms-auto flex flex-wrap items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				{/* Sync / Backfill / Cancel act on one connection, so they read as one control. */}
 				{(offersSync || cancel != null) && (
 					<ButtonGroup>
@@ -372,16 +372,19 @@ export function WorkspaceSyncStatusHeader({
 	return (
 		<ConnectionSection receipt={receipt}>
 			{readError}
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-				<SyncDetails
-					status={status}
-					entry={entry}
-					enabled={!notEnabled}
-					scheduled={offersSync}
-					running={activeJob?.status === "RUNNING"}
-					announce={!tracksRuns}
-				/>
-				<ConnectionDiagnostics status={status} />
+			{/* The facts wrap in their own column, so the controls keep their place beside the first line. */}
+			<div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+				<div className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-4 gap-y-2">
+					<SyncDetails
+						status={status}
+						entry={entry}
+						enabled={!notEnabled}
+						scheduled={offersSync}
+						running={activeJob?.status === "RUNNING"}
+						announce={!tracksRuns}
+					/>
+					<ConnectionDiagnostics status={status} />
+				</div>
 				{controls}
 			</div>
 			<LastJobFailure status={status} />
