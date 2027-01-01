@@ -2,12 +2,22 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import java.util.Optional;
 import java.util.Set;
+import java.util.Map;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -37,5 +47,33 @@ class ConnectionReadersTest {
         when(origin.visibility(destination)).thenReturn(Optional.of("workspace"));
         assertThat(audience.covers(3, target, "full", true, false)).isTrue();
         assertThat(audience.covers(3, target, "full", false, false)).isFalse();
+    }
+
+    @Test
+    void anUnlinkedGuestReadsOnlyOrdinaryPartsOfTheSelectedItemAtThatVersion() {
+        var provider = spy(new NotebookProvider(Map.of()));
+        var revision = Optional.of("v1");
+        var thread = new Address("note","1","comments",Optional.of("question"),revision);
+        var body = new Address("note","1","body",Optional.empty(),revision);
+        var internal = new Address("note","1","comments",Optional.of("internal"),revision);
+        var other = new Address("note","2","body",Optional.empty(),revision);
+        doReturn(Map.of("note",new Kind("document","Read the note.","Filter by ID.",
+                Map.of("body","Read the text.","comments","Read the discussion."),Map.of()))).when(provider).kinds();
+        doReturn(Optional.of("same")).when(provider).visibility(any(),any());
+        doReturn(false).when(provider).workspaceVisible(any(),any());
+        doReturn(true).when(provider).restricted(any(),eq(internal));
+        var grants = mock(ItemReads.Grants.class);
+        when(grants.check(any())).thenReturn(new Reader(1,2,0,"origin",new ConnectionVersion(1,1),Set.of("author")));
+        var origin = new PartReads<>(provider.integration(), grants, "SHARED");
+        var audience = ConnectionReaders.sharing(origin, thread, mock(ItemReaders.class));
+        var reader = new PartReads<>(provider.integration(),grants,"SHARED",Optional.of(audience));
+        assertThat(reader.covers(thread)).isTrue();
+        assertThat(reader.covers(body)).isTrue();
+        assertThat(reader.covers(internal)).isFalse();
+        assertThat(reader.covers(other)).isFalse();
+        assertThat(reader.covers(body.at("v2"))).isFalse();
+        assertThat(audience.covers(3,body,"same",false,false)).isFalse();
+        doReturn(Optional.empty()).when(provider).visibility(any(),eq(thread));
+        assertThat(reader.covers(body)).isFalse();
     }
 }
