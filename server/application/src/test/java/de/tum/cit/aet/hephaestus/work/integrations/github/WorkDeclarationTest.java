@@ -80,6 +80,8 @@ class WorkDeclarationTest extends BaseUnitTest {
             assertThat(declaration)
                     .isEqualTo(delivery.get(change ? 11L : declaration.kind().equals(issue) ? 12L : 15L));
             assertThat(declaration.permits(Set.of("change"), CopyCapability.SUMMARY))
+                    .isEqualTo(change || declaration.kind().equals(review));
+            assertThat(declaration.permits(Set.of("commits"), CopyCapability.SUMMARY))
                     .isEqualTo(change);
             assertThat(declaration.permits(Set.of("change", "unknown"), CopyCapability.SUMMARY))
                     .isFalse();
