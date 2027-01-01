@@ -3033,6 +3033,17 @@ END IS TRUE)))),
     CONSTRAINT ck_mentor_open_bounds CHECK ((((call_state)::text <> 'OPEN'::text) OR ((source_type)::text <> ALL ((ARRAY['PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) OR ((settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL) AND (((source_type)::text <> 'PERSONAL_CONVERSATION'::text) OR ((payer_account_id IS NOT NULL) AND (lease_epoch IS NOT NULL))))))
 );
 
+CREATE VIEW public.run_usage WITH (security_invoker = true) AS
+ SELECT workspace_id, id, review_id, source_id, source_type, source_attempt, job_type,
+        runtime_call, runtime_attempt->>'role' AS session_role, runtime_attempt->>'end' AS attempt_end,
+        started_at, dispatched_at, ended_at, call_state, model, input_tokens, cache_read_tokens,
+        output_tokens, pricing_state, cost_usd
+ FROM public.llm_usage_event
+ WHERE workspace_id IS NOT NULL;
+
+REVOKE ALL ON public.run_usage FROM hephaestus_app;
+GRANT SELECT ON public.run_usage TO hephaestus_app;
+
 CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(organization_id bigint, workspace_id bigint, purse text, confirmed numeric, bounded numeric, held numeric, unmeasured integer, unknown_count integer)
     LANGUAGE sql IMMUTABLE
     AS $$

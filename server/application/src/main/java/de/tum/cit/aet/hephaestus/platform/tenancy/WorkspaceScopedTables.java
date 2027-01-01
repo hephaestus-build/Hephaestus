@@ -279,6 +279,7 @@ public class WorkspaceScopedTables {
         tables.add("member_view");
         tables.add("current_item");
         tables.add("current_item_event");
+        tables.add("run_usage");
         // Native SQL also reads mirror tables that have no entity or collection mapping.
         tables.addAll(MIRROR_TABLES);
         this.scopedTables = Set.copyOf(tables);

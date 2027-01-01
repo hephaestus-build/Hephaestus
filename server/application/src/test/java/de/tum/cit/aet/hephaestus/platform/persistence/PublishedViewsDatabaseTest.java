@@ -59,6 +59,17 @@ class PublishedViewsDatabaseTest {
         execute(first, "UPDATE item SET removed_at=now(), acting_connection_id=NULL WHERE id=978006");
         assertThat(column(first, items)).isEmpty();
         assertThat(column(first, events)).isEmpty();
+
+        execute(first, """
+                INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
+                                            runtime_attempt,occurred_at,started_at)
+                VALUES (gen_random_uuid(),978001,'RUNTIME_SESSION','CONVERSATION_TURN',gen_random_uuid(),
+                        'CHAT','{"role":"personal","end":"usable"}',now(),now())
+                """);
+        String usage = "SELECT concat_ws('|',workspace_id,session_role,attempt_end) FROM run_usage";
+        assertThat(column(first, usage)).containsExactly("978001|personal|usable");
+        assertThat(column(second, usage)).isEmpty();
+        assertReadOnly(first, "run_usage");
     }
 
     private static void assertReadOnly(TestDatabase app, String view) {
