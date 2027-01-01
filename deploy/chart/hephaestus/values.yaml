@@ -314,9 +314,6 @@ config:
   # Corrects commit links from GitHub's or GitLab's own answer. docs/admin/correct-commit-links.mdx has the steps.
   commitIdentityResolutionEnabled: true
   llmUsageRetention: P400D
-  # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice
-  # results. docs/admin/data-retention.mdx.
-  feedbackRetention: P400D
   # A second currency beside USD for AI spend: empty, or EUR. docs/admin/ai-providers.mdx.
   llmDisplayCurrency: ""
   # Model endpoints on a private network: host names, IP addresses or CIDR ranges that provider base

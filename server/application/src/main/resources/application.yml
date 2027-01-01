@@ -643,10 +643,6 @@ hephaestus:
         pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
         pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
-    # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
-    # The erasure is irreversible. docs/admin/data-retention.mdx.
-    feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
-
     # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE
     # ═══════════════════════════════════════════════════════════════════════════

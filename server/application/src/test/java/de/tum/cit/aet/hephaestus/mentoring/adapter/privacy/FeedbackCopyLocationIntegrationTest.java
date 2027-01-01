@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -104,7 +104,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private FeedbackOfChecks feedbackOfChecks;
 
     @Autowired
-    private FeedbackRetentionProperties properties;
+    private Retention history;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -205,14 +205,14 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         commented(deliveredLongAgo(QUOTED), COMMENT);
         fixtureSql.asCaller(retention).purgeWorkspace(check.getWorkspaceId(), cutoff());
 
-        recordedAt(properties.feedbackRetention().minusDays(1));
+        recordedAt(period().minusDays(1));
         assertThat(fixtureSql.asCaller(lineages).workspacesWithExpired(cutoff()))
                 .doesNotContain(check.getWorkspaceId());
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
         assertThat(places()).isEqualTo(2);
 
-        recordedAt(properties.feedbackRetention().plusDays(1));
+        recordedAt(period().plusDays(1));
         assertThat(fixtureSql.asCaller(lineages).workspacesWithExpired(cutoff()))
                 .contains(check.getWorkspaceId());
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
@@ -597,7 +597,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private Instant cutoff() {
-        return Instant.now().minus(properties.feedbackRetention());
+        return history.historyCutoff(Instant.now());
+    }
+
+    private Duration period() {
+        return Duration.between(cutoff(), Instant.now());
     }
 
     /** Feedback that cites the check, for its developer and past the retention. Its review item names these people. */
