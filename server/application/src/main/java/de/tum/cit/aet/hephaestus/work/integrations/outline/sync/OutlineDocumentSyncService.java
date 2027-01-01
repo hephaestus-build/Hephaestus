@@ -22,9 +22,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineCollectionSync.CollectionOutcome;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Instant;
@@ -108,8 +106,6 @@ public class OutlineDocumentSyncService {
      * Record outside any transaction of ours: submission opens one of its own and locks the workspace inside it. A
      * failed offer never fails the sync, because the ledger row already written is what a later pass re-offers.
      */
-    private final OutlineDocumentEventRecorder eventRecorder;
-
     private final OutlineDocumentAccessSync readerSync;
 
     private final OutlineMembershipSync memberships;
@@ -261,7 +257,7 @@ public class OutlineDocumentSyncService {
             String eventName,
             String documentId,
             OutlineDocumentNotice notice,
-            boolean recordReconciledUpdate,
+            boolean verifyReconciledUpdate,
             EventSteps attempt) {
         long workspaceId = ctx.workspaceId();
         if (documentId == null || documentId.isBlank()) {
@@ -314,14 +310,7 @@ public class OutlineDocumentSyncService {
         // A mirror write can commit before its event transaction. Finish that event on redelivery.
         if (attempt.completed("outline.document.upsert." + ctx.connectionId() + "." + documentId)
                 || attempt.completed("outline.document.update." + ctx.connectionId() + "." + documentId)) {
-            mirrored.ifPresent(document -> {
-                Instant archivedAt = document.archivedAt();
-                Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
-                        ? archivedAt
-                        : Objects.requireNonNullElseGet(attempt.eventReceipt(), Instant::now);
-                if (!archives) refreshReaders(ctx, document, null, attempt);
-                eventRecorder.record(ctx.grant(), document, eventName, occurredAt, FoundBy.WEBHOOK, attempt);
-            });
+            if (!archives) mirrored.ifPresent(document -> refreshReaders(ctx, document, null, attempt));
             return;
         }
         if (payloadUpdatedAt != null
@@ -333,17 +322,10 @@ public class OutlineDocumentSyncService {
                 && (mirrored.get().hasBody() || archives)) {
             // Older versions have already returned. Reconciliation can store this version without its occasion.
             var document = mirrored.get();
-            if (recordReconciledUpdate
+            if (verifyReconciledUpdate
                     && document.collectionId().equals(notice.collectionId())
                     && mirroredCollection(ctx, document.collectionId()).isPresent()) {
                 refreshReaders(ctx, document, null, attempt);
-                eventRecorder.record(
-                        ctx.grant(),
-                        document,
-                        eventName,
-                        Objects.requireNonNullElseGet(attempt.eventReceipt(), Instant::now),
-                        FoundBy.WEBHOOK,
-                        attempt);
                 return;
             }
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
@@ -353,7 +335,7 @@ public class OutlineDocumentSyncService {
             Instant archivedAt = notice.archivedAt() != null ? notice.archivedAt() : Instant.now();
             if (payloadUpdatedAt == null) return;
             mirrored.filter(d -> !d.isDeleted()).ifPresent(d -> {
-                var archived = mirrorWriter.updateDocument(
+                mirrorWriter.updateDocument(
                         ctx.grant(),
                         documentId,
                         payloadUpdatedAt,
@@ -364,7 +346,6 @@ public class OutlineDocumentSyncService {
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
                         },
                         attempt);
-                eventRecorder.record(ctx.grant(), archived, eventName, archivedAt, FoundBy.WEBHOOK, attempt);
             });
             return;
         }
@@ -404,20 +385,9 @@ public class OutlineDocumentSyncService {
         if (upsert(ctx, collection.get(), null, meta, existing, /* budget: single doc */ null, now, attempt)
                 == UpsertOutcome.INCOMPLETE) return;
         if (!access.accepts(ctx.grant(), Outline.Check.CURRENT)) return;
-        // Read the row back rather than recording from `mirrored`: a content version is keyed on
-        // the document's hash, and this event records a content change.
         documentRepository
                 .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                .ifPresent(refreshed -> {
-                    refreshReaders(ctx, refreshed, meta, attempt);
-                    eventRecorder.record(
-                            ctx.grant(),
-                            refreshed,
-                            eventName,
-                            Objects.requireNonNullElseGet(attempt.eventReceipt(), () -> now),
-                            FoundBy.WEBHOOK,
-                            attempt);
-                });
+                .ifPresent(refreshed -> refreshReaders(ctx, refreshed, meta, attempt));
     }
 
     /** A delivery withdraws the previous listing. Prove the new revision before its event can start a Review. */

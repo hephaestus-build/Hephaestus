@@ -58,7 +58,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
@@ -88,6 +87,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -156,9 +156,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Mock
     private OutlineMembershipSync memberships;
 
-    @Mock
-    private OutlineDocumentEventRecorder recorder;
-
     private OutlineDocumentSyncService service(int exportBudget) {
         var properties = new OutlineProperties(new OutlineProperties.Sync(exportBudget), Duration.ofDays(30));
         // Every collection these tests write into is registered.
@@ -183,7 +180,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 properties,
                 mirrorWriter,
                 retention,
-                recorder,
                 mock(OutlineDocumentAccessSync.class),
                 memberships);
     }
@@ -203,6 +199,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         ? Optional.of(collection.getId())
                         : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
+                mock(ApplicationEventPublisher.class),
                 OutlineClientFixture.sources(access),
                 mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
                 locks,
@@ -1285,7 +1282,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var steps = TestEventAttempt.receivedAt(T2);
         sync.refreshDocument(REF, "documents.update", "doc-1", noticed(T2), steps);
 
-        var order = inOrder(content, memberships, recorder);
+        var order = inOrder(content, memberships);
         if (upstreamRevision == 2) {
             order.verify(content).listDocumentUsers(REF, "doc-1", null, OutlineContent.Mode.DELIVERY);
             order.verify(memberships)
@@ -1298,14 +1295,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         } else {
             verifyNoInteractions(memberships);
         }
-        order.verify(recorder)
-                .record(
-                        eq(REF),
-                        eq(OutlineDocumentSnapshot.of(row)),
-                        eq("documents.update"),
-                        eq(T2),
-                        any(),
-                        same(steps));
     }
 
     @Test

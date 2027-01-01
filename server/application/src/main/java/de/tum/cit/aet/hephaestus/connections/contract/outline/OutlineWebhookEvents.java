@@ -100,7 +100,8 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
         if (document.isEmpty()) return List.of();
         var kind = switch (event) {
             case "documents.publish" -> Kind.OPENED;
-            case "documents.update", "documents.title_change" -> Kind.VERSION;
+            case "documents.update", "documents.title_change", "documents.restore", "documents.unarchive" ->
+                Kind.VERSION;
             case "comments.create" -> Kind.MESSAGE_ADDED;
             case "comments.update" -> Kind.MESSAGE_EDITED;
             case "comments.delete" -> Kind.MESSAGE_REMOVED;
@@ -118,7 +119,11 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
                 parent,
                 delivery.actor(),
                 delivery.subject(),
-                time(root.path("createdAt")),
+                switch (kind) {
+                    case OPENED -> time(model.path("publishedAt")).or(() -> time(root.path("createdAt")));
+                    case VERSION -> time(model.path("updatedAt")).or(() -> time(root.path("createdAt")));
+                    default -> time(root.path("createdAt"));
+                },
                 delivery.address(),
                 delivery.messageAddress()));
     }

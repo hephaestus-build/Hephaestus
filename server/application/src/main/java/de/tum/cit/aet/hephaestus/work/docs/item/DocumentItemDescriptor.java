@@ -49,7 +49,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
-                        OccasionKind.MILESTONE),
+                        OccasionKind.MILESTONE,
+                        ItemEventDefinition.Signal.OPENED),
                 new ItemEventDefinition(
                         DocumentEvents.UPDATED,
                         "Content changed",
@@ -57,7 +58,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
-                        OccasionKind.CONTINUING),
+                        OccasionKind.CONTINUING,
+                        ItemEventDefinition.Signal.VERSION),
                 new ItemEventDefinition(
                         DocumentEvents.ARCHIVED,
                         "Archived",
@@ -65,7 +67,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.TERMINAL_STATE,
                         false,
                         true,
-                        OccasionKind.IMMEDIATE));
+                        OccasionKind.IMMEDIATE,
+                        ItemEventDefinition.Signal.ARCHIVED));
     }
 
     @Override

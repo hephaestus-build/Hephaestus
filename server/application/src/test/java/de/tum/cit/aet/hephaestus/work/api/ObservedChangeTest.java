@@ -5,16 +5,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -24,25 +31,75 @@ import org.springframework.beans.factory.ObjectProvider;
 
 @Tag("unit")
 class ObservedChangeTest {
-    @Test
-    void usesTheSameRevisionAsSyncAndRejectsAnOlderHead() {
-        var items = mock(ItemRepository.class);
-        var events = mock(ItemEventService.class);
-        var reader = mock(ScmItemService.class);
-        var index = new ItemIndexService(items, events, new ObjectProvider<ScmItemService>() {
-            @Override
-            public ScmItemService getObject() {
-                return reader;
-            }
-        });
+    private final ItemRepository items = mock(ItemRepository.class);
+    private final ItemEventService events = mock(ItemEventService.class);
+    private final ItemSource reader = mock(ItemSource.class);
+    private final ItemIndexService index =
+            new ItemIndexService(items, events, new ObjectProvider<ItemSourceRegistry>() {
+                @Override
+                public ItemSourceRegistry getObject() {
+                    return new ItemSourceRegistry(List.of(reader));
+                }
+            });
+
+    private ItemRef selected(ItemKind kind) {
         var item = mock(Item.class);
-        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         when(item.getId()).thenReturn(3L);
         when(item.getWorkspaceId()).thenReturn(1L);
         when(item.getActingConnectionId()).thenReturn(2L);
         when(item.getKind()).thenReturn(kind);
         when(items.lockByIdAndWorkspaceId(3L, 1L)).thenReturn(Optional.of(item));
         var ref = new ItemRef(1, 3, kind, 2L);
+        when(reader.supports(ref)).thenReturn(true);
+        return ref;
+    }
+
+    @Test
+    void pinsOnlyTheDocumentRevisionThatWasObserved() {
+        var ref = selected(DocumentEvents.DOCUMENT);
+        var version = DocumentEvents.atRevision(new ItemVersion("a".repeat(64), null), 2L);
+        when(reader.currentVersion(ref)).thenReturn(Optional.of(version));
+        for (String seen : List.of("1", "2"))
+            index.recordObservation(
+                    new DocumentItemDescriptor(),
+                    new ProviderOccasion(
+                            ref, DocumentEvents.PUBLISHED, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
+        verify(events)
+                .record(new ItemEventInput(
+                        1,
+                        3,
+                        DocumentEvents.PUBLISHED,
+                        version.value(),
+                        null,
+                        Instant.EPOCH,
+                        FoundBy.WEBHOOK,
+                        null,
+                        null));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void keepsTheOriginalEvidenceOnlyWithARecoverableFence() {
+        var ref = selected(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var name = new ItemEventName("github.pull_request.opened");
+        when(reader.currentVersion(ref))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "No base"));
+        when(reader.pendingFence(ref)).thenReturn(Optional.of("fence")).thenReturn(Optional.empty());
+        when(reader.retain(ref, null, FoundBy.SYNC)).thenReturn("{}");
+        for (String key : List.of("first", "second"))
+            index.recordObservation(
+                    new PullRequestItemDescriptor(),
+                    new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, 4L, key, null));
+        verify(events)
+                .record(new ItemEventInput(
+                        1, 3, name, null, "fence", Instant.EPOCH, FoundBy.SYNC, 4L, null, "{}", "first", null));
+        verify(events).recordWithheld(ref, name, Instant.EPOCH, FoundBy.SYNC, 4L, "second");
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void usesTheSameRevisionAsSyncAndRejectsAnOlderHead() {
+        var ref = selected(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         var head = "a".repeat(40);
         var revision = ScmVersion.pullRequest("b".repeat(40), head, "Title", "Body");
         var name = new ItemEventName("github.pull_request.opened");
@@ -50,20 +107,8 @@ class ObservedChangeTest {
         when(reader.retain(ref, revision, FoundBy.WEBHOOK)).thenReturn("{}");
         for (String seen : List.of("c".repeat(40), head))
             index.recordObservation(
-                    new Receiver(1, 2),
-                    new ItemEventInput(
-                            1,
-                            3,
-                            name,
-                            seen,
-                            null,
-                            Instant.EPOCH,
-                            FoundBy.WEBHOOK,
-                            null,
-                            null,
-                            null,
-                            "delivery",
-                            null));
+                    new PullRequestItemDescriptor(),
+                    new ProviderOccasion(ref, name, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
         verify(events)
                 .record(new ItemEventInput(
                         1,
@@ -76,7 +121,7 @@ class ObservedChangeTest {
                         null,
                         null,
                         "{}",
-                        "delivery",
+                        null,
                         null));
         verifyNoMoreInteractions(events);
     }

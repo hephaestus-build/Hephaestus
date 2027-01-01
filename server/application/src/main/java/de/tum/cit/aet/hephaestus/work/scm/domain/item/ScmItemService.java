@@ -254,6 +254,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
      * it. The first record of an occasion stays; a redelivery never replaces it.
      */
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = ItemCaptureException.class)
+    @Override
     public @Nullable String retain(ItemRef item, @Nullable ItemVersion version, FoundBy foundBy) {
         if (!ScmWorkCapture.retains(item.kind())) return null;
         Observed observed;
@@ -552,6 +553,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
      * checks as {@link #pin}, without the diff base. It reads only the mirror.
      */
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    @Override
     public Optional<String> pendingFence(ItemRef item) {
         if (!item.kind().isChange()) return Optional.empty();
         items.require(item);

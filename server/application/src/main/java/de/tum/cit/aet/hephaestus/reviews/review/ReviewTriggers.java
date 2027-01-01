@@ -6,13 +6,15 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition.Signal;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
@@ -27,21 +29,28 @@ public class ReviewTriggers {
 
     private Optional<ItemEventName> event(Observed source, ItemKind kind) {
         var fact = source.event();
-        if (fact.version().isEmpty()) return Optional.empty();
-        List<String> names = switch (fact.kind()) {
-            case OPENED -> List.of("opened");
-            case READY -> List.of("ready");
-            case VERSION -> List.of("synchronized", "updated", "edited");
-            default -> List.of();
+        Signal signal = switch (fact.kind()) {
+            case OPENED -> Signal.OPENED;
+            case READY -> Signal.READY;
+            case VERSION -> Signal.VERSION;
+            case STATE ->
+                switch (fact.state()) {
+                    case "closed" -> Signal.CLOSED;
+                    case "merged" -> Signal.MERGED;
+                    case "archived" -> Signal.ARCHIVED;
+                    default -> Signal.OTHER;
+                };
+            default -> Signal.OTHER;
         };
-        var descriptor = descriptors.descriptorFor(kind).orElse(null);
-        if (descriptor == null || !descriptor.reviewable()) return Optional.empty();
-        return names.stream()
-                .map(name -> new ItemEventName(kind.value() + "." + name))
-                .filter(name -> descriptor.events().stream()
-                        .anyMatch(event ->
-                                event.name().equals(name) && event.trigger() == ItemEventDefinition.Trigger.PROVIDER))
-                .findFirst();
+        if (signal == Signal.OTHER || (!signal.terminal() && fact.version().isEmpty())) return Optional.empty();
+        return descriptors
+                .descriptorFor(kind)
+                .filter(descriptor -> descriptor.reviewable())
+                .flatMap(descriptor -> descriptor.events().stream()
+                        .filter(event ->
+                                event.trigger() == ItemEventDefinition.Trigger.PROVIDER && event.signal() == signal)
+                        .map(ItemEventDefinition::name)
+                        .findFirst());
     }
 
     public boolean enabled(Observed source, ItemKind kind) {
@@ -59,20 +68,27 @@ public class ReviewTriggers {
     public void record(Observed source, long item, ItemKind kind) {
         var cause = source.cause();
         var fact = source.event();
-        items.recordObservation(
-                cause.receiver(),
-                new ItemEventInput(
-                        cause.receiver().workspaceId(),
-                        item,
-                        event(source, kind).orElseThrow(),
-                        fact.version().orElseThrow(),
-                        null,
+        var receiver = cause.receiver();
+        event(source, kind)
+                .ifPresent(name -> record(new ProviderOccasion(
+                        new ItemRef(receiver.workspaceId(), item, kind, receiver.connectionId()),
+                        name,
+                        fact.version().orElse(null),
                         fact.occurredAt().orElse(cause.at()),
                         source.delivery().isPresent() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                         null,
                         null,
-                        null,
-                        cause.id(),
-                        null));
+                        null)));
+    }
+
+    /** Runs synchronously while the importer holds the selected connection and generation. */
+    @EventListener
+    public void record(ProviderOccasion event) {
+        var descriptor = descriptors.descriptorFor(event.item().kind()).orElseThrow();
+        if (descriptor.events().stream()
+                .noneMatch(entry ->
+                        entry.name().equals(event.name()) && entry.trigger() == ItemEventDefinition.Trigger.PROVIDER))
+            throw new IllegalArgumentException("The item has no such provider event");
+        items.recordObservation(descriptor, event);
     }
 }

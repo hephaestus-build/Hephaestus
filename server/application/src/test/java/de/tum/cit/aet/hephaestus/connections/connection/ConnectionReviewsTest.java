@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -149,7 +149,7 @@ class ConnectionReviewsTest {
         assertThat(reviews.enabled(1, 2)).isEqualTo(comment);
         assertThat(triggers.enabled(event, change.kind())).isTrue();
         triggers.record(event, 11, change.kind());
-        verify(items).recordObservation(any(), any(ItemEventInput.class));
+        verify(items).recordObservation(any(), any(ProviderOccasion.class));
         reviews.choose(1, 2, 3, !comment);
         assertThat(features.getPracticesEnabled()).isTrue();
         assertThat(reviews.enabled(1, 2)).isEqualTo(!comment);
