@@ -186,11 +186,11 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 
 - An un-annotated field in a `@NullMarked` package is a NOT NULL column. A column that may be NULL
   carries `@Nullable` on the field.
-- The gate goes one way: what an entity maps must be in the database, and only the database may have more.
+- The gate goes one way: what an entity maps must be in the database. The database may have more.
   `TableOwners.NATIVE_TABLES` names the owner of each table without an entity.
 - A foreign key backing a plain id column with no JPA association is named `sfk_*`.
   An association's foreign key keeps `fk_*`, and the gate checks it.
-  If the key in the database has more columns than the association, map it with `ConstraintMode.NO_CONSTRAINT`.
+  For a database key with more columns, use `ConstraintMode.NO_CONSTRAINT`.
 
 ## Webhook receiver
 

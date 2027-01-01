@@ -92,7 +92,7 @@ void test("the review shard checks the packaged server against the workflow runt
 	assert.equal(command.get("id"), "admission");
 	assert.equal(
 		state.get("if"),
-		"${{ !cancelled() && env.INTEGRATION_SHARD == 'review' && (success() || steps.admission.outcome == 'failure') }}",
+		`\${{ !cancelled() && env.INTEGRATION_SHARD == 'review' && (success() || steps.admission.outcome == 'failure') }}`,
 	);
 	assert.equal(state.get("run"), "node --test runtime/test/state.ts");
 	const image = /"(?<image>bitnamilegacy\/minio:[^"]+)"/u.exec(

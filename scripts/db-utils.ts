@@ -148,7 +148,7 @@ export function mappedDrift(draftXml: string): string | undefined {
 	if (mapped.length === 0) {
 		return undefined;
 	}
-	return draftXml.replace(changeSetPattern, (set) => (databaseOnly.test(set) ? "" : set));
+	return draftXml.replaceAll(changeSetPattern, (set) => (databaseOnly.test(set) ? "" : set));
 }
 const closingTag = "</databaseChangeLog>";
 
