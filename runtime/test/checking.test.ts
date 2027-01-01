@@ -366,6 +366,35 @@ void test("questions about one subject stay in one call, and no call has too man
 	);
 });
 
+void test("one call asks every question about the whole item, and takes each answer", async () => {
+	const criteria = ["clear-goal", "clear-reason"].map((key): Assigned => ({
+		...clarity,
+		key,
+		subject: undefined,
+	}));
+	const keys = criteria.map(({ key }) => key);
+	const { check, asked } = world(
+		() => ({
+			answers: keys.map((question) => ({
+				subject: 1,
+				question,
+				applies: true,
+				missing: "The linked issue.",
+			})),
+			findings: [],
+		}),
+		true,
+		{ reads: [], criteria },
+	);
+	const answers = await check(step(keys, judge));
+	assert.equal(asked.length, 1);
+	assert.match(asked[0]?.form.content ?? "", /^Questions: clear-goal, clear-reason$/mu);
+	assert.deepEqual(
+		answers.map(({ status }) => status),
+		["INCONCLUSIVE", "INCONCLUSIVE"],
+	);
+});
+
 void test("what could not be read is not checked, so the earlier answer stays, and no model is asked", async () => {
 	const { checking, check, asked } = world(() => assert.fail("no model"), false);
 	const [first] = await check(step(["comment-clarity"], judge));

@@ -201,10 +201,11 @@ A quote is an exact, distinctive part of one line of one page, and it occurs onc
 export function form(request: Request) {
 	const { asked, evidence, earlier, doubted, pieces } = request;
 	const subjects = [...new Map(asked.map(({ subject }) => [subject.id, subject])).values()];
+	const numbers = new Map(subjects.map(({ id }, i) => [id, i + 1]));
 	const criteria = [...new Map(asked.map(({ criterion }) => [criterion.key, criterion])).values()];
 	const open = new Map(
 		asked.map((one) => [
-			keyOf(String(subjects.indexOf(one.subject) + 1), one.criterion.key),
+			keyOf(String(numbers.get(one.subject.id)), one.criterion.key),
 			one.criterion,
 		]),
 	);
@@ -403,7 +404,7 @@ export function form(request: Request) {
 			const own = keyOf(subject.id, criterion.key);
 			if (!answers.values().some((one) => keyOf(one.subject, one.criterion) === own)) {
 				faults.push({
-					field: `subject ${subjects.indexOf(subject) + 1}, ${criterion.key}`,
+					field: `subject ${String(numbers.get(subject.id))}, ${criterion.key}`,
 					reason: "NOT_ANSWERED",
 				});
 			}
