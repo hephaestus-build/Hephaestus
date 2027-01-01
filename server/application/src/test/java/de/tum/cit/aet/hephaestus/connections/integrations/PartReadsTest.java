@@ -33,15 +33,14 @@ class PartReadsTest implements ItemReads.Grants {
     private Set<String> allowed = Set.of("a", "b");
     private int checks;
     private int revokeAt = Integer.MAX_VALUE;
-    private final PartReads<Visibility> reads = new PartReads<>(
-            new NotebookProvider(
+    private final NotebookProvider provider = new NotebookProvider(
                             Map.of(
                                     "a",
                                     new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
                                     "b",
                                     new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)),
-                            mock(NotebookTables.class))
-                    .integration(),
+                            mock(NotebookTables.class));
+    private final PartReads<Visibility> reads = new PartReads<>(provider.integration(),
             this,
             "read");
 
@@ -85,5 +84,29 @@ class PartReadsTest implements ItemReads.Grants {
     void rejectsChangedGrantAfterQuery() {
         revokeAt = 4;
         assertThrows(SecurityException.class, () -> reads.find(new Find("note", "", PAGE)));
+    }
+
+    @Test
+    void selectsOnePermittedImportPerItemBeforePaging() {
+        allowed = Set.of("b");
+        var second = new ItemReads.Grants() {
+            @Override
+            public Reader check(Request request) {
+                return new Reader(1, 7, 3, "origin", new ConnectionVersion(1, 1), Set.of("author"));
+            }
+
+            @Override
+            public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
+                return Optional.empty();
+            }
+        };
+        var imports = List.<ItemReads.Grants>of(this, second);
+        var page = PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE));
+        assertEquals(List.of(new ItemParts.Located(7, A), new ItemParts.Located(2, B)), page.items());
+        var next = PartReads.find(provider.integration(), imports, "read", new Find("note", "", new Page(1, 1)));
+        assertEquals(List.of(new ItemParts.Located(2, B)), next.items());
+        revokeAt = checks + 4;
+        assertThrows(SecurityException.class,
+                () -> PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE)));
     }
 }

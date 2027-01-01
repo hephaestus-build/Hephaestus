@@ -111,21 +111,20 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
-    public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
-        return reserve(workspaceId, request, id, expires, metadata, false);
+    public void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address) {
+        bind(workspaceId);
+        if (!workspaces.holdActive(workspaceId) || rows.retain(workspaceId, object) != 1) throw new SecurityException();
+        if (rows.recordRead(workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address)) != 1)
+            throw new SecurityException();
     }
 
     @Override
-    public void recordRead(long workspaceId, String request, UUID object, Instant expires, Metadata metadata) {
+    public void release(long workspaceId, String kind, UUID owner) {
         bind(workspaceId);
-        if (!workspaces.holdActive(workspaceId) || !hold(workspaceId, object)) throw new SecurityException();
-        if (!reserve(workspaceId, request, UUID.randomUUID(), expires, metadata, true)) {
-            var row = find(workspaceId, request).orElseThrow(SecurityException::new);
-            var prior = row.metadata();
-            if (prior == null || !prior.authority().equals(metadata.authority())
-                    || !prior.pin().equals(metadata.pin()) || !hold(workspaceId, row.id()))
-                throw new SecurityException();
-        }
+        var ids = rows.owned(workspaceId, kind, owner);
+        if (ids.isEmpty()) return;
+        rows.release(workspaceId, kind, owner, ids.toArray(UUID[]::new));
+        rows.unreferenced(workspaceId, ids.toArray(UUID[]::new));
     }
 
     @Override
@@ -134,15 +133,15 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return rows.reads(workspaceId, authority).stream().map(mapper::readTree).toList();
     }
 
-    private boolean reserve(long workspaceId, String request, UUID id, Instant expires, Metadata metadata,
-            boolean receipt) {
+    @Override
+    public boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata) {
         bind(workspaceId);
         // A purge can end between the check of the source and this write. No later step would find the new copy.
         if (!workspaces.holdActive(workspaceId)) return false;
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,
-                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key().encoded(), receipt),
+                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key()),
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;
@@ -245,6 +244,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     /** Invalidate before any network call, including after a crash between PUT and publication. */
     public List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
+        // ArtifactExpiry holds the exclusive copy fence until this transaction commits.
         var candidates = rows.due(workspaceId, DETAIL, limit);
         retire(workspaceId, candidates, Reason.EXPIRED);
         return candidates.stream()

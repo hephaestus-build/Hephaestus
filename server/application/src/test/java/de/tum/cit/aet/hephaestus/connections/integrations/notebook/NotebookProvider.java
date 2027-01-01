@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visi
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -251,8 +252,22 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     @Override
     public Answer open(ItemAccess<Visibility> access, Address address) {
         var item = get(access, address.item()).orElseThrow();
-        var writer = new PersonIdentity(1, stored.get(address.item()).author(), null);
+        var writer = new PersonIdentity(1, Objects.requireNonNull(stored.get(address.item())).author(), null);
         return new Content(item, Set.of(writer), Optional.empty());
+    }
+
+    @Override
+    public Matches find(List<ItemAccess<Visibility>> imports, Find find) {
+        var items = stored.keySet().stream().sorted()
+                .flatMap(id -> imports.stream().filter(access -> get(access, id).isPresent()).findFirst()
+                        .map(access -> new Located(access.parameters().connectionId(),
+                                new Address("note", id, "body", Optional.empty(),
+                                        Optional.of(get(access, id).orElseThrow().version())))).stream())
+                .filter(hit -> hit.address().item().contains(find.filter()))
+                .skip(find.page().offset()).limit(find.page().limit() + 1L).toList();
+        return items.size() > find.page().limit()
+                ? new Matches(items.subList(0, find.page().limit()), Optional.of(Gap.INCOMPLETE))
+                : new Matches(items, Optional.empty());
     }
 
     @Override

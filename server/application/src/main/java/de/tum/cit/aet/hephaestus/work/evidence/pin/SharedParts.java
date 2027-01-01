@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -16,7 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     private static final String PART = "part";
 
-    ArtifactIndex.Stored keep(long workspace, String identity, String text, Instant expires, List<String> dependencies,
+    ArtifactIndex.Stored keep(long workspace, String identity, String text, List<String> dependencies,
             List<Long> accounts, BooleanSupplier permitted) {
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
@@ -29,8 +28,8 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         var id = UUID.randomUUID();
         var metadata = new ArtifactIndex.Metadata(digest, PART, EvidenceService.JSON.createObjectNode()
                 .put("identity", identity), bytes.length, accounts, dependencies, null);
-        if (!permitted.getAsBoolean() || !clock.instant().isBefore(expires)) throw new SecurityException();
-        boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, expires, metadata);
+        if (!permitted.getAsBoolean()) throw new SecurityException();
+        boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, null, metadata);
         if (!reserved) {
             var row = existing.or(() -> index.find(workspace, request)).orElseThrow(SecurityException::new);
             var prior = require(row, identity);
@@ -74,7 +73,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
 
     private ArtifactIndex.Metadata require(ArtifactIndex.Stored row, String identity) {
         var metadata = row.metadata();
-        if (metadata == null || !PART.equals(metadata.authority()) || !clock.instant().isBefore(row.expiresAt())
+        if (metadata == null || !PART.equals(metadata.authority()) || row.expired(clock.instant())
                 || !identity.equals(metadata.pin().path("identity").asString(""))) throw new SecurityException();
         return metadata;
     }

@@ -265,7 +265,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             if (metadata == null
                     || version == null
                     || !row.get().state().equals("ready")
-                    || !clock.instant().isBefore(row.get().expiresAt())) throw new SecurityException();
+                    || row.get().expired(clock.instant())) throw new SecurityException();
             all.writeBytes(metadata.key().get(storage(), workspace, row.get().id(), version, metadata.bytes()));
             row = metadata.bytes() < ObjectKey.CAPACITY
                     ? Optional.empty()
@@ -355,7 +355,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
             if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))) return "unavailable";
             if ("deleted".equals(row.state())) return "deleted";
-            if ("expired".equals(row.state()) || !clock.instant().isBefore(row.expiresAt())) return "expired";
+            if ("expired".equals(row.state()) || row.expired(clock.instant())) return "expired";
             if (!permits(access, reviewId, runId, pin)) return "unavailable";
             if (reader != access.accountId()) {
                 var metadata = row.metadata();
@@ -446,7 +446,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (metadata == null
                 || !metadata.authority().equals(authority)
                 || !row.state().equals("ready")
-                || !clock.instant().isBefore(row.expiresAt())) throw new SecurityException();
+                || row.expired(clock.instant())) throw new SecurityException();
         check(access, metadata);
         return metadata;
     }

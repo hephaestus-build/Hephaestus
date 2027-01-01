@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvi
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,7 +50,7 @@ class ItemEvidenceTest {
     private final ArtifactIndex index = mock(ArtifactIndex.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
-    private final ItemEvidence evidence = new ItemEvidence(index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+    private final ItemEvidence evidence = new ItemEvidence(mock(ItemReaders.class), index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = new NotebookProvider(Map.of("n", new Note(
             "n", "book", "author", "The chosen words", Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
@@ -66,7 +68,7 @@ class ItemEvidenceTest {
                 return Optional.of(blocked == account ? Set.of() : Set.of("n"));
             }
         };
-        return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Instant.MAX);
+        return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
     }
 
     @BeforeEach
@@ -88,10 +90,11 @@ class ItemEvidenceTest {
         when(index.hold(eq(1L), any())).thenAnswer(call -> rows.values().stream()
                 .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
         doAnswer(call -> {
-            var receipt = call.<ArtifactIndex.Metadata>getArgument(4);
-            receipts.put(receipt.authority(), receipt.pin());
+            var receipt = EvidenceService.JSON.createObjectNode().put("object", call.<UUID>getArgument(1).toString());
+            receipt.set("address", call.<JsonNode>getArgument(5));
+            receipts.put(call.getArgument(4), receipt);
             return null;
-        }).when(index).recordRead(eq(1L), anyString(), any(), any(), any());
+        }).when(index).recordRead(eq(1L), any(), anyString(), any(), anyString(), any());
         when(index.reads(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(
                 receipts.get(call.<String>getArgument(1))).stream().toList());
     }
