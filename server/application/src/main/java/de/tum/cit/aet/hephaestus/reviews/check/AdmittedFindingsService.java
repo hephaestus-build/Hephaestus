@@ -90,6 +90,7 @@ class AdmittedFindingsService implements AdmittedFindings {
                     problem,
                     new Said(
                             check.getId(),
+                            finding == null ? null : finding.getId(),
                             check.getReviewId(),
                             newest.getOrderedAt(),
                             check.getPracticeId(),

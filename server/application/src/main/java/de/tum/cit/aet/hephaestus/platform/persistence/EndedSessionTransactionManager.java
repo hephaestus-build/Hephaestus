@@ -77,21 +77,24 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
         @Override
         public Object beginTransaction(EntityManager manager, TransactionDefinition definition) throws SQLException {
             var transaction = super.beginTransaction(manager, definition);
-            if (InstallationWork.active()) {
+            var organization = OrganizationContext.current();
+            if (organization.isPresent() || InstallationWork.active()) {
                 manager.unwrap(Session.class).doWork(connection -> {
-                    try (var statement = connection.createStatement()) {
-                        statement.execute("SET LOCAL hephaestus.installation_worker = 'on'");
+                    try (var statement = connection.prepareStatement("""
+                            SELECT pg_catalog.set_config('row_security', 'on', true),
+                                   pg_catalog.set_config('hephaestus.organization_id', ?, true),
+                                   pg_catalog.set_config('hephaestus.installation_worker', ?, true)
+                            """)) {
+                        statement.setString(
+                                1,
+                                organization
+                                        .map(value -> Long.toString(value.id()))
+                                        .orElse(""));
+                        statement.setString(2, organization.isPresent() ? "off" : "on");
+                        statement.execute();
                     }
                 });
             }
-            OrganizationContext.current()
-                    .ifPresent(organization -> manager.unwrap(Session.class).doWork(connection -> {
-                        try (var statement = connection.prepareStatement(
-                                "SELECT pg_catalog.set_config('hephaestus.organization_id', ?, true)")) {
-                            statement.setString(1, Long.toString(organization.id()));
-                            statement.execute();
-                        }
-                    }));
             return transaction;
         }
     }

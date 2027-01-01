@@ -1064,9 +1064,24 @@ it("turns automatic adoption off and offers no conditions to choose", async () =
 		]),
 	);
 });
-it.for(["conflict", "compile"])(
-	"keeps the edit after a %s error and retries with the recorded draft revision",
-	async (failure, { onTestFinished }) => {
+it.for([
+	{
+		failure: "conflict",
+		response: () => HttpResponse.json({ ...view, state: "conflict" }),
+		expected: /We could not save the draft/u,
+	},
+	{
+		failure: "compile",
+		response: () =>
+			HttpResponse.json(
+				{ detail: 'workflow.ts:2: Unknown name "titel". Choose from title.' },
+				{ status: 400 },
+			),
+		expected: 'Line 2 · Unknown name "titel". Choose from title.',
+	},
+])(
+	"keeps the edit after a $failure error and retries with the recorded draft revision",
+	async ({ response, expected }, { onTestFinished }) => {
 		const range = vi.spyOn(document, "createRange").mockImplementation(() => {
 			// jsdom does not measure text. CodeMirror needs a fresh range for each selection.
 			const selection = new Range();
@@ -1083,12 +1098,7 @@ it.for(["conflict", "compile"])(
 				"*/workspaces/acme/calibration/edit",
 				async ({ request }) => {
 					writes.push(await request.json());
-					if (failure === "compile")
-						return HttpResponse.json(
-							{ detail: 'workflow.ts:2: Unknown name "titel". Choose from title.' },
-							{ status: 400 },
-						);
-					return HttpResponse.json({ ...view, state: "conflict" });
+					return response();
 				},
 				{ once: true },
 			),
@@ -1106,11 +1116,7 @@ it.for(["conflict", "compile"])(
 		await user.paste("// Test edit\n");
 		await screen.findByText("Save the change to see its steps.");
 		await user.click(screen.getByRole("button", { name: "Save" }));
-		if (failure === "compile") {
-			await screen.findByText('Line 2 · Unknown name "titel". Choose from title.');
-		} else {
-			await screen.findByText(/We could not save the draft/u);
-		}
+		await screen.findByText(expected);
 		await user.click(screen.getByRole("button", { name: "Save" }));
 		await waitFor(() => expect(writes).toHaveLength(2));
 		expect(writes[0]).toMatchObject({

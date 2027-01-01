@@ -39,15 +39,21 @@ class ScmWorkItemIndex {
     }
 
     void reconcile(Selection selection) {
-        var repository = selection.repository();
-        for (var row : queries.live(repository.id(), repository.providerId())) {
+        var source = selection.source();
+        for (var row : queries.live(
+                source.workspaceId(), source.connectionId(), selection.root().itemId())) {
             supply(selection, row, selection.root().itemId());
         }
     }
 
     Optional<ItemRef> select(Selection selection, long id, List<String> kinds, long parentItemId) {
-        var repository = selection.repository();
-        return queries.nativeWork(repository.id(), repository.providerId(), id, kinds)
+        var source = selection.source();
+        return queries.nativeWork(
+                        source.workspaceId(),
+                        source.connectionId(),
+                        selection.root().itemId(),
+                        id,
+                        kinds)
                 .map(row -> supply(selection, row, parentItemId));
     }
 

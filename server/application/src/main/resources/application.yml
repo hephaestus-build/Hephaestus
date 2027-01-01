@@ -86,7 +86,8 @@ spring:
                 # so a transaction left open across slow work cannot hold its locks and connection. Only the pool gets
                 # them: Liquibase (MigrationDataSourceConfiguration) and the LISTEN listeners connect without them, and
                 # the copy fence lifts the lock bound for its own waits.
-                "[options]": "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s"
+                # PostgreSQL refuses access to protected tables until the transaction binds its scope.
+                "[options]": "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s -c row_security=off"
             connection-timeout: 45000
             idle-timeout: 600000
             max-lifetime: 1800000

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import {
 	calibrationAdopt,
@@ -172,13 +172,7 @@ function WorkspaceWorkflow({
 			await router.invalidate();
 		},
 	});
-	const diagnostic = useMemo(() => {
-		const match = /^workflow[.]ts:([1-9]\d{0,5}): (.+)$/u.exec(problemDetailOf(save.error, ""));
-		if (!match || !save.variables || !match[2]) return;
-		const line = Number(match[1]);
-		if (line > save.variables.split("\n").length) return;
-		return { line, message: match[2], source: save.variables };
-	}, [save.error, save.variables]);
+	const diagnostic = workflowDiagnostic(problemDetailOf(save.error, ""), save.variables);
 	const source = view.files["workflow.ts"];
 	const { version } = view;
 	if (source === undefined || version === undefined) {
@@ -351,4 +345,16 @@ function Guidance({ workspaceSlug, workflow }: { workspaceSlug: string; workflow
 			)}
 		</div>
 	);
+}
+
+function workflowDiagnostic(detail: string, source: string | undefined) {
+	const groups = /^workflow[.]ts:(?<line>[1-9]\d{0,5}): (?<message>.+)$/u.exec(detail)?.groups;
+	if (source === undefined || source.length === 0 || groups?.message === undefined) {
+		return;
+	}
+	const line = Number(groups.line);
+	if (line > source.split("\n").length) {
+		return;
+	}
+	return { line, message: groups.message, source };
 }
