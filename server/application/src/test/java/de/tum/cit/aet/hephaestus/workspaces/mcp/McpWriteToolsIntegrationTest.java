@@ -2009,6 +2009,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(resumed.path("deliveryStatus").asString()).isEqualTo("ACTIVE");
 
         // A scope takes only a member who has an account at a connected server.
+        WorkFixtures.registerServer(
+                workspace.getId(),
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'GITHUB'",
+                        Long.class,
+                        workspace.getId())));
         jdbc.update("""
                 INSERT INTO identity(account_id, server_id, provider_user_key, linked_via)
                 SELECT ?, server_id, ?, 'SIGN_IN' FROM connection WHERE workspace_id = ? AND kind = 'GITHUB'
