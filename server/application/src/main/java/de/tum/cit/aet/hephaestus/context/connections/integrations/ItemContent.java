@@ -89,10 +89,18 @@ public record ItemContent(
         UNREADABLE
     }
 
+    /**
+     * Who wrote a part and when.
+     *
+     * @param time null if the provider has not said it yet. The writer still counts, so name them without it
+     */
     @NamedInterface(name = "integrations", propagate = false)
-    public record Written(PersonIdentity writer, @Nullable String name, Instant time) {
+    public record Written(
+            PersonIdentity writer,
+            @Nullable String name,
+            @Nullable Instant time) {
         public Written {
-            if (writer == null || time == null || (name != null && name.isBlank()))
+            if (writer == null || (name != null && name.isBlank()))
                 throw new IllegalArgumentException("Invalid writer");
         }
     }
@@ -217,7 +225,7 @@ public record ItemContent(
             return new Part(partType, partKey, version, format, content, values, by, parent, about, aboutNow, links);
         }
 
-        public Part by(PersonIdentity writer, @Nullable String name, Instant time) {
+        public Part by(PersonIdentity writer, @Nullable String name, @Nullable Instant time) {
             var written = new Written(writer, name, time);
             return new Part(
                     partType, partKey, version, format, content, fields, written, parent, about, aboutNow, links);

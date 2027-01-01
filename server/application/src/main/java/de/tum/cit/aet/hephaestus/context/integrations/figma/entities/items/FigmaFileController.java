@@ -82,7 +82,7 @@ public class FigmaFileController {
             String body = part.content();
             if (by != null) {
                 String name = by.name();
-                body = (name == null ? "" : name + " · ") + by.time() + " " + body;
+                body = (name == null ? "" : name + " · ") + (by.time() == null ? "" : by.time() + " ") + body;
             }
             return new FigmaPartDTO(part.partType().wire(), part.partKey(), part.format(), body);
         }

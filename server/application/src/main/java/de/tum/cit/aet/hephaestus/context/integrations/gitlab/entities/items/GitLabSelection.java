@@ -415,7 +415,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     // GitLab has no words for an approval. The decision is the field `state`.
                     var part = new ItemContent.Part(PartType.REVIEW, member, member, ItemContent.Format.TEXT, "")
                             .fields(fields);
-                    return submitted == null ? part : part.by(author, null, submitted);
+                    return part.by(author, null, submitted);
                 })
                 .list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
@@ -932,7 +933,8 @@ public class WorkTools {
                         if (!part.fields().isEmpty())
                             entry.set("fields", JSON.valueToTree(new TreeMap<>(part.fields())));
                         var by = part.by();
-                        if (by != null) {
+                        // The contract of a read has no writer without a time.
+                        if (by != null && by.time() != null) {
                             var writer = entry.putObject("writer");
                             identity(accounts, by.writer(), by.name(), writer);
                             writer.put("time", by.time().toString());

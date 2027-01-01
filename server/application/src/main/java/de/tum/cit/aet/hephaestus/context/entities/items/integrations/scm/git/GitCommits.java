@@ -93,8 +93,7 @@ public class GitCommits {
                         ItemContent.Format.TEXT,
                         CommitMessages.withoutTrailerAddresses(commit.rawMessage()))
                 .fields(fields);
-        var time = commit.authoredAt();
-        return time == null ? part : part.by(author, null, time);
+        return part.by(author, null, commit.authoredAt());
     }
 
     public Answer open(Range range, Address address) {

@@ -113,7 +113,7 @@ class GitLabDiscussionReads {
         var part = new ItemContent.Part(
                         PartType.COMMENT, key, key, ItemContent.Format.TEXT, Objects.requireNonNull(note.body()))
                 .fields(fields);
-        return Optional.of(created == null ? part : part.by(writer, null, created));
+        return Optional.of(part.by(writer, null, created));
     }
 
     Optional<Address> pin(Work work, long server, GitLabNotes.Discussion discussion, GitLabNotes.Note note) {

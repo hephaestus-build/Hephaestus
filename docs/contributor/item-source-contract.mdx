@@ -86,6 +86,10 @@ Each part has a key that names it in its item.
 If each part of a type names its writer, declare the type with `Declared.written()`.
 Supply the writer and the time of each such part in `ItemContent.Part.by`.
 A part without a writer makes the read incomplete.
+
+If the tool names the writer and not yet the time, supply the writer without the time.
+The read is then incomplete too, but the **No AI** choice of the writer applies to the part.
+
 If the parts of a type change on their own, as a comment does, declare the type with `Declared.own()`.
 Such a part has its own version.
 

@@ -365,7 +365,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         ItemContent.Format.TEXT,
                         Objects.requireNonNullElse(row.getString("body"), ""))
                 .fields(fields);
-        return submitted == null ? part : part.by(author, null, submitted);
+        return part.by(author, null, submitted);
     }
 
     record Submission(
@@ -393,7 +393,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         ItemContent content() {
             var by = review.by();
             var fields = new HashMap<>(review.fields());
-            if (by != null) fields.put("submittedAt", by.time().toString());
+            if (by != null && by.time() != null)
+                fields.put("submittedAt", by.time().toString());
             return new ItemContent(
                     item,
                     address().version().orElseThrow(),

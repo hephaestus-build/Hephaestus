@@ -92,7 +92,7 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
             String parent = text(message, "parent_id");
             var root = parent.isEmpty() ? message : get(parent).orElse(null);
             var written = written(server, message);
-            if (root == null || written == null) continue;
+            if (root == null || written == null || written.time() == null) continue;
             found.add(new ItemParts.Posted(
                     item,
                     required(root, "id"),
@@ -104,7 +104,7 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
                     required(message, "message"),
                     !text(root, "resolved_at").isEmpty()));
         }
-        return new ItemParts.Messages(found, Set.of(item));
+        return new ItemParts.Messages(found, found.size() == messages.size() ? Set.of(item) : Set.of());
     }
 
     String revision() {

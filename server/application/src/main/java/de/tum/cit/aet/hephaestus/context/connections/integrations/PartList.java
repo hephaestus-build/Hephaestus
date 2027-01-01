@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Post
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -77,7 +78,7 @@ public record PartList(
             digest.add(Long.toString(by.writer().serverId()))
                     .addNullable(by.writer().teamId())
                     .add(by.writer().subject())
-                    .add(by.time().toString());
+                    .addNullable(by.time() == null ? null : by.time().toString());
         var parent = part.parent();
         digest.addNullable(parent == null ? null : parent.partType().wire() + ":" + parent.partKey());
         var about = part.about();
@@ -219,32 +220,29 @@ public record PartList(
     public static final String THREAD = "thread";
 
     /**
-     * Each comment as a message of its thread. A comment without a writer has no place in the order, so it is left
-     * out.
+     * Each comment as a message of its thread. A comment without a writer or a time has no place in the order, so it
+     * is left out. Then the item is not complete.
      *
      * @param thread the name that an event gives the thread
      */
     public Messages messages(String item, UnaryOperator<String> thread, Predicate<String> top) {
-        // Each tool returns the whole list or fails. So a comment that is not here is gone.
-        return new Messages(
-                parts.stream()
-                        .flatMap(part -> {
-                            var by = part.by();
-                            var name = Optional.ofNullable(part.fields().get(THREAD))
-                                    .map(thread);
-                            if (by == null || name.isEmpty()) return Stream.<Posted>empty();
-                            return Stream.of(new Posted(
-                                    item,
-                                    name.get(),
-                                    part.partKey(),
-                                    top.test(name.get()),
-                                    by.writer(),
-                                    by.name(),
-                                    by.time(),
-                                    part.content(),
-                                    false));
-                        })
-                        .toList(),
-                Set.of(item));
+        var messages = new ArrayList<Posted>();
+        for (var part : parts) {
+            var by = part.by();
+            var name = Optional.ofNullable(part.fields().get(THREAD)).map(thread);
+            if (by == null || by.time() == null || name.isEmpty()) continue;
+            messages.add(new Posted(
+                    item,
+                    name.get(),
+                    part.partKey(),
+                    top.test(name.get()),
+                    by.writer(),
+                    by.name(),
+                    by.time(),
+                    part.content(),
+                    false));
+        }
+        boolean all = gap.isEmpty() && messages.size() == parts.size();
+        return new Messages(messages, all ? Set.of(item) : Set.of());
     }
 }

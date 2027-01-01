@@ -232,7 +232,7 @@ public interface ItemParts<A extends AccessParameters> {
      *
      * @param locations the forms of location that a part of this type can be cited with
      * @param ownVersion the part changes on its own, so it fixes its version when it is first opened
-     * @param hasWriter each part names who wrote it. An answer that cannot is incomplete
+     * @param hasWriter each part names who wrote it and when. An answer that cannot is incomplete
      */
     @NamedInterface(name = "integrations", propagate = false)
     record Declared(String help, Set<Location.Form> locations, boolean ownVersion, boolean hasWriter) {
@@ -646,7 +646,8 @@ public interface ItemParts<A extends AccessParameters> {
             if (gap.isEmpty()
                     && value.parts().stream().anyMatch(part -> {
                         var declared = kind.parts().get(part.partType());
-                        return declared != null && declared.hasWriter() && part.by() == null;
+                        var by = part.by();
+                        return declared != null && declared.hasWriter() && (by == null || by.time() == null);
                     }))
                 return new Content(
                         value, writers, fieldAuthors, authors, withheld, Optional.of(Gap.INCOMPLETE), missing);

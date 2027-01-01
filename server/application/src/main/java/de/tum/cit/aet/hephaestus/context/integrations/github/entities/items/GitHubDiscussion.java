@@ -140,7 +140,7 @@ public class GitHubDiscussion {
             var about = about(message);
             if (about != null) part = part.about(about);
         }
-        return created == null ? part : part.by(writer, null, created);
+        return part.by(writer, null, created);
     }
 
     private static ItemContent.@Nullable About about(GitHubRequests.Message message) {

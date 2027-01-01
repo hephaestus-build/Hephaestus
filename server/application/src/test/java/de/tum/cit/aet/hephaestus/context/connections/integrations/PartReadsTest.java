@@ -204,7 +204,8 @@ class PartReadsTest implements ItemReads.Grants {
         var source = spy(provider);
         var note = Objects.requireNonNull(provider.kinds().get("note"));
         var types = new HashMap<>(note.parts());
-        types.put(PartType.COMMENT, ItemParts.Declared.text("The comments.").own().written());
+        types.put(
+                PartType.COMMENT, ItemParts.Declared.text("The comments.").own().written());
         types.put(PartType.ATTACHMENT, ItemParts.Declared.text("The files."));
         doReturn(Map.of(
                         "note",
@@ -224,8 +225,7 @@ class PartReadsTest implements ItemReads.Grants {
                 .when(source)
                 .open(any(), any());
         doReturn(saved).when(source).versions(any(), any());
-        doReturn(new ItemParts.Candidates(
-                                List.of(first, second), Optional.empty(), Optional.empty(), Optional.of("v1"))
+        doReturn(new ItemParts.Candidates(List.of(first, second), Optional.empty(), Optional.empty(), Optional.of("v1"))
                         .matching(Map.of(first, List.of(Set.of(allowing)), second, List.of(Set.of(other, refusing)))))
                 .when(source)
                 .query(any(), any());
@@ -258,19 +258,68 @@ class PartReadsTest implements ItemReads.Grants {
         assertEquals(Optional.of(Gap.INCOMPLETE), found.gap());
         assertTrue(found.completeAt().isEmpty());
         var attached = item.parts(PartType.ATTACHMENT);
-        assertEquals(picture, review.image(attached.part(PartType.ATTACHMENT, "plan.png").at("v1"), files));
-        assertEquals(Gap.REFUSED, review.image(attached.part(PartType.ATTACHMENT, "draft.png").at("v1"), files));
+        assertEquals(
+                picture,
+                review.image(attached.part(PartType.ATTACHMENT, "plan.png").at("v1"), files));
+        assertEquals(
+                Gap.REFUSED,
+                review.image(attached.part(PartType.ATTACHMENT, "draft.png").at("v1"), files));
         // A stored answer is asked again, so a choice after the first read counts.
         assertEquals(
-                List.of(plan.ref()), refs(((ItemParts.Content) review.permitted(files)).value().parts()));
+                List.of(plan.ref()),
+                refs(((ItemParts.Content) review.permitted(files)).value().parts()));
 
         var page = new PartReads<>(source.integration(), this, "VIEW", choices);
         var shown = (ItemParts.Content) page.open(comments);
         assertEquals(List.of(own.ref(), joint.ref()), refs(shown.value().parts()));
         assertTrue(shown.gap().isEmpty());
-        assertEquals(Map.of("title", "Plan"), ((ItemParts.Content) page.open(item)).value().fields());
-        assertEquals(List.of(first, second), page.search(new Search(comments, "word", PAGE)).items());
-        assertEquals(picture, page.image(attached.part(PartType.ATTACHMENT, "draft.png").at("v1"), files));
+        assertEquals(
+                Map.of("title", "Plan"),
+                ((ItemParts.Content) page.open(item)).value().fields());
+        assertEquals(
+                List.of(first, second),
+                page.search(new Search(comments, "word", PAGE)).items());
+        assertEquals(
+                picture,
+                page.image(attached.part(PartType.ATTACHMENT, "draft.png").at("v1"), files));
+    }
+
+    /** The tool can name the writer before it says when they wrote. */
+    @Test
+    void theWriterOfACommentWithoutATimeIsAskedAndItsItemIsNotComplete() {
+        var refusing = new PersonIdentity(1, "refusing", null);
+        var comments = Address.item("note", "1").parts(PartType.COMMENT);
+        var thread = Map.of(PartList.THREAD, "thread");
+        var dated = comment("first", new PersonIdentity(1, "allowing", null)).fields(thread);
+        var undated = new ItemContent.Part(PartType.COMMENT, "second", "v1", ItemContent.Format.TEXT, "A secret")
+                .fields(thread)
+                .by(refusing, null, null);
+        var list = new PartList(List.of(dated, undated), Optional.empty());
+        PersonAiChoices choices = mock();
+        when(choices.refusing(any())).thenAnswer(call -> {
+            Collection<PersonIdentity> asked = call.getArgument(0);
+            return asked.contains(refusing) ? Set.of(refusing) : Set.of();
+        });
+        var review = new PartReads<>(provider.integration(), this, "REVIEW", choices);
+
+        var rest = (ItemParts.Content) review.permitted((ItemParts.Content) list.open(comments));
+        assertEquals(List.of(dated.ref()), refs(rest.value().parts()));
+        assertEquals(Optional.of(Gap.INCOMPLETE), rest.gap());
+        // It has no place in the order of a talk. A session must not take it for a deleted one.
+        var told = list.messages("1", key -> key, _ -> false);
+        assertEquals(
+                List.of("first"),
+                told.messages().stream().map(ItemParts.Posted::id).toList());
+        assertTrue(told.complete().isEmpty());
+        assertEquals(
+                Set.of("1"),
+                new PartList(List.of(dated), Optional.empty())
+                        .messages("1", key -> key, _ -> false)
+                        .complete());
+        assertTrue(new PartList(List.of(dated), Optional.of(Gap.INCOMPLETE))
+                .messages("1", key -> key, _ -> false)
+                .complete()
+                .isEmpty());
     }
 
     private static ItemContent.Part comment(String key, PersonIdentity writer) {
@@ -282,8 +331,7 @@ class PartReadsTest implements ItemReads.Grants {
             ItemContent value,
             Set<PersonIdentity> fieldAuthors,
             Map<ItemContent.PartRef, Set<PersonIdentity>> authors) {
-        return new ItemParts.Content(
-                value, Set.of(), fieldAuthors, authors, false, Optional.empty(), Optional.empty());
+        return new ItemParts.Content(value, Set.of(), fieldAuthors, authors, false, Optional.empty(), Optional.empty());
     }
 
     private static ItemParts.Posted posted(String item, String id, PersonIdentity writer) {

@@ -331,6 +331,15 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(provider.messages(access, reviewComments).orElseThrow().messages())
                 .extracting(ItemParts.Posted::id)
                 .doesNotContain("review:10");
+        // GitHub names the author and no time, and the mirror has no row yet.
+        var early = new Message(12, new Author(7), "Too early", null, null, null, null);
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(early));
+        assertThat(ReadingContract.open(provider, access, discussion)
+                        .authorsOf(ItemContent.PartRef.of(PartType.COMMENT, "review:12")))
+                .containsExactly(new PersonIdentity(3, "7", null));
+        assertThat(provider.messages(access, discussion).orElseThrow().complete())
+                .isEmpty();
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(other, reply));
         // Another comment arrives during the read. The first one is still there.
         when(transport.read(GitHubWorkRequests.REVISION, PULL))
                 .thenReturn(revision("node", "head"), revision("node", "next"), revision("node", "next"));

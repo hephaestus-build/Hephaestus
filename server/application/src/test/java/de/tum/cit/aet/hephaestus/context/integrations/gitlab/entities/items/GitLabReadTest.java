@@ -249,6 +249,16 @@ class GitLabReadTest extends BaseUnitTest {
         var partial = ReadingContract.open(provider, access, root);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).isEqualTo(whole.value().parts());
+        // GitLab names the author and no time, and the mirror has no row yet.
+        when(selection.times(WORK)).thenReturn(Map.of());
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(new Discussion("thread", List.of(undated))));
+        var early = ReadingContract.open(provider, access, root);
+        assertThat(early.authorsOf(ItemContent.PartRef.of(PartType.COMMENT, "note:6")))
+                .containsExactly(new PersonIdentity(3, "8", null));
+        assertThat(provider.messages(access, root).orElseThrow().complete()).isEmpty();
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(new Discussion("thread", List.of(reply))));
         // Another note arrives during the read. The first one is still there.
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject()))
                 .thenReturn(revision(44, "head"), revision(44, "next"), revision(44, "next"));
