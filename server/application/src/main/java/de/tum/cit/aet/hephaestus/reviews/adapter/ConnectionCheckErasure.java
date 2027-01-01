@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
@@ -33,7 +32,7 @@ public class ConnectionCheckErasure implements ConnectionDataErasure {
 
     @Override
     public boolean covers(IntegrationKind kind) {
-        return kind.family() != IntegrationFamily.SUBMISSION;
+        return true;
     }
 
     @Override

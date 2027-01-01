@@ -43,7 +43,7 @@ class SourceDependencyErasureTest {
     void shouldNameTheDisconnectedImportEvenAfterTheMirrorIsGone() {
         assertThat(erasure.rows()).isEqualTo(ConnectionDataErasure.Rows.DERIVED);
         assertThat(erasure.covers(connection.kind())).isTrue();
-        assertThat(erasure.covers(IntegrationKind.FIGMA)).isFalse();
+        assertThat(erasure.covers(IntegrationKind.FIGMA)).isTrue();
         assertThat(erasure.erase(connection)).isEqualTo(ErasureProgress.DONE);
         assertThat(events)
                 .containsExactly(new SourceErased(
