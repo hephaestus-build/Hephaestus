@@ -205,28 +205,6 @@ final class PersonErasureAllStoresFixture {
                 "payload",
                 CANARY.getBytes(StandardCharsets.UTF_8));
         row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
-        UUID report = UUID.randomUUID();
-        row(
-                "product_feedback",
-                "id",
-                report,
-                "account_id",
-                account,
-                "workspace_id",
-                workspace,
-                "kind",
-                "BUG",
-                "message",
-                CANARY,
-                "page_path",
-                CANARY,
-                "app_version",
-                "test-release",
-                "resolved_by_account_id",
-                account);
-        row("product_feedback_consent", "account_id", account, "allow_public", false, "mention", false);
-        row("product_feedback_filing", "feedback_id", report, "state", "DRAFT_QUEUED");
-        singletonAttribution("product_feedback_destination", "updated_by_account_id", account);
         singletonAttribution("instance_llm_settings", "updated_by_account_id", account);
         UUID disclosure = UUID.randomUUID();
         row(
@@ -1822,10 +1800,7 @@ final class PersonErasureAllStoresFixture {
         }
     }
 
-    /**
-     * Deletes the instance-wide rows that {@link #seed} created. No database cleanup runs between test classes, and a
-     * configured product feedback destination, for one, changes where a later class's reports go.
-     */
+    /** No database cleanup runs between test classes. Remove the instance settings that this fixture inserted. */
     void removeInsertedSingletons() {
         insertedSingletons.forEach(table -> owner.update("DELETE FROM " + table + " WHERE id=1"));
         insertedSingletons.clear();

@@ -20,7 +20,6 @@ public interface DataOwner {
         AI,
         CONNECTIONS,
         WORKSPACES,
-        INSTANCE,
         EVALUATION,
         ACCOUNTS
     }

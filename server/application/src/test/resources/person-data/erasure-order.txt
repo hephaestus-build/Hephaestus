@@ -122,7 +122,6 @@ MENTORING session_item_read
 MENTORING feedback_plan_ended_session
 MENTORING session_person
 DELIVERY agent_action
-INSTANCE product_feedback_filing
 CONNECTIONS connection_audit
 AI instance_llm_settings
 WORK item_event
@@ -130,10 +129,6 @@ WORK item_event_evidence
 WORK item_event_requester
 DELIVERY notification_subscription
 PRACTICES practice_version
-INSTANCE product_feedback
-INSTANCE product_feedback_consent
-INSTANCE product_feedback_destination
-INSTANCE product_feedback_resolver
 WORK sync_job
 PRACTICES practice_version_publication
 PRACTICES workflow_decision

@@ -326,7 +326,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(file.path("preferences"), "participateInResearch practiceFeedbackDeliveryEnabled publicActivityVisible");
         fields(file.path("authEvents"), "occurredAt? eventType? check? ip? userAgent?");
         if (file.has("aiChoice")) fields(file.path("aiChoice"), "aiChoice updatedAt wordingVersion?");
-        fields(file.path("notificationPreferences"), "productFeedback workspaceAlerts productFeedbackUpdates");
+        fields(file.path("notificationPreferences"), "workspaceAlerts");
         fields(file.path("passkeys"), "label createdAt? lastUsedAt?");
         fields(file.path("feedbackReceived"), "workspace findingId place deliveredAt withdrawn erasurePending");
         fields(

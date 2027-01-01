@@ -30,7 +30,7 @@ final class ErasureOrder {
      * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
      */
     static final List<Owner> REFERENCES =
-            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.INSTANCE, Owner.EVALUATION, WORKSPACES);
+            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.EVALUATION, WORKSPACES);
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
@@ -174,7 +174,6 @@ final class ErasureOrder {
             new Step(MENTORING, "session_person"),
             // This place decides no lock order, because each step is a transaction of its own.
             new Step(DELIVERY, "agent_action"),
-            new Step(Owner.INSTANCE, "product_feedback_filing"),
             new Step(CONNECTIONS, "connection_audit"),
             new Step(AI, "instance_llm_settings"),
             new Step(WORK, "item_event"),
@@ -182,10 +181,6 @@ final class ErasureOrder {
             new Step(WORK, "item_event_requester"),
             new Step(DELIVERY, "notification_subscription"),
             new Step(PRACTICES, "practice_version"),
-            new Step(Owner.INSTANCE, "product_feedback"),
-            new Step(Owner.INSTANCE, "product_feedback_consent"),
-            new Step(Owner.INSTANCE, "product_feedback_destination"),
-            new Step(Owner.INSTANCE, "product_feedback_resolver"),
             new Step(WORK, "sync_job"),
             // A publication changes its version before it writes its own row. Keep that lock order.
             new Step(PRACTICES, "practice_version_publication"),

@@ -289,40 +289,6 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, actingAccountId == null ? "USER" : "IMPERSONATED", actorAccountId, actingAccountId));
     }
 
-    @Test
-    void shouldEraseProductSubmissionsWhenAccountIsPurged() {
-        Long erasedId = persistedId(
-                newAccount("Erased", "erased-submissions@example.com").getId());
-        Long retainedId = persistedId(
-                newAccount("Retained", "retained-submissions@example.com").getId());
-        UUID erasedFeedback = seedProductFeedback(erasedId);
-        UUID retainedFeedback = seedProductFeedback(retainedId);
-        markDeleting(erasedId, clock.instant());
-
-        sweeper.sweepNow();
-
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM product_feedback WHERE id IN (?, ?)",
-                        UUID.class,
-                        erasedFeedback,
-                        retainedFeedback))
-                .as("the erased account's feedback is gone and another account's is untouched")
-                .containsExactly(retainedFeedback);
-        assertThat(accountRepository.findById(erasedId).orElseThrow().getStatus())
-                .isEqualTo(Account.Status.DELETED);
-    }
-
-    private UUID seedProductFeedback(Long accountId) {
-        UUID id = UUID.randomUUID();
-        jdbcTemplate.update(
-                "INSERT INTO product_feedback (id, account_id, kind, message, app_version,"
-                        + " created_at, submission_minute) VALUES (?, ?, 'FEEDBACK', 'Personal"
-                        + " submission', 'test', now(), now())",
-                id,
-                accountId);
-        return id;
-    }
-
     private void seedAuthEvent(
             long id,
             @Nullable Long accountId,

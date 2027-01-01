@@ -35,7 +35,6 @@ public class ExportRunner {
             Owner.AI,
             Owner.CONNECTIONS,
             Owner.WORKSPACES,
-            Owner.INSTANCE,
             Owner.EVALUATION,
             Owner.ACCOUNTS);
 

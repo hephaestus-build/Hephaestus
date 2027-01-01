@@ -613,12 +613,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
             "commit_contributor.email",
             "The email of the contributor that user_id names. The row goes when that user is erased",
-            "product_feedback_filing.mention_login",
-            "The reporter's own login. The row goes when the reporter's report is erased",
             "auth_event.identity_id",
             "Erasure deletes the identity, and sfk_auth_event_identity sets this column NULL",
-            "product_feedback_filing.publish_requested_by",
-            "A Hephaestus maintainer's GitHub login on another person's report. It goes when that report is erased",
             "workspace.account_login",
             "The namespace of the workspace's repositories. ErasedNamespaces replaces it in a purged workspace, which"
                     + " keeps its row");
