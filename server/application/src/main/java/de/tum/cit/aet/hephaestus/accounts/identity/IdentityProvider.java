@@ -14,6 +14,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -37,6 +38,9 @@ public class IdentityProvider extends OrganizationOwned {
 
     @Column(name = "workspace_id", updatable = false)
     private @Nullable Long workspaceId;
+
+    @Column(name = "installation_app_id")
+    private @Nullable UUID installationAppId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
