@@ -54,7 +54,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
@@ -2677,6 +2676,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING','PLANNED' FROM stored
                 """, work.getWorkspaceId(), work.getId());
         }
+        long githubConnection = WorkspaceTestFixtures.sourceId(firstWorkspace);
         long groupConnection = Objects.requireNonNull(connections
                 .saveAndFlush(new Connection(
                         firstWorkspace, IntegrationKind.GITLAB, new GitLabConfig(scm.getServerUrl(), 997000L, null)))
@@ -2690,7 +2690,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var githubUser = users.saveAndFlush(TestUserFactory.createUser(4242L, "target-github", github));
         link(targetAccount, github, "4242", null);
         allStores.seedGitHub(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
-        long readerConnection = selected.call(() -> WorkspaceTestFixtures.retainedSource(firstWorkspace));
         selected.run(() -> {
             allStores.seedProviderEvent(
                     firstWorkspace,
@@ -2698,9 +2697,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     4242L,
                     PersonErasureAllStoresFixture.CANARY);
             allStores.seedGitHubReader(
-                    firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
+                    firstWorkspace, githubConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
             allStores.seedGitLabReader(
-                    firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 42L, 997500L);
+                    firstWorkspace, groupConnection, Objects.requireNonNull(scm.getId()), 42L, 997500L);
         });
         installation("all-stores-personal", "target-github", AccountType.USER);
         var figma = providers
@@ -2715,8 +2714,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
         long outlineIdentity = link(targetAccount, outline, outlineSubject, "privacy-team");
-        var outlineConnection = connections.saveAndFlush(new Connection(
-                firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
+        var outlineConnection = ConnectionFixtures.outline(firstWorkspace, outline.getServerUrl(), "privacy-team");
+        ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(outlineConnection);
         allStores.seedOutline(
                 firstWorkspace,
                 Objects.requireNonNull(outlineConnection.getId()),
@@ -2734,9 +2734,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             otherSourceRows.seedProviderEvent(
                     firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, "other-github");
             otherSourceRows.seedGitHubReader(
-                    firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
+                    firstWorkspace, githubConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
             otherSourceRows.seedGitLabReader(
-                    firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 84L, 997600L);
+                    firstWorkspace, groupConnection, Objects.requireNonNull(scm.getId()), 84L, 997600L);
         });
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         long otherOutlineIdentity = link(otherAccount, outline, otherOutlineSubject, "privacy-team");
