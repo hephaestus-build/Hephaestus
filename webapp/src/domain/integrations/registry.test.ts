@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { reviewKeywords } from "@/domain/integrations/tool-navigation";
+import { projectHost, reviewKeywords } from "@/domain/integrations/tool-navigation";
 import { itemKindNoun } from "@/domain/items/item-kinds";
 import { useArtwork, workGlyph } from "./artwork";
 import { adapters, workType, workTypeOfKey } from "./registry";
@@ -40,6 +40,10 @@ it("names connected design files before the provider artwork loads", () => {
 	expect(itemKindNoun("figma.file", 2)).toBe("design files");
 	expect(workGlyph("figma.file")).not.toBe(workGlyph("unknown.item"));
 	expect(workGlyph("figma.file")).not.toBe(workGlyph("design.board"));
+});
+
+it("finds the tool that hosts the repository of this project", () => {
+	expect(projectHost.provider).toBe("GITHUB");
 });
 
 it("finds review settings by the terms of both code hosts", () => {
