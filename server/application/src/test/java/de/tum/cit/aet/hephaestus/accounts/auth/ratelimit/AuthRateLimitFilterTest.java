@@ -195,6 +195,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getMyReview", "work-read"),
                         Map.entry("resolveWorkAcrossWorkspaces", "work-read"),
                         Map.entry("listReviewChecks", "work-read"),
+                        Map.entry("getLastChangeReview", "work-read"),
                         Map.entry("getReviewCheck", "work-read"),
                         Map.entry("listReviewProblems", "work-read"),
                         Map.entry("getReviewProblem", "work-read"),
@@ -445,19 +446,23 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
     @Test
     void signInBudgetsAreSeparateForTheSameNetworkOnTwoHosts() throws Exception {
-        var limited = filter(props());
+        var limited = filter(props(new BucketLimit(1, Duration.ofMinutes(1))));
         for (long id : List.of(1L, 2L)) {
             new OrganizationContext(id, "school" + id + ".example.test", id == 1)
                     .bind()
                     .call(() -> {
-                        limited.doFilter(
-                                new MockHttpServletRequest("GET", "/api/public/usage"),
-                                new MockHttpServletResponse(),
-                                mock(FilterChain.class));
+                        for (int expected : List.of(200, 429)) {
+                            var response = new MockHttpServletResponse();
+                            limited.doFilter(
+                                    new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize"),
+                                    response,
+                                    mock(FilterChain.class));
+                            assertThat(response.getStatus()).isEqualTo(expected);
+                        }
                         return null;
                     });
         }
-        assertThat(store).containsOnlyKeys("org:1:public-usage:ip:127.0.0.1", "org:2:public-usage:ip:127.0.0.1");
+        assertThat(store).containsOnlyKeys("org:1:oauth-authz:ip:127.0.0.1", "org:2:oauth-authz:ip:127.0.0.1");
     }
 
     @Test
