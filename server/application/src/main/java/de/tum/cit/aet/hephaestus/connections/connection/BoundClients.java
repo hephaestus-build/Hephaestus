@@ -1,20 +1,29 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -29,7 +38,23 @@ class BoundClients implements ConnectionClients {
 
     private record Bound(ConnectionClient client, String kind, ConnectionVersion version) {}
 
-    private Bound bind(Receiver receiver) {
+    private record Grant(
+            Receiver receiver,
+            String kind,
+            String provider,
+            long server,
+            URI origin,
+            String team,
+            ConnectionVersion version,
+            Set<Operation> operations,
+            Optional<CredentialBundle> credential) {
+        @Override
+        public String toString() {
+            return "Grant[" + receiver + "]";
+        }
+    }
+
+    private Grant snapshot(Receiver receiver) {
         return Objects.requireNonNull(transactions.execute(status -> {
             if (!workspaces.holdActive(receiver.workspaceId())) throw new SecurityException("Inactive workspace");
             var connection = connections
@@ -46,25 +71,83 @@ class BoundClients implements ConnectionClients {
             var credential = credentials.credentialsOf(connection);
             if (credential.isEmpty() && connection.getConfig().credentialUse().carriesRequests())
                 throw new SecurityException("Connection credential unavailable");
-            var integration = one(providers.stream()
-                    .filter(p -> provider.equals(p.provider()))
-                    .toList());
-            var endpoint = one(transports.stream()
-                    .filter(t -> provider.equals(t.provider()))
-                    .toList());
-            var transport =
-                    endpoint.bind(receiver, server, origin, team, version, connection.getAllowedActions(), credential);
-            var identity = transport.principal();
-            if (identity.server() != server
-                    || !identity.integration().equals(provider)
-                    || !identity.team().equals(team))
-                throw new SecurityException("Transport bound to a different connection");
-            return new Bound(
-                    new ConnectionClient(
-                            receiver, transport, integration.connect().reads()),
+            return new Grant(
+                    receiver,
                     kind.name(),
-                    version);
+                    provider,
+                    server,
+                    origin,
+                    team,
+                    version,
+                    Set.copyOf(connection.getAllowedActions()),
+                    credential);
         }));
+    }
+
+    private static void outside() {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("A provider request must run outside the transaction");
+    }
+
+    private void check(Grant grant) {
+        outside();
+        var receiver = grant.receiver();
+        transactions.executeWithoutResult(status -> {
+            if (!workspaces.holdActive(receiver.workspaceId())
+                    || connections
+                            .shareGrant(
+                                    receiver.workspaceId(),
+                                    receiver.connectionId(),
+                                    grant.kind(),
+                                    grant.version().lifecycle(),
+                                    grant.version().credential())
+                            .isEmpty()) throw new SecurityException("The connection grant changed");
+        });
+    }
+
+    private Bound bind(Receiver receiver) {
+        outside();
+        var grant = snapshot(receiver);
+        var integration = one(providers.stream()
+                .filter(p -> grant.provider().equals(p.provider()))
+                .toList());
+        var endpoint = one(transports.stream()
+                .filter(t -> grant.provider().equals(t.provider()))
+                .toList());
+        var transport = endpoint.bind(
+                receiver,
+                grant.server(),
+                grant.origin(),
+                grant.team(),
+                grant.version(),
+                grant.operations(),
+                grant.credential());
+        var identity = transport.principal();
+        if (identity.server() != grant.server()
+                || !identity.integration().equals(grant.provider())
+                || !identity.team().equals(grant.team()))
+            throw new SecurityException("Transport bound to a different connection");
+        check(grant);
+        var checked = new Transport() {
+            @Override
+            public Principal principal() {
+                return identity;
+            }
+
+            @Override
+            public <Q, R> R read(Read<Q, R> operation, Q input) {
+                check(grant);
+                return transport.read(operation, input);
+            }
+
+            @Override
+            public <Q, R> R change(Change<Q, R> operation, Q input) {
+                check(grant);
+                return transport.change(operation, input);
+            }
+        };
+        return new Bound(
+                new ConnectionClient(receiver, checked, integration.connect().reads()), grant.kind(), grant.version());
     }
 
     private static <T> T one(List<T> matches) {
