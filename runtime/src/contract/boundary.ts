@@ -125,7 +125,7 @@ export interface Runtime {
 	event: Pair<Event, { position: number; steering?: Steering }>;
 	control: Pair<
 		| { owner: Durable; generation: 1; op: "absorb"; source: string }
-		| { owner: Durable; generation: 1; op: "close" | "open"; cursor?: string }
+		| { owner: Durable; generation: 1; op: "close" | "open" | "resume"; cursor?: string }
 		| {
 				owner: Owner;
 				generation: number;

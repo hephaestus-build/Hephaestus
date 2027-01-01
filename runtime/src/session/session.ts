@@ -228,7 +228,7 @@ function permitted(
 	) {
 		return false;
 	}
-	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
+	if ("op" in body && ["erase", "absorb", "resume"].includes(body.op)) {
 		return principal === "system";
 	}
 	return own || principal === "system";
@@ -309,6 +309,69 @@ export class Session extends Erasable<Env> {
 	private closing?: Promise<void>;
 	private sizes?: Model;
 	private merging = false;
+	private get waiting() {
+		return this.ctx.storage.kv.get<{ since: number; until?: number }>("waiting");
+	}
+	// Pi returns running tasks to pending on close, without counting a crash or settling the input.
+	private wait(error: unknown, charged: readonly Turn[] = []) {
+		if (
+			!(error instanceof RefusedError) ||
+			!["unbound", "budget", "workspacePaused"].includes(error.reason)
+		) {
+			return false;
+		}
+		const { storage } = this.ctx;
+		storage.transactionSync(() => {
+			for (const turn of charged) {
+				this.conversations.wait(turn.position);
+			}
+			if (this.waiting) {
+				return;
+			}
+			const now = new Date();
+			const until =
+				error.reason === "budget"
+					? Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
+					: undefined;
+			storage.kv.put("waiting", { since: now.getTime(), until });
+		});
+		if (this.session && !this.closing) {
+			this.closing = this.suspend();
+			this.ctx.waitUntil(this.closing);
+		}
+		this.ctx.waitUntil(this.waitAlarm());
+		return true;
+	}
+	private async suspend() {
+		try {
+			const current = await this.session;
+			await current?.harness.close(cx);
+		} finally {
+			this.session = undefined;
+			this.closing = undefined;
+		}
+	}
+	private async waitAlarm() {
+		const { waiting } = this;
+		if (!waiting) {
+			return;
+		}
+		if (waiting.until === undefined) {
+			await this.ctx.storage.deleteAlarm();
+		} else {
+			await this.ctx.storage.setAlarm(waiting.until);
+		}
+	}
+	private resume() {
+		const { waiting } = this;
+		if (!waiting) {
+			return;
+		}
+		this.ctx.storage.transactionSync(() => {
+			this.conversations.resume(waiting.since);
+			this.ctx.storage.kv.delete("waiting");
+		});
+	}
 	private get identity() {
 		return this.ctx.storage.kv.get<Identity>("identity");
 	}
@@ -345,6 +408,7 @@ export class Session extends Erasable<Env> {
 	// Pi shutdown waits for outstanding work. Holding the input gate here would also block
 	// the completion that lets Pi shut down.
 	private async reset() {
+		await this.closing;
 		if (this.ctx.storage.kv.get<boolean>("reset") !== true) {
 			return;
 		}
@@ -449,7 +513,9 @@ export class Session extends Erasable<Env> {
 					return refused(position);
 				}
 				if (position !== undefined) {
-					harness.resume();
+					if (!this.waiting) {
+						harness.resume();
+					}
 					return success({ position });
 				}
 			}
@@ -522,6 +588,7 @@ export class Session extends Erasable<Env> {
 		);
 	}
 	async control(at: Identity, op: z.infer<typeof control>["op"], cursor?: string) {
+		await this.closing;
 		const { storage } = this.ctx;
 		const { kv } = storage;
 		if (this.fenced && (op !== "erase" || kv.get("outgoing") !== undefined)) {
@@ -558,7 +625,12 @@ export class Session extends Erasable<Env> {
 				return refused("conflict");
 			}
 			const { conversations } = this;
+			if (op === "resume" && this.waiting) {
+				this.resume();
+				await storage.setAlarm(Date.now() + 1);
+			}
 			if (op === "stop" || op === "close") {
+				this.resume();
 				// A closed session keeps its store for export, erasure and a later return.
 				storage.transactionSync(() => {
 					for (const turn of conversations.pending()) {
@@ -906,7 +978,12 @@ export class Session extends Erasable<Env> {
 						if (question.checked.get(last) !== turn) {
 							throw new Error("Missing permission to answer this question");
 						}
-						return metered(this.env, storage, java.binding, call, cause, turn)(request);
+						try {
+							return await metered(this.env, storage, java.binding, call, cause, turn)(request);
+						} catch (error) {
+							this.wait(error);
+							throw error;
+						}
 					}
 					if (this.barred.has(last)) {
 						throw new Error("The rows of now are missing, or the turn has ended");
@@ -935,6 +1012,7 @@ export class Session extends Erasable<Env> {
 							turn?.id,
 						)(request);
 					} catch (error) {
+						this.wait(error, turn ? [turn] : desk.conversations.pending());
 						if (error instanceof PausedError) {
 							// A request that sums up a conversation names no turn. All of them are stopped.
 							for (const paused of turn ? [turn] : desk.conversations.pending()) {
@@ -958,14 +1036,14 @@ export class Session extends Erasable<Env> {
 					extensions: [initial],
 				},
 				onWake: (wake) => {
-					if (!this.inactive() && (wake.active || wake.at !== undefined)) {
+					if (!this.waiting && !this.inactive() && (wake.active || wake.at !== undefined)) {
 						void storage
 							.setAlarm(Math.min(wake.at ?? Infinity, Date.now() + 1000))
 							.catch(() => this.ctx.abort("Alarm unavailable"));
 					}
 				},
 			},
-			storage.kv.get<boolean>("reset") !== true,
+			!this.waiting && storage.kv.get<boolean>("reset") !== true,
 		);
 		return { harness, question, turns, configure };
 	}
@@ -1212,7 +1290,22 @@ export class Session extends Erasable<Env> {
 		});
 		return true;
 	}
+	private canRun() {
+		const { waiting } = this;
+		if (!waiting) {
+			return true;
+		}
+		if ((waiting.until ?? Infinity) > Date.now()) {
+			return false;
+		}
+		this.resume();
+		return true;
+	}
 	async alarm() {
+		await this.closing;
+		if (!this.canRun()) {
+			return this.waitAlarm();
+		}
 		if (await this.erased()) {
 			return;
 		}
@@ -1309,6 +1402,9 @@ export class Session extends Erasable<Env> {
 	}
 	// A transient failure leaves the recovery alarm armed. An explicit refusal ends these turns.
 	private async later(error: unknown) {
+		if (this.waiting || this.wait(error)) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const { conversations } = this;
 		const answered = error instanceof RefusedError;
@@ -1363,6 +1459,9 @@ export class Session extends Erasable<Env> {
 		return sizes;
 	}
 	private async rest() {
+		if (this.waiting) {
+			return this.waitAlarm();
+		}
 		const { storage } = this.ctx;
 		const { conversations } = this;
 		const current = await this.session;

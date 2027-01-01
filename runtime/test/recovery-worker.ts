@@ -28,20 +28,6 @@ export class Room extends Session {
 		const entries = await room?.entries({}, 100, undefined, cx);
 		return entries !== undefined && JSON.stringify(entries.items).includes("CI passed.");
 	}
-	async waitForQueue() {
-		for (let i = 0; i < 250; i += 1) {
-			const current = await this.session;
-			if (!current) {
-				return false;
-			}
-			const { submissions } = await current.harness.inspect(cx);
-			if (submissions.some((entry) => entry.status === "queued")) {
-				return true;
-			}
-			await scheduler.wait(20);
-		}
-		return false;
-	}
 	async admit(content: string) {
 		const parsed = envelope.safeParse(JSON.parse(content));
 		if (!parsed.success) {
@@ -206,8 +192,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 			input.version,
 		);
 	}
-	if (input.version === "budget") {
-		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
+	if (["budget", "unbound", "workspacePaused"].includes(input.version)) {
+		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, input.version);
 	}
 	if (["ambiguous", "blocked", "misnamed", "revoked", "unavailable"].includes(input.version)) {
 		await receiver.record("permission", key, input.version);
@@ -256,11 +242,9 @@ async function payment(env: Env, { op, key, body }: z.infer<typeof call>) {
 	await receiver.record(op, key, id);
 	if (op === "reserve") {
 		const state = await receiver.inspect();
-		if (state.denied?.some((r) => r.key === id) === true) {
-			if (await env.ROOM.getByName("test").waitForQueue()) {
-				await receiver.record("queued", key, id);
-			}
-			return Response.json({ ok: false, reason: "budget" });
+		const denial = state.denied?.find((r) => r.key === id);
+		if (denial && state.ready?.some((r) => r.key === id) !== true) {
+			return Response.json({ ok: false, reason: denial.details });
 		}
 		return ok({
 			state: "granted",
@@ -361,6 +345,34 @@ function picture(input: unknown) {
 		},
 	});
 }
+async function control(request: Request, env: Env) {
+	const receiver = env.RECEIVER.getByName("test");
+	if (request.method === "DELETE") {
+		return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
+	}
+	if (new URL(request.url).pathname === "/remembers") {
+		return Response.json(await env.ROOM.getByName("test").remembers());
+	}
+	if (new URL(request.url).pathname === "/resume") {
+		const state = await receiver.inspect();
+		const last = state.denied?.at(-1);
+		if (last) {
+			await receiver.record("ready", last.key, "");
+		}
+		return Response.json(await env.ROOM.getByName("test").control(at, "resume"));
+	}
+	if (new URL(request.url).pathname === "/status") {
+		return Response.json(await env.ROOM.getByName("test").control(at, "status"));
+	}
+	if (new URL(request.url).pathname === "/erase") {
+		return Response.json(await env.ROOM.getByName("test").control(at, "erase"));
+	}
+	return Response.json(
+		request.method === "POST"
+			? await env.ROOM.getByName("test").admit(await request.text())
+			: await receiver.inspect(),
+	);
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
@@ -407,23 +419,7 @@ const worker = {
 			await record(env, "reply", key, body.request);
 			return ok({ ok: true });
 		}
-		if (request.method === "DELETE") {
-			return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
-		}
-		if (new URL(request.url).pathname === "/remembers") {
-			return Response.json(await env.ROOM.getByName("test").remembers());
-		}
-		if (new URL(request.url).pathname === "/status") {
-			return Response.json(await env.ROOM.getByName("test").control(at, "status"));
-		}
-		if (new URL(request.url).pathname === "/erase") {
-			return Response.json(await env.ROOM.getByName("test").control(at, "erase"));
-		}
-		return Response.json(
-			request.method === "POST"
-				? await env.ROOM.getByName("test").admit(await request.text())
-				: await receiver.inspect(),
-		);
+		return control(request, env);
 	},
 };
 export default worker;
