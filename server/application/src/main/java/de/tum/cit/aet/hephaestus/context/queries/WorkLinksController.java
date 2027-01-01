@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.queries;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;

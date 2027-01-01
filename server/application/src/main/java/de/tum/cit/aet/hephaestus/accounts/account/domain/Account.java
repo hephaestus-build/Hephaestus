@@ -152,7 +152,7 @@ public class Account extends OrganizationOwned {
     /**
      * IANA time zone the developer's own week runs in, for example {@code Europe/Berlin}, as the developer chose it
      * in Settings; {@code null} means {@link
-     * de.tum.cit.aet.hephaestus.accounts.identities.people.People#DEFAULT_TIME_ZONE}.
+     * de.tum.cit.aet.hephaestus.accounts.account.people.People#DEFAULT_TIME_ZONE}.
      */
     @Column(name = "time_zone", length = 64)
     @Nullable

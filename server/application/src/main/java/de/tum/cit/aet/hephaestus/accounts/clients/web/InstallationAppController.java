@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.web;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.InstallationAppService;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.InstallationApps.InstallationAppDTO;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;

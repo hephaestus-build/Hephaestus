@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSession;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt.RevokedReason;
+import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;

@@ -10,14 +10,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;

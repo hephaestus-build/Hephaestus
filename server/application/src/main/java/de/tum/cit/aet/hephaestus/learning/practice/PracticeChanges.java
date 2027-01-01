@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.learning.version.Publication;
 import de.tum.cit.aet.hephaestus.learning.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.learning.version.Publication.TestState;
+import de.tum.cit.aet.hephaestus.learning.version.Publication;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;

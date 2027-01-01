@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.web;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthSessionService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;

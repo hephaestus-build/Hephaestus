@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.operations.recovery;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport.RestoreBarrierDTO;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;

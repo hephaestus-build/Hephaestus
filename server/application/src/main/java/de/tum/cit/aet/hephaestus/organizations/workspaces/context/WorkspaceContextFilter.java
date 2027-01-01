@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.context;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identities.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry.ActorProfile;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;

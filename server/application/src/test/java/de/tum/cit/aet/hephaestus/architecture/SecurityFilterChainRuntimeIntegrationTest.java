@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;

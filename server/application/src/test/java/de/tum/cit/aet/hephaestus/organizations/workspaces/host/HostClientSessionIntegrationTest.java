@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;

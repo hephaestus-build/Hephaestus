@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;

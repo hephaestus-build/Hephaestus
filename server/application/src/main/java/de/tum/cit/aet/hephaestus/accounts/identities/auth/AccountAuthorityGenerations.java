@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.adapter;
+package de.tum.cit.aet.hephaestus.accounts.identities.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;

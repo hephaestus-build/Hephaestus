@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery;
 
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces.Undecided;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

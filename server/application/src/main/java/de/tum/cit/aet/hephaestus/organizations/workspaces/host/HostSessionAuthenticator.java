@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

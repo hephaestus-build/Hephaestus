@@ -1,7 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.account.dto;
+package de.tum.cit.aet.hephaestus.accounts.identities.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.identities.dto.ProviderIdentityRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

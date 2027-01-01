@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.access;
+package de.tum.cit.aet.hephaestus.accounts.account.access;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

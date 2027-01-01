@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrant;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

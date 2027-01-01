@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
+
 /**
  * One registered installed client.
  *

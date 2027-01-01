@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.consent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.account.web.AccountWebController;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;

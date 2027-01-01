@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.ai.budgets;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.ai.models.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.UpdateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnection;

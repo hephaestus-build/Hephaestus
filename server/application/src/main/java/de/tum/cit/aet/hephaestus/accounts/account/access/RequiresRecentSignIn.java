@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.access;
+package de.tum.cit.aet.hephaestus.accounts.account.access;
 
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;

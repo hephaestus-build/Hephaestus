@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.accounts.sessions.web;
+package de.tum.cit.aet.hephaestus.accounts.account.principal;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

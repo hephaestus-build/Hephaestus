@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
+package de.tum.cit.aet.hephaestus.accounts.account.principal;
 
 import java.time.Duration;
 import java.util.List;

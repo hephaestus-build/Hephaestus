@@ -1,13 +1,6 @@
 # debt: shrink-only
-accounts.account.AccountController -> accounts.sessions.web.CurrentAccount | Accounts
-accounts.account.AccountPreferencesQueryAdapter -> accounts.identities.people.People | Accounts
-accounts.account.AccountPreferencesService -> accounts.identities.people.People | Accounts
 accounts.account.access.AccountAuditCaller -> accounts.clients.authorization.McpCallGrant | Accounts
-accounts.account.access.AccountAuditCaller -> accounts.sessions.web.CurrentAccount | Accounts
-accounts.account.access.SecurityUtils -> accounts.sessions.web.AccountPrincipal | Accounts
-accounts.account.adapter.AccountAuthorityGenerations -> accounts.identities.domain.IdentityRepository | Accounts
 accounts.account.auth.AccountBootstrapService -> accounts.signin.auth.AuthProperties | Accounts
-accounts.account.auth.AccountDirectoryService -> accounts.identities.people.People | Accounts
 accounts.account.auth.AccountDirectoryService -> accounts.sessions.jwt.IssuedJwtRepository | Accounts
 accounts.account.auth.AccountRecoveryAdapter -> accounts.clients.authorization.McpClientGrantRepository | Accounts
 accounts.account.auth.AccountRecoveryAdapter -> accounts.sessions.clientsession.ClientSessionRepository | Accounts
@@ -16,11 +9,6 @@ accounts.account.auth.AccountRecoveryAdapter -> accounts.sessions.jwt.IssuedJwt 
 accounts.account.auth.AccountRecoveryAdapter -> accounts.sessions.jwt.IssuedJwtRepository | Accounts
 accounts.account.auth.AccountRecoveryAdapter -> accounts.sessions.spi.AccountSessionRevocationContributor | Accounts
 accounts.account.auth.AccountRecoveryAdapter -> accounts.signin.provider.LoginProviderService | Accounts
-accounts.account.auth.AccountReferenceService -> accounts.identities.dto.ProviderIdentityRefDTO | Accounts
-accounts.account.auth.AccountReferenceService -> accounts.identities.people.People | Accounts
-accounts.account.auth.AccountReferenceService -> accounts.identities.spi.AccountIdentityQuery | Accounts
-accounts.account.auth.AccountReferenceService -> accounts.identities.spi.GitProviderRegistry | Accounts
-accounts.account.auth.AccountReferenceService -> accounts.identities.spi.ProviderReference | Accounts
 accounts.account.auth.AccountService -> accounts.identities.domain.Identity | Accounts
 accounts.account.auth.AccountService -> accounts.identities.domain.IdentityRepository | Accounts
 accounts.account.auth.AccountService -> accounts.identities.spi.GitProviderRegistry | Accounts
@@ -32,13 +20,6 @@ accounts.account.auth.AccountService -> accounts.signin.oauth.AuthIntentCookie |
 accounts.account.auth.AccountService -> accounts.signin.provider.LoginProvider | Accounts
 accounts.account.auth.AccountService -> accounts.signin.provider.LoginProviderRepository | Accounts
 accounts.account.auth.AccountService -> accounts.signin.provider.SignInProviders | Accounts
-accounts.account.dto.AccountRefDTO -> accounts.identities.dto.ProviderIdentityRefDTO | Accounts
-accounts.account.operator.OperatorStatementAdminController -> accounts.signin.access.RequiresRecentSignIn | Accounts
-accounts.account.operator.OperatorStatementService -> accounts.sessions.web.CurrentAccount | Accounts
-accounts.account.restore.RestoreNoticeController -> accounts.sessions.web.CurrentAccount | Accounts
-accounts.account.web.AccountAdminController -> accounts.sessions.web.CurrentAccount | Accounts
-accounts.account.web.AccountAdminController -> accounts.signin.access.RequiresRecentSignIn | Accounts
-accounts.account.web.AccountBootstrapController -> accounts.sessions.web.CurrentAccount | Accounts
 accounts.account.web.AccountWebController -> accounts.identities.domain.Identity | Accounts
 accounts.account.web.AccountWebController -> accounts.identities.spi.GitProviderRegistry | Accounts
 accounts.account.web.AccountWebController -> accounts.identities.spi.IdentityProviderLookup | Accounts
@@ -47,8 +28,6 @@ accounts.account.web.AccountWebController -> accounts.identities.spi.ProviderRef
 accounts.account.web.AccountWebController -> accounts.identities.web.IdentityProviderUse | Accounts
 accounts.account.web.AccountWebController -> accounts.privacy.AccountDeletionAdmission | Accounts
 accounts.account.web.AccountWebController -> accounts.privacy.consent.ConsentService | Accounts
-accounts.account.web.AccountWebController -> accounts.sessions.web.CurrentAccount | Accounts
-accounts.account.web.AccountWebController -> accounts.signin.access.RequiresRecentSignIn | Accounts
 accounts.account.web.AccountWebController -> accounts.signin.oauth.AuthIntentCookie | Accounts
 accounts.account.web.AccountWebController -> accounts.signin.webauthn.PasskeyAssurancePolicy | Accounts
 accounts.identities.auth.AccountIdentityQueryService -> accounts.signin.provider.LoginProvider | Accounts
@@ -79,7 +58,6 @@ accounts.sessions.jwt.HephaestusJwtIssuer -> accounts.signin.auth.AuthProperties
 accounts.sessions.jwt.JwtSigningKeyService -> accounts.signin.auth.AuthProperties | Accounts
 accounts.sessions.jwt.RevocationAwareJwtDecoder -> accounts.signin.auth.AuthProperties | Accounts
 accounts.sessions.jwt.RevocationAwareJwtDecoder -> accounts.signin.metrics.AuthMetrics | Accounts
-accounts.sessions.web.SessionWebController -> accounts.signin.access.RequiresRecentSignIn | Accounts
 accounts.signin.config.AuthSecurityConfig -> accounts.clients.authorization.McpChallenges | Accounts
 accounts.signin.config.AuthSecurityConfig -> accounts.clients.authorization.McpResources | Accounts
 accounts.signin.config.AuthSecurityConfig -> accounts.clients.authorization.McpTokenValidators | Accounts

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.identities.people;
+package de.tum.cit.aet.hephaestus.accounts.account.people;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;

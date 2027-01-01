@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.sessions.web;
+package de.tum.cit.aet.hephaestus.accounts.account.principal;
 
 import de.tum.cit.aet.hephaestus.platform.security.JwtSession;
 import java.time.Instant;

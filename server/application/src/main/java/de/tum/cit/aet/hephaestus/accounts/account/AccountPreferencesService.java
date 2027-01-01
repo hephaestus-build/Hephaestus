@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.account;
 
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;

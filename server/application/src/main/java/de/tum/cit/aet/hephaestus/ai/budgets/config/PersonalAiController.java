@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.budgets.config;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.PersonalAiScope;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.ai.models.config.PersonalAiReadinessDTO;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
