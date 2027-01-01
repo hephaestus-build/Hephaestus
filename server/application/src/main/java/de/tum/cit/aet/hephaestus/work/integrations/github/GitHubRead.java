@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import java.net.URI;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -144,18 +143,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Matches find(List<ItemAccess<Scope>> grants, Find find) {
-        var chosen = new HashMap<String, Work>();
-        var order = Comparator.comparing(Work::acting).reversed().thenComparingLong(row -> row.receiver().connectionId());
-        for (var access : grants)
-            for (var row : selection.find(access, find.kind()))
-                chosen.merge(row.id(), row, (a, b) -> order.compare(a, b) <= 0 ? a : b);
-        String filter = find.filter().strip().toLowerCase(Locale.ROOT);
         var page = find.page();
-        var rows = chosen.values().stream()
-                .filter(row -> (row.repository() + "#" + row.number() + " " + row.title()).toLowerCase(Locale.ROOT).contains(filter))
-                .sorted(Comparator.comparingLong(row -> Long.parseLong(row.id())))
-                .skip(page.offset()).limit(page.limit() + 1L)
-                .map(row -> new Located(row.receiver().connectionId(), row.address(), Optional.empty())).toList();
+        var rows = selection.find(grants, find);
         return new Matches(rows.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
                 next(page, rows.size()), Optional.empty());
     }
