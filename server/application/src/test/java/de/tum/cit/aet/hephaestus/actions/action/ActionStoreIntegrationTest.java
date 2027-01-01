@@ -50,6 +50,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -262,14 +263,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.beginWrite(claim, MARGIN, () -> checks.add("source"), () -> {
                     checks.add("proof");
                     assertThat(row(id)).containsEntry("write_started_at", null);
-                    assertThatCode(() -> {
-                                try (var connection = dataSource.getConnection();
-                                        var statement = connection.prepareStatement(
-                                                "SELECT id FROM agent_action WHERE id = ? FOR UPDATE NOWAIT")) {
-                                    statement.setObject(1, id);
-                                    statement.executeQuery();
-                                }
-                            })
+                    var another = transaction();
+                    another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                    assertThatCode(() -> another.executeWithoutResult(status -> assertThat(jdbc.queryForList(
+                                            "SELECT id FROM agent_action WHERE id = ? FOR UPDATE NOWAIT",
+                                            UUID.class,
+                                            id))
+                                    .containsExactly(id)))
                             .as("the domain rows are locked first, so the action is still free")
                             .doesNotThrowAnyException();
                     return false;
@@ -862,7 +862,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(actor, List.of(), List.of());
         var contributor = erasure.contributors().getFirst();
 
-        var exported = PersonDataBundles.records(contributor, PersonDataBundles.select(contributor, scope), scope);
+        var exported = PersonDataBundles.records(
+                transaction(), contributor, PersonDataBundles.select(transaction(), contributor, scope), scope);
 
         assertThat(exported)
                 .filteredOn(row -> row.path("id").asString().equals(other.toString()))

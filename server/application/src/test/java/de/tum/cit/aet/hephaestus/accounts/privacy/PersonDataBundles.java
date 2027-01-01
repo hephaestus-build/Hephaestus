@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -37,6 +38,20 @@ public final class PersonDataBundles {
         try (var _ = TenancyBypass.open(REASON)) {
             return contributor.select(scope);
         }
+    }
+
+    /** The store reads in the transaction of its service. The rows have no organization outside one. */
+    public static List<JsonNode> records(
+            TransactionOperations transactions,
+            PersonDataContributor contributor,
+            PersonDataSelection keys,
+            PersonScope scope) {
+        return Objects.requireNonNull(transactions.execute(status -> records(contributor, keys, scope)));
+    }
+
+    public static PersonDataSelection select(
+            TransactionOperations transactions, PersonDataContributor contributor, PersonScope scope) {
+        return Objects.requireNonNull(transactions.execute(status -> select(contributor, scope)));
     }
 
     public static long erase(PersonDataContributor contributor, PersonDataSelection keys, PersonScope scope) {

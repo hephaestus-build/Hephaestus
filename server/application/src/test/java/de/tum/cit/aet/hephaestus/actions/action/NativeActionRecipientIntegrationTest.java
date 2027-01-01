@@ -176,9 +176,9 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(serverId, recipient.subject(), recipient.teamId())), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = PersonDataBundles.select(contributor, scope);
+        var selected = PersonDataBundles.select(transactions, contributor, scope);
 
-        var exported = PersonDataBundles.records(contributor, selected, scope);
+        var exported = PersonDataBundles.records(transactions, contributor, selected, scope);
 
         assertThat(exported).hasSize(1);
         assertThat(exported.getFirst().toString()).contains(id.toString(), recipient.subject());
@@ -292,9 +292,9 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
                 enqueue(workspace.getId(), new PersonIdentity(otherProvider, recipient.subject(), recipient.teamId()));
         var scope = new PersonScope(accountA, List.of(identity), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = PersonDataBundles.select(contributor, scope);
+        var selected = PersonDataBundles.select(transactions, contributor, scope);
 
-        var exported = PersonDataBundles.records(contributor, selected, scope);
+        var exported = PersonDataBundles.records(transactions, contributor, selected, scope);
 
         assertThat(exportedRow(exported, own).has("payload")).isTrue();
         var nativeRow = exportedRow(exported, natives);
@@ -326,7 +326,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID other = roleNotice(accountB, "accountId", accountA);
         var scope = new PersonScope(accountA, List.of(), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = PersonDataBundles.select(contributor, scope);
+        var selected = PersonDataBundles.select(transactions, contributor, scope);
 
         transactions.executeWithoutResult(status -> assertThat(PersonDataBundles.erase(contributor, selected, scope))
                 .isEqualTo(2));
@@ -348,7 +348,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         String before = payloadText(reference);
         var scope = new PersonScope(null, List.of(recipient), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = PersonDataBundles.select(contributor, scope);
+        var selected = PersonDataBundles.select(transactions, contributor, scope);
 
         transactions.executeWithoutResult(status -> assertThat(PersonDataBundles.erase(contributor, selected, scope))
                 .isEqualTo(1));
@@ -365,7 +365,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID reference = roleNotice(accountB, "actorAccountId", accountA);
         var scope = new PersonScope(accountA, List.of(), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = PersonDataBundles.select(contributor, scope);
+        var selected = PersonDataBundles.select(transactions, contributor, scope);
         link(accountA, recipient);
 
         transactions.executeWithoutResult(status -> PersonDataBundles.erase(contributor, selected, scope));
