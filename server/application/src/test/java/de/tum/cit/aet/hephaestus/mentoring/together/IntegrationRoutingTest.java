@@ -56,9 +56,11 @@ class IntegrationRoutingTest {
         assertThat(EventRouter.decide(source, routing.facts(source, principal, Optional.empty())))
                 .isEmpty();
         when(members.activeRole(1, 4)).thenReturn(Optional.of(WorkspaceRole.MEMBER));
+        var input = new Observation.DirectInput("Please explain the decision", false);
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
-                .forEach(route -> routing.apply(route, principal, Optional.empty()));
-        assertThat(events).containsExactly(new Observation.DirectMessage(4, source));
+                .forEach(route -> routing.direct(
+                        new Observation.DirectMessage(route.account().orElseThrow(), source, input)));
+        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, input));
         verifyNoInteractions(items);
     }
 
