@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useId } from "react";
+import { lazy, Suspense, use, useId } from "react";
 import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import { ActivityVisibility } from "@/areas/workspaces/people/ActivityVisibility";
@@ -318,6 +318,7 @@ export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
+	const section = use(PageSectionContext);
 	const {
 		chromeWorkspace: workspace,
 		role,
@@ -389,7 +390,7 @@ export function PeopleScreen(props: ScreenProps) {
 				<PageSectionContext
 					value={{
 						title: "People",
-						tabs: null,
+						tabs: section?.tabs ?? null,
 						actions: adminRole ? (
 							<Button
 								render={

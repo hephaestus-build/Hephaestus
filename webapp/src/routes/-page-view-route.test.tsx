@@ -224,10 +224,18 @@ describe("switching views", () => {
 		);
 	});
 
-	it.each(["MEMBER", "ADMIN"] as const)("shows %s the directory without tabs", async (role) => {
-		openAs(role, PEOPLE);
+	it("shows a member the directory without tabs", async () => {
+		openAs("MEMBER", PEOPLE);
 		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
+	});
+
+	it("leads an admin from the directory to Members, beside Invite", async () => {
+		openAs("ADMIN", PEOPLE);
+		expect(textOf(await tabsOf("People"))).toStrictEqual(["Directory", "Members"]);
+		expect(screen.getByRole("link", { name: "Invite" }).getAttribute("href")).toBe(
+			"/w/acme/admin/members#invite",
+		);
 	});
 
 	it("keeps the directory reachable from Members for admins", async () => {
