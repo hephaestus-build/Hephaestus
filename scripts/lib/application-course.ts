@@ -67,7 +67,10 @@ export async function configureCourse(
 			},
 		},
 	});
-	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
+	await owner.change(`${place}/practice-settings`, {
+		defaultFeedbackMode: "OFF",
+		workCopyEnabled: true,
+	});
 	await owner.json("PATCH", `${place}/practices/${practice}/feedback-mode`, {
 		feedbackMode: "AUTOMATIC",
 	});
