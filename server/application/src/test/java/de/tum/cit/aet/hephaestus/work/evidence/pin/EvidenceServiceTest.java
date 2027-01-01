@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -347,7 +348,7 @@ class EvidenceServiceTest {
         var sender = new PinnedSources.Access(7, 3, "review", review.toString(), 2, "BOARD");
         var runAccess = new PinnedSources.Access(7, 3, "run", run.toString(), 2, "BOARD");
         prepare(sender);
-        var entries = java.util.stream.IntStream.rangeClosed(1, 26)
+        var entries = IntStream.rangeClosed(1, 26)
                 .mapToObj(i -> new SourceOperations.Entry(
                         "6:" + i,
                         "a",
