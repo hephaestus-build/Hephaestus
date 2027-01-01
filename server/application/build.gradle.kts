@@ -1,4 +1,5 @@
 import java.time.Duration
+import javax.xml.parsers.DocumentBuilderFactory
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
@@ -551,6 +552,34 @@ fun Test.selectTestTier(tag: String) {
     useJUnitPlatform {
         if (tag.isNotEmpty()) includeTags(tag)
         if (tag != "live") excludeTags("live")
+    }
+}
+
+tasks.register<Test>("courseTest") {
+    description = "Runs the five recorded integration courses."
+    group = "verification"
+    selectTestTier("live")
+    systemProperty("hephaestus.test.network.open", "true")
+    // Each fork starts PostgreSQL, the server and workerd. Gradle also caps forks by worker count.
+    maxParallelForks = if (profileTests.get()) 1 else 2
+    val courses =
+        listOf("GitHub", "GitLab", "Slack", "Outline", "Figma").map {
+            "de.tum.cit.aet.hephaestus.${it}CourseIntegrationTest"
+        }
+    filter { courses.forEach(::includeTestsMatching) }
+    failOnNoDiscoveredTests.set(true)
+    // Gradle accepts a filter when just one pattern matches. Require a result from every course.
+    val reportsDirectory = reports.junitXml.outputLocation
+    doLast {
+        val parser = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder()
+        for (course in courses) {
+            val report = reportsDirectory.get().file("TEST-$course.xml").asFile
+            check(report.isFile) { "$course did not run" }
+            val suite = parser.parse(report).documentElement
+            check(suite.getAttribute("tests").toInt() > 0 && suite.getAttribute("skipped") == "0") {
+                "$course did not run all its tests"
+            }
+        }
     }
 }
 
