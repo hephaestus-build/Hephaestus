@@ -26,7 +26,7 @@ const reasons = {
 } satisfies Record<WorkReason, NativeState>;
 
 function rowState({ item, reference }: NativeWorkProps) {
-	const pull = reference.kind === "scm.pull_request";
+	const pull = reference.kind === "gitlab.merge_request";
 	const value = reference.state?.code;
 	const phase = pull && value === "OPEN" && item.draft === true ? "DRAFT" : value;
 	const status = phase === undefined ? undefined : adapter.state(reference.kind, phase);

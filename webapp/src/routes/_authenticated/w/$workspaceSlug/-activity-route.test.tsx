@@ -56,7 +56,7 @@ const PERIOD = { from: "2026-09-01T00:00:00Z", to: "2026-10-01T00:00:00Z" };
 function pullRequest(id: number) {
 	return exampleWireReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: String(id),
 		title: `Pull request ${id}`,
 		nativeLabel: `#${id}`,
@@ -107,8 +107,8 @@ const thread = exampleReference({ provider: "SLACK", kind: "chat.thread", id: "3
 const guide = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "401" });
 const workSources = [thread, guide];
 const codeSources = [
-	exampleReference({ provider: "GITLAB", kind: "scm.pull_request", id: "1219" }),
-	exampleReference({ provider: "GITHUB", kind: "scm.pull_request", id: "2219" }),
+	exampleReference({ provider: "GITLAB", kind: "gitlab.merge_request", id: "1219" }),
+	exampleReference({ provider: "GITHUB", kind: "github.pull_request", id: "2219" }),
 ];
 const connectedWorkspace = workspaceListItem("acme", { activitySources: codeSources, workSources });
 
@@ -230,7 +230,7 @@ const gitLabRow = (id: number, state: string, status?: string) => ({
 		provider: "GITLAB",
 		host: "gitlab.test",
 		sourceKey: "18",
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		id: String(id),
 		title: `Merge request ${id}`,
 		nativeLabel: `!${id}`,
@@ -972,7 +972,7 @@ const NO_COUNT = {
 /** A type that GitHub names and that is no work of its own: a count refuses it. */
 const REPOSITORY_TYPE = {
 	key: "github.repository",
-	kind: "scm.repository",
+	kind: "github.repository",
 	name: { one: "repository", many: "repositories" },
 	part: { one: "file", many: "files" },
 	group: "code",
@@ -1054,14 +1054,14 @@ const GITHUB_TOOL = {
 	key: "GITHUB",
 	name: "GitHub",
 	activities: [
-		word("PULL_REQUEST_OPENED", "scm.pull_request", "opened pull request"),
-		word("PULL_REQUEST_MERGED", "scm.pull_request", "merged pull request"),
+		word("PULL_REQUEST_OPENED", "github.pull_request", "opened pull request"),
+		word("PULL_REQUEST_MERGED", "github.pull_request", "merged pull request"),
 	],
 	placeKinds: [],
 	types: [
 		{
 			key: "github.pull_request",
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			name: { one: "pull request", many: "pull requests" },
 			part: { one: "file", many: "files" },
 			group: "code",
@@ -1168,10 +1168,11 @@ const GITLAB_TOOL = {
 	...GITHUB_TOOL,
 	key: "GITLAB",
 	name: "GitLab",
-	activities: [word("PULL_REQUEST_OPENED", "scm.pull_request", "opened merge request")],
+	activities: [word("PULL_REQUEST_OPENED", "gitlab.merge_request", "opened merge request")],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
 		key: "gitlab.merge_request",
+		kind: "gitlab.merge_request",
 		name: { one: "merge request", many: "merge requests" },
 	})),
 } satisfies Wire<Tool>;

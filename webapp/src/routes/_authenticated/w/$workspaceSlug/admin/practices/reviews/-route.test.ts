@@ -34,7 +34,7 @@ const REVIEWS = "/w/acme/admin/practices/reviews";
 const SCOPE = {
 	reviewId: "3f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84",
 	checkId: "9a1d3c5e-7b2f-4e6a-8c0d-1f3b5d7e9a2c",
-	itemKind: "scm.pull_request",
+	itemKind: "github.pull_request",
 	itemId: "42",
 	from: "2026-09-01",
 	to: "2026-09-10",

@@ -54,10 +54,10 @@ import { filePart } from "@/integrations/items/file-part";
 import { tool } from "./tool";
 
 const kinds = new Map<string, Glyph>([
-	["scm.pull_request", GitPullRequestIcon],
-	["scm.issue", IssueOpenedIcon],
-	["scm.repository", RepoIcon],
-	["scm.pull_request_review", CodeReviewIcon],
+	["github.pull_request", GitPullRequestIcon],
+	["github.issue", IssueOpenedIcon],
+	["github.repository", RepoIcon],
+	["github.pull_request_review", CodeReviewIcon],
 	["scm.comment", CommentIcon],
 	["comment", CommentIcon],
 	["branch", GitBranchIcon],
@@ -75,7 +75,7 @@ const kinds = new Map<string, Glyph>([
 
 	["scm.milestone", MilestoneIcon],
 	["scm.merge_queue", GitMergeQueueIcon],
-	["scm.project", ProjectIcon],
+	["github.project", ProjectIcon],
 	["scm.workflow_run", WorkflowIcon],
 	["scm.deployment", RocketIcon],
 	["scm.release", ReleaseIcon],
@@ -97,18 +97,18 @@ const kinds = new Map<string, Glyph>([
 	["monitor", RepoIcon],
 	["scm.bug", BugIcon],
 	["scm.idea", LightBulbIcon],
-	["scm.pull_request.opened", pulls.OPEN.icon],
-	["scm.pull_request.ready", EyeIcon],
-	["scm.pull_request.synchronized", GitCommitIcon],
-	["scm.pull_request.checks_completed", ChecklistIcon],
-	["scm.pull_request.edited", PencilIcon],
-	["scm.pull_request.linked_issue_updated", LinkIcon],
-	["scm.pull_request.merged", pulls.MERGED.icon],
-	["scm.pull_request.closed", pulls.CLOSED.icon],
-	["scm.pull_request_review.submitted", CodeReviewIcon],
-	["scm.issue.opened", issues.OPEN.icon],
-	["scm.issue.updated", PencilIcon],
-	["scm.issue.closed", issues.CLOSED.icon],
+	["github.pull_request.opened", pulls.OPEN.icon],
+	["github.pull_request.ready", EyeIcon],
+	["github.pull_request.synchronized", GitCommitIcon],
+	["github.pull_request.checks_completed", ChecklistIcon],
+	["github.pull_request.edited", PencilIcon],
+	["github.pull_request.linked_issue_updated", LinkIcon],
+	["github.pull_request.merged", pulls.MERGED.icon],
+	["github.pull_request.closed", pulls.CLOSED.icon],
+	["github.pull_request_review.submitted", CodeReviewIcon],
+	["github.issue.opened", issues.OPEN.icon],
+	["github.issue.updated", PencilIcon],
+	["github.issue.closed", issues.CLOSED.icon],
 ]);
 const commentStates = {
 	EDITED: { ...conversation.EDITED, icon: CommentIcon },
@@ -116,8 +116,8 @@ const commentStates = {
 };
 const issueStates = { ...issues, ...issueReasons };
 const states = new Map<string, Readonly<Record<string, GitHubSignal>>>([
-	["scm.pull_request", { ...pulls, QUEUED: merge.QUEUED }],
-	["scm.issue", issueStates],
+	["github.pull_request", { ...pulls, QUEUED: merge.QUEUED }],
+	["github.issue", issueStates],
 	["scm.sub_issue", issueStates],
 	["scm.comment", commentStates],
 	["comment", commentStates],
@@ -134,7 +134,7 @@ const states = new Map<string, Readonly<Record<string, GitHubSignal>>>([
 	["scm.check", checks],
 	["check", checks],
 	["scm.check_rollup", rollup],
-	["scm.pull_request_review", reviews],
+	["github.pull_request_review", reviews],
 	["scm.review_decision", decisions],
 	["scm.workflow_run", checks],
 	["scm.deployment", deployments],
@@ -174,7 +174,7 @@ export const adapter = {
 	namesByLogin: true,
 
 	kind(kind: string, traits?: readonly { code: string }[]) {
-		return kind === "scm.pull_request" && traits?.some((t) => t.code === "DRAFT") === true
+		return kind === "github.pull_request" && traits?.some((t) => t.code === "DRAFT") === true
 			? pulls.DRAFT.icon
 			: kinds.get(kind);
 	},

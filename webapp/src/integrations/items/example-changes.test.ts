@@ -7,7 +7,7 @@ it("uses the first site with a matching example while the workspace options load
 		[],
 		[
 			exampleReference({ id: "channel", kind: "chat.channel", provider: "SLACK" }),
-			exampleReference({ id: "project", kind: "scm.repository", provider: "GITLAB" }),
+			exampleReference({ id: "project", kind: "gitlab.project", provider: "GITLAB" }),
 		],
 	);
 	expect(example.work.reference.nativeLabel).toBe("!34");

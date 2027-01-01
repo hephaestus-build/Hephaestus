@@ -18,16 +18,29 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ItemControllerTest extends BaseUnitTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ItemTraceQueryService trace = mock(ItemTraceQueryService.class);
+    private final ProductItemDirectoryQuery directory = mock(ProductItemDirectoryQuery.class);
     private final ItemController controller = new ItemController(
-            mock(ProductItemDirectoryQuery.class), items, trace, mock(PracticeProfileReviewService.class));
+            directory, items, trace, mock(PracticeProfileReviewService.class));
     private final WorkspaceContext workspace = new WorkspaceContext(1L, "pilot", "Pilot", null, null, Set.of());
     private final ItemRef item = new ItemRef(1L, 2L, new ItemKind("github.pull_request"), null);
+
+    @Test
+    void shouldPageTheRepositoryPickerAcrossBothCodeProviders() {
+        var request = PageRequest.of(1, 25);
+        when(directory.repositories(1, request)).thenReturn(Page.empty(request));
+        var page = controller.list(workspace, "repository", 1, 25);
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(25);
+    }
 
     @ParameterizedTest
     @EnumSource(

@@ -779,7 +779,7 @@ const savedCase = {
 	expected: null,
 	reference: exampleWireReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: "42",
 		title: "Retry a timed out payment",
 		path: "acme/app",
