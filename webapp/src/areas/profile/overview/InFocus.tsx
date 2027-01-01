@@ -100,7 +100,10 @@ function AddToFocus({
 }: Pick<InFocusProps, "choices" | "pending" | "onChoose" | "onWriteGoal">) {
 	return (
 		<DropdownMenu>
+			{/* The trigger opens on an arrow key by its own `disabled`, not by that of its button. */}
 			<DropdownMenuTrigger
+				disabled={pending !== undefined}
+				focusableWhenDisabled
 				render={
 					<Button
 						variant="outline"
@@ -122,7 +125,11 @@ function AddToFocus({
 							{choices.map(({ key, name, icon, color }) => {
 								const { Icon, pill } = getGroupVisual(icon, color);
 								return (
-									<DropdownMenuItem key={key} onSelect={() => onChoose(key)}>
+									<DropdownMenuItem
+										key={key}
+										onSelect={() => onChoose(key)}
+										data-agent-confirm={`Adds ${name} to what you have in focus.`}
+									>
 										<Icon aria-hidden className={groupInk(pill)} />
 										{name}
 									</DropdownMenuItem>
@@ -156,6 +163,8 @@ function ItemMenu({
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
+				disabled={disabled}
+				focusableWhenDisabled
 				render={
 					<Button
 						variant="ghost"
