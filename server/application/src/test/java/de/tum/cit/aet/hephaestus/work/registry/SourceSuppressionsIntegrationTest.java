@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.HashMap;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The kinds of SCM work, once an erasure took the author off the stored row and no identity names the person. */
 class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
@@ -45,6 +48,9 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     private SourceSuppressions sources;
 
     @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -62,7 +68,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     private long workspace;
     private long otherWorkspace;
     private long root;
-    private final Map<Long, Long> selections = new HashMap<>();
+    private final Map<Long, ItemRef> selections = new HashMap<>();
 
     @BeforeEach
     void storeWorkOfAnErasedPersonAndOfAnother() {
@@ -103,27 +109,30 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 .as("the stored work names the erased person no more")
                 .isEqualTo(2);
 
-        assertThat(sources.suppressed(workspace, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue), item(otherIssue))))
-                .containsExactly(item(erasedIssue));
-        assertThat(sources.suppressed(
-                        workspace, ItemKind.GITHUB_PULL_REQUEST, List.of(item(erasedPull), item(otherPull))))
-                .containsExactly(item(erasedPull));
-        assertThat(sources.suppressed(
-                        workspace,
-                        ItemKind.GITHUB_PULL_REQUEST_REVIEW,
-                        List.of(item(reviewOfErasedPull), item(erasedReview), item(otherReview))))
-                .as("a review is withheld for its own author and for the author of its pull request")
-                .containsExactlyInAnyOrder(item(reviewOfErasedPull), item(erasedReview));
+        inWorkspace(workspace, () -> {
+            assertThat(sources.suppressed(workspace, ItemKind.GITHUB_ISSUE, List.of(erasedIssue, otherIssue)))
+                    .containsExactly(erasedIssue);
+            assertThat(sources.suppressed(workspace, ItemKind.GITHUB_PULL_REQUEST, List.of(erasedPull, otherPull)))
+                    .containsExactly(erasedPull);
+            assertThat(sources.suppressed(
+                            workspace,
+                            ItemKind.GITHUB_PULL_REQUEST_REVIEW,
+                            List.of(reviewOfErasedPull, erasedReview, otherReview)))
+                    .as("a review is withheld for its own author and for the author of its pull request")
+                    .containsExactlyInAnyOrder(reviewOfErasedPull, erasedReview);
+        });
     }
 
     @Test
     void shouldAnswerForNoWorkThatTheWorkspaceDoesNotHold() {
-        assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue))))
-                .isEmpty();
-        assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST, List.of(item(erasedPull))))
-                .isEmpty();
-        assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST_REVIEW, List.of(item(erasedReview))))
-                .isEmpty();
+        inWorkspace(otherWorkspace, () -> {
+            assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_ISSUE, List.of(erasedIssue)))
+                    .isEmpty();
+            assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST, List.of(erasedPull)))
+                    .isEmpty();
+            assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST_REVIEW, List.of(erasedReview)))
+                    .isEmpty();
+        });
     }
 
     @Test
@@ -133,15 +142,28 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
         long elsewhere = workspace();
         monitorRepositoryAt(elsewhere, "https://" + UUID.randomUUID() + ".example.test");
 
-        assertThat(sources.suppressed(
-                        otherWorkspace, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue), item(otherIssue))))
-                .isEmpty();
-        assertThat(sources.suppressed(
-                        otherWorkspace, ItemKind.GITHUB_PULL_REQUEST, List.of(item(erasedPull), item(otherPull))))
-                .isEmpty();
-        assertThat(sources.suppressed(elsewhere, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue))))
-                .as("a repository with the same number at another server is another repository")
-                .isEmpty();
+        inWorkspace(workspace, () -> {
+            assertThat(sources.suppressedItems(
+                            workspace, item(otherIssue).kind(), List.of(item(erasedIssue), item(otherIssue))))
+                    .containsExactly(item(erasedIssue).itemId());
+        });
+        inWorkspace(otherWorkspace, () -> {
+            for (var selection : List.of(item(otherIssue), item(otherPull))) {
+                var foreign = new ItemRef(otherWorkspace, selection.itemId(), selection.kind(), base + otherWorkspace);
+                assertThat(sources.suppressedItems(otherWorkspace, selection.kind(), List.of(foreign)))
+                        .as("a selection from another workspace must be withheld even if its author is visible")
+                        .containsExactly(selection.itemId());
+            }
+        });
+        inWorkspace(
+                elsewhere,
+                () -> assertThat(sources.suppressed(elsewhere, ItemKind.GITHUB_ISSUE, List.of(erasedIssue)))
+                        .as("a repository with the same number at another server is another repository")
+                        .isEmpty());
+    }
+
+    private void inWorkspace(long workspaceId, Runnable check) {
+        OrganizationJobs.workspace(workspaceId).run(() -> transactions.executeWithoutResult(status -> check.run()));
     }
 
     private void monitorRepositoryAt(long workspaceId, String serverUrl) {
@@ -210,7 +232,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         id - base,
                         "state",
                         "OPEN"));
-        selections.put(id, StoredWorkFixtures.selectWork(workspace, root, id).itemId());
+        selections.put(id, StoredWorkFixtures.selectWork(workspace, root, id));
     }
 
     private void review(long id, long pull, long author) {
@@ -229,11 +251,10 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         author,
                         "state",
                         "APPROVED"));
-        selections.put(
-                id, StoredWorkFixtures.selectReview(workspace, item(pull), id).itemId());
+        selections.put(id, StoredWorkFixtures.selectReview(workspace, item(pull).itemId(), id));
     }
 
-    private long item(long nativeId) {
+    private ItemRef item(long nativeId) {
         return Objects.requireNonNull(selections.get(nativeId));
     }
 }
