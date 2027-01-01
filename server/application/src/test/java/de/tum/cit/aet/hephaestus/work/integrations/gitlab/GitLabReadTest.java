@@ -110,6 +110,11 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
         assertThat(content.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "createdAt", "body");
         assertThat(content.value().parts().getLast().content()).isEqualTo(reply.body());
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject())).thenReturn(List.of(
+                new Discussion("thread", List.of(reply)), new Discussion("missing", List.of())));
+        var partial = (ItemParts.Content) provider.open(access, root);
+        assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(partial.value().parts()).isEqualTo(whole.value().parts());
         when(removals.isRemoved(3, "8", null)).thenReturn(true);
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }
