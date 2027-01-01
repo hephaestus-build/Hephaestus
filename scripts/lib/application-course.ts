@@ -71,7 +71,7 @@ export async function configureCourse(
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: example.criteria,
 			script: null,
-			commentAtPlace: example.kind !== "design",
+			commentAtPlace: true,
 			guidance: {
 				whyItMatters: null,
 				whatGoodLooksLike: null,
