@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireW
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
@@ -467,12 +469,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     private record Route(String path, HandlerMethod handler) {
         /**
-         * A route that only workspace administrators or an instance admin may call. The method's own rule decides
+         * A route that only workspace, organization or instance administrators may call. The method's own rule decides
          * before its class's.
          */
         boolean staffOnly() {
             for (var element : List.<AnnotatedElement>of(handler.getMethod(), handler.getBeanType())) {
-                if (AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
+                if (AnnotatedElementUtils.hasAnnotation(element, RequireOrganizationAdmin.class)
+                        || AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
                         || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceAdminMembership.class)
                         || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) return true;
                 var rule = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
@@ -1119,6 +1122,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             sample.put("run", uuid);
             sample.put("path", "a".repeat(64));
             sample.put("accountId", "1");
+            sample.put("workspaceId", "1");
+            sample.put("organizationId", "1");
             sample.put("personKey", "member.1");
             sample.put("person", "member.1");
             sample.put("from", uuid);
@@ -1252,7 +1257,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
-        var standing = standing(course, plain, scenario);
+        var standing = OrganizationJobs.workspace(ws).call(() -> standing(course, plain, scenario));
         sessions(ws, Map.of(member, BOARD, plain, TWIN));
         memberships.leave(ws, removed);
 
@@ -1295,6 +1300,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("pairingId", pairing.toString());
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("accountId", Long.toString(member));
+        shared.put("workspaceId", Long.toString(ws));
+        shared.put("organizationId", Long.toString(course.getOrganizationId()));
         shared.put("personKey", "member." + member);
         shared.put("person", "member." + member);
         shared.put("slug", course.getWorkspaceSlug());
