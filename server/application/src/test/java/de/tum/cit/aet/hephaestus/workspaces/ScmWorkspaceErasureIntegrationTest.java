@@ -58,6 +58,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,7 +90,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private Workspaces workspaces;
 
     private int sweep(GitMirrorRetention retention) {
-        return java.util.concurrent.CompletableFuture.supplyAsync(
+        return CompletableFuture.supplyAsync(
                 () -> retention.removeUnretainedMirrors(organizations, workspaces)).join();
     }
 
