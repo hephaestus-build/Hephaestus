@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.version.dto.StateDimensionDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceCollection;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -128,16 +127,7 @@ public class PracticeDefinitionOptionsService {
                                 .map(source -> new ReadSourceOptionDTO(
                                         collection.id(), collection.label(), source.needs(), source.citation())))
                         .toList(),
-                // Feedback on the work is a summary or a line note, about the author of the
-                // work.
                 item.roles().contains(AboutRole.AUTHOR)
-                        && descriptors.stream().allMatch(d -> {
-                            var destinations = workspaceId == null || d.kind().isCapturedWork()
-                                    ? d.copyCapabilities()
-                                    : Objects.requireNonNull(connected.get(d.kind()))
-                                            .destinations();
-                            return destinations.contains(CopyCapability.SUMMARY)
-                                    || destinations.contains(CopyCapability.LINE_NOTE);
-                        }));
+                        && descriptors.stream().anyMatch(d -> work.commentsOn(d.kind())));
     }
 }

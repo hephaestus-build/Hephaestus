@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -56,6 +57,26 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         validator = new PracticeDefinitionValidator(sources, options);
+    }
+
+    @Test
+    void acceptsACommentOrThePrivatePageWhenThePracticePrefersAPlace() {
+        var definition = DefinitionTestFixtures.definition();
+        var kind = new PracticeKind("change");
+        var nativeKind = descriptor.kind();
+        var selected = mock(WorkDeclarations.Declaration.class);
+        when(sources.connected(10L)).thenReturn(List.of(selected));
+        when(selected.kind()).thenReturn(nativeKind);
+        when(selected.sources()).thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
+        when(catalog.require(nativeKind)).thenReturn(descriptor);
+        assertThatThrownBy(() -> validator.validate(10L, kind, definition))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("private practice page");
+        when(sources.commentsOn(nativeKind)).thenReturn(true);
+        validator.validate(10L, kind, definition);
+        when(sources.commentsOn(nativeKind)).thenReturn(false);
+        when(selected.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
+        validator.validate(10L, kind, definition);
     }
 
     @Test
