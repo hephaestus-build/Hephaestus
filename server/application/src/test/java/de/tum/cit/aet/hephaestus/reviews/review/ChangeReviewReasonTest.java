@@ -17,6 +17,7 @@ class ChangeReviewReasonTest extends BaseUnitTest {
         "WITHHELD,PERSON_DATA_ERASED,WITHHELD",
         "WAITING,CONSENT_WITHHELD,WAITING",
         "WITHHELD,BOT_AUTHOR,BOT",
+        "WITHHELD,ITEM_CLOSED,ITEM_CLOSED",
         "WITHHELD,ALREADY_CURRENT,ALREADY_CURRENT"
     })
     void explainsWhatHappenedWithoutDisclosingAnotherPersonsChoices(
