@@ -208,6 +208,8 @@ export const zAuthEventEventType = z.enum([
 	"APP_ROLE_CHANGED",
 	"ORGANIZATION_ROLE_CHANGED",
 	"ORGANIZATION_CREATED",
+	"ORGANIZATION_CHANGED",
+	"EMERGENCY_ACCESS_CHANGED",
 	"FIRST_ADMIN_ASSIGNED",
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
@@ -268,6 +270,7 @@ export const zAuthEventView = z.object({
 	actor: zAuthAuditAccount.optional(),
 	details: z.string().optional(),
 	elevatedViaInstanceAdmin: z.boolean(),
+	emergencyAccessId: z.int().optional(),
 	eventType: z.string(),
 	failureReason: z.string().optional(),
 	id: z.int(),
@@ -670,6 +673,7 @@ export const zConfigAuditEntryView = z.object({
 	actorKind: zConfigAuditActorKind.optional(),
 	changedKeys: z.array(z.string()).optional(),
 	elevatedViaInstanceAdmin: z.boolean(),
+	emergencyAccessId: z.int().optional(),
 	entityId: z.string().optional(),
 	entityType: zConfigAuditEntityType.optional(),
 	id: z.int().optional(),
@@ -1205,10 +1209,27 @@ export const zEmailTestResponse = z.object({
 	to: z.string().optional(),
 });
 
+export const zEmergencyGrant = z.object({
+	actorId: z.int(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.int(),
+	reason: z.string(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceId: z.int(),
+});
+
 export const zEmergencyStop = z.object({
 	engaged: z.boolean(),
 	etag: z.string(),
 	stoppedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zEmergencyVisit = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	grantId: z.int(),
+	organizationId: z.int(),
+	organizationName: z.string(),
 });
 
 export const zErasedNamespace = z.object({
@@ -1579,7 +1600,6 @@ export const zFeedbackStopReason = z.enum([
 	"REPEATS_DELIVERED_NOTE",
 	"REACTED_DISAGREE",
 	"REACTED_NOT_APPLICABLE",
-	"CONVERSATION_EXPIRED",
 	"DELIVERY_UNCONFIRMED",
 	"ITEM_GONE",
 	"ITEM_NOT_VISIBLE",
@@ -2877,6 +2897,7 @@ export const zCurrentUserView = z.object({
 	id: z.int().optional(),
 	identityProvider: z.string().optional(),
 	linkedProviders: z.array(zLinkedProvider).optional(),
+	organizationSuspended: z.boolean().optional(),
 	primaryEmail: z.string().optional(),
 	profileUrl: z.string().optional(),
 	roles: z.array(z.string()).optional(),
@@ -3439,6 +3460,20 @@ export const zOperatorStatementSettings = z.object({
 	supportResources: z.string().optional(),
 });
 
+export const zOrganizationAdminOrganizationAction = z.enum([
+	"RENAME",
+	"SUSPEND",
+	"RESUME",
+	"REQUEST_ERASURE",
+	"CANCEL_ERASURE",
+]);
+
+export const zChangeOrganizationRequest = z.object({
+	action: zOrganizationAdminOrganizationAction,
+	name: z.string().min(0).max(255).optional(),
+	version: z.int(),
+});
+
 export const zOrganizationAdminRequest = z.object({
 	granted: z.boolean(),
 });
@@ -3464,11 +3499,13 @@ export const zAdminLlmUsageReport = z.object({
 });
 
 export const zOrganizationView = z.object({
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	first: z.boolean(),
 	host: z.string(),
 	id: z.int(),
 	name: z.string(),
 	state: zOrganizationState,
+	version: z.int(),
 });
 
 /**
@@ -5883,7 +5920,6 @@ export const zReviewTimingStage = z.object({
 
 export const zReviewTiming = z.object({
 	asked: zReviewTimingStage,
-	feedbackWithheldAsMerged: z.int().nullable(),
 	finished: zReviewTimingStage,
 	finishedAfterMerge: z.int().nullable(),
 	finishedAfterMergeStartedByMerge: z.int().nullable(),
@@ -5894,7 +5930,6 @@ export const zReviewTiming = z.object({
 	posted: zReviewTimingStage,
 	preparation: zReviewTimingStage,
 	queue: zReviewTimingStage,
-	read: zReviewTimingStage,
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	total: zReviewTimingStage,
 	totalShares: zReviewTimeShares.nullable(),
@@ -6661,6 +6696,10 @@ export const zStandingBasis = z.enum([
 	"EARLIER_REVIEWS_CRITERIA_UNKNOWN",
 ]);
 
+export const zStartEmergencyAccess = z.object({
+	reason: z.string().min(0).max(500),
+});
+
 /**
  * A request to try one practice on one item: name the item by its id or by its address, not both.
  */
@@ -6871,6 +6910,12 @@ export const zSyncResourceCount = z.object({
 });
 
 export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
+
+export const zTarget = z.object({
+	id: z.int(),
+	name: z.string(),
+	slug: z.string(),
+});
 
 export const zTestReading = z.enum([
 	"NOW_RIGHT",
@@ -9578,6 +9623,14 @@ export const zSourceOccurrence = z.object({
 	url: z.string().optional(),
 });
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSourceOccurrence = z.object({
+	content: z.array(zSourceOccurrence),
+	nextCursor: z.string().optional(),
+});
+
 export const zOutlineDocument = z.object({
 	author: zVisibleReference.optional(),
 	collectionColor: z.string().optional(),
@@ -11575,6 +11628,7 @@ export const zWorkspace = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
+	emergencyAccess: zEmergencyVisit.optional(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	hasRoster: z.boolean(),
 	hasScmIdentity: z.boolean(),
