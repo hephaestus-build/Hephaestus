@@ -259,12 +259,6 @@
 			"reason": "The page shows the work that a piece of feedback is about with the evidence part of the tools."
 		},
 		{
-			"load": "src/routes/_authenticated/admin.github-installations.tsx?tsr-split=component",
-			"growthBytes": 2919,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
-		},
-		{
 			"load": "src/routes/_authenticated/admin.integration-apps.tsx?tsr-split=component",
 			"growthBytes": 55227,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -386,9 +380,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx",
-			"growthBytes": 58812,
+			"growthBytes": 66353,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Workspace admins can connect Figma and select files. The setup form loads only when an admin opens it."
+			"reason": "Workspace admins can connect Figma, select files and set up practice reviews of them. The setup form loads only when an admin opens it."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-former-page.ts",
@@ -410,7 +404,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-OutlineConnection.tsx",
-			"growthBytes": 113266,
+			"growthBytes": 115876,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Outline connection opens in the shared drawer over the list of connections. It also loads the shared stylesheet of the Outline library."
 		},
@@ -641,6 +635,12 @@
 			"growthBytes": 35505,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The public example shows how feedback refers to a check. It uses the review row and loads the shared section component for its labels."
+		},
+		{
+			"load": "src/routes/github.installations.$installationId.setup.tsx?tsr-split=component",
+			"growthBytes": 16532,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "After a GitHub App installation, the person chooses which workspace uses it. The choice needs the card, the form fields and the radio group. The page loads only on the return from GitHub."
 		},
 		{
 			"load": "src/routes/index.tsx?tsr-split=component",
