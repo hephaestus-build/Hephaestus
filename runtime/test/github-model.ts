@@ -26,6 +26,20 @@ const evidence = z.object({
 		}),
 	),
 });
+const recheckInput = z.object({
+	instruction: z.string(),
+	evidence: z.array(z.object({ receipt: z.object({ pin: z.object({ work: z.string() }) }) })),
+});
+const reply = z.object({
+	result: z.object({
+		receipt: z.object({
+			status: z.literal("complete"),
+			query: z.object({ op: z.literal("open"), part: z.literal("discussion"), member: z.string() }),
+		}),
+		pages: z.array(z.object({ lines: z.array(z.tuple([z.number(), z.string()])) })),
+	}),
+});
+const objection = "The pull request description already explains the limit of ten.";
 const code = "const limit = input || 10;";
 const description = "The default limit is ten to protect the queue.";
 const comment = "Explain why the default limit is ten.";
@@ -78,7 +92,7 @@ function say(entry: string, text: string, input?: Record<string, string | undefi
 
 /** Answer only the model requests. The session must see the plan and the actual comment that Java offers to edit. */
 export class GitHubModel {
-	stage: "review" | "comment" | "recheck" | "edit" | "done" = "review";
+	stage: "review" | "comment" | "recheck" | "objection" | "edit" | "done" = "review";
 	failed = false;
 	private entry?: string;
 
@@ -87,13 +101,32 @@ export class GitHubModel {
 		assert.equal(this.stage, "done");
 	}
 
-	private next(stream: boolean, prompt: string) {
-		if (!stream) {
-			assert.ok(this.stage === "review" || this.stage === "recheck");
-			const args = review(prompt, this.stage === "recheck");
-			this.stage = this.stage === "review" ? "comment" : "edit";
+	private judge(inputs: string[]) {
+		const [first, second] = inputs;
+		assert.ok(first !== undefined);
+		if (this.stage === "review") {
+			const args = review(first, false);
+			this.stage = "comment";
 			return { name: "respond", args };
 		}
+		const { instruction, evidence: reads } = recheckInput.parse(JSON.parse(first));
+		const member = /Read reply (?<member>\S+) in thread /u.exec(instruction)?.groups?.member;
+		const item = reads[0]?.receipt.pin.work;
+		assert.ok(member !== undefined && item !== undefined);
+		if (this.stage === "recheck") {
+			this.stage = "objection";
+			return { name: "open", args: { item, part: "discussion", member } };
+		}
+		assert.ok(this.stage === "objection" && second !== undefined);
+		const { result } = reply.parse(JSON.parse(second));
+		assert.equal(result.receipt.query.member, member);
+		assert.ok(result.pages.some((page) => page.lines.some(([, line]) => line.includes(objection))));
+		const args = review(first, true);
+		this.stage = "edit";
+		return { name: "respond", args };
+	}
+
+	private session(prompt: string) {
 		const now = prompt.split("Now. This replaces every earlier copy.").at(-1) ?? "";
 		const entry = /^- (?<entry>\S+\|work): for .* on the work, planned/mu.exec(now)?.groups?.entry;
 		if (this.stage === "comment" && entry !== undefined && now.includes("Explain the fallback")) {
@@ -125,13 +158,14 @@ export class GitHubModel {
 
 	answer(raw: unknown) {
 		const { messages, tools, stream } = request.parse(raw);
-		const prompt = messages
+		const inputs = messages
 			.filter((m) => m.role === "user")
 			.map(({ content }) =>
-				typeof content === "string" ? content : content?.map((part) => part.text).join("\n"),
-			)
-			.join("\n");
-		const { name, args } = this.next(stream, prompt);
+				typeof content === "string"
+					? content
+					: (content?.map((part) => part.text).join("\n") ?? ""),
+			);
+		const { name, args } = stream ? this.session(inputs.join("\n")) : this.judge(inputs);
 		assert.ok(tools.some((tool) => tool.function.name === name));
 		const call = {
 			index: 0,
