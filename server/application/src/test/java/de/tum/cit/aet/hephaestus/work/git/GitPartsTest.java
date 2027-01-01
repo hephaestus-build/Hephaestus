@@ -40,6 +40,29 @@ class GitPartsTest extends BaseUnitTest {
     Path root;
 
     @Test
+    void aDifferentReviewerInvalidatesTheSearchHitEvenWhenTheWordsMatch() {
+        var address = new Address("github.pull_request", "3", "reviews", Optional.empty(), Optional.empty());
+        var first = approval(new PersonIdentity(1, "reviewer", null));
+        var page = new Page(0, 5);
+        var hit = first.search(new Search(address, "APPROVED", page)).items().getFirst();
+        assertThat(first.open(hit)).isInstanceOf(Content.class);
+        assertThat(first.search(new Search(address, "reviewer", page)).items()).isEmpty();
+        var original = (Content) first.open(address);
+        for (var replacement : List.of(new PersonIdentity(1, "other", null), new PersonIdentity(2, "reviewer", null))) {
+            var changed = approval(replacement);
+            assertThat(changed.open(hit)).isEqualTo(Gap.UNAVAILABLE);
+            assertThat(changed.open(address.at(original.value().version()))).isEqualTo(Gap.UNAVAILABLE);
+        }
+    }
+
+    private static ItemMembers approval(PersonIdentity writer) {
+        var field = new ItemContent.Part("state", ItemContent.Kind.TEXT, "APPROVED", List.of());
+        var decision =
+                new ItemMembers.Member("decision", List.of(field), Set.of(writer)).authored(writer, Instant.EPOCH);
+        return new ItemMembers(List.of(decision), Optional.empty());
+    }
+
+    @Test
     void opensAndSearchesOnlyThePinnedTreeWithoutFollowingLinks() throws Exception {
         try (var repository = Git.init().setDirectory(root.toFile()).call()) {
             GitTestFixtures.disableSigning(repository.getRepository());

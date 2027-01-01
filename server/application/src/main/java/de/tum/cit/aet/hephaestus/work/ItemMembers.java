@@ -33,7 +33,12 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
 
         public Member authored(PersonIdentity author, @Nullable Instant time) {
             if (time == null) return this;
-            var digest = new CanonicalDigest().add(key).add(author.subject()).add(time.toString());
+            var digest = new CanonicalDigest()
+                    .add(key)
+                    .add(Long.toString(author.serverId()))
+                    .addNullable(author.teamId())
+                    .add(author.subject())
+                    .add(time.toString());
             for (var field : fields) digest.add(field.place()).add(field.content());
             var byline = new ItemContent.Byline(author, null, time, digest.hex());
             return new Member(
@@ -67,7 +72,11 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
                 new CanonicalDigest().add(address.kind()).add(address.item()).add(address.part());
         for (var member : selected) {
             digest.add(member.key());
-            for (var field : member.fields()) digest.add(field.place()).add(field.content());
+            for (var field : member.fields()) {
+                digest.add(field.place()).add(field.content());
+                var byline = field.byline();
+                digest.addNullable(byline == null ? null : byline.version());
+            }
         }
         return digest.hex();
     }
