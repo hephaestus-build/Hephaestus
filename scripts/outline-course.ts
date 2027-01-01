@@ -152,6 +152,7 @@ async function notify(event: string, model: Record<string, unknown>, copies = 1)
 	assert.match(url.pathname, /^\/webhooks\/outline\//u);
 	const body = JSON.stringify({
 		id: randomUUID(),
+		webhookSubscriptionId: subscription.id,
 		event,
 		createdAt: new Date().toISOString(),
 		actorId: author.id,
