@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.MirrorRead;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -59,6 +60,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
@@ -130,6 +135,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
     @Mock
+    private ApplicationEventPublisher events;
+
+    @Mock
     private ConnectionLocks locks;
 
     @Mock
@@ -199,7 +207,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         ? Optional.of(collection.getId())
                         : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                mock(ApplicationEventPublisher.class),
+                events,
                 OutlineClientFixture.sources(access),
                 mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
                 locks,
@@ -1491,6 +1499,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void syncWorkspace_archivedDocument_isSeenNotTombstoned_andNotReExportedWhenBodyPresent() {
         OutlineDocument existingArchived = mirrored("doc-archived");
+        existingArchived.setItemId(71L);
         existingArchived.setBodyMarkdown("# already have it");
         existingArchived.setContentHash("hash");
         inMirror(existingArchived);
@@ -1503,6 +1512,16 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(existingArchived.isDeleted()).isFalse();
         assertThat(existingArchived.getArchivedAt()).isEqualTo(T2);
+        verify(events)
+                .publishEvent(new ProviderOccasion(
+                        new ItemRef(WORKSPACE, 71L, DocumentEvents.DOCUMENT, CONNECTION),
+                        DocumentEvents.ARCHIVED,
+                        null,
+                        T2,
+                        FoundBy.SYNC,
+                        null,
+                        null,
+                        new ProviderTime(T2)));
         assertThat(existingArchived.getBodyMarkdown()).isEqualTo("# already have it");
         // A body is already present — never re-export just because it is archived.
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq("doc-archived"));
