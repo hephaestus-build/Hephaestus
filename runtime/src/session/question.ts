@@ -35,7 +35,7 @@ const instructions = `${character}
 The open message is the question. Its version can differ from the work version. Use it and the supplied feedback directly. Do not fetch them again.
 When someone asks why a Check gave feedback, explain the reason from the supplied finding alone. Attribute it to the Check.
 For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. If the link gives an incomplete result without a target, report the gap. Do not retry the link or ask for a copy.
-Give the answer in this thread as final text. Aim for three sentences. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
+Give the answer in this thread as final text. Aim for three sentences. Link to the work that supports your answer. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
 Use at most ${questionRequests} requests including your answer. To leave the question unanswered, call end and give the reason.`;
 
 // A continuation resets Pi's turn counter. Committed answers include the empty one.
@@ -82,6 +82,7 @@ const questionEntry = z.object({
 		cause: source,
 		thread: z.string(),
 		action: z.string(),
+		repair: z.boolean(),
 		version: z.string(),
 	}),
 });
@@ -94,7 +95,7 @@ export async function activeQuestion(tx: Tx, room: ConversationId) {
 		throw new Error("Missing question");
 	}
 	const { data } = questionEntry.parse(await tx.entry(submission.entry));
-	if (submission.requestId !== data.cause.id) {
+	if (submission.requestId !== (data.repair ? `repair:${data.cause.id}` : data.cause.id)) {
 		throw new Error("Wrong question");
 	}
 	return data;
@@ -137,6 +138,7 @@ async function reply(
 	{ cause, message, thread, seen }: Question,
 	name: string,
 	text: string,
+	repair: boolean,
 	signal: AbortSignal,
 ) {
 	const key = `reply:${cause.id}`;
@@ -145,7 +147,7 @@ async function reply(
 	if (signal.aborted || status.state !== "missing") {
 		return;
 	}
-	await java.together("say", key, {
+	const result = await java.together("say", repair ? `repair:${cause.id}` : key, {
 		item: parts(java.address).subject,
 		by: java.address,
 		key,
@@ -156,11 +158,16 @@ async function reply(
 		text,
 		action: { name, input: { text, message, thread } },
 	});
+	if (!result.ok) {
+		return result.why === undefined ? result.reason : `${result.reason}. ${result.why}`;
+	}
 }
+type Outcome = "admitted" | "refused" | "unanswered";
 type Phase =
-	| { phase: "submit" | "confirm" }
-	| { phase: "settle"; action: string }
-	| { phase: "reply"; action: string; answer: EntryId };
+	| { phase: "submit"; refusal?: string }
+	| { phase: "confirm"; outcome: Outcome }
+	| { phase: "settle"; action: string; signal: "end" | "repair" }
+	| { phase: "reply"; action: string; answer: EntryId; repair: boolean };
 export function questions(java: Java, conversations: Conversations) {
 	async function decided(id: string, turn: string) {
 		try {
@@ -172,10 +179,11 @@ export function questions(java: Java, conversations: Conversations) {
 			}
 		}
 	}
-	const confirm = defineTask<Question, Phase, null>({
+	const confirm = defineTask<Question, Phase, Outcome>({
 		name: "session.question",
 		version: 1,
-		initial: ({ stopped }) => ({ phase: stopped === true ? "confirm" : "submit" }),
+		initial: ({ stopped }) =>
+			stopped === true ? { phase: "confirm", outcome: "unanswered" } : { phase: "submit" },
 		phases: {
 			async submit(task, runtime, ctx) {
 				const room = await runtime.conversation(runtime.conversationId, ctx);
@@ -183,6 +191,9 @@ export function questions(java: Java, conversations: Conversations) {
 					throw new Error("Missing conversation");
 				}
 				const { cause, message, thread, version } = task.input;
+				const { refusal } = task.state.checkpoint;
+				const repair = refusal !== undefined;
+				const signal = repair ? "repair" : "end";
 				let opened: Awaited<ReturnType<typeof question>>;
 				try {
 					opened = await conversations.questionRead(
@@ -197,15 +208,18 @@ export function questions(java: Java, conversations: Conversations) {
 				}
 				if (opened === undefined) {
 					return runtime.commit(
-						() => ({ status: "running", checkpoint: { phase: "confirm" } }),
+						() => ({
+							status: "running",
+							checkpoint: { phase: "confirm", outcome: repair ? "refused" : "unanswered" },
+						}),
 						ctx,
 					);
 				}
 				await runtime.commit(async (tx) => {
 					await room.admit(tx, {
 						type: "input",
-						requestId: cause.id,
-						content: `Work version ${JSON.stringify(version)}\n${opened.content}`,
+						requestId: repair ? `repair:${cause.id}` : cause.id,
+						content: `Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refusal)}. Answer this question once more with that correction or call end.` : ""}`,
 						entry: {
 							kind: "session.question",
 							data: {
@@ -215,20 +229,22 @@ export function questions(java: Java, conversations: Conversations) {
 								thread,
 								version,
 								action: opened.action,
+								repair,
 							},
 						},
 						whenBusy: "followUp",
-						notify: { taskId: task.id, key: "end" },
+						notify: { taskId: task.id, key: signal },
 					});
 					return {
 						status: "sleeping",
-						signals: [SubmissionSettled.key("end")],
-						checkpoint: { phase: "settle", action: opened.action },
+						signals: [SubmissionSettled.key(signal)],
+						checkpoint: { phase: "settle", signal, action: opened.action },
 					};
 				}, ctx);
 			},
 			async settle(task, runtime, ctx) {
-				const signal = await runtime.readSignal(SubmissionSettled, "end", ctx);
+				const { signal: key, action } = task.state.checkpoint;
+				const signal = await runtime.readSignal(SubmissionSettled, key, ctx);
 				if (signal?.kind !== "value") {
 					throw new Error("Missing settlement");
 				}
@@ -238,13 +254,14 @@ export function questions(java: Java, conversations: Conversations) {
 						status: "running",
 						checkpoint:
 							end.type === "input" && end.status === "done"
-								? { phase: "reply", answer: end.answer, action: task.state.checkpoint.action }
-								: { phase: "confirm" },
+								? { phase: "reply", answer: end.answer, action, repair: key === "repair" }
+								: { phase: "confirm", outcome: key === "repair" ? "refused" : "unanswered" },
 					}),
 					ctx,
 				);
 			},
 			async reply(task, runtime, ctx) {
+				const { repair, action } = task.state.checkpoint;
 				const entry = await runtime.entry(task.state.checkpoint.answer, ctx);
 				const answer = entry?.model?.find((m) => m.role === "assistant");
 				if (answer?.stopReason === "stop") {
@@ -254,16 +271,33 @@ export function questions(java: Java, conversations: Conversations) {
 						.join("")
 						.trim();
 					if (text) {
+						let refusal: string | undefined;
 						try {
-							await reply(java, task.input, task.state.checkpoint.action, text, runtime.signal);
+							refusal = await reply(java, task.input, action, text, repair, runtime.signal);
 						} catch (error) {
 							if (!(error instanceof RefusedError)) {
 								return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 							}
+							refusal = error.reason;
 						}
+						let checkpoint: Phase;
+						if (refusal === undefined) {
+							checkpoint = { phase: "confirm", outcome: "admitted" };
+						} else if (repair) {
+							checkpoint = { phase: "confirm", outcome: "refused" };
+						} else {
+							checkpoint = { phase: "submit", refusal };
+						}
+						return runtime.commit(() => ({ status: "running", checkpoint }), ctx);
 					}
 				}
-				await runtime.commit(() => ({ status: "running", checkpoint: { phase: "confirm" } }), ctx);
+				await runtime.commit(
+					() => ({
+						status: "running",
+						checkpoint: { phase: "confirm", outcome: repair ? "refused" : "unanswered" },
+					}),
+					ctx,
+				);
 			},
 			async confirm(task, runtime, ctx) {
 				try {
@@ -272,7 +306,10 @@ export function questions(java: Java, conversations: Conversations) {
 					return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 				}
 				await runtime.commit(
-					() => ({ status: "terminal", outcome: { status: "completed", result: null } }),
+					() => ({
+						status: "terminal",
+						outcome: { status: "completed", result: task.state.checkpoint.outcome },
+					}),
 					ctx,
 				);
 			},
@@ -311,10 +348,14 @@ export function questions(java: Java, conversations: Conversations) {
 			}),
 			hook(GenerationTask, {
 				async beforeProviderRequest({ model, payload }, api, ctx) {
-					if (
-						model.api !== "openai-completions" ||
-						(await answered(api, ctx)) < questionRequests - 1
-					) {
+					if (model.api !== "openai-completions") {
+						return;
+					}
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const first = live?.run?.first;
+					const repair =
+						first !== undefined && questionEntry.parse(await api.entry(first, ctx)).data.repair;
+					if (!repair && (await answered(api, ctx)) < questionRequests - 1) {
 						return;
 					}
 					// A read on the last request leaves no opportunity to answer the person.
@@ -387,7 +428,11 @@ export function questions(java: Java, conversations: Conversations) {
 					}
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
 					const run = live?.run;
-					if (run?.first === undefined || run.turns >= questionRequests - 1) {
+					if (
+						run?.first === undefined ||
+						run.turns >= questionRequests - 1 ||
+						questionEntry.parse(await api.entry(run.first, ctx)).data.repair
+					) {
 						return;
 					}
 					// Pi resets the tool limit on continuation. Its user entry survives a restart.

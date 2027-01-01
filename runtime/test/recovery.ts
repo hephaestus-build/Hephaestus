@@ -70,6 +70,7 @@ const state = z.object({
 	open: attempts,
 	receipt: attempts,
 	reply: attempts,
+	refused: attempts,
 	done: attempts,
 });
 async function wait(kind: keyof z.infer<typeof state>, count: number) {
@@ -290,6 +291,8 @@ for (const version of [
 	"stop-send",
 	"empty",
 	"repeated",
+	"privateLink",
+	"stale",
 	"silent",
 	"withdrawn",
 	"v2",
@@ -408,6 +411,19 @@ for (const version of [
 	if (version === "stop-send") {
 		assert.deepEqual(after.reply, previous.reply);
 		assert.equal(after.receipt.length, previous.receipt.length + 1);
+		continue;
+	}
+	if (version === "privateLink" || version === "stale") {
+		assert.equal(after.provider.length, previous.provider.length + 2);
+		assert.equal(after.refused.length, previous.refused.length + (version === "stale" ? 2 : 1));
+		assert.equal(after.reply.length, previous.reply.length + (version === "stale" ? 0 : 1));
+		if (version === "privateLink") {
+			const repaired = after.reply.at(-1);
+			assert.equal(repaired?.key, `repair:${next}`);
+			z.object({ key: z.literal(`reply:${next}`), text: z.literal("The build passed.") }).parse(
+				JSON.parse(repaired.details),
+			);
+		}
 		continue;
 	}
 	if (version === "repeated") {
