@@ -194,8 +194,10 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
     /** The item kinds that can receive feedback on the work. */
-    private static final Set<String> ON_WORK_SURFACES =
-            Set.of(WORK_ITEMS + "PullRequestItemDescriptor", WORK_ITEMS + "PullRequestReviewItemDescriptor");
+    private static final Set<String> ON_WORK_SURFACES = Set.of(
+            BASE_PACKAGE + ".work.integrations.gitlab.GitLabMergeRequestDescriptor",
+            WORK_ITEMS + "PullRequestItemDescriptor",
+            WORK_ITEMS + "PullRequestReviewItemDescriptor");
 
     private static final Set<String> ON_WORK_COPIES =
             Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());
