@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
@@ -9,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
+@JsonInclude(JsonInclude.Include.ALWAYS)
 public record SaveLearningCatalogEntryRequestDTO(
         @JsonProperty(required = true) @NotNull LearningKind kind,
 

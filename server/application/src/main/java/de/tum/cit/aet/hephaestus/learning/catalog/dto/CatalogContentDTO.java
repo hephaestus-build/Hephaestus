@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ValidLearningKey;
+import de.tum.cit.aet.hephaestus.platform.web.Storable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -20,12 +21,14 @@ public record CatalogContentDTO(
         @JsonProperty(required = true)
         @Nullable
         @Size(min = 1, max = 64)
+        @Storable
         String icon,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "Only of a competency")
         @JsonProperty(required = true)
         @Nullable
         @Size(min = 1, max = 32)
+        @Storable
         String color,
 
         @Schema(description = "The keys of the material that explains a competency, in order")

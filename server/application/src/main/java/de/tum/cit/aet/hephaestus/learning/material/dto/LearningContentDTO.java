@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.material.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.platform.web.Storable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -14,16 +15,17 @@ import org.jspecify.annotations.Nullable;
 /** The words of an entry. A draft can lack a summary and a page; a published material has both. */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record LearningContentDTO(
-        @JsonProperty(required = true) @NotBlank @Size(max = MAX_NAME)
+        @JsonProperty(required = true) @NotBlank @Size(max = MAX_NAME) @Storable
         String name,
 
-        @JsonProperty(required = true) @NotNull @Size(max = MAX_SUMMARY)
+        @JsonProperty(required = true) @NotNull @Size(max = MAX_SUMMARY) @Storable
         String summary,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
         @JsonProperty(required = true)
         @Nullable
         @Size(max = MAX_PAGE)
+        @Storable
         String page,
 
         @JsonProperty(required = true) @NotNull @Size(max = MAX_PICTURES)

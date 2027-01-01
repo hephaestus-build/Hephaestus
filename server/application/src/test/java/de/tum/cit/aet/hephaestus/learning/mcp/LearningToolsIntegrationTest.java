@@ -122,10 +122,11 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseAStaleDraftWithoutTheNameOfWhoSavedIt() {
-        answer("create_learning_entry", Map.of("key", "small-tests", "kind", "PRACTICE", "name", "Small"));
-        answer("save_learning_draft", draft("small-tests", 1, "Their words", SVG));
+        int seen = revision(
+                answer("create_learning_entry", Map.of("key", "small-tests", "kind", "PRACTICE", "name", "Small")));
+        answer("save_learning_draft", draft("small-tests", seen, "Their words", SVG));
 
-        var problem = problem("save_learning_draft", draft("small-tests", 1, "My words", SVG));
+        var problem = problem("save_learning_draft", draft("small-tests", seen, "My words", SVG));
         assertThat(problem.path("status").asInt()).isEqualTo(409);
         assertThat(problem.path("reason").asString()).isEqualTo("CHANGED");
         assertThat(problem.path("updatedBy").isNull()

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.learning.adoption.LearningAdoptionController;
 import de.tum.cit.aet.hephaestus.learning.adoption.LearningAdoptionService;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -194,6 +196,14 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 HttpStatus.BAD_REQUEST);
         send(HttpMethod.DELETE, at + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseACharacterThatCannotBeStored() {
+        var at = learning("learn-characters");
+
+        send(HttpMethod.POST, at + "/entries", material(TESTS, "Small\u0000tests"), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -374,6 +384,9 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         send(HttpMethod.POST, at + "/catalog/" + competency.key(), null, HttpStatus.NO_CONTENT);
         send(HttpMethod.POST, at + "/catalog/" + competency.key(), null, HttpStatus.NO_CONTENT);
+        // The competency takes the place of the own entry in the count. The second request adds nothing.
+        AuditedRequestCheck.acceptBulk(LearningAdoptionController.class, "take", material.size());
+        AuditedRequestCheck.acceptUnchanged(LearningAdoptionController.class, "take");
         conflict(HttpMethod.POST, at + "/catalog/" + own, null);
         send(HttpMethod.POST, at + "/catalog/no-such-entry", null, HttpStatus.NOT_FOUND);
 

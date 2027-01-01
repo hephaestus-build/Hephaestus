@@ -18,7 +18,10 @@ public final class ProfileChanges {
             @Schema(description = "The goal in your own words") @Storable @Nullable
             String words,
 
-            @Schema(description = "The key of a competency in use of this workspace") @Size(max = 64) @Nullable
+            @Schema(description = "The key of a competency in use of this workspace")
+            @Size(max = 64)
+            @Storable
+            @Nullable
             String competency) {}
 
     public record AddOwnNoteDTO(@NonNull @NotBlank @Storable String text) {}
@@ -38,6 +41,7 @@ public final class ProfileChanges {
 
             @Schema(description = "The key of the competency. Without this field it stays. An empty text removes it")
             @Size(max = 64)
+            @Storable
             @Nullable
             String competency) {}
 
