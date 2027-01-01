@@ -6,7 +6,7 @@
  * copy that no answer shows is still a copy. `pg` reads the address and the administrator from the
  * `PG*` variables.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import { Client } from "pg";
 
@@ -159,6 +159,28 @@ export interface TeamWorkspace {
 	people: { id: string; username: string }[];
 }
 
+/** Select one import, including its parent in the same workspace and connection. */
+async function selectItem(
+	workspace: Pick<TeamWorkspace, "id" | "connectionId" | "providerId">,
+	kind: "gitlab.project" | "gitlab.merge_request",
+	nativeId: string,
+	parent: string | null = null,
+) {
+	const [selected] = await query(
+		`WITH selected AS (
+            INSERT INTO item (workspace_id, kind, server_id, source_tool, native_id, acting_connection_id)
+            VALUES ($1, $2, $3, 'GITLAB', $4, $5)
+            RETURNING workspace_id, id, acting_connection_id, source_tool, server_id
+        )
+        INSERT INTO item_connection (workspace_id, item_id, connection_id, source_tool, server_id, parent_item_id)
+        SELECT workspace_id, id, acting_connection_id, source_tool, server_id, $6 FROM selected
+        RETURNING item_id`,
+		[workspace.id, kind, workspace.providerId, nativeId, workspace.connectionId, parent],
+	);
+	if (!selected) throw new Error("No selected import");
+	return String(selected.item_id);
+}
+
 /** An active workspace that follows one GitLab project, with these people in it. */
 export async function teamWorkspace(
 	gitlab: string,
@@ -187,9 +209,9 @@ export async function teamWorkspace(
 	const providerId = String(provider?.id);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
-			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version)
-		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
-		[id, gitlab, native, slug],
+			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version, server_id)
+		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0, $5)`,
+		[id, gitlab, native, slug, providerId],
 	);
 	const group = await insert(
 		`INSERT INTO gitlab."group" (workspace_id, connection_id, full_path, name, web_url, native_id, provider_id, created_at, updated_at)
@@ -216,11 +238,7 @@ export async function teamWorkspace(
 		VALUES ($1, $2, $3, $4, $5, '[]'::jsonb)`,
 		[project, id, connectionId, providerId, native],
 	);
-	const repositoryId = await insert(
-		"INSERT INTO item (workspace_id, kind, source_id, source_tool) VALUES ($1, 'scm.repository', $2, 'GITLAB')",
-		[id, mirrored],
-	);
-	await query("SELECT item_connect($1, $2, $3)", [id, repositoryId, connectionId]);
+	const repositoryId = await selectItem({ id, connectionId, providerId }, "gitlab.project", native);
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		await join({ id }, person, role);
@@ -335,31 +353,21 @@ export async function listedReaders({
 
 /** A second project on the same connection. The workspace stopped its monitor and kept the indexed work. */
 export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
+	const native = String(500_000_000 + Number(workspace.id));
 	await query(
 		`WITH project AS (
 			INSERT INTO gitlab.project (created_at, updated_at, web_url, archived, name, path_with_namespace, visibility,
 				native_id, provider_id, group_id)
 			SELECT now(), now(), r.web_url || '-stopped', false, 'project-stopped', r.path_with_namespace || '-stopped',
 				'PRIVATE', $1::bigint, r.provider_id, r.group_id
-			FROM item i JOIN gitlab.project r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
-			RETURNING id, native_id, provider_id
-		), kept AS (
-			INSERT INTO item (workspace_id, kind, source_id, source_tool)
-			SELECT $2, 'scm.repository', id, 'GITLAB' FROM project
-			RETURNING id, workspace_id, source_tool
-		), connected AS (
-			INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
-			SELECT id, workspace_id, $4, source_tool FROM kept
-		)
-		INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id, receipt)
+			FROM gitlab.project r WHERE r.id = $3
+            RETURNING native_id, provider_id
+        )
+        INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id, receipt)
 		SELECT $2, $4, provider_id, native_id, gen_random_uuid() FROM project`,
-		[
-			500_000_000 + Number(workspace.id),
-			workspace.id,
-			workspace.repositoryId,
-			workspace.connectionId,
-		],
+		[native, workspace.id, workspace.projectRow, workspace.connectionId],
 	);
+	await selectItem(workspace, "gitlab.project", native);
 }
 
 /**
@@ -528,23 +536,21 @@ export async function openMergeRequest(
 	]);
 	const native = String((number - 1) * 100_000_000 + Number(workspace.id));
 	const [base, head] = [commit(), commit()];
-	const [work] = await query(
+	await query(
 		`INSERT INTO gitlab.merge_request (created_at, updated_at, user_notes_count, web_url, iid, state, title, draft,
 			commits, additions, deletions, changed_files, target_branch, base_sha, source_branch, head_sha, author_id,
 			project_id, native_id, provider_id, discussions_read_whole, discussions_unstored_notes)
 		SELECT now(), now(), 0, r.web_url || '/-/merge_requests/' || $1::int, $1::int, 'opened', 'Add the login screen',
 			false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id, true, 'NONE'
-		FROM gitlab.project r JOIN item i ON i.source_id = r.id WHERE i.id = $6
-		RETURNING id`,
-		[number, base, head, author?.id, native, workspace.repositoryId],
+		FROM gitlab.project r WHERE r.id = $6`,
+		[number, base, head, author?.id, native, workspace.projectRow],
 	);
-	const itemId = await insert(
-		"INSERT INTO item (workspace_id, kind, parent_id, source_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, 'GITLAB')",
-		[workspace.id, workspace.repositoryId, work?.id],
+	const itemId = await selectItem(
+		workspace,
+		"gitlab.merge_request",
+		native,
+		workspace.repositoryId,
 	);
-	// The server calls this for each item that it stores. It writes what the lists show of the work and its people.
-	await query("SELECT item_refresh(ARRAY[$1::bigint])", [workspace.repositoryId]);
-	await query("SELECT item_refresh(ARRAY[$1::bigint])", [itemId]);
 	return {
 		itemId,
 		provider: { id: native, number, head },
@@ -601,7 +607,7 @@ async function endReview(
 		// One statement, because a result that is not met needs its problem when the transaction ends.
 		await ask(
 			`WITH found AS (
-				INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+				INSERT INTO review_check (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
 					about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
 				SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
 					$3::bigint, CASE WHEN $3::bigint IS NOT NULL THEN 'AUTHOR' END, 'NOT_MET', $4::text, $4::text,
@@ -612,12 +618,12 @@ async function endReview(
 				INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
 				SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
 			), seen AS (
-				INSERT INTO finding (id, result_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
+				INSERT INTO finding (id, check_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
 				SELECT gen_random_uuid(), id, $6::uuid, workspace_id, 0, 'MAJOR', $4::text, $4::text,
 					'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
 				FROM found
 			)
-			INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path,
+			INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path,
 				path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
 			SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id,
 				coalesce($9::text, revision), $7::text,
@@ -661,7 +667,7 @@ async function endReview(
 				person_account_id, role)
 			SELECT gen_random_uuid(), run.workspace_id, run.review_id, run.run_id, practice_version_id, practice_id, item_id,
 				about_account_id, about_role
-			FROM run JOIN result ON result.id = $3`,
+			FROM run JOIN review_check ON review_check.id = $3`,
 			[reviewId, workflow, resultId],
 		);
 		await ask(
@@ -670,7 +676,7 @@ async function endReview(
 			[reviewId, workflow],
 		);
 		await ask(
-			`UPDATE review_target SET closed_at = now(), reason = NULL, result_id = $2, closure = $3::jsonb, closure_digest = $4
+			`UPDATE review_target SET closed_at = now(), reason = NULL, check_id = $2, closure = $3::jsonb, closure_digest = $4
 			WHERE review_id = $1`,
 			[reviewId, resultId, closure, sha256(closure)],
 		);
@@ -697,7 +703,7 @@ export async function finishedWorkReview(
 	await query(
 		`INSERT INTO review SELECT later.* FROM review r, jsonb_populate_record(r, jsonb_build_object('id', $1::text,
 			'audience', 'OPERATIONAL', 'status', 'QUEUED', 'requested_by_id', NULL, 'request_key', NULL,
-			'request_digest', NULL, 'completed_at', NULL)) later WHERE r.id = $2`,
+			'request_digest', NULL, 'completed_at', NULL, 'runtime_pin', NULL, 'runtime_manifest_id', NULL)) later WHERE r.id = $2`,
 		[id, reviewId],
 	);
 	await query(
@@ -725,7 +731,7 @@ export async function storedRun(result: string, marker: string) {
 	const detail = sha256(randomUUID());
 	const [found] = await query(
 		`WITH target AS (
-			UPDATE review_target SET closure_digest = $2, closure = closure || $3::jsonb WHERE result_id = $1
+			UPDATE review_target SET closure_digest = $2, closure = closure || $3::jsonb WHERE check_id = $1
 			RETURNING id, workspace_id, review_id, run_id, person_account_id
 		), run AS (
 			UPDATE review_assignment r SET last_position = last_position + 1 FROM target WHERE r.run_id = target.run_id
@@ -776,96 +782,181 @@ function fields(...parts: (string | number)[]): string {
 	return digest.digest("hex");
 }
 
-/** Supply the evidence of a finished run that the stand-in model never executes. */
+/** The browser suites use the same public fixture key as ci-browser-tests.yml. */
+function sealObject(workspace: string, id: string, text: string) {
+	const system = Buffer.from(
+		process.env.HEPHAESTUS_SECURITY_ENCRYPTION_KEY ?? "e2eFixtureSystemKeyNotForUse0001",
+	);
+	const key = randomBytes(32);
+	const seal = (secret: Buffer, aad: Buffer, value: Buffer) => {
+		const nonce = randomBytes(12);
+		const cipher = createCipheriv("aes-256-gcm", secret, nonce);
+		cipher.setAAD(aad);
+		return Buffer.concat([nonce, cipher.update(value), cipher.final(), cipher.getAuthTag()]);
+	};
+	try {
+		const header = Buffer.concat([
+			Buffer.from([2]),
+			createHmac("sha256", system).update("hephaestus-system-key-id").digest().subarray(0, 4),
+		]);
+		const binding = ["artifact.object_key", workspace, id].flatMap((part) => {
+			const length = Buffer.alloc(2);
+			length.writeUInt16BE(Buffer.byteLength(part));
+			return [length, Buffer.from(part)];
+		});
+		const row = Buffer.concat([Buffer.from("hephaestus-system-secret\u001f"), header, ...binding]);
+		const address = Buffer.alloc(24);
+		address.writeBigInt64BE(BigInt(workspace));
+		address.write(id.replaceAll("-", ""), 8, "hex");
+		return {
+			key: Buffer.concat([header, seal(system, row, key)]),
+			body: seal(key, address, Buffer.from(text)),
+		};
+	} finally {
+		key.fill(0);
+		system.fill(0);
+	}
+}
+
+/** The model stand-in answers a conversation only. No request can add a step to a finished review. */
 export async function makeRunReadable(
 	workspace: TeamWorkspace,
 	reader: Person,
 	{ run, detail, text }: Awaited<ReturnType<typeof storedRun>>,
 ) {
 	const account = await accountOf(reader);
-	const [row] = await query(
-		`SELECT r.id, r.audience, r.item_id, r.item_version, i.source_id
-		FROM review_assignment a JOIN review r ON r.id = a.review_id JOIN item i ON i.id = r.item_id
-		WHERE a.workspace_id = $1 AND a.run_id = $2`,
-		[workspace.id, run],
-	);
-	if (!row) {
-		throw new Error(`No review for run ${run}`);
-	}
 	const ws = workspace.id;
+	const [row] = await query(
+		`SELECT r.id, r.audience, r.item_id, r.item_version, r.item_kind, r.runtime_pin
+		FROM review_assignment a JOIN review r ON r.id = a.review_id AND r.workspace_id = a.workspace_id
+		WHERE a.workspace_id = $1 AND a.run_id = $2`,
+		[ws, run],
+	);
+	if (!row || row.item_kind !== "gitlab.merge_request")
+		throw new Error(`No GitLab review for run ${run}`);
+	const endpoint = process.env.HEPHAESTUS_EVIDENCE_ENDPOINT;
+	const bucket = process.env.HEPHAESTUS_EVIDENCE_BUCKET;
+	if (!endpoint || !bucket) throw new Error("Missing stand-in evidence bucket");
 	const review = String(row.id);
 	const audience = String(row.audience);
 	const work = String(row.item_id);
 	const revision = String(row.item_version);
-	const version = "3.5.0";
 	const binding = fields(
 		"gitlab.gitlab.merge_request.read",
-		version,
+		"3.5.0",
 		"AUTOMATED_PRACTICE_REVIEW",
 		ws,
 		work,
 		workspace.connectionId,
-		String(row.source_id),
-		workspace.repositoryId,
+		row.item_kind,
 		revision,
 		account,
 		"1",
 		audience,
 		"review",
 	);
-	const manifest = randomUUID();
-	const pin = { work, revision, manifest: { id: manifest, digest: sha256(text) } };
-	const step = randomUUID();
-	const endpoint = process.env.HEPHAESTUS_EVIDENCE_ENDPOINT;
-	const bucket = process.env.HEPHAESTUS_EVIDENCE_BUCKET;
-	if (endpoint === undefined || endpoint === "" || bucket === undefined || bucket === "") {
-		throw new Error("Missing stand-in evidence bucket");
-	}
-	const put = await fetch(new URL(`/${bucket}/captures/${ws}/${step}`, endpoint), {
-		method: "PUT",
-		body: text,
-	});
-	const objectVersion = put.headers.get("x-amz-version-id");
-	if (!put.ok || objectVersion === null || objectVersion === "") {
-		throw new Error(`Could not store the step: ${put.status}`);
-	}
-	await together(async (ask) => {
-		await ask(
-			`INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, object_version, metadata)
-			VALUES ($1, $2, $3, $4, 'ready', now(), now() + interval '1 day', NULL, $5),
-				($1, $6, $3, $7, 'ready', now(), now() + interval '1 day', $8, $9)`,
+	const dependencies = [binding, fields("seal", 1, binding)];
+	const authority = fields(ws, review, audience, account, "1");
+	const objects: { id: string; version: string; authority: string }[] = [];
+	async function store(
+		id: string,
+		request: string,
+		body: string,
+		metadata: {
+			requestDigest: string;
+			authority: string;
+			pin: object;
+		},
+	) {
+		const sealed = sealObject(ws, id, body);
+		// Commit the reservation and erasure dependencies before the bucket can contain an object.
+		await query(
+			`WITH saved AS (
+				INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, unreferenced_at, object_key, metadata)
+				VALUES ($1, $2, $3, $4, 'pending', now(), now(), $5, $6)
+				RETURNING workspace_id, id
+			)
+			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
+			SELECT workspace_id, id, -1, $7::bigint, NULL FROM saved
+			UNION ALL SELECT workspace_id, id, n, NULL, key FROM saved
+				CROSS JOIN unnest($8::text[]) WITH ORDINALITY AS d(key,n)`,
 			[
 				ws,
-				manifest,
+				id,
 				review,
-				fields("review", review, work),
-				JSON.stringify({
-					requestDigest: sha256(text),
-					authority: fields(ws, review, audience, account, "1"),
-					pin,
-					bytes: Buffer.byteLength(text),
-				}),
-				step,
-				fields("detail", run, detail, 1),
-				objectVersion,
-				JSON.stringify({
-					requestDigest: sha256(text),
-					authority: "run-detail",
-					pin: { id: detail, digest: sha256(text), parts: 1 },
-					bytes: Buffer.byteLength(text),
-				}),
+				request,
+				sealed.key,
+				JSON.stringify({ ...metadata, bytes: Buffer.byteLength(body) }),
+				account,
+				dependencies,
 			],
 		);
-		await ask(
-			`INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
-			SELECT $1, id, ordinal, account_id, source_key FROM unnest($2::uuid[]) id
-			CROSS JOIN (VALUES (-1,$3::bigint,NULL), (1,NULL,$4::text), (2,NULL,$5::text)) d(ordinal,account_id,source_key)`,
-			[ws, [manifest, step], account, binding, fields("seal", 1, binding)],
-		);
-		await ask(
-			"UPDATE review SET requested_by_id = $3, runtime_manifest_id = $4, runtime_pin = $5 WHERE workspace_id = $1 AND id = $2",
-			[ws, review, account, manifest, JSON.stringify(pin)],
-		);
+		const put = await fetch(new URL(`/${bucket}/captures/${ws}/${id}`, endpoint), {
+			method: "PUT",
+			body: new Uint8Array(sealed.body),
+		});
+		const version = put.headers.get("x-amz-version-id");
+		if (!put.ok || !version) throw new Error(`Could not store the evidence: ${put.status}`);
+		objects.push({ id, version, authority: metadata.authority });
+	}
+	const request = fields("review", review, work);
+	const manifest = randomUUID();
+	const asOf = new Date().toISOString();
+	const body = JSON.stringify({
+		nonce: randomUUID(),
+		snapshot: {
+			revision,
+			asOf,
+			expiresAt: new Date(Date.now() + 60_000).toISOString(),
+			dependencies,
+			accounts: [Number(account)],
+			receipt: sha256(text),
+			sections: [
+				{
+					scope: "discussion",
+					status: "unavailable",
+					entries: [],
+					omissions: ["No model read"],
+					unread: [],
+				},
+			],
+		},
+	});
+	const pin = { work, revision, asOf, manifest: { id: manifest, digest: sha256(body) } };
+	// Preserve a real capture if the server started the review before the test ended it.
+	if (row.runtime_pin === null) {
+		await store(manifest, request, body, {
+			requestDigest: fields(request, authority, work, revision),
+			authority,
+			pin,
+		});
+	}
+	await store(randomUUID(), fields("detail", run, detail, 1), text, {
+		requestDigest: fields(sha256(text), 1, text),
+		authority: "run-detail",
+		pin: { id: detail, digest: sha256(text), parts: 1 },
+	});
+	await together(async (ask) => {
+		for (const saved of objects) {
+			const [kept] = await ask(
+				`WITH ready AS (
+					UPDATE artifact SET state='ready', object_version=$3, unreferenced_at=NULL
+					WHERE workspace_id=$1 AND id=$2 AND state='pending' AND object_key IS NOT NULL
+					RETURNING workspace_id, id, review_id
+				)
+				INSERT INTO artifact_reference (workspace_id, artifact_id, owner_kind, owner_id, authority, read_at, address)
+				SELECT workspace_id, id, 'TRACE', review_id, $4, now(), jsonb_build_object('address', id) FROM ready
+				RETURNING artifact_id`,
+				[ws, saved.id, saved.version, saved.authority],
+			);
+			if (!kept) throw new Error("The requested evidence was retired");
+		}
+		if (row.runtime_pin === null) {
+			await ask(
+				"UPDATE review SET requested_by_id = $3, runtime_manifest_id = $4, runtime_pin = $5 WHERE workspace_id = $1 AND id = $2",
+				[ws, review, account, manifest, JSON.stringify(pin)],
+			);
+		}
 	});
 }
 
@@ -912,8 +1003,8 @@ export async function planned(comment: PlannedComment): Promise<number> {
 	return together(async (ask) => {
 		await ask(
 			`INSERT INTO item_news_head (item_id, workspace_id, n, revision)
-			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM result
-			WHERE id IN (SELECT result_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
+			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM review_check
+			WHERE id IN (SELECT check_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
 			[problemId],
 		);
 		await ask(
@@ -966,8 +1057,8 @@ export async function groupAtProvider(
 		path: `${workspace.slug}/${name}`,
 	};
 	const id = await insert(
-		`INSERT INTO gitlab."group" (name, full_path, web_url, parent_group_id, native_id, provider_id, created_at, updated_at)
-		SELECT $1::text, $2, parent.web_url || '/' || $1::text, parent.id, $3, parent.provider_id, now(), now()
+		`INSERT INTO gitlab."group" (workspace_id, connection_id, name, full_path, web_url, parent_group_id, native_id, provider_id, created_at, updated_at)
+		SELECT held.workspace_id, held.connection_id, $1::text, $2, parent.web_url || '/' || $1::text, parent.id, $3, parent.provider_id, now(), now()
 		FROM gitlab.workspace_group held JOIN gitlab."group" parent ON parent.id = held.group_id
 		WHERE held.workspace_id = $4 AND held.connection_id = $5`,
 		[name, provider.path, provider.id, workspace.id, workspace.connectionId],
@@ -1023,7 +1114,7 @@ export async function finishReview(
 			],
 		);
 		await query(
-			`INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+			`INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
 			VALUES ($1, $2, $3, $4, $5, 0)`,
 			[randomUUID(), workspace, id, resultId, account],
 		);
