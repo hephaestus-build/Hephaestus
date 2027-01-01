@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import { ownItemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { InlineLink } from "@/components/ui/inline-link";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { MyReviewsPage } from "./MyReviewsPage";
 
@@ -44,7 +45,13 @@ const meta = preview.meta({
  * each check, and the findings of a check that has some.
  */
 export const Completed = meta.story({
-	args: { runs: <a href="/runs">See how the review ran</a> },
+	args: {
+		runs: (
+			<InlineLink tone="action" href="/runs">
+				See how the review ran
+			</InlineLink>
+		),
+	},
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("The review ran to the end. It has 3 checks for you to read."),
