@@ -50,11 +50,16 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
     @Override public Map<String,Kind> kinds() {
         return Map.of(KIND,new Kind("design","Open a frame by its node ID to read its text, components and picture.",
                 "Match the file name.",
-                Map.of("pages","Pages and top-level frames or sections. Use the node ID to open a subtree.",
+                Map.of("metadata","File name and the latest version seen in Work.",
+                        "pages","Pages and top-level frames or sections. Use the node ID to open a subtree.",
                         "frame","A node and its contents, with a rendered picture.",
                         "comments","All comments or one thread by its root comment ID.",
                         "versions","Recent versions with their IDs and dates."),
                 Map.of("frames","Frames and sections on a page.","threads","Threads pinned to this node."),Set.of("comments","versions")));
+    }
+
+    @Override public Optional<String> sharedPart(String kind) {
+        return KIND.equals(kind) ? Optional.of("pages") : Optional.empty();
     }
 
     @Override public Optional<String> visibility(ItemAccess<Access> access, Address address) {
@@ -120,12 +125,21 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
         return clients.open(new Receiver(condition.workspaceId(),condition.connectionId()));
     }
 
+    private boolean stillAllowed(ItemAccess<Access> access,Selected file) {
+        var reader = access.parameters().reader();
+        return file.shared() || members.stillAllowed(new Receiver(reader.workspaceId(),reader.connectionId()),reader.accountId(),file.key());
+    }
+
     @Override public Answer open(ItemAccess<Access> access,Address address) {
         var selected = files.item(access,address.item());
         if (selected.isEmpty()) return Gap.REFUSED;
         var file = selected.orElseThrow();
-        var reader = access.parameters().reader();
-        if (!file.shared() && !members.stillAllowed(new Receiver(reader.workspaceId(),reader.connectionId()),reader.accountId(),file.key())) return Gap.REFUSED;
+        if (address.part().equals("metadata")) {
+            if (address.member().isPresent()) return Gap.UNSUPPORTED;
+            return address.version().filter(version -> !version.equals(file.version())).isPresent()
+                    ? Gap.UNAVAILABLE : new Content(file.title(),Set.of(),Optional.empty());
+        }
+        if (!stillAllowed(access,file)) return Gap.REFUSED;
         try {
             var client = client(access);
             var result = switch (address.part()) {
@@ -212,7 +226,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
     private Candidates threads(ItemAccess<Access> access,Follow follow) {
         var root = follow.root();
         var file = files.item(access,root.item());
-        if (file.isEmpty()) return gap(Gap.REFUSED);
+        if (file.isEmpty() || !stillAllowed(access,file.orElseThrow())) return gap(Gap.REFUSED);
         try {
             var comments = FigmaFileComments.read(client(access),file.orElseThrow().key());
             var items = comments.messages().stream().filter(message -> text(message,"parent_id").isEmpty())
