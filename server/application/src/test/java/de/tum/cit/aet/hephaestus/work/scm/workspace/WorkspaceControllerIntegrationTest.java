@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProje
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -565,10 +566,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace other = seedActiveGitLabWorkspace("stopped-other", 7701L);
         Workspace administered = seedActiveGitLabWorkspace("stopped-administered", 7702L);
         ensureMembership(administered, mentor, Membership.WorkspaceRole.ADMIN);
-        long otherRoot = stopKeptProject(other, 7701L);
-        long root = stopKeptProject(administered, 7702L);
+        long otherRoot = stopKeptProject(other, 7701L).itemId();
+        var stopped = stopKeptProject(administered, 7702L);
+        long root = stopped.itemId();
         UUID receipt = listedReceipt(administered, root);
-        Long repositoryId = jdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, root);
 
         // An end of what the connection does not include changes nothing, also if another workspace keeps it.
         endProject(administered, 7701L, listedReceipt(other, otherRoot))
@@ -589,7 +590,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         String.class,
                         administered.getId().toString(),
                         receipt))
-                .containsExactly(Objects.requireNonNull(repositoryId).toString());
+                .containsExactly(Long.toString(stopped.projectId()));
         assertThat(stoppedProjectRemovals(administered))
                 .containsExactly(new ConfigAuditRows.Row(
                         "7702", "DELETED", "{\"gitlabProjectId\":7702}", null, accountId(mentor)));
@@ -599,11 +600,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithAdminUser
     void shouldReturnAConflictAndKeepStoppedWorkWhenAnotherTransactionClaimsItsSource() throws Exception {
         Workspace workspace = seedActiveGitLabWorkspace("stopped-conflict", 7901L);
-        long root = stopKeptProject(workspace, 7901L);
-        long repositoryId = Objects.requireNonNull(itemRepository
-                .findByIdAndWorkspaceId(root, workspace.getId())
-                .orElseThrow()
-                .getSourceId());
+        var stopped = stopKeptProject(workspace, 7901L);
+        long root = stopped.itemId();
+        long repositoryId = stopped.projectId();
         UUID receipt = listedReceipt(workspace, root);
         var claimed = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -685,7 +684,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     /** Indexes the seeded project, then stops it, so the workspace keeps the item of the project. */
-    private long stopKeptProject(Workspace workspace, long nativeId) {
+    private StoppedProject stopKeptProject(Workspace workspace, long nativeId) {
         String name = workspace.getWorkspaceSlug() + "/kept-project";
         var project = StoredWorkFixtures.place(jdbc, ensureGitLabProvider(), name, nativeId, "PUBLIC");
         var monitor = connectedProjects
@@ -694,13 +693,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
         long root = itemRepository
-                .findOnConnection(workspace.getId(), "scm.repository", project.id(), monitor.getConnectionId())
-                .orElseThrow()
-                .getId();
+                .nativeItem(
+                        workspace.getId(),
+                        project.providerId(),
+                        "GITLAB",
+                        ItemKind.GITLAB_PROJECT,
+                        Long.toString(project.nativeId()))
+                .orElseThrow();
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
                 workspace.getWorkspaceSlug(), monitor.getConnectionId(), name);
-        return root;
+        return new StoppedProject(root, project.id());
     }
+
+    private record StoppedProject(long itemId, long projectId) {}
 
     private boolean kept(Workspace workspace, long root) {
         return itemRepository
