@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkItemPageDTO;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -88,7 +87,7 @@ public class QuillroomController {
                 PersonAct.fromPrincipal(),
                 itemId,
                 QuillroomWork.KIND,
-                DocumentEvents.DOCUMENT,
+                QuillroomWork.DOCUMENT,
                 root -> pages.body(workspace.id(), root.accountId(), root.item().itemId()));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

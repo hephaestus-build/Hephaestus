@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -8,8 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionResolver;
-import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -28,13 +30,19 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
         return new ProviderEvent.Details(null, new ProviderEvent.Subscription(route), about, Map.of(), null);
     }
 
-    public static ProviderEvent stored(String subject, byte[] payload, Instant at) {
-        return new ProviderEvent(subject, subscription("key/route", List.of()), payload, at);
+    public static ProviderEvent stored(long connectionId, String subject, byte[] payload, Instant at) {
+        return new ProviderEvent(
+                subject,
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), List.of(), Map.of(), connectionId),
+                payload,
+                at);
     }
 
     public static ProviderEventStore.Claimed claimed(
-            long id, long workspaceId, String subject, byte[] payload, Instant at) {
-        return new ProviderEventStore.Claimed(id, workspaceId, stored(subject, payload, at), 1, 0, 1, null);
+            long id, long workspaceId, long connectionId, String subject, byte[] payload, Instant at) {
+        return new ProviderEventStore.Claimed(
+                id, workspaceId, stored(connectionId, subject, payload, at), 1, 0, 1, null);
     }
 
     public Event.@Nullable Connection prove(ProviderEvent event) {
@@ -45,7 +53,10 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
         var event = new ProviderEvent(subject, subscription(route, List.of()), payload, Instant.now());
         var connection = prove(event);
         if (connection == null) return new EventHandler.Answer.Skipped();
-        TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
+        var steps = mock(EventSteps.class);
+        when(steps.eventId()).thenReturn(1L);
+        org.mockito.Mockito.lenient().when(steps.claim(anyString())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(steps.claimEvent()).thenReturn(true);
         return handler.handle(
                 new Event(
                         handler.tool(),
@@ -54,7 +65,7 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
                         event.receivedAt(),
                         event.contentAsText(),
                         connection,
-                        event.details().connectionId()),
-                EventSteps.untracked());
+                        OutlineDeliveryProof.resolve(connection).source().connectionId()),
+                steps);
     }
 }

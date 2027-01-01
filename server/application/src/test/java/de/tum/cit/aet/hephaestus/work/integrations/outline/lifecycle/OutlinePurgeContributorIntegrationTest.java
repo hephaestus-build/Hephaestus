@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
@@ -41,6 +43,9 @@ class OutlinePurgeContributorIntegrationTest extends BaseIntegrationTest {
         doc.setWorkspaceId(workspaceId);
         doc.setConnectionId(connectionId);
         doc.setDocumentId(documentId);
+        doc.setItemId(WorkFixtures.supply(
+                        doc.getWorkspaceId(), doc.getConnectionId(), DocumentEvents.DOCUMENT, doc.getDocumentId(), null)
+                .itemId());
         doc.setCollectionId("col-1");
         doc.setTitle("Design decision");
         doc.setSlug("design-decision");

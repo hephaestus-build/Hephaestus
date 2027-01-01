@@ -112,19 +112,19 @@ public class OutlinePersonSourceIdentityContributor implements SourcePeople.Docu
     }
 
     @Override
-    public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
-        return permission.identities(workspaceId, sourceId);
+    public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long documentId) {
+        return permission.identities(workspaceId, documentId);
     }
 
     /** A document names people only by their Outline identity. */
     @Override
-    public Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+    public Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> documentIds) {
         return Map.of();
     }
 
     /** An erasure takes the person off the document, and the document stays with the team. */
     @Override
-    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> documentIds) {
         return Set.of();
     }
 }

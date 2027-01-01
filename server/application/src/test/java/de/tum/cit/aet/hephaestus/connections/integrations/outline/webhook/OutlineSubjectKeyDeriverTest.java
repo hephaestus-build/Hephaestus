@@ -123,8 +123,8 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
             """.formatted(event).getBytes(StandardCharsets.UTF_8);
         var stored = mapper.readTree(deriver.contentToStore(body));
         assertThat(deriver.read(stored, "route").about()).containsExactly("document:d");
-        var delivery =
-                new OutlineWebhookEvents.Delivery(stored, 72, Observation.Actor.PERSON, Optional.of("writer"), true);
+        var delivery = new OutlineWebhookEvents.Delivery(
+                stored, 72, Observation.Actor.PERSON, Optional.of("writer"), Observation.Address.REPLY_TO_US);
         var observations = new OutlineWebhookEvents().translate(delivery);
         assertThat(observations)
                 .containsExactly(new Observation(

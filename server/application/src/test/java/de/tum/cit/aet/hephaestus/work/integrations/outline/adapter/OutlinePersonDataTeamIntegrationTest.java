@@ -20,7 +20,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Com
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -267,6 +269,9 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
         doc.setWorkspaceId(connection.getWorkspaceId());
         doc.setConnectionId(connection.getId());
         doc.setDocumentId("document");
+        doc.setItemId(WorkFixtures.supply(
+                        doc.getWorkspaceId(), doc.getConnectionId(), DocumentEvents.DOCUMENT, doc.getDocumentId(), null)
+                .itemId());
         doc.setCollectionId("collection");
         doc.setTitle("Shared native subject");
         doc.setCreatedBySubject("same-native-subject");

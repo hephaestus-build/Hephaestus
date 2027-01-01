@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
@@ -159,6 +161,13 @@ public final class OutlineTestFixtures {
         document.setWorkspaceId(connection.getWorkspaceId());
         document.setConnectionId(connection.getId());
         document.setDocumentId(UUID.randomUUID().toString());
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        DocumentEvents.DOCUMENT,
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setCollectionId(UUID.randomUUID().toString());
         document.setBodyMarkdown("The document's words.");
         return documents.saveAndFlush(document);
