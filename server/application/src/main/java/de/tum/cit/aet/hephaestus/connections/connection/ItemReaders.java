@@ -32,6 +32,9 @@ public interface ItemReaders {
     @NamedInterface(name = "connection", propagate = false)
     record Destination(Authorized reader, Address address) {}
 
+    /** The caller authenticates the Review and supplies the selected item's pinned revision. */
+    Destination review(long workspaceId, long connectionId, String kind, String item, String revision);
+
     /** A shared session starts at the selected item's declared destination. */
     Destination shared(long workspaceId, long connectionId, String kind, String item);
 
