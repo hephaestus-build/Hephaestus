@@ -901,7 +901,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID);
 
         deliver(connected, projectCreate(NESTED_PROJECT, NESTED_PROJECT_ID), "project");
-        deliver(connected, onProject(fixture("integrations/gitlab/issue.open.json"), NESTED_PROJECT, NESTED_PROJECT_ID), "issue");
+        deliver(
+                connected,
+                onProject(fixture("integrations/gitlab/issue.open.json"), NESTED_PROJECT, NESTED_PROJECT_ID),
+                "issue");
         deliver(
                 connected,
                 onProject(fixture("integrations/gitlab/note.issue.create.json"), NESTED_PROJECT, NESTED_PROJECT_ID),
@@ -970,7 +973,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project otherRepository = foreignRepository("othergroup/secret-project", 555L);
         connectProject(other, otherRepository.getPathWithNamespace(), otherRepository.getNativeId());
         GitLabWebhookClient.WebhookConfig hook = registeredHooks.getLast();
-        byte[] outside = bytes(onProject(fixture("integrations/gitlab/issue.open.json"), "othergroup/secret-project", 555L));
+        byte[] outside =
+                bytes(onProject(fixture("integrations/gitlab/issue.open.json"), "othergroup/secret-project", 555L));
 
         assertThat(ingest(connectionId(other), routeOf(hook), hook.token(), SERVER_URL, "a-to-b", outside))
                 .as("a credential replayed to another connection's endpoint")
@@ -1010,7 +1014,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(groupReads)
                 .fetchGroup(connected.getId(), GROUP_ID);
 
-        deliver(connected, onProject(fixture("integrations/gitlab/issue.open.json"), "othergroup/project", 555L), "outside");
+        deliver(
+                connected,
+                onProject(fixture("integrations/gitlab/issue.open.json"), "othergroup/project", 555L),
+                "outside");
 
         // The event waits for a token that GitLab accepts.
         await().pollInSameThread()
@@ -1383,7 +1390,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(parentIdOf(subgroupBefore)).isEqualTo(before.getId());
 
         // The hook from before the new path still delivers.
-        deliver(connected, onProject(fixture("integrations/gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
+        deliver(
+                connected,
+                onProject(fixture("integrations/gitlab/issue.open.json"), renamed, project.getNativeId()),
+                "work");
 
         awaitAcknowledged();
         assertThat(AcrossWorkspaces.all(issueRepository))
@@ -1974,7 +1984,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(projectSyncService)
                 .fetchProjectById(workspaceId, projectId);
 
-        deliver(connected, onProject(fixture("integrations/gitlab/issue.open.json"), renamed, projectId), "work-at-new-path");
+        deliver(
+                connected,
+                onProject(fixture("integrations/gitlab/issue.open.json"), renamed, projectId),
+                "work-at-new-path");
         awaitAcknowledged();
 
         // Before the rename event: the work event alone must have moved the original monitor and
@@ -2347,7 +2360,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(projectSyncService)
                 .fetchProject(connected.getId(), NESTED_PROJECT);
 
-        deliver(connected, onProject(fixture("integrations/gitlab/issue.open.json"), NESTED_PROJECT, NESTED_PROJECT_ID), "retry");
+        deliver(
+                connected,
+                onProject(fixture("integrations/gitlab/issue.open.json"), NESTED_PROJECT, NESTED_PROJECT_ID),
+                "retry");
 
         await().pollInSameThread()
                 .atMost(Duration.ofSeconds(30))

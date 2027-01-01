@@ -216,7 +216,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
     /** GitHub delivers the push once, for the installation, and both workspaces handle their copy of it. */
     private void receivePush() throws Exception {
-        var payload = (ObjectNode) mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
+        var payload = (ObjectNode)
+                mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
         payload.put("ref", "refs/heads/main");
         ((ObjectNode) payload.path("installation")).put("id", INSTALLATION);
 
