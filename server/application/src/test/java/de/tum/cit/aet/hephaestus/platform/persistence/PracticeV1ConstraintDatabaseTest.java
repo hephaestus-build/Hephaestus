@@ -17,10 +17,10 @@ class PracticeV1ConstraintDatabaseTest {
     private static final String PROBLEM = "00000000-0000-0000-0000-000000978031";
 
     @Test
-    void shouldAdmitResultsFromTheFrozenAssignmentAfterAllMigrations() throws Exception {
+    void shouldAdmitResultsFromTheFrozenAssignment() throws Exception {
         // Result admission must use the frozen assignment even when the item or practice has changed.
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
-        assertThat(PracticeMigrationFixture.column(database, """
+        var database = PracticeDatabase.withHistory("prod");
+        assertThat(PracticeDatabase.column(database, """
                 SELECT pg_get_functiondef(tgfoid) FROM pg_trigger
                 WHERE tgrelid = 'public.result'::regclass AND tgname = 'result_insert'
                 """))
@@ -33,28 +33,27 @@ class PracticeV1ConstraintDatabaseTest {
     void shouldRejectResultsOutsideThePinnedReview() {
         var database = NativePracticeFixture.resultParent("prod");
         var insert = NativePracticeFixture.insertResult("MET", "'{}'");
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+        assertThatThrownBy(() -> PracticeDatabase.execute(
                         database, insert.replace("workspace_id,id,978004", "978002,id,978004")))
                 .hasMessageContaining("result review is outside workspace");
-        assertThatThrownBy(() ->
-                        PracticeMigrationFixture.execute(database, insert.replace("978004,978005", "978004,978099")))
+        assertThatThrownBy(() -> PracticeDatabase.execute(database, insert.replace("978004,978005", "978004,978099")))
                 .hasMessageContaining("result does not match pinned practice version");
-        PracticeMigrationFixture.execute(database, """
+        PracticeDatabase.execute(database, """
             INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
             VALUES('00000000-0000-0000-0000-000000978012',978001,978006,'scm.pull_request','TRIAL','native-v1',
                    'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
             """);
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+        assertThatThrownBy(() -> PracticeDatabase.execute(
                         database, insert.replace(REVIEW, "00000000-0000-0000-0000-000000978012")))
                 .hasMessageContaining("a trial review has no results");
 
         // Match the assignment but disagree with the review. The assignment is immutable, so its guard is off here.
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database,
                 "ALTER TABLE review_item DISABLE TRIGGER USER; UPDATE review_item SET item_version='other' WHERE review_id='"
                         + REVIEW + "'; ALTER TABLE review_item ENABLE TRIGGER USER");
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
-                        database, insert.replace("item_version,978003", "'other',978003")))
+        assertThatThrownBy(() ->
+                        PracticeDatabase.execute(database, insert.replace("item_version,978003", "'other',978003")))
                 .hasMessageContaining("item result differs from review scope/version");
     }
 
@@ -73,20 +72,19 @@ class PracticeV1ConstraintDatabaseTest {
                 database,
                 "BEGIN; " + NativePracticeFixture.insertResult("MET", "'{}'") + ";" + problem + "COMMIT",
                 "invalid problem count");
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database, "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";" + problem + "COMMIT");
 
         assertRefused(database, "DELETE FROM sighting WHERE result_id='" + RESULT + "'", "invalid problem count");
         assertRefused(database, "DELETE FROM evidence WHERE result_id='" + RESULT + "'", "incomplete problem proof");
         assertRefused(database, "UPDATE result SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
-        PracticeMigrationFixture.execute(
-                database, "UPDATE result SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
+        PracticeDatabase.execute(database, "UPDATE result SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
         assertRefused(database, "UPDATE result SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
         assertRefused(database, "UPDATE sighting SET statement=NULL WHERE result_id='" + RESULT + "'", "immutable");
         assertRefused(database, "UPDATE problem SET key='other' WHERE id='" + PROBLEM + "'", "immutable");
         assertRefused(database, "UPDATE evidence SET quote='Other' WHERE result_id='" + RESULT + "'", "immutable");
         assertRefused(database, "UPDATE evidence SET path='a' WHERE result_id='" + RESULT + "'", "immutable");
-        PracticeMigrationFixture.execute(database, "UPDATE evidence SET quote=NULL WHERE result_id='" + RESULT + "'");
+        PracticeDatabase.execute(database, "UPDATE evidence SET quote=NULL WHERE result_id='" + RESULT + "'");
         assertRefused(database, "UPDATE evidence SET quote='Retry' WHERE result_id='" + RESULT + "'", "immutable");
     }
 
@@ -107,7 +105,7 @@ class PracticeV1ConstraintDatabaseTest {
         assertRefused(
                 database, insert.replace("\"issue\"", "{\"text\":\"issue\"}") + "COMMIT", "incomplete problem proof");
         assertRefused(database, insert.replace("\"Title\"", "7") + "COMMIT", "incomplete problem proof");
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database, insert + NativePracticeFixture.insertProblem(second, 1, "MAJOR", basis, "text") + "COMMIT");
     }
 
@@ -115,14 +113,14 @@ class PracticeV1ConstraintDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldRejectCrossTenantParentsAndAnotherVersion(String context) throws Exception {
         var database = NativePracticeFixture.resultParent(context);
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+        assertThatThrownBy(() -> PracticeDatabase.execute(
                         database,
                         "INSERT INTO item(workspace_id,kind,parent_id,source_id) SELECT 978002,'scm.pull_request_review',item_id,42"
                                 + " FROM review WHERE id='"
                                 + REVIEW + "'"))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("parent must already exist");
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+        assertThatThrownBy(() -> PracticeDatabase.execute(
                         database,
                         NativePracticeFixture.insertResult("MET", "'{}'")
                                 .replace("item_version,978003", "'wrong-version',978003")))
@@ -136,30 +134,27 @@ class PracticeV1ConstraintDatabaseTest {
         var insert = NativePracticeFixture.insertResult("MET", "'{}'")
                 .replace("recorded_at)", "recorded_at,target_id)")
                 .replace("now() FROM", "now(),'00000000-0000-0000-0000-000000978041' FROM");
-        PracticeMigrationFixture.execute(database, insert);
+        PracticeDatabase.execute(database, insert);
         assertRefused(database, insert.replace(RESULT, "00000000-0000-0000-0000-000000978022"), "uk_result_target");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldKeepMigratedHistoryButRefuseANewResultWithItsEvidenceVersion(String context) throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase(context);
-        assertThat(PracticeMigrationFixture.column(
-                        database, "SELECT (count(*) > 0)::text FROM result WHERE evidence_version=0"))
-                .containsExactly("true");
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
+    void shouldRequireEvidenceVersionOneOnInsert(String context) throws Exception {
+        var database = PracticeDatabase.withHistory(context);
+        assertThatThrownBy(() -> PracticeDatabase.execute(database, """
             INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
                 about_account_id,about_role,outcome,summary,explanation,facts,evidence_version,recorded_at)
             SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
-                about_account_id,about_role,outcome,summary,explanation,facts,evidence_version,recorded_at
-            FROM result WHERE evidence_version=0 LIMIT 1
+                about_account_id,about_role,outcome,summary,explanation,facts,0,recorded_at
+            FROM result LIMIT 1
             """))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("new results require evidence version 1");
     }
 
     private static void assertRefused(TestDatabase database, String sql, String message) {
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, sql))
+        assertThatThrownBy(() -> PracticeDatabase.execute(database, sql))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining(message);
     }

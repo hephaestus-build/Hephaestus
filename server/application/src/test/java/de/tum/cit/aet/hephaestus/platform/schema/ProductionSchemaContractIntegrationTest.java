@@ -97,7 +97,8 @@ class ProductionSchemaContractIntegrationTest {
 
     private static TestDatabase createSchemaDatabase() {
         var database = PostgreSQLTestContainer.createDatabase("hephaestus_liquibase_validation");
-        PostgreSQLTestContainer.migrateDatabase(database, "dev,prod");
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_liquibase_validation");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
         return database;
     }
 

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.migratedDatabase;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.column;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.execute;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.withHistory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,7 +20,7 @@ class PersonalSpaceAuditErasureDatabaseTest {
 
     @Test
     void shouldDeleteOnlyTheTrailOfASuspendedPersonalSpace() throws Exception {
-        var database = migratedDatabase("prod");
+        var database = withHistory("prod");
         execute(database, """
                 INSERT INTO account(id,display_name) VALUES(995941,'Owner');
                 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)

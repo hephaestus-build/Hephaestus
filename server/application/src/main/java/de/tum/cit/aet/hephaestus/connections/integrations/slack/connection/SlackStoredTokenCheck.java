@@ -51,7 +51,8 @@ class SlackStoredTokenCheck implements StoredTokenCheck {
             var answer = SlackTokenAnswer.of(e.error());
             answers.answered(workspaceId, token, answer);
             return switch (answer) {
-                case REFUSED, ENDED -> new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null));
+                case REFUSED, ENDED ->
+                    new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null));
                 case ACCEPTED, OTHER -> new Answer.Unknown(unanswered(e));
             };
         }

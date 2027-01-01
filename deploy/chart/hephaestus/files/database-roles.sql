@@ -35,6 +35,20 @@ SELECT :'owner_verifier' ~ '^SCRAM-SHA-256\$[0-9]+:[A-Za-z0-9+/]+=*\$[A-Za-z0-9+
 DO $$ BEGIN RAISE EXCEPTION 'database-roles.sql takes SCRAM-SHA-256 verifiers, never a password: compute them with scram-sha-256.pl'; END $$;
 \endif
 
+-- Check the installation before changing any role, password or grant.
+DO $$
+BEGIN
+    IF to_regclass('public.databasechangelog') IS NOT NULL THEN
+        IF EXISTS (SELECT FROM public.databasechangelog) AND NOT EXISTS (
+            SELECT FROM public.databasechangelog WHERE id = '1.0.0' AND author = 'hephaestus'
+                AND filename = 'db/changelog/1.0.0/baseline.xml'
+        ) THEN
+            RAISE EXCEPTION 'Install Hephaestus 1.0 in an empty PostgreSQL 18 or 19 database.';
+        END IF;
+    END IF;
+END
+$$;
+
 -- CREATE ROLE gives neither role an attribute. Only a superuser could take one away, so a role that has one stops
 -- the run instead.
 SELECT 'CREATE ROLE hephaestus_owner' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'hephaestus_owner') \gexec
@@ -79,15 +93,7 @@ SELECT format('ALTER DATABASE %I OWNER TO hephaestus_owner', current_database())
 SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()) \gexec
 SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM %I CASCADE', current_database(), rolname)
 FROM pg_roles WHERE rolname IN ('hephaestus_app', 'hephaestus_backup_reporter', 'hephaestus_monitor') \gexec
--- A database below the upgrade floor keeps TEMPORARY for its owner: the release that it must install first can need it.
--- The id is the one in UpgradeFloor.java, which the starting schema carries too.
-SELECT to_regclass('public.databasechangelog') IS NOT NULL AS hephaestus_has_history \gset
-\if :hephaestus_has_history
-SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM hephaestus_owner CASCADE', current_database())
-WHERE EXISTS (
-    SELECT FROM public.databasechangelog WHERE id = '1797610202665-2' AND author = 'hephaestus'
-) \gexec
-\endif
+SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM hephaestus_owner CASCADE', current_database()) \gexec
 
 -- A database created before PostgreSQL 15 keeps public with its old owner, and lets every role create objects there.
 -- The application role must not: an object that it plants there would resolve in a later migration of the owner.
@@ -96,62 +102,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO hephaestus_owner;
 GRANT USAGE ON SCHEMA public TO hephaestus_backup_reporter;
 
--- A database that another role migrated, such as the administrator before 1.0, moves to the owner. REASSIGN OWNED
--- cannot do this: it refuses the bootstrap superuser, which owns the system catalogs. The objects of an extension
--- stay with the role that created it. A sequence that a column owns moves with its table.
--- The default privileges at the end of this file do not reach a moved object, so the application role gets its rows
--- here. A table or sequence on which it already holds a right keeps exactly the rights that the migration gave.
--- A table whose rights name nobody but its owner was closed by the migration, so it stays closed.
--- An object that hephaestus_owner owns already keeps its rights: only a migration changes them.
--- Slack, Outline, GitLab and GitHub keep their tables in schemas of their own. The migration that creates such a
--- schema also gives the application role USAGE on it and sets its default privileges, so this file only moves what is
--- there.
-DO $$
-DECLARE
-    statement text;
-    -- An array reads the owners and rights before the first statement changes them.
-    statements text[] := ARRAY(
-        SELECT format('ALTER SCHEMA %I OWNER TO hephaestus_owner', n.nspname)
-        FROM pg_namespace n
-        WHERE n.nspname IN ('partman', 'slack', 'outline', 'gitlab', 'github') AND n.nspowner <> 'hephaestus_owner'::regrole
-        UNION ALL
-        SELECT format('ALTER %s %s OWNER TO hephaestus_owner',
-                      CASE c.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE'
-                                     WHEN 'f' THEN 'FOREIGN TABLE' ELSE 'TABLE' END,
-                      c.oid::regclass)
-        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('public', 'partman', 'slack', 'outline', 'gitlab', 'github') AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-          AND c.relowner <> 'hephaestus_owner'::regrole
-          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
-                          AND (d.deptype = 'e' OR (c.relkind = 'S' AND d.deptype IN ('a', 'i') AND d.refobjsubid > 0)))
-        UNION ALL
-        SELECT format('ALTER ROUTINE %s OWNER TO hephaestus_owner', p.oid::regprocedure)
-        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname IN ('public', 'partman', 'slack', 'outline', 'gitlab', 'github') AND p.proowner <> 'hephaestus_owner'::regrole
-          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
-                          AND d.deptype = 'e')
-    ) || ARRAY(
-        SELECT format(CASE c.relkind WHEN 'S' THEN 'GRANT USAGE, SELECT, UPDATE ON SEQUENCE %s TO hephaestus_app'
-                                     ELSE 'GRANT SELECT, INSERT, UPDATE, DELETE ON %s TO hephaestus_app' END,
-                      c.oid::regclass)
-        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('public', 'slack', 'outline', 'gitlab', 'github') AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-          AND c.relowner <> 'hephaestus_owner'::regrole
-          AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee = 'hephaestus_app'::regrole)
-          AND (c.relacl IS NULL OR EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee <> c.relowner))
-          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
-                          AND d.deptype = 'e')
-    );
-BEGIN
-    FOREACH statement IN ARRAY statements
-    LOOP
-        EXECUTE statement;
-    END LOOP;
-END
-$$;
-
--- The extensions of the schema follow the PostgreSQL image: the migrations never update one. A database that the
--- administrator migrated before 1.0 keeps them with the administrator, which may update them here.
+-- The installed extensions follow the PostgreSQL image.
 SELECT format('ALTER EXTENSION %I UPDATE', e.extname)
 FROM pg_extension e JOIN pg_available_extensions a ON a.name = e.extname
 WHERE e.extname IN ('pg_partman', 'citext', 'btree_gist') AND e.extversion IS DISTINCT FROM a.default_version \gexec
@@ -159,12 +110,6 @@ WHERE e.extname IN ('pg_partman', 'citext', 'btree_gist') AND e.extversion IS DI
 -- pg_partman keeps its configuration in tables of the extension. A fresh database gets the schema with the migration.
 SELECT 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA partman TO hephaestus_owner'
 WHERE EXISTS (SELECT FROM pg_namespace WHERE nspname = 'partman') \gexec
-
--- A migration that ran before the reporter role existed could not give it its rights on the table of backup times.
-SELECT 'GRANT SELECT, INSERT, UPDATE (observed_at, oldest_backup_at) ON privacy_journal_backup_horizon TO hephaestus_backup_reporter'
-FROM pg_class c
-WHERE c.oid = to_regclass('public.privacy_journal_backup_horizon')
-  AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee = 'hephaestus_backup_reporter'::regrole) \gexec
 
 -- The rights on each object that the owner creates later. This changes no right on an object that exists: a migration
 -- that wants fewer rights for the application role revokes them once, and each later run of this file leaves them so.

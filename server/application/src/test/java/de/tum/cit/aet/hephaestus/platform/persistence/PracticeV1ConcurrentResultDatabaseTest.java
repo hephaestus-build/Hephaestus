@@ -20,7 +20,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
     @ValueSource(ints = {Connection.TRANSACTION_READ_COMMITTED, Connection.TRANSACTION_REPEATABLE_READ})
     void shouldPreventConcurrentDeletionOfTheLastTwoProblems(int isolation) throws Exception {
         var database = NativePracticeFixture.resultParent("prod");
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database,
                 "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
                         + NativePracticeFixture.insertProblem(
@@ -65,7 +65,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
             assertThat(outcomes).containsOnlyOnce("committed");
             assertThat(outcomes).containsAnyOf("23514", "40001");
         }
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT count(*)::text FROM sighting WHERE result_id='00000000-0000-0000-0000-000000978021'"))
                 .containsExactly("1");

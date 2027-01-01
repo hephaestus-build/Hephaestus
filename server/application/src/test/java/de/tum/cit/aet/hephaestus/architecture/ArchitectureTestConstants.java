@@ -77,9 +77,8 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".workspaces.mcp..")
             .or(belongToAnyOf(ReviewAudience.class, ReviewCadence.class));
 
-    /** Where production Java lies: the modules, and the Java migrations beside them. */
-    public static final List<Path> PRODUCTION_SOURCES =
-            List.of(Path.of("src/main/java"), Path.of("src/migrations/java"));
+    /** Where production Java lies: the production modules. */
+    public static final List<Path> PRODUCTION_SOURCES = List.of(Path.of("src/main/java"));
 
     private static String[] concat(String[] shared, String... more) {
         return Stream.concat(Stream.of(shared), Stream.of(more)).toArray(String[]::new);

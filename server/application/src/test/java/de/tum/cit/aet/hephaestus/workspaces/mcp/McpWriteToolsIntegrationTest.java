@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.AdoptCatalogGroupTool;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
@@ -442,11 +441,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAClientWhoseGrantTheUpgradeEndedUntilAnAdminConnectsItAgain() throws Exception {
+    void shouldRefuseAClientWhoseGrantWasRevokedUntilAnAdminConnectsItAgain() throws Exception {
         var request = request("list_practice_proposals", Map.of());
         answer(flow.callTool(writeToken, workspace.getWorkspaceSlug(), request));
 
-        jdbc.update(PracticeMigrationFixture.statement("-feat-admins-see-feedback-answers.xml", 2));
+        jdbc.update("UPDATE mcp_client_grant SET status = 'REVOKED', ended_at = now() WHERE status = 'ACTIVE'");
 
         flow.callTool(writeToken, workspace.getWorkspaceSlug(), request)
                 .expectStatus()
