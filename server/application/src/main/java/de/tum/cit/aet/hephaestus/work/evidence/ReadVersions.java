@@ -24,7 +24,11 @@ public interface ReadVersions {
 
     State compare(PinnedSources.Access access, UUID check, long item, ItemVersion revision);
 
-    record Evidence(Check check, List<UUID> receipts, Set<SourceKind> current) {}
+    record Evidence(Check check, List<UUID> receipts, Set<SourceKind> current) {
+        public long workspaceId() {
+            return check.access().workspaceId();
+        }
+    }
 
     /** Only versions known from the saved record. */
     Evidence evidence(Check check);

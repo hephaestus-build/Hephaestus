@@ -5,35 +5,30 @@
 # src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
 src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
 
-
-# src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java:65 u.native_id =
-src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java | u.native_id = | c654257494a1b4a5e12b0cca66f1659dd4252e11bf0ed85ebeb1d1b849b57ad1
-
-# src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
-src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
+# src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:159 i.subject=
+# The channel of the message has the same server as the identity.
+src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 4cc0dc4d3098c9ef1673099b2139d7fc4b9fcb446934bb435569c59215c48c8d
 
 # src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
 # The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
 src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:1768 h.native_id = p_native_id
+# src/main/resources/db/changelog/1.0.0/baseline.sql:1789 h.native_id = p_native_id
 # The target names one tool. Only Outline uses SUBSCRIPTION.
-src/main/resources/db/changelog/1.0.0/baseline.sql | h.native_id = p_native_id | b6014bd436a01defbff43bfe4aa267f2a8e3a656e4d34bd5b7180c064a709bce
+src/main/resources/db/changelog/1.0.0/baseline.sql | h.native_id = p_native_id | 1b93c7876ad001d91412aeac7343f66c2348af32f1e90fdcb2e0d4f1802c074d
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:3630 t.subject =
+# src/main/resources/db/changelog/1.0.0/baseline.sql:2116 t.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 7cf387d614b1d8d01e3f02552f1be142bc81ecd58b69b9f0319adcd1c72ac9e0
+src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 167076218adfe14297730698accb265bac30efaea51a1480158c82e8f20ed356
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:2062 t.subject =
+# src/main/resources/db/changelog/1.0.0/baseline.sql:3392 t.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 3ee436f5efb2d4d709c612352ecbbd58397e157072d8bb45e96e807a0ad3f963
+src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 7b21296e73a72a240beecc039a139ffc8f70cf1ed35a5627e6240a14f28d7cbf
 
-# src/main/resources/db/changelog/1.0.0/baseline.sql:1574 s.subject =
+# src/main/resources/db/changelog/1.0.0/baseline.sql:1589 s.subject =
 # The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/resources/db/changelog/1.0.0/baseline.sql | s.subject = | 2aee66a5c136ad8a88d6c2922ced3d098bf2e1710aaa14b8b068c5fc0834c234
+src/main/resources/db/changelog/1.0.0/baseline.sql | s.subject = | 1a8bd49ced5479133a66eee7414a95ebc920f7a8ca17ca111ac458590b85977b
 
-# The join to github.repository also compares r.server_id and m.server_id.
-src/main/resources/db/changelog/1.0.0/baseline.sql | r.native_id = m.native_id | 5826873d2655dcc9dd771ec5daae543f2f69a26608eb453f8417ca7a6dcec5cf
-
-# The join to gitlab.project also compares r.server_id and m.server_id.
-src/main/resources/db/changelog/1.0.0/baseline.sql | r.native_id = m.native_id | 5826873d2655dcc9dd771ec5daae543f2f69a26608eb453f8417ca7a6dcec5cf
+# src/main/resources/db/changelog/1.0.0/baseline.sql:13480 i.provider_user_key=s.subject
+# The same join compares i.server_id with the server that the subject names.
+src/main/resources/db/changelog/1.0.0/baseline.sql | i.provider_user_key=s.subject | c8fe2b72d34b22bc556eb9988164bc99da239e0f268f672d7532a7a2f9ee7be1
