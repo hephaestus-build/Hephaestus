@@ -107,6 +107,11 @@ class IntegrationRouting implements IntegrationEvents.Routing {
     }
 
     @Override
+    public void direct(Observation.DirectMessage message) {
+        events.publishEvent(message);
+    }
+
+    @Override
     public void apply(Route route, Principal principal, Optional<State> current) {
         var source = route.source();
         var cause = source.cause();
@@ -115,13 +120,7 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         switch (route.to()) {
             case PERSONAL -> {
                 long account = route.account().orElseThrow();
-                if (source.event().address() == Observation.Address.DIRECT) {
-                    var kind = source.event().kind();
-                    if (route.effect() == Effect.TURN
-                            || kind == Observation.Kind.MESSAGE_EDITED
-                            || kind == Observation.Kind.MESSAGE_REMOVED)
-                        events.publishEvent(new Observation.DirectMessage(account, source));
-                } else if (route.effect() == Effect.TURN) {
+                if (route.effect() == Effect.TURN) {
                     events.publishEvent(
                             SessionWoken.from(ws, Sessions.personal(ws, account), cause.id(), cause.at(), false));
                 }
