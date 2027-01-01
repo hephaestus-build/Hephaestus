@@ -13321,12 +13321,27 @@ CREATE TABLE public.integration_app (
         OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL))
 );
 
+ALTER TABLE public.integration_server ADD COLUMN installation_app_id uuid
+    REFERENCES public.integration_app(id) ON DELETE SET NULL;
+CREATE INDEX idx_server_installation_app ON public.integration_server(installation_app_id)
+    WHERE installation_app_id IS NOT NULL;
+
 ALTER TABLE public.login_provider
     ADD CONSTRAINT fk_login_server FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id),
     ADD CONSTRAINT fk_login_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 
 CREATE FUNCTION public.check_app_server() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_TABLE_NAME='integration_server' THEN
+        IF NEW.installation_app_id IS NOT NULL AND (NEW.workspace_id IS NOT NULL OR NOT EXISTS (
+            SELECT FROM public.integration_app a WHERE a.id=NEW.installation_app_id
+                AND a.organization_id IS NULL AND a.type=NEW.type AND a.server_url=NEW.server_url
+        )) THEN RAISE EXCEPTION 'Choose an installation app for this organization server.' USING ERRCODE='23503'; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP='UPDATE' AND OLD.organization_id IS NULL AND
+        (NEW.organization_id,NEW.type,NEW.server_url) IS DISTINCT FROM (OLD.organization_id,OLD.type,OLD.server_url)
+    THEN RAISE EXCEPTION 'Register a new installation app to change its server.' USING ERRCODE='23503'; END IF;
     IF NEW.server_id IS NOT NULL AND NOT EXISTS (
         SELECT FROM public.integration_server s WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id
             AND (s.workspace_id IS NULL OR s.workspace_id=NEW.workspace_id)
@@ -13339,6 +13354,9 @@ END $$;
 
 CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
+
+CREATE TRIGGER server_installation_app BEFORE INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
+    ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
