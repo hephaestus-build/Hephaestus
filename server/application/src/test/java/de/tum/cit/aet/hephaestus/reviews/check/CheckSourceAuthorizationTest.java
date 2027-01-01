@@ -79,7 +79,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
     final WorkItems itemRows = mock(WorkItems.class);
     final JsonMapper json = new JsonMapper();
     final SourceUsePurpose purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-    final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null);
+    final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), null);
     final UUID job = UUID.randomUUID();
     private static final UUID REVIEW = UUID.randomUUID();
     /** A check that names each source it rests on, and rests on none. */
@@ -819,7 +819,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
     void shouldAskOnceForAllItemsOfAReadWhichOfThemArePartlyWithheld() {
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var audience = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        var other = new ItemRef(1, 3, item.kind(), 4L, null);
+        var other = new ItemRef(1, 3, item.kind(), null);
         var open =
                 resultBuilder(check).evidenceVersion((short) 0).reviewId(job).build();
         // It names no practice version, so it counts as a check that could read every part.
@@ -914,7 +914,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         final ReviewCheck foreign = row(2, 2, custody(List.of(), List.of()));
 
         Batch() {
-            var refusedItem = new ItemRef(1, 20, item.kind(), 4L, null);
+            var refusedItem = new ItemRef(1, 20, item.kind(), null);
             Map<Long, ItemRef> workItems = Map.of(2L, item, 20L, refusedItem);
             Mockito.lenient()
                     .when(items.find(eq(1L), anyLong()))

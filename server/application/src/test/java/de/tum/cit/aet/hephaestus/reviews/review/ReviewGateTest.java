@@ -412,7 +412,7 @@ class ReviewGateTest {
     }
 
     private static ItemSnapshot snapshot(ItemKind kind, Map<String, String> state) {
-        return ItemFixtures.snapshot(new ItemRef(1, 1, kind, 1L, null), state)
+        return ItemFixtures.snapshot(new ItemRef(1, 1, kind, null), state)
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "test", 1L))
                 .label(ItemFixtures.label()
                         .itemId(1)

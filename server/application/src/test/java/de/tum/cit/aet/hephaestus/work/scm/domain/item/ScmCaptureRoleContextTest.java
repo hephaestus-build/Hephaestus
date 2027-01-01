@@ -53,7 +53,7 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                     if (expected > 0) {
                         var source = context.getBean(ItemSource.class);
                         for (var kind : ScmItemEvents.ALL)
-                            assertThat(source.supports(new ItemRef(1, 2, kind, 3L, null)))
+                            assertThat(source.supports(new ItemRef(1, 2, kind, null)))
                                     .isTrue();
                     }
                 });

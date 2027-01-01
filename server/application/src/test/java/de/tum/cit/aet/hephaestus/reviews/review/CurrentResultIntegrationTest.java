@@ -102,7 +102,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     void shouldSkipOnlyThePracticeWhoseReviewDigestAndWorkAreCurrent() {
         var earlier = data.check(s, CheckOutcome.MET, now.minusSeconds(20));
         var pinned = ItemFixtures.snapshot(
-                        new ItemRef(ws, item(), s.item().getKind(), s.item().getSourceId(), null), Map.of())
+                        new ItemRef(ws, item(), s.item().getKind(), null), Map.of())
                 .version(new ItemVersion(version(), null))
                 .build();
         var occasion = Set.of(new ItemEventName("scm.pull_request.closed"));

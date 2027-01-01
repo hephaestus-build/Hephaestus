@@ -61,12 +61,12 @@ class ItemReadRuleTest {
             new ItemKind(ItemKind.CAPTURED_BOARD),
             Kind.BOARD));
 
-    private static final Indexed ROOT = new Indexed(new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null), false);
+    private static final Indexed ROOT = new Indexed(new ItemRef(1, 2, ScmItemEvents.REPOSITORY, null), false);
     private static final Repository REPOSITORY = new Repository(ROOT, true);
-    private static final Indexed PULL = new Indexed(new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L), false);
+    private static final Indexed PULL = new Indexed(new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, null), false);
     private static final WorkRow ROW = new WorkRow(PULL, REPOSITORY, false, 3L);
     private static final Indexed REVIEW =
-            new Indexed(new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L), false);
+            new Indexed(new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, null), false);
     private static final Profile NO_AI = new Profile(Account.Status.ACTIVE, AiChoice.NO_AI);
     private static final Writers NONE = new Writers(PROCESSING, 0, List.of());
     private static final DocumentSource SOURCE =
@@ -74,7 +74,7 @@ class ItemReadRuleTest {
 
     @Test
     void shouldRefuseUnknownKindsAndMissingFacts() {
-        var unknown = new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null);
+        var unknown = new ItemRef(1, 2, new ItemKind("other.kind"), null);
         assertThat(RULE.decide(new Repository(new Indexed(unknown, false), true)))
                 .isEqualTo(Refusal.UNKNOWN_KIND);
         var unknownWork = new WorkRow(new Indexed(unknown, false), REPOSITORY, false, 3L);
@@ -95,7 +95,7 @@ class ItemReadRuleTest {
         assertThat(RULE.decide(REPOSITORY).allowed()).isTrue();
         assertThat(RULE.decide(new Repository(new Indexed(ROOT.item(), true), true)))
                 .isEqualTo(Refusal.REMOVED);
-        var issue = new Indexed(new ItemRef(1, 4, ScmItemEvents.ISSUE, 5L, 2L), false);
+        var issue = new Indexed(new ItemRef(1, 4, ScmItemEvents.ISSUE, null), false);
         for (var item : List.of(issue, PULL)) {
             assertThat(RULE.decide(new Work(new WorkRow(item, REPOSITORY, false, 3L), NONE))
                             .allowed())
@@ -166,7 +166,7 @@ class ItemReadRuleTest {
 
     @Test
     void shouldCheckTheTeamBeforeProjectionOrVisibleTurnCounts() {
-        var item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null);
+        var item = new ItemRef(1, 2, ThreadEvents.THREAD, null);
         var source = new ThreadSource(item, "a", "a");
         assertThat(RULE.decide(new ProjectedThread(source, true)).allowed()).isTrue();
         assertThat(RULE.decide(new ProjectedThread(source, false))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
@@ -181,7 +181,7 @@ class ItemReadRuleTest {
 
     @Test
     void shouldRequireAStandingBoardAndOneOfItsTwoUses() {
-        var item = new ItemRef(1, 2, new ItemKind(ItemKind.CAPTURED_BOARD), 3L, null);
+        var item = new ItemRef(1, 2, new ItemKind(ItemKind.CAPTURED_BOARD), null);
         var standing = Set.of(ItemKind.CAPTURED_BOARD);
         assertThat(RULE.decide(new Board(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, standing))
                         .allowed())

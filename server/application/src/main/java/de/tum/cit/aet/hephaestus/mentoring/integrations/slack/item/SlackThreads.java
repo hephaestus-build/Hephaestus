@@ -155,14 +155,7 @@ public class SlackThreads {
     /** One thread that the reader's proof covered when it was selected. */
     private record Found(MessageTeam team, Row row, SlackMonitoredChannel channel) {
         ItemRef item() {
-            return new ItemRef(
-                    team.workspaceId(),
-                    row.getItemId(),
-                    ThreadEvents.THREAD,
-                    row.getThreadId(),
-                    null,
-                    team.connection().connectionId(),
-                    IntegrationKind.SLACK.name());
+            return new ItemRef(team.workspaceId(), row.getItemId(), ThreadEvents.THREAD, team.connection().connectionId());
         }
     }
 

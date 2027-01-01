@@ -112,7 +112,7 @@ class ScmItemRecordTest extends BaseUnitTest {
 
     private ItemSnapshot snapshot(String value) {
         ItemKind kind = new ItemKind(value);
-        ItemRef item = new ItemRef(1, 2, kind, 3L, 4L, 1L, "GITHUB");
+        ItemRef item = new ItemRef(1, 2, kind, 1L);
         ItemVersion version = switch (value) {
             case "scm.pull_request" -> ScmVersion.pullRequest(BASE, HEAD, "Title", null);
             case "scm.pull_request_review" ->

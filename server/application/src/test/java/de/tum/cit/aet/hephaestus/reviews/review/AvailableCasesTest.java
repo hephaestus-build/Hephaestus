@@ -41,7 +41,7 @@ class AvailableCasesTest extends BaseUnitTest {
 
     private static ProductReferenceQuery.ReferencedItem reference(long connection) {
         var kind = DocumentEvents.DOCUMENT;
-        var item = new ItemRef(7, 42, kind, 101L, null, connection, "QUILLROOM");
+        var item = new ItemRef(7, 42, kind, connection);
         var origin = new ProviderReference.Origin(Long.toString(connection), "QUILLROOM", "Quillroom", null);
         var source = new ProviderReference.Visible(
                 "AVAILABLE",

@@ -189,7 +189,7 @@ public class AdmittedWorkService implements OpenWork {
         var relations = new ArrayList<WorkRelationDTO>();
         var connection = root.ref().connectionId();
         if (connection != null) {
-            var parent = root.ref().parentId();
+            var parent = root.parentId();
             if (parent != null)
                 one(workspaceId, act, parent)
                         .filter(other -> sameOrigin(root, other))
@@ -215,7 +215,7 @@ public class AdmittedWorkService implements OpenWork {
                         null,
                         key -> index.children(workspaceId, act, id, key));
                 for (var child : children) {
-                    if (sameOrigin(root, child)) {
+                    if (sameOrigin(root, child) && Objects.equals(child.parentId(), id)) {
                         roots.add(child);
                         relations.add(new WorkRelationDTO(WorkRelationKind.CHILD, child.item()));
                     }
