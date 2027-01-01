@@ -67,6 +67,7 @@ const pull = {
 	user: author,
 	state: "open",
 	draft: false,
+	locked: false,
 	merged: false,
 	changed_files: 1,
 	additions: 1,
