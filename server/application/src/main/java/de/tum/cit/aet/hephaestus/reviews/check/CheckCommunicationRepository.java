@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import org.springframework.modulith.NamedInterface;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -11,6 +10,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.annotation.Transactional;
 
 @NamedInterface(name = "check", propagate = false)

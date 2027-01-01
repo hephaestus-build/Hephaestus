@@ -43,8 +43,13 @@ class FeedbackOfChecksAdapter implements FeedbackOfChecks {
             var snapshot = Objects.requireNonNull(snapshots.get(row.id()));
             var body = snapshot.body();
             var state = row.withdrawn() ? CopyState.REMOVED : body == null ? CopyState.UNKNOWN : CopyState.POSTED;
-            pieces.add(new OnWork(row.id(), List.of(row.checkId()), State.DELIVERED, row.deliveredAt(),
-                    body, body == null && !row.withdrawn(),
+            pieces.add(new OnWork(
+                    row.id(),
+                    List.of(row.checkId()),
+                    State.DELIVERED,
+                    row.deliveredAt(),
+                    body,
+                    body == null && !row.withdrawn(),
                     List.of(new Copy(Kind.SUMMARY, state, row.deliveredAt(), null))));
         }
         return List.copyOf(pieces);

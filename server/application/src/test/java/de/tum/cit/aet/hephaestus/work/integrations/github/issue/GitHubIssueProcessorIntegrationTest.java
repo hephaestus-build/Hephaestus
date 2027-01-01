@@ -404,7 +404,8 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO github.comment(native_id,provider_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
-            var version = Objects.requireNonNull(transactions.execute(ignored -> issueVersions.of(item.workspaceId(), issue.getId())));
+            var version = Objects.requireNonNull(
+                    transactions.execute(ignored -> issueVersions.of(item.workspaceId(), issue.getId())));
 
             processor.processDeleted(createBasicIssueDto(9102L, 42), createContext());
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 42))

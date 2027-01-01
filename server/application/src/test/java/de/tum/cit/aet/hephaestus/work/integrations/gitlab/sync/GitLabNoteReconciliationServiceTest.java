@@ -122,7 +122,10 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         when(client.confirmMissingNotes(eq(read), anyString(), eq(2), eq(false), eq(List.of(67L)), any()))
                 .thenReturn(true);
 
-        assertThat(service(client).reconcileRepository(WORKSPACE, repository, null).unverified()).isZero();
+        assertThat(service(client)
+                        .reconcileRepository(WORKSPACE, repository, null)
+                        .unverified())
+                .isZero();
 
         verify(receipts).mark(WORKSPACE, 2L, List.of("note:67"));
         verify(removal, never()).remove(any(), any(), any(), anyLong(), any());

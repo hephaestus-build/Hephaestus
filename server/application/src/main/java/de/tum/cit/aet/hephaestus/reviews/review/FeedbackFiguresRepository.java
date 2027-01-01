@@ -13,16 +13,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 interface FeedbackFiguresRepository extends Repository<ReviewCheck, UUID> {
-    @Query(value = "SELECT r.review_id, CAST(count(DISTINCT f.id) AS int) " + SHARED
-            + " AND r.review_id IN (:ids) GROUP BY r.review_id", nativeQuery = true)
+    @Query(
+            value = "SELECT r.review_id, CAST(count(DISTINCT f.id) AS int) " + SHARED
+                    + " AND r.review_id IN (:ids) GROUP BY r.review_id",
+            nativeQuery = true)
     List<ReviewFeedbackCounts.Tally> byReview(long ws, Collection<UUID> ids);
 
-    @Query(value = "SELECT f.check_id, CAST(count(DISTINCT f.id) AS int) " + SHARED
-            + " AND f.check_id IN (:ids) GROUP BY f.check_id", nativeQuery = true)
+    @Query(
+            value = "SELECT f.check_id, CAST(count(DISTINCT f.id) AS int) " + SHARED
+                    + " AND f.check_id IN (:ids) GROUP BY f.check_id",
+            nativeQuery = true)
     List<ReviewFeedbackCounts.Tally> byCheck(long ws, Collection<UUID> ids);
 
-    @Query(value = "SELECT r.review_id, min(p.delivered_at) " + SHARED
-            + " AND r.review_id IN (:ids) GROUP BY r.review_id", nativeQuery = true)
+    @Query(
+            value = "SELECT r.review_id, min(p.delivered_at) " + SHARED
+                    + " AND r.review_id IN (:ids) GROUP BY r.review_id",
+            nativeQuery = true)
     List<ReviewFeedbackCounts.FirstTimes> firstTimes(long ws, Collection<UUID> ids);
 
     String IN_WINDOW = SHARED + " AND p.delivered_at >= :from AND p.delivered_at < :to";

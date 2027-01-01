@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabWebClients;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
@@ -112,10 +112,17 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
     @Test
     void eachWorkspaceConfirmsItsOwnDeletedMergeRequestReceipt(@Autowired ApplicationContext context) {
         var deleted = comment(mr, 5001);
-        var shared = delivered(context, new ScmReviewFixtures.Work(
-                mr.getId(), project.getId(), author, Objects.requireNonNull(mr.getTitle()), mr.getDescription()));
+        var shared = delivered(
+                context,
+                new ScmReviewFixtures.Work(
+                        mr.getId(),
+                        project.getId(),
+                        author,
+                        Objects.requireNonNull(mr.getTitle()),
+                        mr.getDescription()));
         ExchangeFunction remaining = request -> Mono.just(page(listed(mr, 5003), 1, 1, ""));
-        ExchangeFunction missing = request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        ExchangeFunction missing =
+                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
         ExchangeFunction present = request -> Mono.just(parent("{\"id\":" + mr.getNativeId() + "}"));
         assertThat(service(remaining).reconcileParent(mr).removed()).isOne();
         assertThat(notes.findById(deleted.getId())).isEmpty();
@@ -557,7 +564,8 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 }
             });
             gitLab.start();
-            var service = service(workspaceId, gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
+            var service =
+                    service(workspaceId, gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
 
             assertThat(service.reconcileParent(issue)
                             .removed())
@@ -626,7 +634,8 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
     private Pass service(
             long workspace, ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(
-                workspace, providers.findById(providerId).orElseThrow().getServerUrl(),
+                workspace,
+                providers.findById(providerId).orElseThrow().getServerUrl(),
                 () -> WebClient.builder().exchangeFunction(request -> {
                     assertThat(request.url().getRawPath())
                             .startsWith("/api/v4/projects/" + project.getNativeId() + "/");
@@ -714,10 +723,20 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
     }
 
     private ScmReviewFixtures.SharedComment delivered(ApplicationContext context, ScmReviewFixtures.Work work) {
-        var place = new StoredWorkFixtures.Place(false, project.getId(), providerId,
-                project.getNativeId(), project.getPathWithNamespace(), Objects.requireNonNull(project.getWebUrl()));
-        return ScmReviewFixtures.deliveredToBoth(context, workspaceId, place, work,
-                "note:" + note(5001), mr.getId().equals(work.id()) ? "note:" + note(5003) : null);
+        var place = new StoredWorkFixtures.Place(
+                false,
+                project.getId(),
+                providerId,
+                project.getNativeId(),
+                project.getPathWithNamespace(),
+                Objects.requireNonNull(project.getWebUrl()));
+        return ScmReviewFixtures.deliveredToBoth(
+                context,
+                workspaceId,
+                place,
+                work,
+                "note:" + note(5001),
+                mr.getId().equals(work.id()) ? "note:" + note(5003) : null);
     }
 
     /** A note on the work itself. */

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemSummaryDTO;
@@ -181,26 +181,27 @@ public class ReviewLineageService {
                 edges.add(new ReviewLineageEdgeDTO(checkKey, childKey, "RECORDS"));
             }
         }
-        if (!checkIds.isEmpty()) for (var f : communication.boundFeedback(ws, checkIds)) {
-            var feedbackKey = key(LineageKind.FEEDBACK, f.getId());
-            nodes.put(
-                    feedbackKey,
-                    new ReviewLineageNodeDTO(
-                            feedbackKey,
-                            LineageKind.FEEDBACK,
-                            null,
-                            null,
-                            null,
-                            null,
-                            new ReviewBoundFeedbackDTO(
-                                    f.getId(),
-                                    FeedbackDestination.ON_WORK,
-                                    FeedbackState.DELIVERED,
-                                    f.getDeliveredAt(),
-                                    f.getWithdrawn())));
-            edges.add(new ReviewLineageEdgeDTO(key(LineageKind.CHECK, f.getCheckId()), feedbackKey, "BASIS"));
-            edges.add(new ReviewLineageEdgeDTO(key(LineageKind.PROBLEM, f.getProblemId()), feedbackKey, "BASIS"));
-        }
+        if (!checkIds.isEmpty())
+            for (var f : communication.boundFeedback(ws, checkIds)) {
+                var feedbackKey = key(LineageKind.FEEDBACK, f.getId());
+                nodes.put(
+                        feedbackKey,
+                        new ReviewLineageNodeDTO(
+                                feedbackKey,
+                                LineageKind.FEEDBACK,
+                                null,
+                                null,
+                                null,
+                                null,
+                                new ReviewBoundFeedbackDTO(
+                                        f.getId(),
+                                        FeedbackDestination.ON_WORK,
+                                        FeedbackState.DELIVERED,
+                                        f.getDeliveredAt(),
+                                        f.getWithdrawn())));
+                edges.add(new ReviewLineageEdgeDTO(key(LineageKind.CHECK, f.getCheckId()), feedbackKey, "BASIS"));
+                edges.add(new ReviewLineageEdgeDTO(key(LineageKind.PROBLEM, f.getProblemId()), feedbackKey, "BASIS"));
+            }
         if (kind == LineageKind.FEEDBACK && !nodes.containsKey(key(kind, root))) throw missing(root);
         return new ReviewLineageDTO(
                 key(kind, root),

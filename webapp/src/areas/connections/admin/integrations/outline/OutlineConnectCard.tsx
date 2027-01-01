@@ -132,9 +132,7 @@ export function OutlineConnectCard({
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
-	const serverUrlInvalid = serverUrl.length > 0 && !HTTPS_URL.test(serverUrl.trim());
-	const canConnect = HTTPS_URL.test(serverUrl.trim()) && token.trim().length > 0 && !connectPending;
-
+	const { serverUrlInvalid, canConnect } = connectionForm(serverUrl, token, connectPending);
 	return (
 		<div className="space-y-6">
 			<Card>
@@ -475,4 +473,11 @@ function ReplaceOutlineKeyForm({ pending, error, onReplace }: ReplaceOutlineKeyF
 			</Button>
 		</form>
 	);
+}
+
+function connectionForm(serverUrl: string, token: string, connectPending: boolean) {
+	const serverUrlInvalid = serverUrl.length > 0 && !HTTPS_URL.test(serverUrl.trim());
+	const canConnect = HTTPS_URL.test(serverUrl.trim()) && token.trim().length > 0 && !connectPending;
+
+	return { serverUrlInvalid, canConnect };
 }

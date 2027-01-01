@@ -36,6 +36,10 @@ function outlineEntry(
 			: undefined;
 	return offer ?? selectedConnection(catalog, selectedId, (entry) => entry.kind === "OUTLINE");
 }
+function allowsOutline(entry: IntegrationCatalogEntry) {
+	return entry.noActionReason !== "NOT_ENABLED" && entry.noActionReason !== "APP_UNAVAILABLE";
+}
+
 export function useOutlineIntegration(
 	workspaceSlug: string,
 	{
@@ -79,8 +83,7 @@ export function useOutlineIntegration(
 	const isConnectionActive =
 		outlineConnection?.state === "ACTIVE" &&
 		catalogEntry?.connectionState === "ACTIVE" &&
-		catalogEntry.noActionReason !== "NOT_ENABLED" &&
-		catalogEntry.noActionReason !== "APP_UNAVAILABLE";
+		allowsOutline(catalogEntry);
 	const connectionId = outlineConnection?.id;
 
 	// A catalog that never answered leaves the page with nothing to offer. An older answer still stands.

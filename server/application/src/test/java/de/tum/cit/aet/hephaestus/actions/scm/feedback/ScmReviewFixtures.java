@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.actions.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
@@ -11,6 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -48,7 +48,8 @@ public final class ScmReviewFixtures {
         this.mapper = mapper;
     }
 
-    public record Recorded(UUID reviewId, UUID checkId, UUID problemId, UUID findingId, long itemId, long developerId) {}
+    public record Recorded(
+            UUID reviewId, UUID checkId, UUID problemId, UUID findingId, long itemId, long developerId) {}
 
     /** A stored issue of any tool, as far as a recorded review needs it. */
     public record Work(
@@ -230,12 +231,21 @@ public final class ScmReviewFixtures {
 
     private void delivered(ApplicationContext context, long workspace, Work issue, String revision, String ref) {
         var recorded = result(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, revision, Instant.now());
-        ReviewIntegrationData.comment(context.getBean(ItemPlans.class), context.getBean(ItemSends.class),
-                workspace, recorded.itemId(), recorded.reviewId(), revision, Long.toString(recorded.developerId()),
-                recorded.problemId(), recorded.findingId(), ref);
+        ReviewIntegrationData.comment(
+                context.getBean(ItemPlans.class),
+                context.getBean(ItemSends.class),
+                workspace,
+                recorded.itemId(),
+                recorded.reviewId(),
+                revision,
+                Long.toString(recorded.developerId()),
+                recorded.problemId(),
+                recorded.findingId(),
+                ref);
     }
 
-    public record SharedComment(long first, long second, String ref, @Nullable String sibling) {
+    public record SharedComment(
+            long first, long second, String ref, @Nullable String sibling) {
         public void assertTakenBack(boolean inFirst, boolean inSecond) {
             assertReceipt(ref, inFirst, inSecond);
             if (sibling != null) assertReceipt(sibling, false, false);
@@ -246,7 +256,11 @@ public final class ScmReviewFixtures {
                             .queryForList(
                                     "SELECT took_back FROM feedback_plan WHERE workspace_id IN (?,?) AND receipt=?"
                                             + " ORDER BY (workspace_id=?) DESC",
-                                    Boolean.class, first, second, receipt, first))
+                                    Boolean.class,
+                                    first,
+                                    second,
+                                    receipt,
+                                    first))
                     .containsExactly(inFirst, inSecond);
         }
     }
@@ -262,7 +276,11 @@ public final class ScmReviewFixtures {
     }
 
     public static SharedComment deliveredToBoth(
-            ApplicationContext context, long workspace, StoredWorkFixtures.Place place, Work issue, String ref,
+            ApplicationContext context,
+            long workspace,
+            StoredWorkFixtures.Place place,
+            Work issue,
+            String ref,
             @Nullable String sibling) {
         var workspaceCopy = WorkspaceTestFixtures.activeWorkspace("also-" + UUID.randomUUID());
         workspaceCopy.setAccountLogin(place.path().substring(0, place.path().lastIndexOf('/')));
@@ -280,8 +298,11 @@ public final class ScmReviewFixtures {
                 context.getBean(TransactionTemplate.class),
                 context.getBean(ObjectMapper.class));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref, sibling);
-        StoredWorkFixtures.connect(PostgreSQLTestContainer.ownerJdbc(), comment.second(),
-                WorkspaceTestFixtures.sourceId(comment.second()), place);
+        StoredWorkFixtures.connect(
+                PostgreSQLTestContainer.ownerJdbc(),
+                comment.second(),
+                WorkspaceTestFixtures.sourceId(comment.second()),
+                place);
         for (long owner : new long[] {workspace, comment.second()}) {
             String revision = "fixture:" + UUID.randomUUID();
             fixtures.delivered(context, owner, issue, revision, ref);

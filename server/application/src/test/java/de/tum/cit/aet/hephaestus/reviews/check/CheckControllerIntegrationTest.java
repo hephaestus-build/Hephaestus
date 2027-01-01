@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -44,7 +44,6 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     CheckPresentation presentation;
-
 
     Scenario scenario;
 
@@ -187,12 +186,15 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void onlyAConfirmedSharedMessageAppearsOnAnOperationalCheck(
-            @Autowired MonitoredPullRequestData monitored,
-            @Autowired FindingRepository findings) {
+            @Autowired MonitoredPullRequestData monitored, @Autowired FindingRepository findings) {
         reviewedPullRequest(monitored);
         var at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MICROS);
         var check = data.operationalResultWithCustody(
-                scenario, CheckOutcome.NOT_MET, at, at, "version-" + UUID.randomUUID(),
+                scenario,
+                CheckOutcome.NOT_MET,
+                at,
+                at,
+                "version-" + UUID.randomUUID(),
                 new HistoryCustody(true, false, List.of(), List.of(), List.of()));
         long ws = scenario.workspace().getId();
         var finding = findings.findSeen(ws, List.of(check.getId())).getFirst();
@@ -206,7 +208,11 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
 
         // A receipt without a readable provider copy gives the author no comment text.
         get("/practices/checks/" + check.getId())
-                .expectStatus().isOk().expectBody().jsonPath("$.feedback").isEmpty();
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.feedback")
+                .isEmpty();
         String opened = "/practices/checks/" + check.getId() + "/evidence/";
         get(opened + "HEADER")
                 .expectStatus()
@@ -234,7 +240,6 @@ class CheckControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.kind")
                 .isEqualTo("UNAVAILABLE");
-
     }
 
     @Test

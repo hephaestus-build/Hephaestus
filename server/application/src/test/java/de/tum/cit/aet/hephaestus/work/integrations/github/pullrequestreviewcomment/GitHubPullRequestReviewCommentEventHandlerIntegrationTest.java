@@ -335,7 +335,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertRootDeletedAndReplyKept(thread);
         assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
                 .extracting(ScmDomainEvent.ReviewCommentDeleted::commentId)
-                .containsExactly(deleteEvent.comment().id(), deleteEvent.comment().id());
+                .containsExactly(
+                        deleteEvent.comment().id(), deleteEvent.comment().id());
     }
 
     @ParameterizedTest

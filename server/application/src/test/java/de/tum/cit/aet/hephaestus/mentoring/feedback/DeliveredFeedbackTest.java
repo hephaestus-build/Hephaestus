@@ -1,10 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -36,6 +32,10 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
@@ -189,15 +189,37 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 .thenReturn(Map.of(id, new CheckFactsQuery.Support(check.id(), entry.problem())));
         var access = mock(QuoteAccess.class);
         when(access.mayOpen(5L)).thenReturn(true);
-        var proof = new FeedbackBasisRead(checks, visibility, mock(FeedbackViews.class),
-                new QuotesInText(checks, mock(EvidenceRepository.class)), comments);
-        var message = new FeedbackQueryRepository.Message(id, check.id(), entry.problem(), check.reviewId(),
-                5, "github.pull_request", 3, 7L, "GITHUB", point.receipt(), point.deliveredAt(), false);
+        var proof = new FeedbackBasisRead(
+                checks,
+                visibility,
+                mock(FeedbackViews.class),
+                new QuotesInText(checks, mock(EvidenceRepository.class)),
+                comments);
+        var message = new FeedbackQueryRepository.Message(
+                id,
+                check.id(),
+                entry.problem(),
+                check.reviewId(),
+                5,
+                "github.pull_request",
+                3,
+                7L,
+                "GITHUB",
+                point.receipt(),
+                point.deliveredAt(),
+                false);
         when(checks.readableByStaff(2, Set.of(check.id()))).thenReturn(Set.of(check.id()));
         when(visibility.permitsHistory(2, List.of(check), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Set.of(check.id())).thenReturn(Set.of());
-        assertThat(Objects.requireNonNull(proof.readAll(2, List.of(message), access).get(id)).body()).isEqualTo(comment.text());
-        assertThat(Objects.requireNonNull(proof.readAll(2, List.of(message), access).get(id)).body()).isNull();
+                .thenReturn(Set.of(check.id()))
+                .thenReturn(Set.of());
+        assertThat(Objects.requireNonNull(
+                                proof.readAll(2, List.of(message), access).get(id))
+                        .body())
+                .isEqualTo(comment.text());
+        assertThat(Objects.requireNonNull(
+                                proof.readAll(2, List.of(message), access).get(id))
+                        .body())
+                .isNull();
         var workspace = mock(WorkspaceContext.class);
         when(workspace.id()).thenReturn(2L);
         var cards = new FeedbackCardController(feedback, developer);
@@ -210,10 +232,16 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 });
         var card = feedback.read(2, 7).getFirst();
         var query = new CheckFeedbackQuery(feedback, mock(FeedbackResponseRepository.class), mock(QuotesInText.class));
-        assertThat(query.summary(2, 7, check.reviewId(), 5, check.id()).orElseThrow().text()).isEqualTo(card.text());
+        assertThat(query.summary(2, 7, check.reviewId(), 5, check.id())
+                        .orElseThrow()
+                        .text())
+                .isEqualTo(card.text());
         assertThat(query.summary(2, 7, UUID.randomUUID(), 5, check.id())).isEmpty();
         assertThat(query.summary(2, 7, check.reviewId(), 6, check.id())).isEmpty();
-        assertThat(query.own(2, 7, List.of(check.id())).getOrDefault(check.id(), List.of()).getFirst().copies())
+        assertThat(query.own(2, 7, List.of(check.id()))
+                        .getOrDefault(check.id(), List.of())
+                        .getFirst()
+                        .copies())
                 .containsExactly(card.copy());
         assertThat(feedback.onWork(2, 7, 6)).isEmpty();
         var shared = feedback.onWork(2, 7, 5).getFirst();

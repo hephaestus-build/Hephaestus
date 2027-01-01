@@ -207,11 +207,14 @@ public class ItemPlans {
         if (step == null) return;
         for (String reference : Set.copyOf(references)) {
             var affected = step.entries.values().stream()
-                    .filter(entry -> entry.place() == Place.WORK && !entry.isTookBack()
-                            && reference.equals(entry.getReceipt()))
+                    .filter(entry ->
+                            entry.place() == Place.WORK && !entry.isTookBack() && reference.equals(entry.getReceipt()))
                     .toList();
             if (affected.isEmpty()) continue;
-            var touches = affected.stream().map(entry -> Touch.problem(entry.problemId())).distinct().toList();
+            var touches = affected.stream()
+                    .map(entry -> Touch.problem(entry.problemId()))
+                    .distinct()
+                    .toList();
             step.arrive("removed:" + reference, "comment removed", touches, Stops.ALWAYS, null);
             for (var entry : affected) {
                 entry.tookBack();
@@ -230,7 +233,10 @@ public class ItemPlans {
                 .filter(entry -> entry.getFindingId() != null && findings.contains(entry.getFindingId()))
                 .toList();
         if (affected.isEmpty()) return;
-        var touches = affected.stream().map(entry -> Touch.problem(entry.problemId())).distinct().toList();
+        var touches = affected.stream()
+                .map(entry -> Touch.problem(entry.problemId()))
+                .distinct()
+                .toList();
         step.arrive(id, removed ? "incorrect mark removed" : "check marked incorrect", touches, Stops.ALWAYS, null);
         for (var entry : affected) {
             var problem = step.problems.get(entry.problemId());

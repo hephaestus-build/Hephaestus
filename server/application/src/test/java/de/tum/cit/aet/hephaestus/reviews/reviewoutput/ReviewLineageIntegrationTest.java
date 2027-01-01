@@ -1,15 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
-import org.springframework.data.domain.PageRequest;
-import org.springframework.transaction.support.TransactionTemplate;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -18,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -28,8 +26,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -72,7 +72,6 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     FindingRepository findings;
 
-
     @Autowired
     ReviewLineageRepository rows;
 
@@ -108,7 +107,8 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
             transactions.executeWithoutResult(status -> {
                 owners.keepWorkspaceJob(ws);
                 var page = PageRequest.ofSize(10);
-                assertThat(communication.matchingAnswers(ws, ids, "HELPFUL", page)).isEmpty();
+                assertThat(communication.matchingAnswers(ws, ids, "HELPFUL", page))
+                        .isEmpty();
                 for (String signal : List.of("ANSWERED", "DISAGREE")) {
                     var answers = communication.matchingAnswers(ws, ids, signal, page);
                     if (visible) {
@@ -144,13 +144,15 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                                 "problem:" + problem.requireProblemId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("check:" + check.getId(), "feedback:" + specific, "BASIS"));
         assertThat(graph.edges())
-                .noneMatch(edge -> edge.relation().equals("BASIS") && edge.from().equals("problem:" + sibling));
+                .noneMatch(
+                        edge -> edge.relation().equals("BASIS") && edge.from().equals("problem:" + sibling));
     }
 
     @Test
     void aFeedbackRootOpensOnlyTheCheckOfItsFinding() {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
-        var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst();
+        var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
+                .getFirst();
         var filter = new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, finding.getId());
         assertThatThrownBy(() -> lineage.graph(check.getWorkspaceId(), filter, reader()))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -188,7 +190,6 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                     .extracting(node -> node.id())
                     .containsExactlyElementsOf(newestIdFirst);
     }
-
 
     @Test
     void checkLineageUsesDurableReviewAndProblemIds() {

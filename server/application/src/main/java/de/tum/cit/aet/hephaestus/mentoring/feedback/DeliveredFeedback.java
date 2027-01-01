@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -116,12 +116,21 @@ public class DeliveredFeedback {
                 .limit(50)
                 .map(card -> {
                     var copy = card.copy();
-                    var location = Objects.requireNonNull(card.comment()).original().location();
+                    var location =
+                            Objects.requireNonNull(card.comment()).original().location();
                     return new OnWork(
                             card.id(),
                             Objects.requireNonNull(card.check().practiceVersionId()),
                             new DeliveredWorkFeedbackCopyDTO(
-                                    copy.id(), copy.kind(), location.object(), null, null, null, null, null, card.at()));
+                                    copy.id(),
+                                    copy.kind(),
+                                    location.object(),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    card.at()));
                 })
                 .toList();
     }

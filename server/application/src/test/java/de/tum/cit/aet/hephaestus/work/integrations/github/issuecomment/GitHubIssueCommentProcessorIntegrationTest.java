@@ -604,7 +604,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setIssue(testIssue);
             commentRepository.save(existing);
 
-            processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42), createContext());
+            processor.delete(
+                    createCommentDTO(TEST_COMMENT_ID, "Deleted"),
+                    createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
+                    createContext());
 
             // Verify comment is deleted
             assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
@@ -653,8 +656,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                         42,
                         createContext(),
                         CommentRead.UNCONFIRMED);
-                var waiting = CompletableFuture.runAsync(
-                        () -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42), createContext()));
+                var waiting = CompletableFuture.runAsync(() -> processor.delete(
+                        createCommentDTO(TEST_COMMENT_ID, "Deleted"),
+                        createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
+                        createContext()));
                 awaitSessionThatWaitsForThisOne();
                 return waiting;
             });
@@ -667,7 +672,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldNotStoreTheCommentThatAnEventDeletesAtTheSameTime() {
             CompletableFuture<Boolean> skipped = transactionTemplate.execute(status -> {
-                processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42), createContext());
+                processor.delete(
+                        createCommentDTO(TEST_COMMENT_ID, "Deleted"),
+                        createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
+                        createContext());
                 var waiting = CompletableFuture.supplyAsync(() -> processor.process(
                                 createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"),
                                 42,
@@ -694,7 +702,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleNullCommentId() {
-            processor.delete(createCommentDTO(null, "Deleted"), createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42), createContext());
+            processor.delete(
+                    createCommentDTO(null, "Deleted"),
+                    createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
+                    createContext());
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                     .isEmpty();
@@ -702,7 +713,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldNotifyWhenAnotherWorkspaceAlreadyRemovedTheComment() {
-            processor.delete(createCommentDTO(999999L, "Deleted"), createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42), createContext());
+            processor.delete(
+                    createCommentDTO(999999L, "Deleted"),
+                    createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
+                    createContext());
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                     .extracting(ScmDomainEvent.CommentDeleted::issueId)
@@ -711,8 +725,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldIgnoreAnIssueNumberNowHeldByAnotherIssue() {
-            processor.delete(createCommentDTO(999999L, "Deleted"),
-                    createIssueDTOForExistingIssue(TEST_ISSUE_ID + 1, 42), createContext());
+            processor.delete(
+                    createCommentDTO(999999L, "Deleted"),
+                    createIssueDTOForExistingIssue(TEST_ISSUE_ID + 1, 42),
+                    createContext());
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                     .isEmpty();
