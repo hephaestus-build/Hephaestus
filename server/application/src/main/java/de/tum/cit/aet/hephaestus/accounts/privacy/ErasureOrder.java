@@ -95,6 +95,7 @@ final class ErasureOrder {
             // Revoking a grant also deletes the access records for its files.
             new Step(WORK, "figma.file_access"),
             new Step(WORK, "figma.member_grant"),
+            new Step(WORK, "figma_file_author"),
             new Step(WORK, "outline.document_user"),
             new Step(WORK, "outline.group_membership"),
             new Step(WORK, "outline.collection_membership"),

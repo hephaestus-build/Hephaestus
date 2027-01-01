@@ -18,12 +18,16 @@ record FigmaData(IntegrationRows rows) implements IntegrationTables {
     @Override
     public List<IntegrationTable> tables() {
         return List.of(
-                connection("figma.selection", internal("scope", "workspace_visible")),
+                connection("figma.selection", internal("id", "scope", "workspace_visible")),
                 item(
                         "figma.file",
-                        internal("selection_id", "revision", "editor_type", "last_touched_at", "version"),
+                        internal("selection_id", "revision", "editor_type", "last_touched_at", "version", "reported_version"),
+                        rows.role("figma_file_author", "version_author_subject")
+                                .disclose("The version identifies the design the person saved.", "item_id", "version", "last_touched_at"),
                         shared("name")),
-                rows.linked("figma.member_grant", "workspace_id", "connection_id"),
-                rows.linked("figma.file_access", "workspace_id", "connection_id", "item_id", "expires_at"));
+                rows.linked("figma.member_grant",
+                        List.of("id", "lifecycle", "revision", "state_hash", "state_expires_at", "credentials_encrypted", "key_version", "renewing_until"),
+                        "workspace_id", "connection_id"),
+                rows.linked("figma.file_access", List.of("figma_user_id"), "workspace_id", "connection_id", "item_id", "expires_at"));
     }
 }

@@ -46,6 +46,7 @@ MENTORING slack_channel_member
 ACCOUNTS identity_restriction
 WORK figma.file_access
 WORK figma.member_grant
+WORK figma_file_author
 WORK outline.document_user
 WORK outline.group_membership
 WORK outline.collection_membership
