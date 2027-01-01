@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { asRecord, parseJson } from "./lib/json.ts";
+import { asRecord, asString, parseJson } from "./lib/json.ts";
 import {
 	directMessageEvent,
 	installCookie,
@@ -17,6 +17,7 @@ import {
 	FAKE_CHANNEL,
 	FAKE_BOT_USER,
 	FAKE_INSTALL_CODE,
+	RecordedSlackLogin,
 	FAKE_TEAM,
 	postRefusal,
 	SCHEMAS,
@@ -844,5 +845,34 @@ await test("a thread keeps the same answer across a correction, then drops it on
 		assert.deepEqual(await read(), []);
 		const late = await request("chat.update", { ts, text: "late" });
 		assert.equal(late.error, "message_not_found");
+	});
+});
+
+await test("linking a member binds the sign-in to the team and consumes the nonce once", () => {
+	const login = new RecordedSlackLogin();
+	const exchange = () =>
+		asRecord(login.answer("/api/openid.connect.token", undefined, "link"), "token response");
+	assert.equal(exchange().error, "invalid_grant");
+	login.authorize("browser-nonce");
+	const token = exchange();
+	const payload = asString(token.id_token, "id token").split(".")[1];
+	const claims = asRecord(
+		parseJson(Buffer.from(asString(payload, "claims"), "base64url").toString("utf8")),
+		"Slack claims",
+	);
+	assert.equal(claims.nonce, "browser-nonce");
+	assert.equal(claims["https://slack.com/team_id"], FAKE_TEAM.id);
+	assert.equal(exchange().error, "invalid_grant");
+	const user = asRecord(
+		login.answer(
+			"/api/openid.connect.userInfo",
+			`Bearer ${asString(token.access_token, "access token")}`,
+			null,
+		),
+		"user info",
+	);
+	assert.equal(user.sub, claims.sub);
+	assert.deepEqual(login.answer("/api/openid.connect.userInfo", undefined, null), {
+		error: "invalid_token",
 	});
 });

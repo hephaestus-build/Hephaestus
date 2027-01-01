@@ -4,7 +4,7 @@
  * (https://docs.slack.dev/reference/methods/chat.postMessage/#errors), and lists the refusal. It holds no secret: the
  * bot token is new on each start.
  */
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
@@ -46,7 +46,7 @@ const channel = {
 const scopes =
 	"chat:write,reactions:read,reactions:write,files:read,im:write,im:history,channels:history,groups:history,channels:read,channels:join,groups:read,users:read";
 
-interface Message {
+export interface RecordedMessage {
 	channel: string;
 	user: string;
 	ts: string;
@@ -58,6 +58,10 @@ interface Message {
 const MAX_BODY_BYTES = 1024 * 1024;
 /** The longest that `GET /received` waits for a call. */
 const MAX_WAIT_MS = 30_000;
+function nonnegative(raw: string | null) {
+	const value = Number(raw);
+	return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
 /** A Slack `ts`: ten digits of seconds, a dot, six digits. */
 const SLACK_TS = /^\d{10}\.\d{6}$/u;
 
@@ -411,7 +415,7 @@ function handle(
 	fields: ReadonlyMap<string, string>,
 	authorized: boolean,
 	token: string,
-	messages: Message[],
+	messages: RecordedMessage[],
 	ordinal: number,
 ): { call: ReceivedCall; body: unknown } {
 	const call: ReceivedCall = {
@@ -466,7 +470,7 @@ function webApi(
 	call: ReceivedCall,
 	fields: ReadonlyMap<string, string>,
 	authorized: boolean,
-	messages: Message[],
+	messages: RecordedMessage[],
 	ordinal: number,
 ) {
 	const { method } = call;
@@ -479,6 +483,9 @@ function webApi(
 	}
 	const ok = (result: Record<string, unknown>) => ({ call, body: { ok: true, ...result } });
 	switch (method) {
+		case "auth.revoke": {
+			return ok({ revoked: true });
+		}
 		case "users.info": {
 			return fields.get("user") === FAKE_MEMBER ? ok({ user: member }) : refuse("user_not_found");
 		}
@@ -528,7 +535,7 @@ function webApi(
 function writeMessage(
 	call: ReceivedCall,
 	fields: ReadonlyMap<string, string>,
-	messages: Message[],
+	messages: RecordedMessage[],
 	ordinal: number,
 	refuse: (error: string) => { call: ReceivedCall; body: unknown },
 	ok: (result: Record<string, unknown>) => { call: ReceivedCall; body: unknown },
@@ -586,11 +593,75 @@ function writeMessage(
 	return refuse("unknown_method");
 }
 
+/** Slack sign-in for a local course. The browser brings the nonce from the authorization URL. */
+export class RecordedSlackLogin {
+	readonly #keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+	readonly #token = randomUUID();
+	readonly #profile = {
+		sub: FAKE_MEMBER,
+		"https://slack.com/team_id": FAKE_TEAM.id,
+		"https://slack.com/user_id": FAKE_MEMBER,
+		name: "Lee",
+		email: "lee@course.invalid",
+		email_verified: true,
+	};
+	#nonce: string | undefined;
+	authorize(nonce: string) {
+		this.#nonce = nonce;
+	}
+	answer(path: string, authorization: string | undefined, code: string | null): unknown {
+		if (path === "/openid/connect/keys") {
+			return {
+				keys: [
+					{
+						...this.#keys.publicKey.export({ format: "jwk" }),
+						use: "sig",
+						kid: "course",
+						alg: "RS256",
+					},
+				],
+			};
+		}
+		if (path === "/api/openid.connect.userInfo") {
+			return authorization === `Bearer ${this.#token}` ? this.#profile : { error: "invalid_token" };
+		}
+		if (path !== "/api/openid.connect.token" || code !== "link" || this.#nonce === undefined) {
+			return { error: "invalid_grant" };
+		}
+		const now = Math.floor(Date.now() / 1000);
+		const claims = {
+			...this.#profile,
+			iss: "https://slack.com",
+			aud: "course",
+			iat: now,
+			exp: now + 300,
+			nonce: this.#nonce,
+		};
+		this.#nonce = undefined;
+		const payload = [{ kid: "course", alg: "RS256", typ: "JWT" }, claims]
+			.map((value) => Buffer.from(JSON.stringify(value)).toString("base64url"))
+			.join(".");
+		const signature = sign("sha256", Buffer.from(payload), this.#keys.privateKey).toString(
+			"base64url",
+		);
+		return {
+			token_type: "Bearer",
+			access_token: this.#token,
+			scope: "openid profile email",
+			expires_in: 300,
+			id_token: `${payload}.${signature}`,
+		};
+	}
+}
+
 /**
  * A Slack Web API that lists what it received. `GET /received?after=<n>&timeoutMs=<ms>` lists the calls from the
  * `n`th on, and holds the request until there is one, for at most `timeoutMs`. Close the returned server to stop it.
  */
-export function slackFake(messages: Message[] = []): { server: Server; token: string } {
+export function slackFake(
+	messages: RecordedMessage[] = [],
+	login?: RecordedSlackLogin,
+): { server: Server; token: string } {
 	const token = `xoxb-${randomUUID()}`;
 	const received: ReceivedCall[] = [];
 	const arrivals = new EventTarget();
@@ -615,13 +686,23 @@ export function slackFake(messages: Message[] = []): { server: Server; token: st
 			try {
 				const url = new URL(request.url ?? "/", "http://fake");
 				const path = url.pathname;
-				if (request.method === "GET" && path === "/health") {
+				if (
+					login &&
+					[
+						"/openid/connect/keys",
+						"/api/openid.connect.token",
+						"/api/openid.connect.userInfo",
+					].includes(path)
+				) {
+					const fields = new URLSearchParams(await readBody(request));
+					answer(response, login.answer(path, request.headers.authorization, fields.get("code")));
+				} else if (request.method === "GET" && path === "/health") {
 					response.end("ok");
 				} else if (request.method === "GET" && path === "/received") {
 					await listFrom(
 						response,
-						Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0),
-						Math.min(MAX_WAIT_MS, Math.max(0, Number(url.searchParams.get("timeoutMs") ?? 0) || 0)),
+						nonnegative(url.searchParams.get("after")),
+						Math.min(MAX_WAIT_MS, nonnegative(url.searchParams.get("timeoutMs"))),
 					);
 				} else if (request.method === "POST" && path.startsWith("/api/")) {
 					const fields = fieldsOf(request.headers["content-type"], await readBody(request));
