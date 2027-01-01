@@ -458,7 +458,7 @@ class EvaluationIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
-                  found_by) VALUES (:id,:workspace,:item,'scm.pull_request.evaluation','fixture-version',CAST(:recordedAt AS timestamptz),'WEBHOOK')
+                  found_by) VALUES (:id,:workspace,:item,'github.pull_request.evaluation','fixture-version',CAST(:recordedAt AS timestamptz),'WEBHOOK')
                 """)
                 .param("id", id)
                 .param("workspace", workspace)
@@ -549,7 +549,7 @@ class EvaluationIntegrationTest {
                     var _ = events.record(new ItemEventInput(
                             workspace,
                             item,
-                            new ItemEventName("scm.pull_request.evaluation"),
+                            new ItemEventName("github.pull_request.evaluation"),
                             "fixture-version",
                             clock.instant(),
                             FoundBy.WEBHOOK,
