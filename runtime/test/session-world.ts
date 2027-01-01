@@ -224,6 +224,8 @@ export class World extends AsyncDisposableStack {
 		this.stop(then);
 		return true;
 	}
+	// The request stays without an answer until the process is gone. A process that sees its connection end before the
+	// stop tells the model about an error, and that is another case (`lose`).
 	private stop(then?: () => void) {
 		const before = this.down;
 		const again = async () => {
@@ -480,13 +482,11 @@ export class World extends AsyncDisposableStack {
 			this.asked += 1;
 			await this.thinks;
 			if (this.die("provider:before")) {
-				response.destroy();
 				return;
 			}
 			const call = this.complete(raw);
 			if (call === "stop") {
 				this.stop();
-				response.destroy();
 				return;
 			}
 			if (call === "fail") {
@@ -509,7 +509,6 @@ export class World extends AsyncDisposableStack {
 			...(wire.body.turn === undefined ? {} : { turn: wire.body.turn }),
 		});
 		if (this.die(`${name}:before`)) {
-			response.destroy();
 			return;
 		}
 		const meanwhile = this.during.get(name);
@@ -536,7 +535,6 @@ export class World extends AsyncDisposableStack {
 			await after();
 		}
 		if (this.die(`${name}:after`)) {
-			response.destroy();
 			return;
 		}
 		if (this.lost.delete(name)) {
