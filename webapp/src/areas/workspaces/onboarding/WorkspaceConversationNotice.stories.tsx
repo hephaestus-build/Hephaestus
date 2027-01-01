@@ -23,7 +23,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Ask Hephaestus is off for you",
 		);
 		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toHaveAttribute(
@@ -36,7 +36,7 @@ export const Default = meta.story({
 export const ChoiceRequired = meta.story({
 	args: { notice: { reason: "choice-required" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Choose which AI may answer your questions",
 		);
 		await expect(canvas.getByRole("link", { name: "Make your AI choice" })).toHaveAttribute(
@@ -50,7 +50,7 @@ export const ChoiceRequired = meta.story({
 export const NotSetUp = meta.story({
 	args: { notice: { reason: "not-set-up" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Ask Hephaestus is not set up in this workspace yet",
 		);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
@@ -73,7 +73,7 @@ export const NotSetUpAsAdmin = meta.story({
 export const Erased = meta.story({
 	args: { notice: { reason: "erased" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Hephaestus cannot reply to you",
 		);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
@@ -84,7 +84,7 @@ export const Erased = meta.story({
 export const Paused = meta.story({
 	args: { notice: { reason: "paused" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Hephaestus is paused",
 		);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
@@ -94,7 +94,7 @@ export const Paused = meta.story({
 export const Unavailable = meta.story({
 	args: { notice: { reason: "unavailable", choice: "CLOUD" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Ask Hephaestus is not set up for your AI choice yet",
 		);
 		// The title is emphasised so its comma does not split the sentence.

@@ -58,8 +58,8 @@ function noticeCopy(
 }
 
 /**
- * Why Hephaestus is not answering, in Hephaestus's own place. The title is a real `h1` rather than
- * `EmptyTitle` (a `div`): this is the only heading on the fullscreen conversation route.
+ * Why Hephaestus is not answering, in Hephaestus's own place. The title is a real heading rather than
+ * `EmptyTitle` (a `div`), below the title of the page.
  */
 export function WorkspaceConversationNotice({
 	workspaceSlug,
@@ -75,7 +75,7 @@ export function WorkspaceConversationNotice({
 				<EmptyMedia>
 					<HephaestusMark size={64} />
 				</EmptyMedia>
-				<h1 className="text-sm font-medium tracking-tight">{copy.title}</h1>
+				<h2 className="text-sm font-medium tracking-tight">{copy.title}</h2>
 				<EmptyDescription>{copy.description}</EmptyDescription>
 			</EmptyHeader>
 			{(setUpModel || hasText(copy.cta)) && (
