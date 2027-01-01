@@ -18,6 +18,7 @@ const meta = preview.meta({
 		returnTo: "/w/acme/conversation",
 		notice: { reason: "no-ai" },
 		isAdmin: false,
+		practiceReviews: true,
 	},
 });
 
@@ -30,6 +31,20 @@ export const Default = meta.story({
 			"href",
 			expect.stringContaining("returnTo=/w/acme/conversation"),
 		);
+	},
+});
+
+/** Without practice reviews the person has no feedback to go to, and the notice says so. */
+export const NoAiWithoutPracticeReviews = meta.story({
+	args: { practiceReviews: false },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				/This workspace has no practice reviews yet, so there is no feedback here\./u,
+			),
+		).toBeVisible();
+		await expect(canvas.queryByText(/past feedback/u)).not.toBeInTheDocument();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toBeVisible();
 	},
 });
 

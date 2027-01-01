@@ -69,6 +69,8 @@ export const CONVERSATION_NOTICE_COPY = {
 		title: "Ask Hephaestus is off for you",
 		description:
 			"You chose No AI for all your workspaces. Hephaestus will not start new practice reviews of your work or answer new questions. You can still read past feedback and conversations.",
+		withoutReviews:
+			"You chose No AI for all your workspaces. Hephaestus will not answer new questions. You can still read past conversations. This workspace has no practice reviews yet, so there is no feedback here.",
 		cta: "Change your AI choice",
 	},
 	"not-set-up": {
@@ -108,6 +110,8 @@ export const CONVERSATION_NOTICE_COPY = {
 		description: string | { before: string; after: string };
 		/** For a workspace admin, who sets the model up instead of asking for it. */
 		admin?: string;
+		/** In a workspace without practice reviews, where the person has no feedback to go to. */
+		withoutReviews?: string;
 		cta?: string;
 	}
 >;

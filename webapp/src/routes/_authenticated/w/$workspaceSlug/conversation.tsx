@@ -48,7 +48,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 /** The signed-in developer's conversation. A thread opens beside it from `?thread=`. */
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
-	const { isAdmin } = useWorkspaceAccess();
+	const { isAdmin, chromeWorkspace } = useWorkspaceAccess();
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
 	const { thread, entry, conversation } = Route.useSearch();
@@ -101,6 +101,7 @@ function ConversationPage() {
 						returnTo={returnTo}
 						notice={notice}
 						isAdmin={isAdmin}
+						practiceReviews={chromeWorkspace?.practicesEnabled !== false}
 					/>
 				)}
 				<h2 className="sr-only">Your conversation</h2>

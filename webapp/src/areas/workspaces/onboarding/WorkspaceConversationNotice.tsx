@@ -22,12 +22,15 @@ export interface WorkspaceConversationNoticeProps {
 	notice: ConversationNotice;
 	/** A workspace admin gets the way to the setting that is missing. */
 	isAdmin: boolean;
+	/** The workspace reviews practices. Where it does not, the No AI notice says that there is no feedback here either. */
+	practiceReviews: boolean;
 }
 
 /** The sentences for one notice, with the `unavailable` choice named by its card title. */
 function noticeCopy(
 	notice: ConversationNotice,
 	isAdmin: boolean,
+	practiceReviews: boolean,
 ): {
 	title: string;
 	description: ReactNode;
@@ -54,6 +57,10 @@ function noticeCopy(
 		const { title, description, admin } = CONVERSATION_NOTICE_COPY["not-set-up"];
 		return { title, description: isAdmin ? admin : description, needsModel: true };
 	}
+	if (notice.reason === "no-ai" && !practiceReviews) {
+		const { title, withoutReviews, cta } = CONVERSATION_NOTICE_COPY["no-ai"];
+		return { title, description: withoutReviews, cta };
+	}
 	return CONVERSATION_NOTICE_COPY[notice.reason];
 }
 
@@ -66,8 +73,9 @@ export function WorkspaceConversationNotice({
 	returnTo,
 	notice,
 	isAdmin,
+	practiceReviews,
 }: WorkspaceConversationNoticeProps) {
-	const copy = noticeCopy(notice, isAdmin);
+	const copy = noticeCopy(notice, isAdmin, practiceReviews);
 	const setUpModel = isAdmin && copy.needsModel === true;
 	return (
 		<Empty>

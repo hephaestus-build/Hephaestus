@@ -36,6 +36,8 @@ it("keeps an existing conversation readable under No AI and restores its compose
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByText("Earlier guidance remains readable.", {}, ROUTE_RENDER_WAIT);
 	await screen.findByRole("heading", { name: "Ask Hephaestus is off for you" });
+	// This workspace reviews no practices, so the notice sends nobody to feedback.
+	screen.getByText(/This workspace has no practice reviews yet, so there is no feedback here\./u);
 	expect(screen.getByRole("link", { name: "Change your AI choice" }).getAttribute("href")).toBe(
 		"/w/acme/onboarding?returnTo=/w/acme/conversation",
 	);
