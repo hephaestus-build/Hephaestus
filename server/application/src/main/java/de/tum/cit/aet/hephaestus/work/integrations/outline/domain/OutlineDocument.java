@@ -48,6 +48,9 @@ public class OutlineDocument {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "item_id")
+    private @Nullable Long itemId;
+
     /**
      * Optimistic-lock guard. A webhook refresh and a mid-flight reconcile can write the same row concurrently;
      * without a version column the loser's full-column save would silently clobber the winner. A losing write is

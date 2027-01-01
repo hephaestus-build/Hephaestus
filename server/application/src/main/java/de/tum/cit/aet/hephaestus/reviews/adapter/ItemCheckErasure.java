@@ -29,14 +29,14 @@ class ItemCheckErasure implements ItemErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {
-        erase(workspaceId, ErasedWork.of(kind, sourceIds), reason);
+    public void erase(long workspaceId, ItemKind kind, Collection<Long> itemIds, Reason reason) {
+        erase(workspaceId, ErasedWork.of(kind, itemIds), reason);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason) {
-        erase(source.workspaceId(), ErasedWork.documents(source, sourceIds), reason);
+    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> itemIds, Reason reason) {
+        erase(source.workspaceId(), ErasedWork.documents(source, itemIds), reason);
     }
 
     private void erase(long workspaceId, ErasedWork work, Reason reason) {

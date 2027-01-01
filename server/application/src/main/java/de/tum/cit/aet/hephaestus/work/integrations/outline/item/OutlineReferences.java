@@ -65,18 +65,16 @@ public class OutlineReferences implements ItemReferenceSource.Local {
                 .noneMatch(item -> item.workspaceId() == workspaceId
                         && supports(item.kind())
                         && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
-                        && item.parentId() == null
-                        && item.sourceId() != null)) return Map.of();
+                        && item.connectionId()!=null)) return Map.of();
         var result = new HashMap<Long, Preview>();
         for (var source : sources.active(workspaceId)) {
-            var ids = ItemReferenceSource.bySource(
-                    workspaceId,
-                    items.stream()
-                            .filter(item -> IntegrationKind.OUTLINE.name().equals(item.sourceTool())
-                                    && Objects.equals(item.connectionId(), source.connectionId())
-                                    && item.parentId() == null)
-                            .toList(),
-                    DocumentEvents.DOCUMENT);
+            var requestedItems = items.stream().filter(item -> item.workspaceId()==workspaceId && supports(item.kind())
+                    && Objects.equals(item.connectionId(),source.connectionId())).map(ItemRef::itemId).toArray(Long[]::new);
+            if(requestedItems.length==0) continue;
+            var ids = new HashMap<Long,Long>();
+            for(var binding: documents.bindings(workspaceId,requestedItems)) {
+                if(binding.connectionId()==source.connectionId()) ids.put(binding.id(),binding.itemId());
+            }
             if (ids.isEmpty()) continue;
             var reader = viewers.viewer(workspaceId, accountId, source);
             if (reader.isEmpty()) continue;
@@ -209,7 +207,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
     EvidencePiece readPassage(EvidenceReader.Request request) {
         var item = request.item();
         var citation = request.citation();
-        Long mirrorId = item.sourceId();
+        Long mirrorId = documents.mirrorId(item);
         Long connection = item.connectionId();
         if (mirrorId == null
                 || connection == null

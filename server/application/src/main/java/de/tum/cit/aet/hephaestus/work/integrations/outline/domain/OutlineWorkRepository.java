@@ -13,8 +13,8 @@ import org.springframework.data.repository.query.Param;
 public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
     String IMPORTED = """
         FROM outline.document d JOIN item i ON i.workspace_id=d.workspace_id
-          AND i.source_id=d.id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
-          AND i.parent_id IS NULL AND i.removed_at IS NULL
+          AND i.id=d.item_id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
+          AND i.removed_at IS NULL
         """;
 
     String SELECTED = """
@@ -234,7 +234,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         SELECT root.id AS root_item,r.id AS root_doc,r.connection_id,r.version AS root_version,r.outline_revision,
                link.item_id,link.document_id,link.version,link.parent
         FROM item root JOIN outline.document r ON r.workspace_id=root.workspace_id
-          AND r.id=root.source_id
+          AND r.item_id=root.id
         CROSS JOIN LATERAL (
           SELECT i.id AS item_id,d.id AS document_id,d.version,
                  (d.document_id IS NOT DISTINCT FROM r.parent_document_id) AS parent
@@ -246,7 +246,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           ORDER BY parent DESC,d.id LIMIT 100
         ) link
         WHERE root.workspace_id=:workspaceId AND root.id IN (:roots) AND root.removed_at IS NULL
-          AND root.source_tool='OUTLINE' AND root.kind='docs.document' AND root.parent_id IS NULL
+          AND root.source_tool='OUTLINE' AND root.kind='docs.document'
           AND r.outline_revision IS NOT NULL AND r.deleted_at IS NULL
         ORDER BY root.id,link.parent DESC,link.document_id
         """)
