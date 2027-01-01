@@ -20,7 +20,7 @@ final class EvidenceCoverage {
     private final Function<JsonNode, WorkTools.Answer> replayRead;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
     private final Map<String, UUID> originals = new HashMap<>();
-    private final Map<String, Set<UUID>> opened = new HashMap<>();
+    private final Map<String, Set<UUID>> inputsByPart = new HashMap<>();
     private final List<Set<UUID>> findings = new ArrayList<>();
     private final Map<JsonNode, String> searches = new HashMap<>();
     private final List<Span> presented = new ArrayList<>();
@@ -86,7 +86,8 @@ final class EvidenceCoverage {
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
             if (query.path("item").equals(work.pin().path("work")) && query.has("part"))
                 answer.object()
-                        .ifPresent(id -> opened.computeIfAbsent(EvidenceQuery.text(query, "part"), _ -> new HashSet<>())
+                        .ifPresent(id -> inputsByPart
+                                .computeIfAbsent(EvidenceQuery.text(query, "part"), _ -> new HashSet<>())
                                 .add(id));
             for (var page : replay.path("pages")) {
                 if (!query.path("op").asString().equals("open")) throw EvidenceQuery.invalid();
@@ -156,7 +157,8 @@ final class EvidenceCoverage {
             switch (EvidenceQuery.text(claim, "kind")) {
                 case "missing" -> {
                     var search = claim.path("search");
-                    inputs.addAll(opened.getOrDefault(search.at("/query/part").asString(""), Set.of()));
+                    inputs.addAll(
+                            inputsByPart.getOrDefault(search.at("/query/part").asString(""), Set.of()));
                     if (!claim.path("scope").equals(search.path("scope"))
                             || !EvidenceQuery.text(claim, "expected").equals(searches.get(search))) return false;
                 }
