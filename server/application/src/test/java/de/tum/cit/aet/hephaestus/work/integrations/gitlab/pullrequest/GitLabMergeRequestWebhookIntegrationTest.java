@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
@@ -794,30 +795,41 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         }
 
         /**
-         * A full sync holds the merge request and has not written its author yet, whom the other writer writes too. A
-         * writer that held the author while it waits for the merge request would stop both.
+         * A sync holds the connection before the merge request, as in GitLabMergeRequestSyncService. While it
+         * writes the author and indexes the change, a delivery and a disconnect both need the same connection.
          */
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
-        void shouldWaitForTheMergeRequestBeforeItWritesAPerson(boolean resolution) {
+        void shouldFinishTheSyncBeforeTheDeliveryAndDisconnect(boolean resolution, @Autowired ConnectionLocks locks) {
             var sync = discussionSync(this::resolved);
             var read = Objects.requireNonNull(
                     sync.readThreadResolutions(workspaceId, project.getPathWithNamespace(), IID, mergeRequestId));
             var page = page();
             page.updatedAt = AT.plusSeconds(60).toString();
 
-            var met =
-                    meetings.meet(Tx.stopping(() -> sync(page, Instant.now()), "for no key update"), Tx.running(() -> {
+            var grant = admission.capture(workspaceId, project).orElseThrow();
+            var met = meetings.meet(
+                    Tx.stopping(
+                            () -> admission
+                                    .write(grant, () -> sync(page, Instant.now()))
+                                    .orElseThrow(),
+                            "for no key update"),
+                    Tx.running(() -> {
                         if (resolution)
                             transactions.executeWithoutResult(
                                     status -> sync.applyThreadResolutions(project, IID, read));
                         else deliver(noteHandler, requestForChanges());
                         return "written";
-                    }));
+                    }),
+                    Tx.running(() -> transactions.execute(status -> {
+                        // This is the exclusive grant a disconnect needs. It must see the sync's committed write.
+                        locks.hold(workspaceId, grant.connection().fencingToken())
+                                .orElseThrow();
+                        return stored().getUpdatedAt();
+                    })));
 
-            assertThat(met.secondWaited())
-                    .as("the writer waits for the merge request")
-                    .isTrue();
+            assertThat(met.secondWaited()).isTrue();
+            assertThat(met.third()).isEqualTo(AT.plusSeconds(60));
             if (resolution) assertThat(resolution()).containsEntry("resolved_by_id", author.getId());
         }
 
