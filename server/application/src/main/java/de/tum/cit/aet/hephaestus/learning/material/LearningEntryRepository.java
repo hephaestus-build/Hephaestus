@@ -154,7 +154,10 @@ public class LearningEntryRepository {
         return jdbc.sql("""
                 SELECT learning_entry_id FROM public.learning_entry_version
                 WHERE workspace_id=:workspace AND published_at IS NULL AND NOT from_catalog
-                """).param("workspace", workspace).query(Long.class).set();
+                """)
+                .param("workspace", workspace)
+                .query((row, _) -> row.getLong("learning_entry_id"))
+                .set();
     }
 
     /** The published versions, newest first. */
