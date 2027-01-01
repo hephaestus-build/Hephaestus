@@ -22,6 +22,11 @@ public class FigmaFileDescriptor implements ItemDescriptor {
     public static final ItemKind FILE = new ItemKind(FigmaSync.KIND);
     public static final ItemEventName UPDATED = new ItemEventName("figma.file.updated");
     static final SourceKind PAGES = new SourceKind("design.file.pages");
+    private static final SourceKind METADATA = new SourceKind("design.file.metadata");
+    private static final SourceKind FRAME = new SourceKind("design.file.frame");
+    private static final SourceKind IMAGE = new SourceKind("design.file.image");
+    private static final SourceKind COMMENTS = new SourceKind("design.file.comments");
+    private static final SourceKind VERSIONS = new SourceKind("design.file.versions");
 
     @Override
     public ItemKind kind() {
@@ -69,7 +74,13 @@ public class FigmaFileDescriptor implements ItemDescriptor {
     @Override
     public List<ReviewPart> reviewParts() {
         return List.of(
-                CapturedBoardDescriptor.CONTENT, new ReviewPart(PAGES, "pages", "Design pages and frames", false));
+                CapturedBoardDescriptor.CONTENT,
+                new ReviewPart(PAGES, "pages", "Design pages and frames", false),
+                new ReviewPart(METADATA, "metadata", "File name and version", false),
+                new ReviewPart(FRAME, "frame", "Frame contents", false),
+                new ReviewPart(IMAGE, "image", "Frame image", false),
+                new ReviewPart(COMMENTS, "comments", "File comments", true),
+                new ReviewPart(VERSIONS, "versions", "File versions", true));
     }
 
     @Override

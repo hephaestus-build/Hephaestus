@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
 import java.util.Optional;
@@ -35,6 +37,17 @@ class FigmaMetadataTest {
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
         return new PartReads<>(new FigmaIntegration().figma(source, files), grants, purpose);
+    }
+
+    @Test
+    void everyOpenedFilePartHasItsOwnDeclaredSourceForFeedback() {
+        var source = new FigmaRead(files, clients, mock(), mock());
+        var descriptors = ReviewDescriptors.all();
+        for (var part : source.kinds().get("figma.file").parts().keySet()) {
+            var expected = part.equals("content") ? "design.content" : "design.file." + part;
+            assertThat(descriptors.openedSources("figma.file", part)).containsExactly(new SourceKind(expected));
+        }
+        assertThat(descriptors.openedSources("figma.file", "unknown")).isEmpty();
     }
 
     @Test
