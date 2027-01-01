@@ -49,7 +49,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
             List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
     private final MemberReviewReadinessService service = new MemberReviewReadinessService(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(practices, items, new JsonMapper()),
+            new ReviewGate(practices, items, new JsonMapper(), ReviewSwitchFixtures.on()),
             coverage,
             selection,
             ai,

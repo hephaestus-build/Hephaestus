@@ -54,7 +54,7 @@ class ReviewGateTest {
     // The registered descriptors: selection reads the same offered events and roles as authoring and capture.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
             List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
-    private final ReviewGate gate = new ReviewGate(practices, items, new JsonMapper());
+    private final ReviewGate gate = new ReviewGate(practices, items, new JsonMapper(), ReviewSwitchFixtures.on());
     private final Workspace workspace = workspace();
 
     @ParameterizedTest

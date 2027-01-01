@@ -153,12 +153,16 @@ AS $function$
           SELECT 'workspace', id, workspace_id, base_url FROM public.workspace_llm_connection) AS c
 $function$;
 
--- Whether each workspace sends feedback or has paused it. The row-level security of the table hides its rows from the reader.
-CREATE OR REPLACE FUNCTION diagnosis.feedback_sending()
-    RETURNS TABLE (workspace_id bigint, delivery_status text, pause_count bigint)
+-- Whether Hephaestus may speak in each workspace, without the switches of its connections. The row-level security of the
+-- tables hides their rows from the reader. A level without a row is on.
+CREATE OR REPLACE FUNCTION diagnosis.mentoring_switches()
+    RETURNS TABLE (workspace_id bigint, organization_on boolean, shared boolean, private boolean)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT s.workspace_id, s.delivery_status::text, s.pause_count FROM public.feedback_settings AS s
+    SELECT w.id, coalesce(o.enabled, true), coalesce(s.shared_enabled, true), coalesce(s.private_enabled, true)
+    FROM public.workspace AS w
+    LEFT JOIN public.mentoring_organization AS o ON o.organization_id = w.organization_id
+    LEFT JOIN public.mentoring_settings AS s ON s.workspace_id = w.id
 $function$;
 
 -- Only the version that the reader could see on the workspace before the move.
@@ -175,11 +179,11 @@ ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_occasions() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.mentoring_switches() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_llm_calls(timestamptz),
     diagnosis.review_occasions(),
-    diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
+    diagnosis.model_connection_hosts(), diagnosis.mentoring_switches(), diagnosis.review_settings() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -313,7 +317,7 @@ BEGIN
           AND p.oid NOT IN ('diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_occasions()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,
-                            'diagnosis.feedback_sending()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)
+                            'diagnosis.mentoring_switches()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_function_privilege(reader, p.oid, 'EXECUTE')

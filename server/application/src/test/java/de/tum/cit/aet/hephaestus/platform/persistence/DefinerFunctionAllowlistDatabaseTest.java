@@ -84,7 +84,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.delete_practice_workflows(p_workspace bigint)",
             "public.take_sessions(rule text, subject_id bigint, other_id bigint)",
             "public.workspace_feedback_defaults(p_workspace bigint)",
-            "public.workspace_feedback_sending(p_workspace bigint)",
+            "public.mentoring_switches(p_workspace bigint, p_connection bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
             "public.llm_organization_totals(p_month date)",
             "public.llm_workspace_budgets(p_workspace bigint, lock_purse text)",

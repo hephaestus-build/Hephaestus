@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -538,7 +539,8 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
                 mock(RunModelStarts.class),
                 mock(RunModelBudgets.class),
                 new SimpleMeterRegistry(),
-                EmergencyStops.off());
+                EmergencyStops.off(),
+                MentoringSwitchFixtures.allOn());
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
     }

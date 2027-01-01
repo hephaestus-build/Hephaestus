@@ -10,6 +10,8 @@ public enum AiRefusalReason {
     CHOICE_REQUIRED,
     /** An instance admin stopped the work of the whole instance. */
     PAUSED,
+    /** An admin turned private conversations off, for the workspace or for the organization. */
+    OFF,
     /** No ready model serves the member. */
     UNAVAILABLE
 }

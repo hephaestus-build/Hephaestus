@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -179,7 +179,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 null);
         long workspace = review.getWorkspaceId();
         inARepository(workspace, review.getItemId());
-        FeedbackSettingsFixtures.pause(workspace);
+        MentoringSwitchFixtures.turnSharedOff(workspace);
         var kept = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
         assertThat(kept)
                 .as("a setting that is not about the review ends nothing")

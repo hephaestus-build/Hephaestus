@@ -145,7 +145,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @EnumSource(ConversationRefusal.class)
     void shouldRenderMemberRefusalWithoutInvitation(ConversationRefusal refusal) {
         linked();
-        when(conversationAdmission.refusal(7L, 314L)).thenReturn(Optional.of(refusal));
+        when(conversationAdmission.refusal(eq(7L), eq(314L), any())).thenReturn(Optional.of(refusal));
 
         String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
 
@@ -164,6 +164,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
                             case PAUSED -> "Paused by an instance admin";
                             case NO_AI -> "Off for you";
                             case CHOICE_REQUIRED -> "Choose your AI";
+                            case OFF -> "Turned off by an admin";
                             case UNAVAILABLE -> "Unavailable for your AI choice";
                         });
     }
@@ -171,7 +172,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @Test
     void shouldRestoreInvitationWhenMemberBecomesEligible() {
         linked();
-        when(conversationAdmission.refusal(7L, 314L))
+        when(conversationAdmission.refusal(eq(7L), eq(314L), any()))
                 .thenReturn(Optional.of(ConversationRefusal.NO_AI))
                 .thenReturn(Optional.empty());
 
@@ -190,7 +191,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     void shouldNotPublishInvitationWhenMemberReadinessFails() {
         when(teams.findActive(7L)).thenReturn(Optional.of(ConnectionFixtures.messageTeam("T1", null)));
         linked();
-        when(conversationAdmission.refusal(7L, 314L)).thenThrow(new IllegalStateException("Admission unavailable"));
+        when(conversationAdmission.refusal(eq(7L), eq(314L), any()))
+                .thenThrow(new IllegalStateException("Admission unavailable"));
 
         assertThatThrownBy(() -> service.onHomeOpened(7L, "T1", "U1")).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(messageService);
@@ -218,7 +220,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         // The erasure commits after the account read, so only the name read comes back empty.
         when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.of(314L));
         when(identityResolver.displayName(314L)).thenReturn(Optional.empty());
-        when(conversationAdmission.refusal(7L, 314L)).thenReturn(Optional.of(ConversationRefusal.PERSON_ERASED));
+        when(conversationAdmission.refusal(eq(7L), eq(314L), any()))
+                .thenReturn(Optional.of(ConversationRefusal.PERSON_ERASED));
 
         String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
 

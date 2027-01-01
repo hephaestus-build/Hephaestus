@@ -162,12 +162,8 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                         after.plus(IDLE_LAPSE).plusSeconds(1));
         assertThat(grantColumn(grant, "last_used_at")).isNotNull();
 
-        JsonNode settings = structured(call(tokens.accessToken(), tool("get_feedback_settings", Map.of())));
-        structured(call(
-                tokens.accessToken(),
-                tool(
-                        "set_feedback_delivery",
-                        Map.of("etag", settings.path("etag").asString(), "deliveryStatus", "PAUSED"))));
+        structured(call(tokens.accessToken(), tool("get_mentoring_settings", Map.of())));
+        structured(call(tokens.accessToken(), tool("update_mentoring_settings", Map.of("sharedConversations", false))));
 
         // The audit row of the write names the grant, and the grant says that a passkey confirmed it.
         assertThat(jdbc.queryForObject(
@@ -335,9 +331,8 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         JsonNode refused = call(tokens.accessToken(), GET_REVIEW_SETTINGS);
         assertThat(refused.path("isError").asBoolean()).isTrue();
         assertThat(text(refused)).contains("passkey");
-        JsonNode write = call(
-                tokens.accessToken(),
-                tool("set_feedback_delivery", Map.of("etag", "\"any\"", "deliveryStatus", "PAUSED")));
+        JsonNode write =
+                call(tokens.accessToken(), tool("update_mentoring_settings", Map.of("sharedConversations", false)));
         assertThat(write.path("isError").asBoolean()).isTrue();
         assertThat(text(write)).contains("passkey");
         // A refused call is not a use: the console must not show a refused client as busy.
@@ -474,12 +469,8 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         McpAuthorizationFlow.Tokens tokens = connect(passkeyCookie(Instant.now()));
         UUID grant = grantOf(tokens);
 
-        JsonNode settings = structured(call(tokens.accessToken(), tool("get_feedback_settings", Map.of())));
-        structured(call(
-                tokens.accessToken(),
-                tool(
-                        "set_feedback_delivery",
-                        Map.of("etag", settings.path("etag").asString(), "deliveryStatus", "PAUSED"))));
+        structured(call(tokens.accessToken(), tool("get_mentoring_settings", Map.of())));
+        structured(call(tokens.accessToken(), tool("update_mentoring_settings", Map.of("sharedConversations", false))));
 
         McpAuthorizationFlow.Tokens refreshed = flow.tokens(flow.token(flow.refreshForm(tokens.refreshToken())));
         assertThat(grantColumn(grant, "status")).isEqualTo("ACTIVE");

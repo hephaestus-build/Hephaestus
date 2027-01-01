@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.Store
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentActions;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
@@ -525,7 +527,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long workspaceId = workspace();
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveServerId(anyString(), anyString())).thenReturn(1L);
-        var notices = new SlackNoticeActions(actions, revisions, mapper, providers);
+        var notices = new SlackNoticeActions(
+                actions, revisions, mapper, providers, mock(MessageTeams.class), MentoringSwitchFixtures.allOn());
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 

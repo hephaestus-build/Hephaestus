@@ -54,7 +54,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -375,7 +374,6 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", true, null));
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
-        opening.allowActions(Set.of(Integration.Operation.COMMENT, Integration.Operation.REPLY));
         fixtureSql.first().bind().run(() -> lifecycle.bindApp(opening));
         var connection = fixtureSql
                 .first()

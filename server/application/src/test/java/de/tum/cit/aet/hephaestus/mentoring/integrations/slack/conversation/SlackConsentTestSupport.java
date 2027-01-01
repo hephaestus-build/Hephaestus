@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -27,7 +28,8 @@ public final class SlackConsentTestSupport {
                         workspaces,
                         EgressGuards.open(),
                         mock(SlackReplyRemoval.class),
-                        activation)
+                        activation,
+                        MentoringSwitchFixtures.allOn())
                 .adapter(SlackMessageAdapter.CONSENT);
     }
 }

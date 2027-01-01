@@ -48,8 +48,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Conformance of the MCP authorization server, one test per rule, written from the specifications: OAuth
@@ -567,23 +565,18 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     void shouldCompareCurrentPermissionsAndKeepTheOldConnectionAfterRefusalOrApproval() {
         var original = flow.connect(cookie, slug);
         String read = """
-                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_feedback_settings","arguments":{}}}
+                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_mentoring_settings","arguments":{}}}
                 """;
-        var settings = flow.callTool(original.accessToken(), slug, read)
+        flow.callTool(original.accessToken(), slug, read)
                 .expectStatus()
                 .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody();
-        String etag = Objects.requireNonNull(settings)
-                .path("result")
-                .path("structuredContent")
-                .path("etag")
-                .asString();
+                .expectBody()
+                .jsonPath("$.result.structuredContent.sharedConversations")
+                .isEqualTo(true);
         String change = """
-                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_feedback_delivery",
-                    "arguments":{"deliveryStatus":"PAUSED","etag":%s}}}
-                """.formatted(JsonMapper.builder().build().writeValueAsString(etag));
+                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_mentoring_settings",
+                    "arguments":{"sharedConversations":false}}}
+                """;
         flow.callTool(original.accessToken(), slug, change)
                 .expectStatus()
                 .isForbidden()
@@ -622,8 +615,8 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.result.structuredContent.deliveryStatus")
-                .isEqualTo("PAUSED");
+                .jsonPath("$.result.structuredContent.sharedConversations")
+                .isEqualTo(false);
         flow.callTool(original.accessToken(), slug, change).expectStatus().isForbidden();
         var renewed = flow.tokens(flow.token(flow.refreshForm(original.refreshToken())));
         assertThat(renewed.scope()).isEqualTo("practices:read");

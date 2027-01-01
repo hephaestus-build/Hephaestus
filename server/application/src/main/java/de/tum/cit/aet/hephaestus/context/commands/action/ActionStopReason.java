@@ -21,6 +21,16 @@ public enum ActionStopReason {
     WORKSPACE_INACTIVE,
     /** Silent mode held it back, also when silent mode went off before the action was due. */
     SILENCED,
+    /** Mentoring is off for the organization. */
+    OFF_FOR_ORGANIZATION,
+    /** The workspace has turned off conversations of this kind. */
+    OFF_FOR_WORKSPACE,
+    /** The connection does not allow conversations of this kind. */
+    OFF_FOR_CONNECTION,
+    /** Reviews are off for the organization, and the message carries a Finding. */
+    REVIEWS_OFF,
+    /** A switch that the message obeys was off at some time after the decision. Turning it on again releases nothing. */
+    OFF_MEANWHILE,
     /** Every attempt failed before a write could start. */
     ATTEMPTS_EXHAUSTED,
     /** It was no longer timely before an attempt started, or before an attempt that lost its lease wrote anything. */
@@ -48,6 +58,11 @@ public enum ActionStopReason {
                     SUPERSEDED,
                     WORKSPACE_INACTIVE,
                     SILENCED,
+                    OFF_FOR_ORGANIZATION,
+                    OFF_FOR_WORKSPACE,
+                    OFF_FOR_CONNECTION,
+                    REVIEWS_OFF,
+                    OFF_MEANWHILE,
                     ATTEMPTS_EXHAUSTED,
                     EXPIRED,
                     RESTORE_HELD,

@@ -25,12 +25,15 @@ import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys.SlackPaylo
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackOnboardingService;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -43,6 +46,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,21 +70,24 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     private MessageTeams connections;
 
     private final StaticListableBeanFactory beans = new StaticListableBeanFactory();
+    private final MentoringPermission permission = MentoringSwitchFixtures.allOn();
+    private SlackMessageContent content;
     private SlackMessageAdapter adapter;
 
     @BeforeEach
     void setUp() {
         beans.addBean("slack", client);
-        adapter = new SlackMessageContent(
-                        new SlackNoticeContent(connections, beans.getBeanProvider(SlackOnboardingService.class)),
-                        beans.getBeanProvider(SlackMessageService.class),
-                        mock(SlackReplyRemovals.class),
-                        mapper,
-                        workspaces,
-                        EgressGuards.open(),
-                        mock(SlackReplyRemoval.class),
-                        mock(SlackChannelActivation.class))
-                .adapter(SlackMessageAdapter.NOTICE);
+        content = new SlackMessageContent(
+                new SlackNoticeContent(connections, beans.getBeanProvider(SlackOnboardingService.class)),
+                beans.getBeanProvider(SlackMessageService.class),
+                mock(SlackReplyRemovals.class),
+                mapper,
+                workspaces,
+                EgressGuards.open(),
+                mock(SlackReplyRemoval.class),
+                mock(SlackChannelActivation.class),
+                permission);
+        adapter = content.adapter(SlackMessageAdapter.NOTICE);
     }
 
     private void connected() {
@@ -129,6 +136,36 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 new PersonIdentity(7L, "U1", "T1"));
+    }
+
+    @Test
+    void shouldHoldBackANoticeWhilePrivateConversationsAreOffAndAfterTheyWere() {
+        var notice = new SlackNotice(CHANNEL, null, "100.1", "Not available", false);
+        when(permission.hold(new SendPermission.Message(WORKSPACE, 5L, true, false)))
+                .thenReturn(new SendPermission.Answer(null, 2))
+                .thenReturn(new SendPermission.Answer(ActionStopReason.OFF_FOR_CONNECTION, 2))
+                .thenReturn(new SendPermission.Answer(null, 3))
+                .thenReturn(new SendPermission.Answer(null, 3));
+
+        var decided = notice.permitted(new SlackNotice.Permit(5L, 2L));
+        assertThat(off(decided)).isNull();
+        assertThat(off(decided)).isEqualTo(ActionStopReason.OFF_FOR_CONNECTION);
+        assertThat(off(decided)).as("on again").isEqualTo(ActionStopReason.OFF_MEANWHILE);
+        assertThat(off(notice.permitted(new SlackNotice.Permit(5L, null))))
+                .as("decided while off")
+                .isEqualTo(ActionStopReason.OFF_MEANWHILE);
+    }
+
+    @Test
+    void shouldSendTheReplyThatPointsToHumanHelpWhateverTheSwitchesSay() {
+        when(permission.hold(any())).thenReturn(new SendPermission.Answer(ActionStopReason.OFF_FOR_ORGANIZATION, 1));
+
+        assertThat(off(new SlackNotice(CHANNEL, null, "100.1", "Help", false).sentAlways()))
+                .isNull();
+    }
+
+    private @Nullable ActionStopReason off(SlackNotice notice) {
+        return content.switchedOff(SlackMessageAdapter.NOTICE, WORKSPACE, mapper.valueToTree(notice));
     }
 
     @Test

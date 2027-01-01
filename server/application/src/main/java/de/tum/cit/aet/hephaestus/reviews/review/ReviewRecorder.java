@@ -90,7 +90,7 @@ class ReviewRecorder {
                 .questionSources(question == null ? null : json.valueToTree(question.sources()))
                 .requestKey(request.requestKey())
                 .requestDigest(request.requestDigest())
-                .rolloutRevision(sending.of(request.workspaceId()).pauses())
+                .rolloutRevision(sending.of(request.workspaceId()).timesOff())
                 .orderedAt(ordered)
                 .createdAt(now)
                 .checks(plan.checks())

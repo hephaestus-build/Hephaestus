@@ -1,5 +1,5 @@
 /**
- * Off means silent: after an owner turned feedback off or paused the workspace, GitLab gets no comment, also when the
+ * Off means silent: after an owner turned shared conversations off or paused the workspace, GitLab gets no comment, also when the
  * send had already begun.
  */
 import { strict as assert } from "node:assert";
@@ -12,10 +12,10 @@ import { nextTryIsNow } from "./state.ts";
 
 void test("off means silent", async () => {
 	const [off, paused, running] = await Promise.all([readyToSend(), readyToSend(), readyToSend()]);
-	const settings = `${off.place}/feedback-settings`;
+	const settings = `${off.place}/mentoring-settings`;
 	await Promise.all([off, paused].map(send));
 
-	await off.owner.change(settings, { deliveryStatus: "PAUSED" });
+	await off.owner.json("PATCH", settings, { sharedConversations: false });
 	await paused.owner.json("PATCH", `${paused.place}/status`, { status: "SUSPENDED" });
 	await Promise.all([release(off.project), release(paused.project)]);
 
@@ -25,7 +25,7 @@ void test("off means silent", async () => {
 		return now === "SAYING" ? undefined : now;
 	});
 	assert.equal(ended, "STOPPED");
-	await off.owner.change(settings, { deliveryStatus: "ACTIVE" });
+	await off.owner.json("PATCH", settings, { sharedConversations: true });
 
 	// Its send starts last. When its comment arrives, the others have had their time, also the comment of the workspace that is on again.
 	await begin(running);

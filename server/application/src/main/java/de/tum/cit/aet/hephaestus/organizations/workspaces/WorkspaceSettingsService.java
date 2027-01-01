@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceReviews;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -11,12 +10,11 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class WorkspaceSettingsService implements WorkspaceReviews {
+public class WorkspaceSettingsService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSettingsService.class);
 
@@ -41,14 +39,6 @@ public class WorkspaceSettingsService implements WorkspaceReviews {
                 new WorkspaceAuditSnapshots.PasskeyPolicySnapshot(required)));
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void enableReviews(long workspaceId) {
-        var workspace = requireWorkspaceForUpdate(workspaceId);
-        if (!workspace.getFeatures().getPracticesEnabled())
-            apply(workspaceId, workspace, new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null));
-    }
-
     /**
      * Turn practice reviews and their triggers on or off.
      * Null fields in the request DTO are ignored (PATCH semantics).
@@ -59,10 +49,7 @@ public class WorkspaceSettingsService implements WorkspaceReviews {
      */
     @Transactional
     public Workspace updateFeatures(Long workspaceId, UpdateWorkspaceFeaturesRequestDTO request) {
-        return apply(workspaceId, requireWorkspaceForUpdate(workspaceId), request);
-    }
-
-    private Workspace apply(long workspaceId, Workspace workspace, UpdateWorkspaceFeaturesRequestDTO request) {
+        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
         var before = WorkspaceAuditSnapshots.FeaturesSnapshot.of(workspace.getFeatures());
         workspace.getFeatures().applyPatch(request);
         configAudit.record(ConfigAuditEntry.updated(

@@ -57,8 +57,9 @@ public enum ReviewStopReason {
      */
     AUTHORITY_CHANGED,
     /**
-     * An admin turned practices off while the review ran. The work does not count as reviewed: its unmeasured practices
-     * are carried as {@link #NOT_RUN}, so once practices are on again, its next occasion or a request measures them.
+     * An admin turned Reviews off while the review waited or ran. It is deliberate: its unmeasured practices keep this
+     * reason, and nothing carries them when Reviews are on again. The review does not count for the waiting time of a
+     * request.
      */
     PRACTICES_DISABLED,
     /**

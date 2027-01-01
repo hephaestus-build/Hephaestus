@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
@@ -202,7 +202,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         String challenge = flow.callTool(
                         readToken,
                         workspace.getWorkspaceSlug(),
-                        request("set_feedback_delivery", Map.of("etag", "\"any\"", "deliveryStatus", "PAUSED")))
+                        request("update_mentoring_settings", Map.of("sharedConversations", false)))
                 .expectStatus()
                 .isForbidden()
                 .returnResult(Void.class)
@@ -213,7 +213,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .contains("error=\"insufficient_scope\"")
                 .contains("scope=\"practices:write\"")
                 .contains("resource_metadata=");
-        assertThat(FeedbackSettingsFixtures.deliveryStatus(workspace.getId())).isNotEqualTo("PAUSED");
+        assertThat(MentoringSwitchFixtures.shared(workspace.getId())).isTrue();
         assertThat(call(readToken, "get_review_settings", Map.of())
                         .path("isError")
                         .asBoolean())
@@ -236,9 +236,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(toolNames(writeToken))
                 .as("a client that only reads still finds the tools that it can ask for")
-                .contains("get_review_settings", "set_feedback_delivery", GET);
+                .contains("get_review_settings", "update_mentoring_settings", GET);
         structured(call(writeToken, "get_review_settings", Map.of()));
-        String change = request("set_feedback_delivery", Map.of("etag", "\"stale\"", "deliveryStatus", "PAUSED"));
+        String change = request("update_mentoring_settings", Map.of("sharedConversations", false));
         flow.callTool(writeToken, workspace.getWorkspaceSlug(), change)
                 .expectStatus()
                 .isEqualTo(changes ? HttpStatus.OK : HttpStatus.FORBIDDEN)
@@ -298,7 +298,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldAskForTheWriteScopeWhenTheBodyIsNotValidUtf8() {
         String readToken = flow.connect(cookie, workspace.getWorkspaceSlug()).accessToken();
-        byte[] text = request("set_feedback_delivery", Map.of("etag", "\"MALFORMED\"", "deliveryStatus", "PAUSED"))
+        byte[] text = request("update_mentoring_settings", Map.of("sharedConversations", false, "note", "MALFORMED"))
                 .getBytes(StandardCharsets.UTF_8);
         String marker = "MALFORMED";
         int at = new String(text, StandardCharsets.UTF_8).indexOf(marker);
@@ -311,7 +311,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
-        assertThat(FeedbackSettingsFixtures.deliveryStatus(workspace.getId())).isNotEqualTo("PAUSED");
+        assertThat(MentoringSwitchFixtures.shared(workspace.getId())).isTrue();
     }
 
     private JsonNode createAndActivate(Map<String, Object> input) {
@@ -1988,25 +1988,17 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldPauseAndResumeFeedbackAndChangeTheScopeWithTheCurrentEtag() {
-        JsonNode settings = structured(call(writeToken, "get_feedback_settings", Map.of()));
-
-        JsonNode paused = structured(call(
-                writeToken,
-                "set_feedback_delivery",
-                Map.of("etag", settings.path("etag").asString(), "deliveryStatus", "PAUSED")));
-        assertThat(paused.path("deliveryStatus").asString()).isEqualTo("PAUSED");
-        JsonNode stale = call(
-                writeToken,
-                "set_feedback_delivery",
-                Map.of("etag", settings.path("etag").asString(), "deliveryStatus", "ACTIVE"));
-        assertThat(stale.path("isError").asBoolean()).isTrue();
-        assertThat(FeedbackSettingsFixtures.deliveryStatus(workspace.getId())).isEqualTo("PAUSED");
-        JsonNode resumed = structured(call(
-                writeToken,
-                "set_feedback_delivery",
-                Map.of("etag", paused.path("etag").asString(), "deliveryStatus", "ACTIVE")));
-        assertThat(resumed.path("deliveryStatus").asString()).isEqualTo("ACTIVE");
+    void shouldTurnSharedConversationsOffAndOnAndChangeTheScopeWithTheCurrentEtag() {
+        JsonNode off = structured(call(writeToken, "update_mentoring_settings", Map.of("sharedConversations", false)));
+        assertThat(off.path("sharedConversations").asBoolean()).isFalse();
+        assertThat(off.path("privateConversations").asBoolean())
+                .as("a switch that the call leaves out")
+                .isTrue();
+        assertThat(MentoringSwitchFixtures.shared(workspace.getId())).isFalse();
+        assertThat(structured(call(writeToken, "get_mentoring_settings", Map.of())))
+                .isEqualTo(off);
+        JsonNode on = structured(call(writeToken, "update_mentoring_settings", Map.of("sharedConversations", true)));
+        assertThat(on.path("sharedConversations").asBoolean()).isTrue();
 
         // A scope takes only a member who has an account at a connected server.
         WorkFixtures.registerServer(
@@ -2047,8 +2039,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(settingsHistory())
                 .containsExactly(
-                        "UPDATED deliveryStatus,revision",
-                        "UPDATED deliveryStatus",
                         "UPDATED reviewScope.accountIds,reviewScope.personMode",
                         "UPDATED reviewScope.accountIds,reviewScope.personMode");
     }

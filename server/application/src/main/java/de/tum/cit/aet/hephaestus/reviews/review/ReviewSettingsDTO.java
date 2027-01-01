@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -23,7 +24,14 @@ public record ReviewSettingsDTO(
         @Schema(
                 description =
                         "Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID")
-        Map<String, List<String>> generatedPaths) {
+        Map<String, List<String>> generatedPaths,
+
+        @Schema(
+                requiredMode = RequiredMode.REQUIRED,
+                description =
+                        "Whether Reviews are off for the whole organization. The settings of the workspace then have"
+                                + " no effect, and they stay as they are")
+        boolean offForOrganization) {
     public ReviewSettingsDTO {
         generatedPaths = generatedPaths.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, e -> List.copyOf(e.getValue())));

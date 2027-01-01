@@ -36,7 +36,6 @@ feedback_plan_ended_session
 feedback_plan_problem
 feedback_preference
 feedback_response
-feedback_settings
 figma.file
 figma.file_access
 figma.member_grant
@@ -96,10 +95,13 @@ item_relation
 learning_goal
 llm_model_workspace_grant
 mcp_client_grant
+mentoring_connection
+mentoring_organization
 mentoring_plan
 mentoring_plan_person
 mentoring_plan_person_milestone
 mentoring_plan_version
+mentoring_settings
 notice
 notification_subscription
 oauth_state_nonce
@@ -145,6 +147,7 @@ review_item_copied_identity
 review_occasion
 review_person
 review_practice
+review_organization
 review_schedule
 review_scope_repository
 review_settings

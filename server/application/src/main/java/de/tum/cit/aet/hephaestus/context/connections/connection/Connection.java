@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Encry
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.AccessToken;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.Question;
@@ -242,18 +241,6 @@ public class Connection {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private @Nullable Instant updatedAt;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "allowed_actions", columnDefinition = "jsonb", nullable = false)
-    private Set<Operation> allowedActions = Set.of();
-
-    public Set<Operation> getAllowedActions() {
-        return Set.copyOf(allowedActions);
-    }
-
-    public void allowActions(Set<Operation> actions) {
-        allowedActions = Set.copyOf(actions);
-    }
 
     /**
      * A primitive, so that the repository takes a connection without an ID as new and stores this object. It would merge

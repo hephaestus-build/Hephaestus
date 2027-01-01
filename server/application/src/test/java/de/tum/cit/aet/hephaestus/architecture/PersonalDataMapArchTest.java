@@ -176,8 +176,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workflow_version",
             // Version pointers, the revision and conversion refusal codes keyed by version.
             "workflow_head",
-            // Whether a workspace sends feedback, and how often it was paused, with no person.
-            "feedback_settings",
+            // The switches of Mentoring and Reviews, and how often each was turned off, with no person.
+            "mentoring_organization",
+            "mentoring_settings",
+            "mentoring_connection",
+            "review_organization",
             // Scope modes and version only. The selections stay on memberships and repository targets.
             "review_settings",
             "review_scope_repository",

@@ -264,10 +264,12 @@ try {
 	}
 	const restoredPolicy = sql(
 		target,
-		`SELECT delivery_status || ':' || pause_count || ':' || practice_review_event_enabled || ':' || practice_review_request_enabled || ':' || ${conversationBindingsEnabled} FROM workspace JOIN feedback_settings ON workspace_id = workspace.id WHERE slug = 'restore-probe'`,
+		`SELECT mentoring_organization.enabled || ':' || mentoring_organization.off_count || ':' || review_organization.enabled || ':' || review_organization.off_count || ':' || practice_review_event_enabled || ':' || practice_review_request_enabled || ':' || ${conversationBindingsEnabled} FROM workspace JOIN mentoring_organization USING (organization_id) JOIN review_organization USING (organization_id) WHERE slug = 'restore-probe'`,
 	);
-	if (restoredPolicy !== "PAUSED:1:false:false:false") {
-		throw new Error(`restored workspace did not pause all feedback paths: ${restoredPolicy}`);
+	if (restoredPolicy !== "false:1:false:1:false:false:false") {
+		throw new Error(
+			`restored organization did not turn off Mentoring and Reviews: ${restoredPolicy}`,
+		);
 	}
 	applyFile("restore-close-public-pages.sql");
 	if (sql(target, publicPagesClosed) !== "t") {
@@ -283,10 +285,10 @@ try {
 	}
 
 	migrate(targetPort, credentials.DATABASE_OWNER_PASSWORD);
-	const pause =
-		"SELECT delivery_status || ':' || pause_count FROM feedback_settings JOIN workspace ON id = workspace_id WHERE slug = 'restore-probe'";
-	if (sql(target, pause) !== "PAUSED:2") {
-		throw new Error("the migration did not keep the pause of the lockdown");
+	const switches =
+		"SELECT m.enabled || ':' || m.off_count || ':' || r.enabled || ':' || r.off_count FROM organization o JOIN mentoring_organization m ON m.organization_id = o.id JOIN review_organization r ON r.organization_id = o.id WHERE host = 'restore-probe.example.org'";
+	if (sql(target, switches) !== "false:2:false:2") {
+		throw new Error("the migration did not keep the switches of the lockdown");
 	}
 	const silent =
 		"SELECT engaged || ':' || reason FROM silent_mode JOIN organization ON organization.id = organization_id WHERE host = 'restore-probe.example.org'";

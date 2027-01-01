@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
@@ -46,9 +48,19 @@ public class ConversationAdmission {
     private final RunModelBudgets budgets;
     private final MeterRegistry meters;
     private final EmergencyStop stop;
+    private final MentoringPermission permission;
 
     /** Why Hephaestus declines the account, for a caller that must answer before it stores anything. */
     public Optional<ConversationRefusal> refusal(long workspaceId, long accountId) {
+        return refusal(workspaceId, accountId, null);
+    }
+
+    /** @param connectionId the connection of the direct messages, or null for the app */
+    public Optional<ConversationRefusal> refusal(long workspaceId, long accountId, @Nullable Long connectionId) {
+        if (connectionId != null
+                && permission
+                        .off(workspaceId, connectionId, Conversations.PRIVATE)
+                        .isPresent()) return Optional.of(ConversationRefusal.OFF);
         try {
             route(workspaceId, accountId);
             return Optional.empty();
@@ -95,6 +107,8 @@ public class ConversationAdmission {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
         if (stop.isOn()) throw new ConversationRefusedException(ConversationRefusal.PAUSED);
+        if (permission.off(workspaceId, null, Conversations.PRIVATE).isPresent())
+            throw new ConversationRefusedException(ConversationRefusal.OFF);
         if (!runtime.isPresent()) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)
                 .orElseThrow(() -> new ConversationRefusedException(refusalWithoutModel(workspaceId, accountId)));

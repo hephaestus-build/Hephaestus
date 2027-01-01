@@ -34,6 +34,7 @@ public class ReviewGate {
     private final ReviewPracticeQueries practices;
     private final ItemDescriptorRegistry items;
     private final JsonMapper json;
+    private final ReviewPermission permission;
 
     /**
      * The practices that run on this review. An event review runs those that the joined occasions select, and those
@@ -106,7 +107,7 @@ public class ReviewGate {
         if (!workspace.active())
             return Optional.of(
                     new GateDecision.Skip(ReviewRefusal.WORKSPACE_INACTIVE, ReviewRequestReason.WORKSPACE_INACTIVE));
-        if (!Boolean.TRUE.equals(workspace.features().practicesEnabled()))
+        if (!permission.enabled() || !Boolean.TRUE.equals(workspace.features().practicesEnabled()))
             return Optional.of(
                     new GateDecision.Skip(ReviewRefusal.PRACTICES_DISABLED, ReviewRequestReason.PRACTICES_DISABLED));
         boolean enabled = Boolean.TRUE.equals(

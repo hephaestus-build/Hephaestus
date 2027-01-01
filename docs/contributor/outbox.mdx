@@ -255,10 +255,10 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 |---|---|
 | `FILE_ISSUE` that files a report | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
 | `FILE_ISSUE` that publishes a report | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
-| `INTEGRATION` | the owner of the decision still wants it (`Authority.hold`) and the connection still allows the action |
+| `INTEGRATION` | the owner of the decision still wants it (`Authority.hold`), and the switches of Mentoring and Reviews have been on since the decision (`SendPermission.hold`). The correction or removal of an own message needs no switch. |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
-| `SLACK_NOTICE` | Silent Mode is off |
+| `SLACK_NOTICE` | Silent Mode is off, and private conversations have been on since the decision (`SendPermission.hold`) |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `SLACK_REMOVE`, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
 

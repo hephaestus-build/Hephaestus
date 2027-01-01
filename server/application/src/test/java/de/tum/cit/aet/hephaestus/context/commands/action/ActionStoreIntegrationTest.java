@@ -413,9 +413,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         String key = "integration:" + id;
         jdbc.update("""
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload, action_source,
                   max_attempts, attempts, lease_epoch, leased_until, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (?, ?, 'INTEGRATION', ?, ?, ?, 'EXECUTING', '{}', 3, 1, 1, now() + interval '1 minute', now(), now(),
+                VALUES (?, ?, 'INTEGRATION', ?, ?, ?, 'EXECUTING', '{}', '{"source":{"undo":true}}', 3, 1, 1, now() + interval '1 minute', now(), now(),
                   now(), 'PRESENT', 'NOTHING')
                 """, id, workspace, key, key, key);
         try {

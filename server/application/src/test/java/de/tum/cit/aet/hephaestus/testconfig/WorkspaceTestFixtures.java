@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelectio
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -37,7 +36,7 @@ public final class WorkspaceTestFixtures {
 
     private WorkspaceTestFixtures() {}
 
-    /** A direct save skips the event that gives a new workspace its three settings rows and its two budgets. */
+    /** A direct save skips the event that gives a new workspace its two settings rows and its two budgets. */
     public static Workspace saveWithSettings(WorkspaceRepository workspaces, FixtureSql fixture, Workspace workspace) {
         return fixture.read(jdbc -> saveWithSettingsInTransaction(workspaces, jdbc, workspace));
     }
@@ -52,7 +51,6 @@ public final class WorkspaceTestFixtures {
 
     public static void insertSettings(JdbcTemplate jdbc, long workspaceId) {
         PracticeSettingsFixtures.row(jdbc, workspaceId);
-        FeedbackSettingsFixtures.row(jdbc, workspaceId);
         ReviewSettingsFixtures.row(jdbc, workspaceId);
     }
 

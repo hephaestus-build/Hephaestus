@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -94,7 +93,6 @@ class FigmaCourseTest {
                 FigmaApi.ORIGIN,
                 "writer",
                 new ConnectionVersion(1, 1),
-                Set.of(),
                 Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", expires)));
         return new ConnectionClient(receiver, transport, FigmaApi.READS);
     }

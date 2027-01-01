@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckMarkService;
@@ -78,7 +78,7 @@ class CheckMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest {
         // since the review.
         jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace.getId());
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
-        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
+        MentoringSwitchFixtures.sharedTimesOff(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var check = negativeCheck();

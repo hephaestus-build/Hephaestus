@@ -18,5 +18,11 @@ public enum Unanswered {
     /** The message is an insult. */
     INSULT,
     /** The tool gave no answer for so long that Hephaestus stopped trying to read the message. */
-    TOOL_UNREACHABLE
+    TOOL_UNREACHABLE,
+    /** Mentoring is off for the organization. */
+    OFF_FOR_ORGANIZATION,
+    /** The workspace has turned off conversations of this kind. */
+    OFF_FOR_WORKSPACE,
+    /** The connection does not allow conversations of this kind. */
+    OFF_FOR_CONNECTION
 }

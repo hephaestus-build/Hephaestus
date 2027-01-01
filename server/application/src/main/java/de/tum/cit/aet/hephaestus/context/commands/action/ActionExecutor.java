@@ -371,7 +371,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     private ActionResult attempt(ActionStore.Claim claim, ActionAdapter adapter) {
         var fenced = new AtomicBoolean();
-        var withdrawn = new AtomicBoolean();
+        var withdrawn = new AtomicReference<@Nullable ActionStopReason>();
         var refusal = new AtomicReference<@Nullable ActionResult>();
         var payload = mapper.readTree(claim.payload());
         var attempt = new ActionAttempt(
@@ -391,8 +391,14 @@ public class ActionExecutor implements SmartLifecycle {
                         boolean begun = store.beginWrite(
                                 claim,
                                 WRITE_MARGIN,
-                                () -> adapter.sourceIsCurrent(
-                                        claim.workspaceId(), payload, claim.writeStarted() || fenced.get()),
+                                () -> {
+                                    boolean started = claim.writeStarted() || fenced.get();
+                                    withdrawn.set(
+                                            adapter.sourceIsCurrent(claim.workspaceId(), payload, started)
+                                                    ? adapter.switchedOff(claim.workspaceId(), payload, started)
+                                                    : ActionStopReason.WITHDRAWN);
+                                    return withdrawn.get() == null;
+                                },
                                 () -> {
                                     refusal.set(stopped(claim, adapter, payload, false));
                                     return refusal.get() == null && additionalProof.getAsBoolean();
@@ -400,7 +406,8 @@ public class ActionExecutor implements SmartLifecycle {
                         if (begun) fenced.set(true);
                         return begun;
                     } catch (ActionStore.SourceWithdrawn refused) {
-                        withdrawn.set(true);
+                        // The content owner can also have taken it back.
+                        withdrawn.compareAndSet(null, ActionStopReason.WITHDRAWN);
                         return false;
                     }
                 },
@@ -439,7 +446,8 @@ public class ActionExecutor implements SmartLifecycle {
             if (stopped != null) result = stopped;
         }
         // The adapter sees only a refused fence, whatever it returns for that.
-        if (withdrawn.get()) result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        var reason = withdrawn.get();
+        if (reason != null) result = new ActionResult.Cancelled(reason);
         if (evaluation != null) {
             String providerObjectId = result instanceof ActionResult.Done done ? done.providerObjectId() : null;
             evaluation.record(new EvaluationObservations.DeliveryAttempt(

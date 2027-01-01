@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput.Re
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectReplies;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
@@ -90,7 +89,7 @@ class SlackClientTest extends BaseUnitTest {
         calls = clientOf(LocalSlack.configOf(api.url("/").toString()));
     }
 
-    private Requests.ConnectionClient connection(Set<Operation> allowed) {
+    private Requests.ConnectionClient connection() {
         var receiver = new Requests.Receiver(7, 42);
         var grant = new MessageGrant(7, 42, "T1", 3, ConnectionPurpose.WORK, "UBOT");
         when(grants.findWithBot(7, 42, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(grant));
@@ -102,14 +101,13 @@ class SlackClientTest extends BaseUnitTest {
                         URI.create("https://slack.com"),
                         "T1",
                         new ConnectionVersion(3, 1),
-                        allowed,
                         Optional.empty());
         return new Requests.ConnectionClient(receiver, transport, SlackRequests.READS);
     }
 
     @Test
     void shouldStartOnlyAtThePermittedMemberAndRequireADirectChannelReceipt() throws Exception {
-        var client = connection(Set.of());
+        var client = connection();
         var dispatcher = new ActionDispatcher(
                 new SlackReplies(mock(SlackAccess.class), mock(SlackThreadRepository.class), workspace -> Set.of())
                         .declarations(),
@@ -152,7 +150,7 @@ class SlackClientTest extends BaseUnitTest {
 
     @Test
     void shouldAnswerAndCorrectADirectMessageWithChannelReviewsOff() throws Exception {
-        var client = connection(Set.of());
+        var client = connection();
         var teams = mock(MessageTeams.class);
         var identities = mock(AccountIdentityQuery.class);
         var members = mock(AccountMembershipQuery.class);
@@ -190,7 +188,7 @@ class SlackClientTest extends BaseUnitTest {
 
     @Test
     void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
-        var client = connection(Set.of(Operation.REPLY, Operation.EDIT));
+        var client = connection();
         var access = mock(SlackAccess.class);
         var threads = mock(SlackThreadRepository.class);
         String root = "1790000000.000001";
@@ -212,10 +210,6 @@ class SlackClientTest extends BaseUnitTest {
                 new SlackReplies.Post("14", Optional.of(root), "See https://docs.example.org/decision", Reach.THREAD));
         var guard = new ArrayList<String>();
         api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"1790000001.000002\"}"));
-        var disabled = connection(Set.of());
-        assertThatThrownBy(() -> dispatcher.perform(reply, disabled, guard::add))
-                .isInstanceOf(SecurityException.class);
-        assertThat(api.getRequestCount()).isZero();
         assertThat(dispatcher.perform(reply, client, guard::add)).isEqualTo(posted);
         var first = api.takeRequest();
         assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");
@@ -266,7 +260,7 @@ class SlackClientTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"TOP,1790000001.000002", "BOTH,1790000000.000001"})
     void shouldShowAnAnswerToTheWholeChannelAsOneMessage(Reach reach, String place) throws Exception {
-        var client = connection(Set.of(Operation.REPLY));
+        var client = connection();
         var access = mock(SlackAccess.class);
         var threads = mock(SlackThreadRepository.class);
         String root = "1790000000.000001";

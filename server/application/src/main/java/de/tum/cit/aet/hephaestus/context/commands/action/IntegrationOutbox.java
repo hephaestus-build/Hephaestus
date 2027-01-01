@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,15 +51,23 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     private final AgentActions actions;
     private final AgentActionRepository rows;
     private final ConnectionClients clients;
-    private final ConnectionActions permissions;
+    private final ConnectionTools connections;
+    private final List<SendPermission> permissions;
     private final OutboundEgressGuard egress;
     private final ObjectMapper mapper;
     private final ApplicationEventPublisher events;
-    private final List<ActionDispatcher.Provider> providers;
+    /** Read when it is needed: an integration reaches this class again through the erasure of its work. */
+    private final ObjectProvider<ActionDispatcher.Provider> providers;
+
     private final List<Authority> authorities;
     private final List<DirectMessagePermission> messages;
 
-    record Payload(Source source, JsonNode target, boolean acknowledgement) {}
+    /** @param timesOff how often a switch that the action obeys was off before its decision, and null if one was off then */
+    record Payload(
+            Source source,
+            JsonNode target,
+            boolean acknowledgement,
+            @Nullable Long timesOff) {}
 
     record Part(Location location, Set<Finding> findings) {}
 
@@ -73,16 +83,19 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         }
     }
 
-    /** The session receives only actions the administrator and the current authenticated server both allow. */
+    /**
+     * The session receives only actions that the switches and the current authenticated server both allow. A correction
+     * of its own message is always allowed.
+     */
     @Override
     public List<Offered> available(ConnectionClient client) {
         var owner = client.principal();
         var provider = provider(owner);
         var supported = provider.supported(client);
-        var enabled = permissions.enabled(owner);
+        boolean on = ask(owner, false, false).off() == null;
         return provider.actions().stream()
                 .filter(act -> act.operation() != Operation.DIRECT_MESSAGE)
-                .filter(act -> supported.contains(act.operation()) && enabled.contains(act.operation()))
+                .filter(act -> supported.contains(act.operation()) && (on || act.operation() == Operation.EDIT))
                 .map(act -> new Offered(
                         act.binding().name(),
                         act.operation(),
@@ -96,7 +109,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     /** The executor also checks live server support before it sends. No network read under the event lock. */
     @Override
     public Optional<String> reaction(Principal owner) {
-        if (!permissions.enabled(owner).contains(Operation.REACT)) return Optional.empty();
+        if (ask(owner, false, false).off() != null) return Optional.empty();
         return provider(owner).actions().stream()
                 .filter(act -> act.operation() == Operation.REACT && !act.undo().isEmpty())
                 .map(act -> act.binding().name())
@@ -290,7 +303,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 .findFirst();
         if (action.isEmpty()) return;
         var target = new ActionInput.DirectMessage(account, recipient.subject(), text);
-        if (!permitted(owner, target)) return;
+        if (!permitted(owner, target) || ask(owner, true, false).off() != null) return;
         var id = receipt.toString();
         var cause = new Cause(new Receiver(workspace, owner.connection()), Optional.empty(), id, at);
         var source = new Source(
@@ -316,7 +329,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     }
 
     private boolean permitted(Principal owner, ActionInput.DirectMessage target) {
-        return permissions.permits(owner, Operation.DIRECT_MESSAGE, false)
+        return connections.hold(owner)
                 && messages.stream().anyMatch(rule -> rule.allows(owner, target.accountId(), target.subject()));
     }
 
@@ -365,7 +378,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 source.owner().workspace(),
                 source.id(false),
                 source.id(source.undo()),
-                mapper.valueToTree(new Payload(source, mapper.valueToTree(target), acknowledgement)),
+                mapper.valueToTree(new Payload(source, mapper.valueToTree(target), acknowledgement, timesOff(source))),
                 new ActionRequest.Options(
                         account,
                         6,
@@ -407,8 +420,44 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         var action = action(payload, dispatcher);
         if (action.target() instanceof ActionInput.DirectMessage message)
             return authority(source).hold(source) && permitted(source.owner(), message);
-        var operation = dispatcher.declaration(source.action()).operation();
-        return authority(source).hold(source) && permissions.permits(source.owner(), operation, source.undo());
+        return authority(source).hold(source) && connections.hold(source.owner());
+    }
+
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode raw, boolean writeStarted) {
+        var payload = payload(workspaceId, raw);
+        var source = payload.source();
+        // Hephaestus can always correct and remove what it wrote itself.
+        if (source.undo() || dispatcher(source).declaration(source.action()).operation() == Operation.EDIT) return null;
+        var message = message(source);
+        var now = permissions.stream()
+                .map(permission -> permission.hold(message))
+                .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
+        if (now.off() != null) return now.off();
+        return Objects.equals(payload.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
+    }
+
+    private static SendPermission.Message message(Source source) {
+        return new SendPermission.Message(
+                source.owner().workspace(),
+                source.owner().connection(),
+                source.targetAccount() != null,
+                source.findings().stream().anyMatch(part -> !part.isEmpty()));
+    }
+
+    private SendPermission.Answer ask(SendPermission.Message message) {
+        return permissions.stream()
+                .map(permission -> permission.ask(message))
+                .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
+    }
+
+    private SendPermission.Answer ask(Principal owner, boolean direct, boolean findings) {
+        return ask(new SendPermission.Message(owner.workspace(), owner.connection(), direct, findings));
+    }
+
+    private @Nullable Long timesOff(Source source) {
+        var now = ask(message(source));
+        return now.off() == null ? now.timesOff() : null;
     }
 
     @Override

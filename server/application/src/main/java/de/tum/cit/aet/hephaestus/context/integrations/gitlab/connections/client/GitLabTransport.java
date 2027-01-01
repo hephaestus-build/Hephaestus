@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabW
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.net.URI;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -55,7 +56,6 @@ class GitLabTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Set<Operation> allowed,
             Optional<CredentialBundle> credential) {
         var access = calls.ofWorkspace(
                 receiver.workspaceId(),
@@ -65,7 +65,6 @@ class GitLabTransport implements ProviderTransport {
         if (account == null || account.id() <= 0) throw new SecurityException("Unknown GitLab author");
         var identity = new Principal(
                 receiver.workspaceId(), receiver.connectionId(), server, provider(), team, Long.toString(account.id()));
-        var rights = Set.copyOf(allowed);
         return new Transport() {
             @Override
             public Principal principal() {
@@ -76,7 +75,8 @@ class GitLabTransport implements ProviderTransport {
             @SuppressWarnings("unchecked")
             public <Q, R> R read(Read<Q, R> operation, Q request) {
                 if (operation == GitLabWorkRequests.INSPECT && receiver.equals(request))
-                    return (R) new Server(origin, Optional.empty(), identity.account(), Set.of(), rights);
+                    return (R) new Server(
+                            origin, Optional.empty(), identity.account(), Set.of(), EnumSet.allOf(Operation.class));
                 if (operation == GitLabWorkRequests.REVISION && request instanceof Subject subject)
                     return (R) Objects.requireNonNull(
                             access.read(TIMEOUT, Revision.class, subject.path()).getBody());

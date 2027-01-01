@@ -43,7 +43,7 @@ const labels = {
 	ORGANIZATION_CHANGED: "Organization changed",
 	ORGANIZATION_CREATED: "Organization created",
 	FIRST_ADMIN_ASSIGNED: "First administrator assigned",
-	WORKSPACE_REVIEW_PERMISSION: "Reviews setting change refused",
+	CONNECTION_CONVERSATIONS: "Reviews setting change refused",
 	INTEGRATION_APP_CHANGED: "Integration app settings changed",
 	ORGANIZATION_ROLE_CHANGED: "Organization role changed",
 	PASSKEY_CHANGED: "Passkey changes",

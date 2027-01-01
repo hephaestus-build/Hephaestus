@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -54,8 +53,7 @@ class GitHubTransportTest extends BaseUnitTest {
     }
 
     private Requests.Transport bind(Optional<CredentialBundle> credential) {
-        return transport.bind(
-                OWNER, 3, URI.create("https://github.com"), "123", VERSION, Set.of(Operation.COMMENT), credential);
+        return transport.bind(OWNER, 3, URI.create("https://github.com"), "123", VERSION, credential);
     }
 
     @Test
@@ -69,7 +67,7 @@ class GitHubTransportTest extends BaseUnitTest {
                 .thenReturn(ResponseEntity.ok(new GitHubTransport.Account(7)));
         var bound = bind(Optional.of(new CredentialBundle.AppInstallationCredential(9, "example")));
         assertThat(bound.principal()).isEqualTo(new Requests.Principal(1, 2, 3, "github", "123", "7"));
-        assertThat(bound.read(GitHubWorkRequests.INSPECT, OWNER).supported()).containsExactly(Operation.COMMENT);
+        assertThat(bound.read(GitHubWorkRequests.INSPECT, OWNER).supported()).containsOnly(Operation.values());
         assertThatThrownBy(() -> bound.read(GitHubWorkRequests.INSPECT, new Requests.Receiver(1, 9)))
                 .isInstanceOf(IllegalArgumentException.class);
     }

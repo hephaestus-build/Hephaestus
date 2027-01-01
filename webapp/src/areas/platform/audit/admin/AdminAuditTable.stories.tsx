@@ -343,7 +343,7 @@ export const ReviewsSettingRefused = meta.story({
 			{
 				id: 23,
 				occurredAt: daysBefore(1),
-				eventType: "WORKSPACE_REVIEW_PERMISSION",
+				eventType: "CONNECTION_CONVERSATIONS",
 				result: "FAILURE",
 				elevatedViaInstanceAdmin: false,
 				accountId: 7,

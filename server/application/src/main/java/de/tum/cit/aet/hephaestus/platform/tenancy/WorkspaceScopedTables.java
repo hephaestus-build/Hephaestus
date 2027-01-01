@@ -95,6 +95,9 @@ public class WorkspaceScopedTables {
             "login_provider",
             // The public origin and the hold apply to all providers and workspaces.
             "connection_public_address",
+            // The switch of Mentoring and of Reviews for all workspaces of an organization; one row each
+            "mentoring_organization",
+            "review_organization",
             // Silent mode stops the sends of every workspace; one row for the instance
             "silent_mode",
             // The emergency stop of every workspace; one row for the instance

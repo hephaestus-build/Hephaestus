@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixt
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -107,7 +107,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var workspace = createWorkspace("mode-inherit", "Modes", "mode-inherit-org", AccountType.ORG, owner);
         PracticeSettingsFixtures.defaultMode(workspace.getId(), "AUTOMATIC");
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
-        FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
+        MentoringSwitchFixtures.sharedTimesOff(workspace.getId(), 0);
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var group = groups.createGroup(ctx, "mode-group", new GroupAttributes("Modes", null, null, null, null), true);
         var practice = versions.create(new PracticeVersionService.NewPractice(

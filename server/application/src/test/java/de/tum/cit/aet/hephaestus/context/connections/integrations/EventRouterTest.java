@@ -42,8 +42,18 @@ class EventRouterTest {
                 event);
     }
 
-    private static Facts facts(boolean silent, Set<Finding> findings) {
-        return new Facts(true, true, silent, false, false, false, true, Optional.of(5L), findings, Set.of("remind"));
+    private static Facts facts(boolean off, Set<Finding> findings) {
+        return new Facts(
+                true,
+                true,
+                off ? Optional.of(Unanswered.OFF_FOR_WORKSPACE) : Optional.empty(),
+                false,
+                false,
+                false,
+                true,
+                Optional.of(5L),
+                findings,
+                Set.of("remind"));
     }
 
     @Test
@@ -70,7 +80,7 @@ class EventRouterTest {
     }
 
     @Test
-    void shouldNotAnswerOrWakeAutomationsWhenSilentOrAskedByABot() {
+    void shouldNotAnswerOrWakeAutomationsWhenOffOrAskedByABot() {
         for (var actor : Actor.values()) {
             var routes = EventRouter.decide(event(actor, Address.MENTION), facts(actor == Actor.PERSON, Set.of()));
             assertThat(routes).allMatch(route -> route.effect() == Effect.NOTE && !route.acknowledge());
@@ -111,6 +121,9 @@ class EventRouterTest {
         var open = facts(false, Set.of());
         assertThat(EventRouter.unanswered(mention, open, false)).isEmpty();
         assertThat(EventRouter.unanswered(mention, open, true)).contains(Unanswered.TOO_LATE);
+        assertThat(EventRouter.unanswered(mention, facts(true, Set.of()), true)).contains(Unanswered.OFF_FOR_WORKSPACE);
+        assertThat(EventRouter.unanswered(event(Actor.PERSON, Address.SHARED), facts(true, Set.of()), false))
+                .isEmpty();
         assertThat(EventRouter.unanswered(mention, known(false, true), false)).contains(Unanswered.OLD_VERSION);
         assertThat(EventRouter.unanswered(mention, known(false, false), true)).contains(Unanswered.NOT_AVAILABLE);
         assertThat(EventRouter.unanswered(event(Actor.PERSON, Address.DIRECT), known(true, false), false))
@@ -132,7 +145,8 @@ class EventRouterTest {
     }
 
     private static Facts known(boolean current, boolean readable) {
-        return new Facts(current, readable, false, false, false, false, false, Optional.empty(), Set.of(), Set.of());
+        return new Facts(
+                current, readable, Optional.empty(), false, false, false, false, Optional.empty(), Set.of(), Set.of());
     }
 
     @Test
@@ -147,5 +161,24 @@ class EventRouterTest {
                 EventRouter.decide(reply, facts(false, Set.of(first, second))).getFirst();
         assertThat(several.effect()).isEqualTo(Effect.CLARIFY);
         assertThat(several.finding()).isEmpty();
+    }
+
+    @Test
+    void shouldReviewWhereHephaestusMayNotComment() {
+        var off = new Facts(
+                true,
+                true,
+                Optional.of(Unanswered.OFF_FOR_CONNECTION),
+                true,
+                false,
+                false,
+                false,
+                Optional.empty(),
+                Set.of(),
+                Set.of("remind"));
+        for (var kind : Set.of(Kind.OPENED, Kind.READY, Kind.VERSION))
+            assertThat(EventRouter.decide(event(kind, Actor.PERSON, Address.SHARED), off))
+                    .extracting(EventRouter.Route::effect)
+                    .containsExactly(Effect.REVIEW);
     }
 }

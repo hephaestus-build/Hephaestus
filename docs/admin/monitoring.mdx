@@ -472,7 +472,7 @@ The following functions in the schema `diagnosis` give it narrow views of other 
 | `diagnosis.review_occasions()` | The state, reason, decision time, last attempt and next attempt for each event, with its event and workspace IDs. Join these IDs to `item_event.id` and `item_event.workspace_id` for the event facts. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 | `diagnosis.review_settings()` | The current version of the review settings for each workspace |
-| `diagnosis.feedback_sending()` | For each workspace: whether it sends feedback or has paused it, and how often it was paused |
+| `diagnosis.mentoring_switches()` | For each workspace: whether Mentoring is on for its organization, and whether shared and private conversations are on for the workspace |
 
 `since` is a time and is 24 hours ago by default.
 The functions return no other part of these columns.

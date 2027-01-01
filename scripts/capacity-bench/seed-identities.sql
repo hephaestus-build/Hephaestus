@@ -13,9 +13,9 @@ WHERE NOT EXISTS (SELECT FROM workspace WHERE id = 986600)
 ON CONFLICT DO NOTHING;
 INSERT INTO practice_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
 INSERT INTO review_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
-INSERT INTO feedback_settings (workspace_id, version, delivery_status) VALUES (986600, 0, 'PAUSED') ON CONFLICT DO NOTHING;
+INSERT INTO mentoring_settings (workspace_id, shared_enabled) VALUES (986600, false) ON CONFLICT DO NOTHING;
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM workspace w JOIN feedback_settings s ON s.workspace_id = w.id WHERE w.id = 986600 AND w.slug = 'capacity-bench-course' AND w.account_login = 'capacity-bench' AND s.delivery_status = 'PAUSED') THEN
+    IF NOT EXISTS (SELECT FROM workspace w JOIN mentoring_settings s ON s.workspace_id = w.id WHERE w.id = 986600 AND w.slug = 'capacity-bench-course' AND w.account_login = 'capacity-bench' AND NOT s.shared_enabled) THEN
         RAISE EXCEPTION 'Synthetic workspace missing';
     END IF;
 END $$;

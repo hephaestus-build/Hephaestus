@@ -25,7 +25,6 @@ context.sync.webhook	Connections
 context.connections.connection.ActiveConnection	Connections	published
 context.connections.connection.ActiveConnections	Connections	published
 context.connections.connection.ConnectionAccessRestoredEvent	Connections	published
-context.connections.connection.ConnectionActions	Connections	published
 context.connections.connection.ConnectionClients	Connections	published
 context.connections.connection.ConnectionDataErasure	Connections	published
 context.connections.connection.ConnectionEndedException	Connections	published

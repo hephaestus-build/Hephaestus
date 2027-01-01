@@ -170,7 +170,6 @@ function kindOf(tool: Operation, input: Input): string | undefined {
 /** The read that supplies each settings tag. */
 const READ_OF_ETAG: Readonly<Record<string, string>> = {
 	set_default_feedback_mode: "get_practice_settings",
-	set_feedback_delivery: "get_feedback_settings",
 };
 
 const isRemoval = ({ name }: Operation) =>

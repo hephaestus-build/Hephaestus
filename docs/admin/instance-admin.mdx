@@ -297,6 +297,22 @@ Use the [data-protection documentation](./dsms) for identity verification, scope
 external-copy obligations. This console is separate from a member's own
 [Delete account](/user/user-settings#delete-your-account).
 
+## Reviews and Mentoring [#reviews-and-mentoring]
+
+An organization has two switches. Both are on in a new organization.
+
+| Switch | When it is off |
+| --- | --- |
+| **Reviews** | No review starts in a workspace. Reviews that wait or run end, and keep the results that they have. Hephaestus sends no comment with a result of a review. |
+| **Mentoring** | Hephaestus takes part in no conversation, shared or private. It still reads the work, and reviews run. The [fixed reply about self-harm](/user/ask-hephaestus) is the exception: it still goes out. |
+
+To turn a switch on, you must have signed in recently. To turn it off, you need no recent sign-in.
+The workspaces keep their own switches, and these apply again when you turn the switch on.
+What was not sent before you turned a switch off is not sent later.
+
+A script can use `PUT /api/admin/settings/reviews` and `PUT /api/admin/settings/mentoring` with the body `{"enabled": false}`.
+[Call the API](#call-the-api) gives the access token.
+
 ## Silent mode
 
 New instances start with silent mode on.

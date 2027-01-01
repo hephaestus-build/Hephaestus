@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no
  * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
  * while the review waited or ran, whether or not it was about the review. A board review that the board review switch stops
- * writes {@code BOARD_REVIEWS_OFF}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
+ * writes {@code BOARD_REVIEWS_OFF}, and a review that the switch of Reviews ends writes {@code PRACTICES_DISABLED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
  * open assignment. Capture writes
  * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and
  * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for. Selection writes
@@ -102,8 +102,7 @@ public final class ReviewWithholdings {
      */
     public static ReviewStopReason unmeasured(ReviewStopReason stop) {
         return switch (stop) {
-            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED, PRACTICES_DISABLED ->
-                ReviewStopReason.NOT_RUN;
+            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED -> ReviewStopReason.NOT_RUN;
             default -> stop;
         };
     }
@@ -126,6 +125,7 @@ public final class ReviewWithholdings {
                             CONSENT_WITHHELD,
                             PRACTICE_STOPPED,
                             MODEL_PURPOSE_UNKNOWN,
+                            ReviewStopReason.PRACTICES_DISABLED.name(),
                             ReviewStopReason.BOARD_REVIEWS_OFF.name(),
                             ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name(),
                             VERSION_UNAVAILABLE))

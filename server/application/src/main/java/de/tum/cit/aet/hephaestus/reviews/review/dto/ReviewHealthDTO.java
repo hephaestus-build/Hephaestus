@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.util.List;
@@ -30,7 +29,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
         NO_MODEL,
         UNOFFERED_CAPABILITIES,
         UNCAPTURABLE_READS,
-        DELIVERY_PAUSED,
+        COMMENTS_OFF,
         FEEDBACK_OFF,
         NOTHING_IN_SCOPE
     }
@@ -47,7 +46,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
                 RunStallEvidenceDTO.class,
                 QueueStallEvidenceDTO.class,
                 StoppedPracticesEvidenceDTO.class,
-                DeliveryEvidenceDTO.class,
+                CommentsOffEvidenceDTO.class,
                 FeedbackModeEvidenceDTO.class,
                 ScopeEvidenceDTO.class
             })
@@ -55,7 +54,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             permits RunStallEvidenceDTO,
                     QueueStallEvidenceDTO,
                     StoppedPracticesEvidenceDTO,
-                    DeliveryEvidenceDTO,
+                    CommentsOffEvidenceDTO,
                     FeedbackModeEvidenceDTO,
                     ScopeEvidenceDTO {}
 
@@ -90,7 +89,12 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             List<String> slugs)
             implements Evidence {}
 
-    public record DeliveryEvidenceDTO(@NonNull PracticeDeliveryStatus deliveryStatus) implements Evidence {}
+    public record CommentsOffEvidenceDTO(
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether they are off for the organization. Only an instance admin can turn that on")
+            boolean offForOrganization)
+            implements Evidence {}
 
     public record FeedbackModeEvidenceDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long practicesInUse,

@@ -12,7 +12,6 @@ WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 1);
 
 INSERT INTO practice_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
 INSERT INTO review_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
-INSERT INTO feedback_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
 
 INSERT INTO llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode, enabled, created_at)
 VALUES (1, 'e2e-gateway', 'E2E LLM Gateway', 'https://llm-gateway.example/api', 'openai-completions', 'BEARER', true, now())

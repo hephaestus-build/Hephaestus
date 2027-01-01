@@ -63,7 +63,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
 
     private static EventRouter.Facts facts(boolean current, boolean readable) {
         return new EventRouter.Facts(
-                current, readable, false, false, true, false, true, Optional.of(7L), Set.of(), Set.of());
+                current, readable, Optional.empty(), false, true, false, true, Optional.of(7L), Set.of(), Set.of());
     }
 
     @Test

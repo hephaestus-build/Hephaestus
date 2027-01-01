@@ -48,17 +48,21 @@ SET practice_review_event_enabled = FALSE,
 
 UPDATE review_settings SET version = version + 1;
 
+INSERT INTO mentoring_organization (organization_id, enabled, off_count)
+SELECT id, FALSE, 1 FROM organization
+ON CONFLICT (organization_id) DO UPDATE SET enabled = FALSE, off_count = mentoring_organization.off_count + 1;
+
+INSERT INTO review_organization (organization_id, enabled, off_count, off_at)
+SELECT id, FALSE, 1, clock_timestamp() FROM organization
+ON CONFLICT (organization_id) DO UPDATE SET enabled = FALSE, off_count = review_organization.off_count + 1,
+    off_at = clock_timestamp();
+
 DO $$
-DECLARE
-    sending BOOLEAN;
 BEGIN
-    UPDATE feedback_settings
-    SET delivery_status = 'PAUSED', pause_count = pause_count + 1, version = version + 1;
-    SELECT EXISTS (SELECT 1 FROM workspace w WHERE NOT EXISTS (
-        SELECT 1 FROM feedback_settings s WHERE s.workspace_id = w.id AND s.delivery_status = 'PAUSED'))
-    INTO sending;
-    IF sending THEN
-        RAISE EXCEPTION 'restore clone lockdown did not pause the feedback of each workspace';
+    IF EXISTS (SELECT FROM organization o WHERE NOT EXISTS (
+            SELECT FROM mentoring_organization m WHERE m.organization_id = o.id AND NOT m.enabled)
+        OR NOT EXISTS (SELECT FROM review_organization r WHERE r.organization_id = o.id AND NOT r.enabled)) THEN
+        RAISE EXCEPTION 'restore clone lockdown did not turn off Mentoring and Reviews of each organization';
     END IF;
 END
 $$;

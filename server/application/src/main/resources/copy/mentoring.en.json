@@ -2,6 +2,7 @@
   "conversation.person-erased": "Hephaestus cannot reply because your personal data was erased. Contact the instance privacy contact.",
   "conversation.refused.choice-required": "Choose which AI may handle your work before you use Hephaestus. You can do that under “Your AI choice” in Hephaestus.",
   "conversation.refused.no-ai": "Ask Hephaestus is off for you because you chose No AI. To use Hephaestus, change “Your AI choice” in Hephaestus.",
+  "conversation.refused.off": "Private conversations with Hephaestus are off here. An admin can turn them on.",
   "conversation.refused.paused": "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later.",
   "conversation.refused.unavailable": "Hephaestus is not set up for your AI choice in this workspace yet. Ask a workspace owner to set it up, or change “Your AI choice” in Hephaestus.",
   "conversation.rejected.account-cannot-write": "Hephaestus did not change this conversation. Your account is not active, or it has no connected sign-in account. Ask an instance admin for help.",

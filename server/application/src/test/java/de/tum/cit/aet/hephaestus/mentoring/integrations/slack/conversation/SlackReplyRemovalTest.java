@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
@@ -62,7 +63,8 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         mock(Workspaces.class),
                         EgressGuards.open(),
                         new SlackReplyRemoval(beans.getBeanProvider(SlackReplyDeletion.class), erasures, meters),
-                        mock(SlackChannelActivation.class))
+                        mock(SlackChannelActivation.class),
+                        MentoringSwitchFixtures.allOn())
                 .adapter(SlackMessageAdapter.REMOVE);
     }
 

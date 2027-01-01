@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
@@ -14,6 +15,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Ob
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessageIntake;
+import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -43,6 +48,7 @@ class IntegrationRouting implements EventRouter.Routing {
     private final ApplicationEventPublisher events;
 
     private final SilentModeQuery silent;
+    private final MentoringPermission permission;
     private final Optional<PersonalMessageIntake> personal;
 
     @Override
@@ -52,12 +58,15 @@ class IntegrationRouting implements EventRouter.Routing {
         var fact = source.event();
 
         var account = writer(source, identity);
+        boolean alone =
+                fact.address() == Observation.Address.DIRECT || fact.address() == Observation.Address.PRIVATE_DRAFT;
+        var off = off(workspace, receiver.connectionId(), alone ? Conversations.PRIVATE : Conversations.SHARED);
         boolean own = fact.subject().filter(identity.account()::equals).isPresent();
         if (fact.address() == Observation.Address.DIRECT) {
             return new Facts(
                     true,
                     source.cause().run().isEmpty() && account.isPresent(),
-                    silent.isSilentModeEngaged(),
+                    off,
                     false,
                     true,
                     own,
@@ -70,7 +79,7 @@ class IntegrationRouting implements EventRouter.Routing {
         long item = Long.parseLong(id);
         var kind = items.hold(identity, item);
         if (kind.isEmpty() || current.isEmpty() || source.cause().run().isPresent())
-            return new Facts(false, false, true, false, false, false, false, Optional.empty(), Set.of(), Set.of());
+            return new Facts(false, false, off, false, false, false, false, Optional.empty(), Set.of(), Set.of());
         if (fact.messageAddress()
                 .filter(address -> !address.kind().equals(kind.orElseThrow().value()))
                 .isPresent()) throw new SecurityException("The message belongs to another kind of item");
@@ -80,7 +89,7 @@ class IntegrationRouting implements EventRouter.Routing {
         return new Facts(
                 fact.version().map(current.orElseThrow().version()::equals).orElse(true),
                 true,
-                silent.isSilentModeEngaged(),
+                off,
                 reviews.enabled(source, kind.orElseThrow()),
                 fact.thread().isPresent(),
                 own,
@@ -90,6 +99,11 @@ class IntegrationRouting implements EventRouter.Routing {
                 account,
                 findings,
                 moments.matching(source, item));
+    }
+
+    private Optional<Unanswered> off(long workspace, @Nullable Long connection, Conversations which) {
+        if (silent.isSilentModeEngaged()) return Optional.of(Unanswered.OFF_FOR_ORGANIZATION);
+        return permission.off(workspace, connection, which).map(SwitchLevel::unanswered);
     }
 
     /** The member who caused the event, if their account of the tool is linked. */
@@ -121,7 +135,10 @@ class IntegrationRouting implements EventRouter.Routing {
         switch (route.to()) {
             case PERSONAL -> {
                 long account = route.account().orElseThrow();
-                if (route.effect() == Effect.TURN) {
+                // A direct message of a tool also obeyed its connection. An event about work reaches the person in the
+                // app.
+                if (route.effect() == Effect.TURN
+                        && off(ws, null, Conversations.PRIVATE).isEmpty()) {
                     events.publishEvent(
                             SessionWoken.from(ws, Sessions.personal(ws, account), cause.id(), cause.at(), null));
                 }
