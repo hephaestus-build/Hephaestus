@@ -109,6 +109,11 @@ function graph(raw: string) {
 	const operation = /^\s*query\s+(?<operation>\w+)/mu.exec(query)?.groups?.operation;
 	const { after } = variables;
 	const user = { ...author, id: "gid://gitlab/User/42", webUrl: author.web_url };
+	if (operation === "GetUsersByIds") {
+		const ids = asArray(variables.ids, "requested users");
+		const people = [user, { ...bot, id: "gid://gitlab/User/43", webUrl: bot.web_url }];
+		return { data: { users: list(people.filter((person) => ids.includes(person.id))) } };
+	}
 	const pipeline = {
 		id: "gid://gitlab/Ci::Pipeline/99",
 		sha: tested,
