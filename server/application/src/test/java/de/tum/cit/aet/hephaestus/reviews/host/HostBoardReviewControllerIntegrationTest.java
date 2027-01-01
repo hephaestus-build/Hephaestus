@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.host;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.problem;
 import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewDTO;
@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;

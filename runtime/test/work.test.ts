@@ -1,31 +1,51 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readInput } from "#src/shared/kind.ts";
+import { compile } from "@earendil-works/pi-schema";
+import { itemId } from "#src/session/tools.ts";
+import { parameters } from "#src/shared/kind.ts";
 
-const input = (given: object) => {
-	const read = readInput(JSON.stringify(given));
-	assert.ok(read.success);
-	return read.input;
+const comment = {
+	name: "comment",
+	words: "Write on the work.",
+	inputs: [{ name: "place", words: "Where to comment", required: false }],
 };
-
-await test("only a note on a line has a side, because Java refuses a side without a line", () => {
-	const { notes = "" } = input({
-		text: "Two notes.",
-		notes: [
-			{ path: "src/a.ts", text: "About the file." },
-			{ path: "src/a.ts", line: 3, text: "About a line." },
-			{ path: "src/a.ts", line: 4, side: "OLD", text: "About a removed line." },
-			{ path: "src/a.ts", side: "OLD", text: "About the file too." },
-		],
-	});
-	assert.deepEqual(JSON.parse(notes), [
-		{ path: "src/a.ts", text: "About the file." },
-		{ path: "src/a.ts", line: 3, text: "About a line.", side: "NEW" },
-		{ path: "src/a.ts", line: 4, text: "About a removed line.", side: "OLD" },
-		{ path: "src/a.ts", text: "About the file too." },
-	]);
+const text = {
+	kind: "tell",
+	covers: [],
+	dependsOn: [],
+	words: [],
+	text: "Please add a test.",
+	input: {},
+};
+await test("an action accepts only the fields of the current offer", () => {
+	const { check } = compile(parameters(comment));
+	assert.ok(check(text));
+	assert.ok(check({ ...text, input: { place: "file" } }));
+	assert.ok(!check({ ...text, input: JSON.stringify({ place: "file" }) }));
+	assert.ok(!check({ ...text, input: { target: "other" } }));
+	const edit = compile(
+		parameters({
+			...comment,
+			name: "edit",
+			inputs: [{ name: "originalKey", words: "The original comment", required: true }],
+		}),
+	);
+	assert.equal(edit.check({ ...text }), false);
+	assert.ok(edit.check({ ...text, input: { originalKey: "c" } }));
+	assert.ok(!edit.check({ ...text, input: { originalKey: "" } }));
+});
+await test("notes use the file and line range that Java accepts", () => {
+	const { check } = compile(parameters(comment));
+	const given = (anchor: object) =>
+		check({ ...text, notes: [{ text: "Use a constant.", anchor }] });
+	assert.ok(given({ path: "src/a.ts" }));
+	assert.ok(given({ path: "src/a.ts", line: 4, end: 6 }));
+	assert.ok(!given({ path: "src/a.ts", line: 0 }));
+	assert.ok(!given({ path: "src/a.ts", line: 4, side: "OLD" }));
 });
 
-await test("an empty list of notes is no input", () => {
-	assert.deepEqual(input({ text: "No note.", notes: [] }), { text: "No note." });
+await test("source erasure tracks the item across a connection-qualified reference", () => {
+	assert.equal(itemId(`item:42:${"a".repeat(64)}`), "42");
+	assert.equal(itemId("item:42"), "42");
+	assert.equal(itemId("item:42:other"), "42:other");
 });

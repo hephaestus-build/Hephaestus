@@ -5,6 +5,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
@@ -15,9 +18,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;

@@ -2125,6 +2125,58 @@ export const ChangePracticeStateRequestSchema = {
 	required: ["state"],
 } as const;
 
+export const ChangeReviewSchema = {
+	type: "object",
+	properties: {
+		event: {
+			type: "string",
+		},
+		explanation: {
+			$ref: "#/components/schemas/Label",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		reason: {
+			$ref: "#/components/schemas/ChangeReviewReason",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		seenAt: {
+			type: "string",
+			format: "date-time",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+		title: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["event", "itemId", "seenAt", "title"],
+} as const;
+
+export const ChangeReviewReasonSchema = {
+	type: "string",
+	enum: [
+		"REVIEWS_OFF",
+		"NO_MATCHING_PRACTICE",
+		"AUTHOR_NOT_MEMBER",
+		"OUT_OF_SCOPE",
+		"BOT",
+		"ALREADY_CURRENT",
+		"WAITING",
+		"UNAVAILABLE",
+		"WITHHELD",
+	],
+} as const;
+
 export const ChannelEndingSchema = {
 	type: "object",
 	description: "What the end of a channel removes and keeps",
@@ -11625,6 +11677,15 @@ export const LabelParamSchema = {
 	required: ["type"],
 } as const;
 
+export const LastChangeReviewSchema = {
+	type: "object",
+	properties: {
+		change: {
+			$ref: "#/components/schemas/ChangeReview",
+		},
+	},
+} as const;
+
 export const LastEmailSchema = {
 	type: "object",
 	properties: {
@@ -12744,7 +12805,7 @@ export const MemberReviewReadinessSchema = {
 		events: {
 			type: "array",
 			description:
-				"The sorted, distinct item events (such as scm.pull_request.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.",
+				"The distinct practice events (such as change.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.",
 			items: {
 				type: "string",
 			},
@@ -28437,6 +28498,10 @@ export const WorkEventSchema = {
 		label: {
 			type: "string",
 		},
+		practiceEvent: {
+			type: "string",
+			description: "The event a practice selects across tools",
+		},
 		versionScheme: {
 			$ref: "#/components/schemas/ItemVersionScheme",
 		},
@@ -29299,7 +29364,7 @@ export const WorkTypeSchema = {
 		},
 		kind: {
 			type: "string",
-			description: "The stored kind of the item, which tools can share",
+			description: "The native kind of the item",
 		},
 		name: {
 			$ref: "#/components/schemas/WorkNoun",
@@ -29318,6 +29383,10 @@ export const WorkTypeSchema = {
 			items: {
 				type: "string",
 			},
+		},
+		practiceKind: {
+			type: "string",
+			description: "The kind of work a practice selects across tools",
 		},
 		roles: {
 			type: "array",

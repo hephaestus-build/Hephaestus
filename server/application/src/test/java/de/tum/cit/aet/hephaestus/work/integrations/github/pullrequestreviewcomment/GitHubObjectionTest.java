@@ -1,0 +1,94 @@
+package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubObservations;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSubjects;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class GitHubObjectionTest {
+    @Test
+    void routesOneConfirmedReplyToTheFindingOnItsParentEvenWhenItsWebhookIsRetried() {
+        var payload = JsonMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .build()
+                .readValue("""
+            {"action":"created","repository":{"full_name":"org/repo"},"pull_request":{"number":12},
+             "comment":{"id":9,"user":{"id":11,"login":"author"},"in_reply_to_id":7,"body":"Is this still true?"}}
+            """, GitHubPullRequestReviewCommentEventDTO.class);
+        var subjects = mock(GitHubSubjects.class);
+        when(subjects.byNumber(1, 2, "org/repo", 12))
+                .thenReturn(Optional.of(new GitHubSubjects.Subject(
+                        4, "node", "org/repo", 12, new ItemKind(ItemKind.GITHUB_PULL_REQUEST))));
+        Integration<?, ?, GitHubObservations.Change, ?> integration = mock();
+        when(integration.provider()).thenReturn("github");
+        when(integration.listen()).thenReturn(new GitHubObservations());
+        var routing = mock(IntegrationEvents.Routing.class);
+        var owner = new Requests.Principal(1, 2, 3, "github", "", "5");
+        var receiver = new Requests.Receiver(1, 2);
+        var client = mock(Requests.ConnectionClient.class);
+        when(routing.client(receiver)).thenReturn(client);
+        when(client.receiver()).thenReturn(receiver);
+        when(client.principal()).thenReturn(owner);
+        var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
+        var reply = new GitHubRequests.Message(9, new GitHubRequests.Author(11), "Is this still true?", null, 7L);
+        var parent = new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null);
+        when(client.send(GitHubRequests.MESSAGES, conversation))
+                .thenReturn(List.of(parent))
+                .thenReturn(List.of(parent, reply));
+        var state = Optional.of(new Integration.State("head", "readers", "review:9", "open"));
+        when(integration.current(client, "4", Optional.of("7"))).thenReturn(state);
+        var finding = new EventRouter.Finding("check", "finding", "previous");
+        when(routing.facts(any(), eq(owner), eq(state)))
+                .thenReturn(new EventRouter.Facts(
+                        true, true, false, true, true, false, true, Optional.empty(), Set.of(finding), Set.of()));
+        var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
+        var deliveries = new GitHubDeliveries(subjects, integration, routing, transactions);
+        var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);
+        var steps = mock(EventSteps.class);
+        when(steps.eventReceipt()).thenReturn(Instant.EPOCH);
+        when(steps.eventId()).thenReturn(42L);
+        when(steps.claimEvent()).thenReturn(true, false);
+        // The reply is missing from the first live read. The second matches, and the third is a replay.
+        TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
+        verify(steps, never()).claimEvent();
+        TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
+        TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
+        var route = ArgumentCaptor.forClass(EventRouter.Route.class);
+        verify(routing).apply(route.capture(), eq(owner), eq(state));
+        var received = route.getValue();
+        assertThat(received.effect()).isEqualTo(EventRouter.Effect.RECHECK);
+        assertThat(received.finding()).contains(finding);
+        assertThat(received.source().cause().id()).isEqualTo("inbox:42:0");
+        assertThat(received.source().event().parent()).contains("review:7");
+        assertThat(received.source().event().message()).contains("review:9");
+        assertThat(received.source().event().thread()).contains("7");
+    }
+}

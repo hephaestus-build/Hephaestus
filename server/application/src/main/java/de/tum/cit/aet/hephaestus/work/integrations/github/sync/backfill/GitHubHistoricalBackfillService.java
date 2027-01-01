@@ -8,6 +8,8 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSy
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -33,8 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;

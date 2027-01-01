@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -45,7 +45,8 @@ public final class ReviewTestData {
                 "v6:" + "a".repeat(64),
                 practiceId + 1000,
                 new JsonMapper().valueToTree(definition));
-        return new PracticeFacts(workspaceId, practiceId, slug, new PracticeKind(kind.common()), 0, null, version, false, null);
+        return new PracticeFacts(
+                workspaceId, practiceId, slug, new PracticeKind(kind.common()), 0, null, version, false, null);
     }
 
     /** The same practice after an admin stopped it. */

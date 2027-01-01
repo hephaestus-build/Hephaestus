@@ -26,7 +26,7 @@ public record OutlineProperties(
         @DefaultValue Sync sync,
         @DurationUnit(HOURS) @DefaultValue("720h") Duration removedDocumentRetention) {
     /**
-     * {@code OutlineIntegrationSyncRunner} reads the {@code cron} yml key straight off the Environment, so it is
+     * {@code OutlineIntegration} reads the {@code cron} yml key straight off the Environment, so it is
      * deliberately not bound here — a record component would be dead config.
      *
      * @param exportBudget Most document exports that one pass over a workspace may use. A collection that runs out of

@@ -16,7 +16,6 @@ export interface UserProfile {
 	githubId?: string;
 	gitlabId?: string;
 	identityProvider?: string;
-	linkedProviders: { type: string; serverUrl?: string }[];
 }
 
 const serverUrl = () => environment.serverUrl.replace(/\/$/u, "");
@@ -98,9 +97,5 @@ export function toUserProfile(user: CurrentUserView): UserProfile {
 		githubId: user.identityProvider === "GITHUB" ? (user.gitProviderId ?? undefined) : undefined,
 		gitlabId: user.identityProvider === "GITLAB" ? (user.gitProviderId ?? undefined) : undefined,
 		identityProvider: user.identityProvider ?? undefined,
-		linkedProviders: (user.linkedProviders ?? []).map((p) => ({
-			type: p.type ?? "",
-			serverUrl: p.serverUrl ?? undefined,
-		})),
 	};
 }

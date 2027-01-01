@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Events.Admission;
 import de.tum.cit.aet.hephaestus.connections.integrations.Events.Delivery;
@@ -125,12 +127,19 @@ class NotebookContractTest {
         stored.put(id, note(id, book, "old"));
     }
 
+    private final SyncExecutionHandle handle = mock();
+
     private SyncRun<Note, List<Note>> run(ListKey... keys) {
+        return run(SyncRun.Pass.FULL, keys);
+    }
+
+    private SyncRun<Note, List<Note>> run(SyncRun.Pass pass, ListKey... keys) {
         var before = new HashMap<String, Stored>();
         stored.forEach((id, row) -> before.put(id, new Stored(row.book(), 7)));
         var required = new HashMap<ListKey, Read<FullPageRequest, Page<List<Note>>>>();
         for (var key : keys) required.put(key, Notebook.LIST);
-        return new SyncRun<>(client, VERSION, transactions, name -> new Coverage<>(before, required, Notebook.NOTES));
+        return new SyncRun<>(
+                client, VERSION, transactions, pass, handle, name -> new Coverage<>(before, required, Notebook.NOTES));
     }
 
     private void page(ListKey key, Optional<String> cursor, String... ids) {
@@ -138,6 +147,27 @@ class NotebookContractTest {
                 .map(id -> note(id, key.container(), "opaque"))
                 .toList();
         pages.computeIfAbsent(key, ignored -> new ArrayDeque<>()).add(new Page<>(List.of(ids), cursor, notes));
+    }
+
+    @Test
+    void incompletePassesCannotProveAnItemDisappeared() {
+        seed("a", "first");
+        for (var pass : SyncRun.Pass.values()) {
+            var run = run(pass, FIRST);
+            assertSame(handle, run.handle());
+            assertSame(pass, run.pass());
+            page(FIRST, Optional.empty());
+            var type = run.itemType("notes");
+            type.listing("first", "notes").fetchNextPage();
+            assertEquals(
+                    pass == SyncRun.Pass.FULL ? 1 : 0, type.missing("first").size());
+            when(handle.firstRead()).thenReturn(true);
+            assertTrue(type.missing("first").isEmpty());
+            when(handle.firstRead()).thenReturn(false);
+            when(handle.stopsHere()).thenReturn(true);
+            assertTrue(type.missing("first").isEmpty());
+            when(handle.stopsHere()).thenReturn(false);
+        }
     }
 
     @Test

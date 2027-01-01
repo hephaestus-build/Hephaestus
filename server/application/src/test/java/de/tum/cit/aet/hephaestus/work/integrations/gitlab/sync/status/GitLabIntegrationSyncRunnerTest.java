@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
@@ -68,7 +69,7 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
         when(recentReads.waitingRepositories(WORKSPACE_ID, 1L, IntegrationKind.GITLAB, null))
                 .thenReturn(List.of(SyncTargetTestBuilder.syncTarget().id(77L).build()));
-        assertThat(runner.sourcesWait(WORKSPACE_ID, 1L)).isTrue();
+        assertThat(runner.sourcesWait(new Receiver(WORKSPACE_ID, 1L))).isTrue();
         runner.readWaiting(ref, handle);
         verify(scopeSync).readWaiting(WORKSPACE_ID, Set.of(77L), handle);
         verifyNoInteractions(firstRead);

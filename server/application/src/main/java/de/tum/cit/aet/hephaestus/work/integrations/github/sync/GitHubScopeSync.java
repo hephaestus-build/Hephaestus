@@ -4,6 +4,9 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEx
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
@@ -13,9 +16,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;

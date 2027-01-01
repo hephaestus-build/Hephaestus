@@ -242,3 +242,47 @@ void test("mixed content, a wrong tool and multiple calls are refused with measu
 		assert.equal(outcome.usage?.output, 12);
 	}
 });
+void test("a Review receives only the allowed reads, with no actions or operation override", async () => {
+	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
+	const tool = {
+		tools: [{ type: "function", function: { name: "open", description: "Open", parameters: {} } }],
+		tool_choice: "required",
+	};
+	async function receive(name: string, args: object) {
+		return purchase(
+			bindings,
+			"17",
+			grant,
+			messages,
+			dispatch,
+			async () =>
+				Response.json({
+					choices: [
+						{
+							finish_reason: "tool_calls",
+							message: {
+								content: null,
+								tool_calls: [
+									{ type: "function", function: { name, arguments: JSON.stringify(args) } },
+								],
+							},
+						},
+					],
+					usage: { prompt_tokens: 2, completion_tokens: 3 },
+				}),
+			false,
+			tool,
+		);
+	}
+	const input = { item: "work", part: "record" };
+	const read = await receive("open", input);
+	assert.equal(read.state, "usable");
+	assert.deepEqual(JSON.parse(read.answer), { op: "open", ...input });
+	const forged = await receive("open", { op: "search", ...input, text: "x" });
+	assert.equal(forged.state, "usable");
+	assert.deepEqual(JSON.parse(forged.answer), { op: "open" });
+	for (const name of ["comment", "follow", "search"]) {
+		const denied = await receive(name, input);
+		assert.equal(denied.state, "refused");
+	}
+});

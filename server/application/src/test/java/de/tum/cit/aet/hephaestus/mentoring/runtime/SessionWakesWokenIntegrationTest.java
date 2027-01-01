@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import org.junit.jupiter.api.Tag;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The runtime keeps each wake of a session once, by its ID. */
 @Tag("integration")
@@ -40,7 +42,9 @@ class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationT
                         mock(SessionRecordRepository.class),
                         mock(OwnerScope.class),
                         new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                        Clock.systemUTC())
+                        Clock.systemUTC(),
+                        new SessionDeliveries(mock(), new JsonMapper()),
+                        mock())
                 .wake(event);
     }
 

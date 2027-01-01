@@ -56,7 +56,7 @@ it("shows only operational facts for Hephaestus activity, even when a response c
 					summary,
 					{
 						...summary,
-						kind: "mentor",
+						kind: "personal",
 						run: "other",
 						reason: "Personal words",
 						workflow: "Private workflow",
@@ -756,7 +756,7 @@ it("searches across conversation pages to the matching thread", async () => {
 	const searchRequests: (string | null)[] = [];
 	server.use(
 		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/activity", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/conversations", () => HttpResponse.json([room])),
 		http.get("*/workspaces/acme/conversations/search", ({ request }) => {
 			const params = new URL(request.url).searchParams;
@@ -788,7 +788,7 @@ it("searches across conversation pages to the matching thread", async () => {
 it.each([
 	{ audience: "BOARD", kind: "review" },
 	{ audience: "PERSONAL", kind: "review" },
-	{ audience: "OPERATIONAL", kind: "mentor" },
+	{ audience: "OPERATIONAL", kind: "personal" },
 ])(
 	"does not fetch private steps on a direct admin link for $audience $kind",
 	async ({ audience, kind }) => {
@@ -1064,56 +1064,66 @@ it("turns automatic adoption off and offers no conditions to choose", async () =
 		]),
 	);
 });
-it("keeps a conflicting edit and retries with the recorded draft revision", async ({
-	onTestFinished,
-}) => {
-	const range = vi.spyOn(document, "createRange").mockImplementation(() => {
-		// jsdom does not measure text. CodeMirror needs a fresh range for each selection.
-		const selection = new Range();
-		return Object.assign(selection, {
-			getClientRects: () => [],
-			getBoundingClientRect: () => new DOMRect(),
+it.for(["conflict", "compile"])(
+	"keeps the edit after a %s error and retries with the recorded draft revision",
+	async (failure, { onTestFinished }) => {
+		const range = vi.spyOn(document, "createRange").mockImplementation(() => {
+			// jsdom does not measure text. CodeMirror needs a fresh range for each selection.
+			const selection = new Range();
+			return Object.assign(selection, {
+				getClientRects: () => [],
+				getBoundingClientRect: () => new DOMRect(),
+			});
 		});
-	});
-	onTestFinished(() => range.mockRestore());
-	const writes: unknown[] = [];
-	server.use(
-		http.post("*/workspaces/acme/calibration/workflow", () => HttpResponse.json(view)),
-		http.post(
-			"*/workspaces/acme/calibration/edit",
-			async ({ request }) => {
+		onTestFinished(() => range.mockRestore());
+		const writes: unknown[] = [];
+		server.use(
+			http.post("*/workspaces/acme/calibration/workflow", () => HttpResponse.json(view)),
+			http.post(
+				"*/workspaces/acme/calibration/edit",
+				async ({ request }) => {
+					writes.push(await request.json());
+					if (failure === "compile")
+						return HttpResponse.json(
+							{ detail: 'workflow.ts:2: Unknown name "titel". Choose from title.' },
+							{ status: 400 },
+						);
+					return HttpResponse.json({ ...view, state: "conflict" });
+				},
+				{ once: true },
+			),
+			http.post("*/workspaces/acme/calibration/edit", async ({ request }) => {
 				writes.push(await request.json());
-				return HttpResponse.json({ ...view, state: "conflict" });
-			},
-			{ once: true },
-		),
-		http.post("*/workspaces/acme/calibration/edit", async ({ request }) => {
-			writes.push(await request.json());
-			return HttpResponse.json({ ...view, state: "saved" });
-		}),
-		...reviewHandlers(),
-	);
-	renderRouteAtWithRouter("/w/acme/admin/workflows/default");
-	const user = userEvent.setup();
-	await user.click(await screen.findByRole("button", { name: "Edit" }, ROUTE_RENDER_WAIT));
-	const source = await screen.findByLabelText("Workflow source");
-	source.focus();
-	await user.paste("// Test edit\n");
-	await screen.findByText("Save the change to see its steps.");
-	await user.click(screen.getByRole("button", { name: "Save" }));
-	await screen.findByText(/We could not save the draft/u);
-	await user.click(screen.getByRole("button", { name: "Save" }));
-	await waitFor(() => expect(writes).toHaveLength(2));
-	expect(writes[0]).toMatchObject({
-		workflow: "default",
-		op: "write",
-		draftRevision: 1,
-		expectedVersion: "429",
-		practices: view.practices,
-		files: { "workflow.ts": `// Test edit\n${closed.source}` },
-	});
-	expect(writes[1]).toStrictEqual(writes[0]);
-});
+				return HttpResponse.json({ ...view, state: "saved" });
+			}),
+			...reviewHandlers(),
+		);
+		renderRouteAtWithRouter("/w/acme/admin/workflows/default");
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole("button", { name: "Edit" }, ROUTE_RENDER_WAIT));
+		const source = await screen.findByLabelText("Workflow source");
+		source.focus();
+		await user.paste("// Test edit\n");
+		await screen.findByText("Save the change to see its steps.");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+		if (failure === "compile") {
+			await screen.findByText('Line 2 · Unknown name "titel". Choose from title.');
+		} else {
+			await screen.findByText(/We could not save the draft/u);
+		}
+		await user.click(screen.getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(writes).toHaveLength(2));
+		expect(writes[0]).toMatchObject({
+			workflow: "default",
+			op: "write",
+			draftRevision: 1,
+			expectedVersion: "429",
+			practices: view.practices,
+			files: { "workflow.ts": `// Test edit\n${closed.source}` },
+		});
+		expect(writes[1]).toStrictEqual(writes[0]);
+	},
+);
 
 it("keeps a sibling result when the model returned an invalid answer and lists all calls", async () => {
 	const ids = ["failure", "check"];
@@ -1446,7 +1456,7 @@ it("loads the later activity of Hephaestus on request", async () => {
 	]);
 	server.use(
 		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", ({ request }) => {
+		http.get("*/workspaces/acme/activity", ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
 			return HttpResponse.json(pages.get(cursor));

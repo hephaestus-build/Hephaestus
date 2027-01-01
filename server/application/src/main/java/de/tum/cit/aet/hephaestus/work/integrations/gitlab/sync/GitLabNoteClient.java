@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
@@ -11,8 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConst
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;

@@ -53,9 +53,8 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
     @Override
     public Map<SourceKind, String> fingerprints(
             ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion, ObjectMapper mapper) {
-        if (!item.kind().isChange()
-                && !item.kind().isIssue()
-                && !item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) return Map.of();
+        if (!item.kind().isChange() && !item.kind().isIssue() && !item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+            return Map.of();
         // Not readable(): a removed or hidden item keeps its capture code, which the freshness read then names.
         var snapshot = source.pin(item, null);
         var fingerprints = new HashMap<SourceKind, String>();

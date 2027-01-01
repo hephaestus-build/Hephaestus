@@ -1,9 +1,11 @@
+import type { ReadName, ReadInput } from "./work.ts";
+
 import type { Graph } from "./graph.ts";
 import type {
 	Answer,
 	Cause,
 	Pin,
-	Query,
+	PinnedRead,
 	Question,
 	Quote,
 	Read,
@@ -12,6 +14,7 @@ import type {
 	Version,
 } from "./review.ts";
 
+export type { ReadName, ReadInput, ReadResult } from "./work.ts";
 export type * from "./review.ts";
 export type Meta = Pick<Graph, "name" | "inputs" | "roles">;
 export type Branch<T> =
@@ -29,7 +32,8 @@ type Each = <I extends Item, T>(
 	items: readonly I[],
 	body: (item: I) => Promise<T>,
 ) => Promise<readonly Branch<T>[]>;
-export interface Kit {
+export type Reads = { [K in ReadName]: (input: ReadInput<K>) => Promise<PinnedRead<K>> };
+export interface Kit extends Reads {
 	pin: Pin;
 	targets: readonly Target[];
 	// Why this run started.
@@ -43,7 +47,6 @@ export interface Kit {
 		options: { label: string; role?: string },
 		run: () => Promise<T>,
 	) => Promise<T>;
-	read: (name: string, query: Query) => Promise<Read>;
 	// Keep the reads and citation corrections in the same agent session.
 	agent: <T>(
 		name: string,
@@ -62,7 +65,7 @@ export interface Kit {
 			tools?:
 				| false
 				| {
-						allow?: readonly Query["op"][];
+						allow?: readonly ReadName[];
 						maxCalls?: number;
 						maxInputTokens?: number;
 				  };

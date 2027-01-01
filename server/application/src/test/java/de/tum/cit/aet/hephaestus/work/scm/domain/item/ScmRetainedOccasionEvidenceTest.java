@@ -39,8 +39,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
         var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), null);
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
-                .thenReturn(new ItemEventService.RetainedEvidence(
-                        PRIVATE_WORDS, null, "a".repeat(40)));
+                .thenReturn(new ItemEventService.RetainedEvidence(PRIVATE_WORDS, null, "a".repeat(40)));
 
         assertThatThrownBy(() -> evidence.occasion(item, eventId))
                 .isInstanceOfSatisfying(ItemCaptureException.class, invalid -> {
@@ -66,9 +65,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
                 .thenReturn(new ItemEventService.RetainedEvidence(
-                        "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + "}",
-                        null,
-                        "a".repeat(40)));
+                        "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + "}", null, "a".repeat(40)));
 
         assertThatThrownBy(() -> evidence.occasion(item, eventId))
                 .isInstanceOfSatisfying(

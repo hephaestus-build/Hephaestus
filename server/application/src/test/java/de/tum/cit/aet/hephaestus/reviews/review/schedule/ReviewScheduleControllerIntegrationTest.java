@@ -54,7 +54,8 @@ class ReviewScheduleControllerIntegrationTest extends BaseIntegrationTest {
                 .uri(root() + "/practices/review-schedules")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("itemKind", "github.repository", "cadence", "DAILY", "enabled", true, "lookbackDays", 1))
+                .bodyValue(
+                        Map.of("itemKind", "github.repository", "cadence", "DAILY", "enabled", true, "lookbackDays", 1))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()

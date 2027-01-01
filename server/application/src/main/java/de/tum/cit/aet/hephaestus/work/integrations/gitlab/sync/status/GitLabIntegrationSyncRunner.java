@@ -1,13 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabInitializationService;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
@@ -23,7 +25,7 @@ import org.springframework.stereotype.Component;
 /** Runs stored GitLab jobs for a connection or its newly followed projects. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
-public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
+public class GitLabIntegrationSyncRunner implements IntegrationSync<Void, Void> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabIntegrationSyncRunner.class);
 
@@ -47,8 +49,18 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITLAB;
+    public void sync(SyncRun<Void, Void> run) {
+        var owner = run.client().principal();
+        if (!IntegrationKind.GITLAB.path().equals(owner.integration()))
+            throw new SecurityException("Wrong sync provider");
+        var source =
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, owner.workspace(), owner.team(), owner.connection());
+        SyncRunFence.requireTarget(source.workspaceId(), source.connectionId());
+        switch (run.pass()) {
+            case FULL -> reconcile(source, run.handle());
+            case WAITING -> readWaiting(source, run.handle());
+            case BACKFILL -> backfill(source, run.handle());
+        }
     }
 
     @Override
@@ -57,11 +69,12 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public boolean sourcesWait(long workspaceId, long connectionId) {
+    public boolean sourcesWait(Receiver receiver) {
+        long workspaceId = receiver.workspaceId();
+        long connectionId = receiver.connectionId();
         return !waitingProjects(workspaceId, connectionId, null).isEmpty();
     }
 
-    @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         scopeSync.readWaiting(
@@ -70,7 +83,7 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private Set<Long> waitingProjects(long workspaceId, long connectionId, @Nullable SyncExecutionHandle handle) {
         var startedAt = handle == null ? null : handle.startedAt();
-        return recentReads.waitingRepositories(workspaceId, connectionId, kind(), startedAt).stream()
+        return recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, startedAt).stream()
                 .filter(target -> target.lastIssuesSyncedAt() == null
                         || target.lastPullRequestsSyncedAt() == null
                         || (handle != null && target.lastFullSyncAt() == null)
@@ -79,7 +92,6 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         // The scope sync reports a cancel where a checkpoint consumed it; one that arrived after the last stopped
@@ -119,7 +131,6 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
      * the cooldown is a clean success, and reporting it as SUCCEEDED_WITH_WARNINGS would be the same
      * misreading in the opposite direction.
      */
-    @Override
     public void backfill(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         long workspaceId = ref.workspaceId();
         var originalPending = backfillService.pendingTargetIds(workspaceId);

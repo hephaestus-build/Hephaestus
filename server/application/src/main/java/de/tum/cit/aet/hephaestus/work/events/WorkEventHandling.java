@@ -56,6 +56,12 @@ public abstract class WorkEventHandling<T> implements EventHandler {
         return new Answer.Done();
     }
 
+    protected void refresh(EventSteps steps, Runnable writes) {
+        Objects.requireNonNull(eventTransactions).executeWithoutResult(status -> {
+            if (steps.claim("refresh")) writes.run();
+        });
+    }
+
     protected void writeOnce(EventSteps steps, Runnable writes) {
         Objects.requireNonNull(eventTransactions).executeWithoutResult(status -> {
             if (steps.claimEvent()) writes.run();

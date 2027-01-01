@@ -106,7 +106,10 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
         var key = ACTION_ITEM.matcher(item);
         if (!key.matches()) return Optional.empty();
-        var change = ScmItemEvents.CHANGES.stream().filter(k -> k.isChange() && k.value().equals(kind)).findFirst().orElse(null);
+        var change = ScmItemEvents.CHANGES.stream()
+                .filter(k -> k.isChange() && k.value().equals(kind))
+                .findFirst()
+                .orElse(null);
         if (change == null) return Optional.empty();
         long nativeId = Long.parseLong(key.group(1));
         int number = Integer.parseInt(key.group(2));
@@ -146,10 +149,8 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     private Optional<StoredWork> stored(ItemRef item) {
         Long sourceId = items.selectedRow(item).orElse(null);
         if (sourceId == null) return Optional.empty();
-        if (item.kind().isIssue())
-            return stored.issue(sourceId).map(StoredIssue::work);
-        if (item.kind().isChange())
-            return stored.change(sourceId).map(StoredChange::work);
+        if (item.kind().isIssue()) return stored.issue(sourceId).map(StoredIssue::work);
+        if (item.kind().isChange()) return stored.change(sourceId).map(StoredChange::work);
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
             var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
             if (parent == null) return Optional.empty();

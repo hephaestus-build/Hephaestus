@@ -10,6 +10,12 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
     ItemNews save(ItemNews news);
 
     @Query("""
+            SELECT e FROM ItemNews e WHERE e.workspaceId=:workspace AND e.id.itemId=:item AND e.newsId=:cause
+            """)
+    Optional<ItemNews> observed(
+            @Param("workspace") long workspace, @Param("item") long item, @Param("cause") String cause);
+
+    @Query("""
             SELECT e.id.n FROM ItemNews e
             WHERE e.workspaceId = :workspaceId AND e.id.itemId = :itemId AND e.newsId = :newsId
             """)

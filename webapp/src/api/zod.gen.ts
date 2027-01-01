@@ -436,6 +436,18 @@ export const zCatalogGroupUpdate = z.object({
 		.nullable(),
 });
 
+export const zChangeReviewReason = z.enum([
+	"REVIEWS_OFF",
+	"NO_MATCHING_PRACTICE",
+	"AUTHOR_NOT_MEMBER",
+	"OUT_OF_SCOPE",
+	"BOT",
+	"ALREADY_CURRENT",
+	"WAITING",
+	"UNAVAILABLE",
+	"WITHHELD",
+]);
+
 /**
  * What the end of a channel removes and keeps
  */
@@ -5546,6 +5558,22 @@ export const zReviewProgress = z.object({
  */
 export const zReviewStatus = z.string();
 
+export const zChangeReview = z.object({
+	event: z.string(),
+	explanation: zLabel.optional(),
+	itemId: z.int(),
+	reason: zChangeReviewReason.optional(),
+	reviewId: z.uuid().optional(),
+	seenAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	status: zReviewStatus.optional(),
+	title: z.string(),
+	url: z.string().optional(),
+});
+
+export const zLastChangeReview = z.object({
+	change: zChangeReview.optional(),
+});
+
 /**
  * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
  */
@@ -9827,6 +9855,7 @@ export const zSlackInsights = z.object({
 export const zWorkEvent = z.object({
 	key: z.string(),
 	label: z.string(),
+	practiceEvent: z.string().optional(),
 	versionScheme: zItemVersionScheme,
 });
 
@@ -10483,6 +10512,7 @@ export const zWorkType = z.object({
 	onWork: z.array(zCopyCapability),
 	part: zWorkNoun,
 	peopleRoles: z.array(z.string()),
+	practiceKind: z.string().optional(),
 	roles: z.array(zAboutRole),
 	statuses: z.array(zWorkStatus),
 });

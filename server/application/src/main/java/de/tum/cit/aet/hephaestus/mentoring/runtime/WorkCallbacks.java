@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -11,6 +12,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +48,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final OpenQuestions questions;
     private final BoardFeedbackDesk boards;
     private final OnWork work;
+    private final SessionDeliveries deliveries;
     private final TransactionTemplate transactions;
 
     @Override
@@ -83,6 +88,33 @@ class WorkCallbacks implements SessionCallbacks {
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
         String session = session(b);
+        if (op.equals("receipt")) {
+            String key = SessionCalls.text(body, "key");
+            return Objects.requireNonNull(transactions.execute(status -> {
+                hold(workspace, session);
+                var answer = JsonNodeFactory.instance.objectNode();
+                var saved = work.receipt(workspace, item(session), key).orElse(null);
+                if (saved == null) return answer.put("state", "missing");
+                answer.put(
+                        "state",
+                        switch (saved.state()) {
+                            case SAVED, ATTEMPTING -> "pending";
+                            case CONFIRMED -> "confirmed";
+                            case UNCERTAIN -> "unconfirmed";
+                            case NOT_ATTEMPTED, FAILED -> "stopped";
+                        });
+                if (saved.receipt() != null) answer.put("nativeId", saved.receipt());
+                return answer;
+            }));
+        }
+        if (op.equals("decided")) {
+            var id = UUID.fromString(body.required("id").asString());
+            boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {
+                hold(workspace, session);
+                return deliveries.decided(workspace, item(session), id, clock.instant());
+            }));
+            return JsonNodeFactory.instance.objectNode().put("recorded", recorded);
+        }
         if (op.equals("review")) return review(workspace, session, body);
         if (op.equals("offers")) return offers(workspace, session);
         if (op.equals("asked")) return asked(workspace, item(session));
@@ -91,10 +123,25 @@ class WorkCallbacks implements SessionCallbacks {
             // The tool can answer slowly, so no transaction stays open meanwhile.
             transactions.executeWithoutResult(status -> hold(workspace, session));
             work.refresh(workspace, item(session));
+            var thread = body.path("request").path("action").path("input").path("thread");
+            var snapshot = work.current(
+                    workspace, item(session), thread.isString() ? Optional.of(thread.asString()) : Optional.empty());
+            if (snapshot.isPresent())
+                return ScopedValue.where(OnWork.CURRENT, snapshot.orElseThrow()).call(() -> invokeSession(b, op, body));
         }
+        return invokeSession(b, op, body);
+    }
+
+    private JsonNode invokeSession(Binding b, String op, JsonNode body) {
+        long workspace = b.workspace();
+        String session = session(b);
         return calls.invoke(
                 new SessionCalls.Caller(
-                        workspace, session, b.account(), () -> hold(workspace, session).go(), _ -> {
+                        workspace,
+                        session,
+                        b.account(),
+                        () -> hold(workspace, session).go(),
+                        _ -> {
                             var held = hold(workspace, session);
                             return models.find(
                                     workspace,
@@ -128,11 +175,14 @@ class WorkCallbacks implements SessionCallbacks {
                             .put("words", input.words())
                             .put("required", input.required()));
             var own = one.putArray("own");
-            offer.own()
-                    .forEach(earlier -> own.addObject()
-                            .put("key", earlier.key())
-                            .put("name", earlier.name())
-                            .put("at", earlier.at().toString()));
+            offer.own().forEach(earlier -> {
+                var message = own.addObject()
+                        .put("key", earlier.key())
+                        .put("name", earlier.name())
+                        .put("at", earlier.at().toString());
+                earlier.thread().ifPresent(thread -> message.put("thread", thread));
+                earlier.text().ifPresent(text -> message.put("text", text));
+            });
         }
         return answer;
     }

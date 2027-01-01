@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { asRecord, asString, parseJson } from "../lib/json.ts";
 import { completeTransparencyNotice } from "../lib/research-consent.ts";
 
-export const SERVER_URL = process.env.E2E_SERVER_URL ?? "http://127.0.0.1:8080";
+export const SERVER_URL = process.env.E2E_SERVER_URL ?? "http://localhost:8080";
 
 /** A made-up word that stands for one secret, to look for it in every place where the secret must not be. */
 export function marker(name: string): string {

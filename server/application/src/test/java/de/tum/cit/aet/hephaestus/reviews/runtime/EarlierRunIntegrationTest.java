@@ -161,7 +161,7 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
             var version = RuntimeProtocol.object().put("workflow", workflow);
             var run = new ReviewRun(
                     check.getWorkspaceId(), check.getReviewId(), version, version.arrayNode(), null, NOON);
-            if (ended) run.record(1, true, NOON);
+            if (ended) run.record(1, "finished", NOON);
             runs.saveAndFlush(run);
             var target = new ReviewTarget(
                     run,

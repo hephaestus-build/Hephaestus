@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO.ChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
@@ -31,14 +31,21 @@ public class ChangeReviews {
         var opening = access.open(workspaceId, accountId, ids);
         if (!opening.items().contains(row.itemId())) return new LastChangeReviewDTO(null);
         var item = references.items(workspaceId, ids).get(row.itemId());
-        if (item == null || item.removedAt() != null
+        if (item == null
+                || item.removedAt() != null
                 || !(item.reference() instanceof ProviderReference.Visible visible)
                 || !"AVAILABLE".equals(visible.availability())
                 || !opening.recheck().contains(row.itemId())) return new LastChangeReviewDTO(null);
         var reason = ChangeReviewReason.of(row);
         return new LastChangeReviewDTO(new ChangeReviewDTO(
-                row.itemId(), visible.title() == null ? visible.noun().one() : visible.title(), visible.url(),
-                row.seenAt(), new ItemEventName(row.event()).common(), row.reviewId(), row.status() == null ? null : ReviewStatus.valueOf(row.status()),
-                reason, reason == null ? null : reason.explanation()));
+                row.itemId(),
+                visible.title() == null ? visible.noun().one() : visible.title(),
+                visible.url(),
+                row.seenAt(),
+                new ItemEventName(row.event()).common(),
+                row.reviewId(),
+                row.status() == null ? null : ReviewStatus.valueOf(row.status()),
+                reason,
+                reason == null ? null : reason.explanation()));
     }
 }

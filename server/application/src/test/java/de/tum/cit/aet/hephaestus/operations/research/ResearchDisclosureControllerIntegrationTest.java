@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureControlle
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ReserveResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;

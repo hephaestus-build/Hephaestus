@@ -7,10 +7,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,10 +21,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +51,8 @@ class SessionWakesTest {
     private final Members members = mock(Members.class);
     private final Removals removals = mock(Removals.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
+    private final SessionDeliveries deliveries = spy(new SessionDeliveries(mock(), json));
+    private final AnotherLook reviews = mock();
     private final SessionWakes wakes = new SessionWakes(
             runtime,
             absorption,
@@ -51,13 +62,47 @@ class SessionWakesTest {
             sessions,
             mock(OwnerScope.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            deliveries,
+            reviews);
 
     @BeforeEach
     void open() {
         when(workspaces.holdActive(11)).thenReturn(true);
         when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.ACTIVE);
+    }
+
+    @Test
+    void rechecksTheExactFindingWithTheOriginalCause() {
+        var wake = SessionWoken.from(11, "shared:4", "inbox:1", Instant.EPOCH, true);
+        var input = json.createObjectNode()
+                .put("effect", "RECHECK")
+                .put("item", "4")
+                .put("version", "head")
+                .put("thread", "t")
+                .put("message", "reply");
+        input.putArray("findings")
+                .addObject()
+                .put("finding", "f1")
+                .put("check", "c1")
+                .put("version", "before");
+        doReturn(Optional.of(input)).when(deliveries).load(wake);
+        doReturn(true).when(deliveries).holdsObjection(wake, 4);
+        doReturn(true).when(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        when(reviews.request(any(), any())).thenAnswer(call -> {
+            var look = call.getArgument(0, AnotherLook.Look.class);
+            assertThat(look.root()).isEqualTo(wake.cause());
+            assertThat(look.key()).isEqualTo(wake.id().toString());
+            assertThat(look.revision()).isEqualTo("head");
+            assertThat(look.question()).contains("reply", "f1", "c1", "before");
+            assertThat(call.getArgument(1, BooleanSupplier.class).getAsBoolean())
+                    .isTrue();
+            return new AnotherLook.Answer.Asked(UUID.randomUUID());
+        });
+        wakes.wake(wake);
+        verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        verifyNoInteractions(runtime);
     }
 
     private void answer(String answer) {
@@ -83,6 +128,16 @@ class SessionWakesTest {
         assertThat(body.getValue().required("to").asString()).isEqualTo("personal:11/7");
         assertThat(body.getValue().at("/body/kind").asString()).isEqualTo("wake");
         assertThat(body.getValue().at("/cause/source").asString()).isEqualTo("event");
+
+        wakes.wake(woken);
+        verify(runtime, times(2))
+                .post(
+                        eq("event"),
+                        eq(11L),
+                        eq("session:personal:11/7"),
+                        eq("system"),
+                        eq(woken.id().toString()),
+                        eq(body.getValue()));
 
         wakes.wake(new SessionWoken(11, "shared:5"));
         verify(sessions).record(eq("shared:5"), eq(11L), isNull(), any());

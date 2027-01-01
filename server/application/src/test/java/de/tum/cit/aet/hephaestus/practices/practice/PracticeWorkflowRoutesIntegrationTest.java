@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
@@ -74,7 +75,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         first = id(slug);
         doReturn(JsonMapper.shared().readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
                 .when(runtimeClient)
-                .compile(anyLong(), anyLong(), anyString(), anyString());
+                .compile(anyLong(), anyLong(), anyString(), anyString(), any());
     }
 
     @Test
@@ -550,7 +551,9 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
     private Map<String, String> folder(String prompt) {
         return files.write(
                 new CatalogPracticeDocument(
-                        PracticeKind.of(KIND), null, versions.definitionOf(current(slug).getCurrentVersion())),
+                        PracticeKind.of(KIND),
+                        null,
+                        versions.definitionOf(current(slug).getCurrentVersion())),
                 new FolderWorkflow(slug, slug, DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
@@ -575,8 +578,8 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
 
     private void share(String practice, String key, String packageKey) {
         long workspace = scenario.workspace().getId();
-        var created = versions.create(
-                new PracticeVersionService.NewPractice(workspace, practice, PracticeKind.of(KIND), DEFINITION, null, 1, null));
+        var created = versions.create(new PracticeVersionService.NewPractice(
+                workspace, practice, PracticeKind.of(KIND), DEFINITION, null, 1, null));
         long workflow = packages.save(workspace, packageKey, DefinitionTestFixtures.workflowFiles("Read once."), null);
         versions.appendWithWorkflow(created, DEFINITION, new WorkflowPin(workflow, key), null);
     }

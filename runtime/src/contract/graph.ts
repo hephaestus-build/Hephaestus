@@ -1,8 +1,9 @@
 import type { Coverage, Detail, Reason, Ref, Version } from "./review.ts";
+import type { ReadName } from "./work.ts";
 
 export type Operation =
 	| "step"
-	| "read"
+	| ReadName
 	| "agent"
 	| "each"
 	| "parallel"

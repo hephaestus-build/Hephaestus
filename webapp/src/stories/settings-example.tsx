@@ -73,6 +73,7 @@ const PANES = {
 				identities={[
 					{
 						id: 1,
+						serverId: 11,
 						providerType: "GITHUB",
 						use: "SIGN_IN",
 						reference: ada.reference,
@@ -87,23 +88,25 @@ const PANES = {
 					{
 						registrationId: "github",
 						displayName: "GitHub",
+						serverId: 11,
 						providerType: "GITHUB",
 						use: "SIGN_IN",
 					},
 					{
 						registrationId: "gitlab",
 						displayName: "GitLab",
+						serverId: 12,
 						providerType: "GITLAB",
 						use: "SIGN_IN",
 					},
 					{
 						registrationId: "slack",
 						displayName: "Slack",
+						serverId: 14,
 						providerType: "SLACK",
 						use: "LINK_ONLY",
 					},
 				]}
-				linkedProviders={[{ type: "GITHUB", serverUrl: "https://api.github.com" }]}
 				onLink={fn()}
 				onUnlink={fn()}
 			/>

@@ -1,7 +1,9 @@
 import { z } from "zod";
 import type { Read, Query, Quote, Target, Claim, Span } from "#src/contract/kit.ts";
 import { WorkflowError } from "./channel.ts";
+import { readSchemas, type ReadName } from "./contract/work.ts";
 import { decision } from "./decision.ts";
+import { readNames, descriptions } from "./reads.ts";
 import {
 	answer,
 	assess,
@@ -19,19 +21,23 @@ import {
 export const tools = z.union([
 	z.literal(false),
 	z.strictObject({
-		allow: z
-			.array(z.enum(["source", "range", "history", "references", "list", "diff", "search"]))
-			.optional(),
+		allow: z.array(z.enum(readNames)).optional(),
 		maxCalls: z.int().positive().optional(),
 		maxInputTokens: z.int().positive().optional(),
 	}),
 ]);
 // One request to Java and to the provider. A longer conversation gives up its oldest reads.
 const wire = 512_000;
-const action = z.strictObject({ op: z.literal("read"), query });
-function responseTool(allowRead: boolean) {
-	const schema = allowRead ? z.union([action, ...modelAnswer.options]) : modelAnswer;
-	const parameters = z.toJSONSchema(schema, { reused: "ref" });
+const readTools = readNames.map((name) => ({
+	type: "function",
+	function: {
+		name,
+		description: descriptions[name],
+		parameters: z.toJSONSchema(z.fromJSONSchema(readSchemas[name]), { io: "input" }),
+	},
+}));
+function responseTool() {
+	const parameters = z.toJSONSchema(modelAnswer, { reused: "ref", io: "input" });
 	// Some tool templates display only fields declared directly on the object.
 	const properties: NonNullable<typeof parameters.properties> = {};
 	for (const shape of parameters.anyOf ?? parameters.oneOf ?? []) {
@@ -41,28 +47,23 @@ function responseTool(allowRead: boolean) {
 				typeof prior !== "object" || typeof field !== "object" ? field : { anyOf: [prior, field] };
 		}
 	}
-	return toolFor({ ...parameters, type: "object", properties }, allowRead);
+	return { ...parameters, type: "object", properties } satisfies z.core.JSONSchema.JSONSchema;
 }
-function toolFor(parameters: z.core.JSONSchema.JSONSchema, allowRead: boolean) {
+const response = responseTool();
+function toolFor(parameters: z.core.JSONSchema.JSONSchema, allowed: readonly ReadName[] = []) {
 	return {
 		tools: [
 			{
 				type: "function",
-				function: {
-					name: "respond",
-					description: allowRead
-						? "Request one evidence read or submit the answer."
-						: "Submit the answer.",
-					parameters,
-				},
+				function: { name: "respond", description: "Submit the answer.", parameters },
 			},
+			...readTools.filter((tool) => allowed.includes(tool.function.name)),
 		],
-		tool_choice: { type: "function", function: { name: "respond" } },
+		tool_choice:
+			allowed.length > 0 ? "required" : { type: "function", function: { name: "respond" } },
 	};
 }
-const answerAlone = responseTool(false);
-const answerOrRead = responseTool(true);
-export type ResponseTool = ReturnType<typeof responseTool>;
+export type ResponseTool = ReturnType<typeof toolFor>;
 // Admission chooses the provider after the input bound is fixed. Include the larger request.
 export function inputBound(messages: readonly Message[], tool?: ResponseTool) {
 	return new TextEncoder().encode(JSON.stringify({ messages, ...tool })).length + 256;
@@ -140,6 +141,7 @@ export function selectPages(
 // A diff can contain file line numbers that differ from the coordinates of the pinned evidence.
 export function numbered(read: Read) {
 	return {
+		...("result" in read && read.receipt.query.op !== "open" ? { result: read.result } : {}),
 		receipt: read.receipt,
 		pages: read.pages.map(({ text, plain, ...page }) => ({
 			...page,
@@ -170,8 +172,10 @@ function turn(
 						? undefined
 						: {
 								instruction:
-									"For a read, query must be an object. For an answer, put kind and judgment at the top level and omit op and query.",
-								schema: z.toJSONSchema(action, { reused: "ref" }),
+									"Call one allowed function. In text, return its arguments with op set to the function name. For an answer, put kind and judgment at the top level and omit op.",
+								functions: readTools
+									.filter((tool) => limits.allow?.includes(tool.function.name) ?? true)
+									.map((tool) => tool.function),
 								allow: limits.allow,
 							},
 				evidence: initial.map(numbered),
@@ -200,6 +204,13 @@ function compact(session: Session) {
 	session.asked.delete(key);
 	return true;
 }
+function offered(options: Options, limits: Limits, short: Short, last: boolean, text: boolean) {
+	if (options.format !== "answer" || text) {
+		return;
+	}
+	const allowed = last || options.tools === false || short ? [] : (limits.allow ?? readNames);
+	return toolFor(short?.parameters ?? response, allowed);
+}
 async function askOnce(
 	ask: Ask,
 	session: Session,
@@ -223,11 +234,7 @@ async function askOnce(
 	const instructions =
 		typeof next === "string" ? next : JSON.stringify({ ...next, remainingCalls: left, final });
 	messages.push({ role: "user", content: instructions });
-	let format = !last && options.tools !== false ? answerOrRead : answerAlone;
-	if (short) {
-		format = toolFor(short.parameters, false);
-	}
-	const tool = options.format === "answer" && !text ? format : undefined;
+	const tool = offered(options, limits, short, last, text);
 	let bound = inputBound(messages, tool);
 	while (bound > wire && compact(session)) {
 		bound = inputBound(messages, tool);
@@ -408,8 +415,8 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 		initial.some((r) => r.pages.length > 0) &&
 		initial.every(
 			({ receipt }) =>
-				(receipt.query.op === "source" ||
-					(receipt.query.op === "search" && receipt.query.mode === "issueReference")) &&
+				(receipt.query.op === "open" ||
+					(receipt.query.op === "follow" && receipt.query.relation === "issues")) &&
 				(receipt.status === "complete" ||
 					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
 				["record", "commits", "change", "issues"].includes(receipt.scope),
@@ -485,7 +492,7 @@ function decode(
 		return { faults, kept, answered: true };
 	}
 	const answered = "judgment" in fields || ("query" in fields && typeof fields.query === "string");
-	if ("query" in fields || "read" in fields || ("op" in fields && fields.op === "read")) {
+	if ("query" in fields || "read" in fields || "op" in fields) {
 		const wanted = requested(value, options, answerOnly, limits);
 		return wanted
 			? { query: wanted }
@@ -502,14 +509,14 @@ function decode(
 		: { faults: [], kept: value, answered };
 }
 function requested(value: unknown, options: Options, answerOnly: boolean, limits: Limits) {
-	const request = action.safeParse(value);
+	const request = query.safeParse(value);
 	if (
 		request.success &&
 		!answerOnly &&
 		options.tools !== false &&
-		(limits.allow?.includes(request.data.query.op) ?? true)
+		(limits.allow?.includes(request.data.op) ?? true)
 	) {
-		return request.data.query;
+		return request.data;
 	}
 }
 function quotes(value: unknown, reads: Read[]): Attempt {
@@ -551,7 +558,7 @@ function advice(
 		case "INVALID_READ": {
 			return answerOnly || options.tools === false
 				? "Return the answer only. Put kind and judgment at the top level and omit op and query."
-				: 'To request a read, set op to "read" and supply query matching the investigation schema. Use only the allowed operations. Otherwise submit the answer.';
+				: "For a read, use one allowed function. In text, supply op and its arguments at the top level. Otherwise submit the answer.";
 		}
 		case "INVALID_JSON": {
 			return "The answer is not one valid JSON value.";

@@ -1,21 +1,10 @@
-// What a session asks of the database to work with other sessions. Java implements it;
-// `fake.ts` implements it for the tests. Each operation is one transaction. An operation
-// on an item runs under the item's lock.
-
-import type { Address, Delivery, End, Id, Message, Ref, Role, Source, Task } from "./forms.ts";
+import type { Address, Id, Ref } from "./forms.ts";
 import type { Because, Entry, Intent, News, Placed, Problem, Refusal, Touch } from "./protocol.ts";
 
 interface Pair<I, O> {
 	request: I;
 	response: O;
 }
-interface Refused<R extends string> {
-	ok: false;
-	reason: R;
-	detail?: string;
-}
-type Done<T> = { ok: true } & T;
-
 /** The words of a problem, from the newest review that found it. */
 export interface Finding {
 	practice: string;
@@ -27,13 +16,8 @@ export interface Finding {
 	/** The exact words of the work that it rests on. */
 	quotes: { path?: string; line?: number; text: string }[];
 }
-/** What runs, what is open and what was said on a matter. Every write on a matter returns it. */
 export interface Picture {
 	matter: Ref;
-	/** Each task on the matter. Its words are empty if a reader of the asking session may not open them. */
-	tasks: Task[];
-	/** Questions and requests on the matter that have not ended, with who has them. */
-	open: { message: Message; deliveries: Delivery[] }[];
 	/** For an item: its number, its problems and the feedback plan. */
 	item?: {
 		n: number;
@@ -63,26 +47,12 @@ export interface PersonPicture {
 }
 /** Everything that is new for a session since it last read, in one answer. */
 export interface Inbox {
-	messages: Message[];
-	/** Questions and requests that it read and has neither answered nor declined. */
-	owed: Message[];
-	/** Ends of the session's own messages that it has not seen. */
-	ends: Delivery[];
-	/** Tasks that it owns, that were offered to it, or that returned to it. */
-	tasks: Task[];
 	/** News on the items it follows, after the number it last read. */
 	news: { item: Id; n: number; revision: string; news: News[] }[];
 }
-/** A message as its sender writes it. An answer names the message it answers; the database adds the question. */
-export type Draft = Omit<Message, "id" | "to" | "at" | "from" | "answers"> & {
-	to: (Address | Role)[];
-	answers?: Id;
-};
-
 export interface Together {
 	inbox: Pair<{ session: Address }, Inbox>;
-	/** The session has read these. The senders learn "read". A second call changes nothing. */
-	read: Pair<{ session: Address; messages: Id[]; items: { item: Id; n: number }[] }, { ok: true }>;
+	read: Pair<{ session: Address; items: { item: Id; n: number }[] }, { ok: true }>;
 	/**
 	 * A person removed a message in a conversation. The rows that name this message as a source
 	 * go. The conversation stays a source of what was written in it, so no text gets more readers.
@@ -90,50 +60,12 @@ export interface Together {
 	 */
 	removed: Pair<{ session: Address; conversation: Id; message: Id; tool?: true }, { ok: true }>;
 	/**
-	 * Send a message. Each receiver gets it in the widest circle of readers that may open
-	 * its sources, or not at all. The answer says which, and the picture of each matter.
-	 */
-	send: Pair<
-		{ key: string; from: Address; conversation: Source; message: Draft },
-		Done<{ id: Id; deliveries: Delivery[]; pictures: Picture[] }> | Refused<"loop" | "invalid">
-	>;
-	/** Decline a message with a reason. "Answered" is a sent message that names it in `answers`. */
-	end: Pair<
-		{ session: Address; message: Id; end: Extract<End, "declined">; reason: string },
-		{ ok: true }
-	>;
-	/**
 	 * A person said "not now" to Hephaestus. It holds for every session until the time comes or the
 	 * person ends it (`until` absent). Java has the clock and ends it. The reason is never a part of it.
 	 */
 	quiet: Pair<{ key: string; personal: Address; until?: string }, { ok: true }>;
 	person: Pair<{ session: Address; item: Id; person: Id }, PersonPicture>;
 	look: Pair<{ session: Address; matter: Ref }, Picture>;
-	start: Pair<
-		{
-			by: Address;
-			key: string;
-			matters: Ref[];
-			text: string;
-			inputs: Ref[];
-			cause: Message["cause"];
-		},
-		{ task: Task; existing: boolean; pictures: Picture[] }
-	>;
-	/** Change a task. `version` is the one the caller saw; an older one is refused with the owner's name. */
-	task: Pair<
-		{ by: Address | { person: Id }; task: Id; version: number } & (
-			| { do: "steer"; text: string }
-			| { do: "wait"; for: string }
-			| { do: "stop" | "accept" | "giveBack" }
-			| { do: "decline"; why: string }
-			| { do: "handOver"; to: Address; why: string }
-			| { do: "lend"; agent: string; of: Id }
-			| { do: "finish"; text: string; sources: Source[]; madeOn?: Message["madeOn"] }
-		),
-		Done<{ task: Task }> | (Refused<"notYours" | "stale" | "unknown"> & { owner?: Task["owner"] })
-	>;
-	follow: Pair<{ session: Address; subject: Ref; stop?: true }, { ok: true }>;
 	/** A personal session takes private entries before it talks about them, and gets the evidence. */
 	take: Pair<
 		/** `asked`: the person asked about it in this turn. Without it, a point that is told on the work is refused. */
@@ -201,14 +133,6 @@ export interface Together {
 			action: { name: string; input: Record<string, string> };
 		},
 		{ ok: true; n: number; intent: Intent } | Refusal
-	>;
-	/**
-	 * Nobody could prove whether a text was sent. A person who looked at the work says it: the
-	 * author of the item, or an admin who may open it.
-	 */
-	settle: Pair<
-		{ item: Id; key: string; person: Id; sent: boolean },
-		{ ok: true; n: number } | Refusal
 	>;
 }
 export type Operation = keyof Together;

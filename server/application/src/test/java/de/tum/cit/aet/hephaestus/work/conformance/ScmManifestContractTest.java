@@ -10,9 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
@@ -29,6 +26,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -108,7 +108,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 mock(SourceSuppressions.class),
                 mock(PersonIdentityResolver.class),
                 mock(People.class));
-        when(items.rowId(org.mockito.ArgumentMatchers.any())).thenReturn(SOURCE);
+        when(items.rowId(any())).thenReturn(SOURCE);
         return new Read(
                 reader,
                 github() ? ScmItemEvents.REPOSITORY : ScmItemEvents.PROJECT,
@@ -169,7 +169,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer, source(original, origin())));
         var integration = access.authorize(WORKSPACE, original.getId(), repository);
         assertThat(integration).isEqualTo(original.toRef());
-        var item = new ItemRef(WORKSPACE, 17L, github() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST, null);
+        var item =
+                new ItemRef(WORKSPACE, 17L, github() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST, null);
         String base = "a".repeat(40), head = "b".repeat(40);
         String subject =
                 "owner/repo" + (IntegrationKind.GITLAB.equals(manifest().kind()) ? "!" : "#") + 42;
@@ -208,8 +209,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     void shouldDeclareSubmittedReviewEventsAndDeliveryOnTheirOwnItemKind() {
         var contribution = manifest().reviewContribution();
         if (!github()) {
-            assertThat(contribution.observes()).containsExactlyInAnyOrder(
-                    ScmItemEvents.PROJECT, ScmItemEvents.MERGE_REQUEST, ScmItemEvents.WORK_ITEM);
+            assertThat(contribution.observes())
+                    .containsExactlyInAnyOrder(
+                            ScmItemEvents.PROJECT, ScmItemEvents.MERGE_REQUEST, ScmItemEvents.WORK_ITEM);
             assertThat(contribution.delivers()).containsOnlyKeys(ScmItemEvents.MERGE_REQUEST);
             return;
         }
@@ -253,7 +255,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var delivers = manifest().reviewContribution().delivers();
         assertThat(delivers).doesNotContainKey(github() ? ScmItemEvents.ISSUE : ScmItemEvents.WORK_ITEM);
         assertThat(delivers)
-                .containsEntry(github() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+                .containsEntry(
+                        github() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST,
+                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
         assertThat(new IssueItemDescriptor().copyCapabilities())
                 .as("an issue keeps its private feedback and takes no copy on the work")
                 .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
@@ -265,7 +269,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     @Override
     public List<ItemDescriptor> descriptors() {
-        if (!github()) return List.of(new GitLabMergeRequestDescriptor(), new GitLabWorkItemDescriptor(), new GitLabProjectDescriptor());
+        if (!github())
+            return List.of(
+                    new GitLabMergeRequestDescriptor(), new GitLabWorkItemDescriptor(), new GitLabProjectDescriptor());
         return List.of(
                 new PullRequestItemDescriptor(),
                 new IssueItemDescriptor(),

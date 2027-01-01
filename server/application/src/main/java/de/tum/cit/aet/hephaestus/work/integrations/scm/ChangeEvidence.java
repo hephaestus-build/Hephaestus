@@ -250,7 +250,8 @@ class ChangeEvidence implements EvidenceReader.Local {
         var checks = new ArrayList<ProviderReference>();
         String sha = work.sha();
         if (sha != null && !sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) sha = null;
-        if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind()) || ScmItemEvents.MERGE_REQUEST.value().equals(source.kind())) {
+        if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind())
+                || ScmItemEvents.MERGE_REQUEST.value().equals(source.kind())) {
             var runs = checks(work.checks());
             if (sha == null || runs == null || !runs.sha().equals(sha))
                 omissions.add("Checks for this commit aren’t available.");

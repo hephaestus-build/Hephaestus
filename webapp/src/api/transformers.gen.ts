@@ -103,6 +103,7 @@ import type {
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
 	GetItemTraceResponse,
+	GetLastChangeReviewResponse,
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
@@ -5584,6 +5585,28 @@ export const removeCheckMarkResponseTransformer = async (
 	data: any,
 ): Promise<RemoveCheckMarkResponse> => {
 	data = checkMarkSchemaResponseTransformer(data);
+	return data;
+};
+
+const changeReviewSchemaResponseTransformer = (data: any) => {
+	if (data.explanation) {
+		data.explanation = labelSchemaResponseTransformer(data.explanation);
+	}
+	data.seenAt = new Date(data.seenAt);
+	return data;
+};
+
+const lastChangeReviewSchemaResponseTransformer = (data: any) => {
+	if (data.change) {
+		data.change = changeReviewSchemaResponseTransformer(data.change);
+	}
+	return data;
+};
+
+export const getLastChangeReviewResponseTransformer = async (
+	data: any,
+): Promise<GetLastChangeReviewResponse> => {
+	data = lastChangeReviewSchemaResponseTransformer(data);
 	return data;
 };
 

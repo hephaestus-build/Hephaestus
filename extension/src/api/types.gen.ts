@@ -1016,6 +1016,29 @@ export type ChangePracticeStateRequest = {
 	state: PracticeState;
 };
 
+export type ChangeReview = {
+	event: string;
+	explanation?: Label;
+	itemId: number;
+	reason?: ChangeReviewReason;
+	reviewId?: string;
+	seenAt: string;
+	status?: ReviewStatus;
+	title: string;
+	url?: string;
+};
+
+export type ChangeReviewReason =
+	| "REVIEWS_OFF"
+	| "NO_MATCHING_PRACTICE"
+	| "AUTHOR_NOT_MEMBER"
+	| "OUT_OF_SCOPE"
+	| "BOT"
+	| "ALREADY_CURRENT"
+	| "WAITING"
+	| "UNAVAILABLE"
+	| "WITHHELD";
+
 /**
  * What the end of a channel removes and keeps
  */
@@ -5959,6 +5982,10 @@ export type LabelParam = {
 	value?: string;
 };
 
+export type LastChangeReview = {
+	change?: ChangeReview;
+};
+
 export type LastEmail = {
 	/**
 	 * when the attempt ended
@@ -6654,7 +6681,7 @@ export type MemberReviewReadiness = {
 	 */
 	blocker: ReviewReadinessBlocker | null;
 	/**
-	 * The sorted, distinct item events (such as scm.pull_request.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.
+	 * The distinct practice events (such as change.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.
 	 */
 	events: Array<string>;
 };
@@ -13481,6 +13508,10 @@ export type WorkDurations = {
 export type WorkEvent = {
 	key: string;
 	label: string;
+	/**
+	 * The event a practice selects across tools
+	 */
+	practiceEvent?: string;
 	versionScheme: ItemVersionScheme;
 };
 
@@ -13929,13 +13960,17 @@ export type WorkType = {
 	 */
 	key: string;
 	/**
-	 * The stored kind of the item, which tools can share
+	 * The native kind of the item
 	 */
 	kind: string;
 	name: WorkNoun;
 	onWork: Array<CopyCapability>;
 	part: WorkNoun;
 	peopleRoles: Array<string>;
+	/**
+	 * The kind of work a practice selects across tools
+	 */
+	practiceKind?: string;
 	roles: Array<AboutRole>;
 	/**
 	 * In the tool's order. An item is in at most one; empty if the type has only activity
@@ -32992,6 +33027,42 @@ export type RemoveCheckMarkResponses = {
 };
 
 export type RemoveCheckMarkResponse = RemoveCheckMarkResponses[keyof RemoveCheckMarkResponses];
+
+export type GetLastChangeReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change";
+};
+
+export type GetLastChangeReviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetLastChangeReviewError = GetLastChangeReviewErrors[keyof GetLastChangeReviewErrors];
+
+export type GetLastChangeReviewResponses = {
+	/**
+	 * The change and its review or the reason it did not start
+	 */
+	200: LastChangeReview;
+};
+
+export type GetLastChangeReviewResponse =
+	GetLastChangeReviewResponses[keyof GetLastChangeReviewResponses];
 
 export type ListReviewFeedbackData = {
 	body?: never;

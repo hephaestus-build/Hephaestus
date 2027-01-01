@@ -21,9 +21,7 @@ public record ReviewOn(
         if (events.size() > 100 || events.size() != Set.copyOf(events).size()) {
             throw new InvalidInputException("Choose each event once.");
         }
-        events = events.stream()
-                .sorted(Comparator.naturalOrder())
-                .toList();
+        events = events.stream().sorted(Comparator.naturalOrder()).toList();
         Map<String, Set<String>> copy = new TreeMap<>();
         state.forEach((key, values) -> {
             if (key.isBlank()

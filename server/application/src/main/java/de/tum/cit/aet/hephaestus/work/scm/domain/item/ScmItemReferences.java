@@ -88,9 +88,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
             var connection = readers.getOrDefault(row.item().getRootId(), List.of()).stream()
                     .filter(one -> {
                         var granted = granted(allowed, one, repositoryId);
-                        return kind.isRepository()
-                                ? !granted.isEmpty()
-                                : granted.contains(feature(kind));
+                        return kind.isRepository() ? !granted.isEmpty() : granted.contains(feature(kind));
                     })
                     .findFirst();
             if (connection.isEmpty()) continue;

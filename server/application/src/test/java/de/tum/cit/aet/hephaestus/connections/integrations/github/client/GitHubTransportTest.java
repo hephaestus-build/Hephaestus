@@ -1,0 +1,73 @@
+package de.tum.cit.aet.hephaestus.connections.integrations.github.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.net.URI;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
+
+class GitHubTransportTest extends BaseUnitTest {
+    private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
+    private static final ConnectionVersion VERSION = new ConnectionVersion(4, 5);
+    private final GitHubCalls calls = mock();
+    private final GitHubCalls.Access access = mock();
+    private final AppInstallations installations = mock();
+    private final GitHubTransport transport = new GitHubTransport(calls, installations, new GitHubRequests());
+
+    @BeforeEach
+    void select() {
+        when(calls.ofWorkspace(1, new ConnectionFencingToken(2, IntegrationKind.GITHUB, 4, 5)))
+                .thenReturn(access);
+    }
+
+    private Requests.Transport bind(Optional<CredentialBundle> credential) {
+        return transport.bind(
+                OWNER, 3, URI.create("https://github.com"), "123", VERSION, Set.of(Operation.COMMENT), credential);
+    }
+
+    @Test
+    void identifiesTheInstallationBotIndependentlyOfTheRepositoryOwner() {
+        when(installations.appLogin()).thenReturn("example[bot]");
+        when(access.read(
+                        any(Duration.class),
+                        eq(GitHubTransport.Account.class),
+                        eq("/users/{login}"),
+                        eq("example[bot]")))
+                .thenReturn(ResponseEntity.ok(new GitHubTransport.Account(7)));
+        var bound = bind(Optional.of(new CredentialBundle.AppInstallationCredential(9, "example")));
+        assertThat(bound.principal()).isEqualTo(new Requests.Principal(1, 2, 3, "github", "123", "7"));
+        assertThat(bound.read(GitHubWorkRequests.INSPECT, OWNER).supported()).containsExactly(Operation.COMMENT);
+        assertThatThrownBy(() -> bound.read(GitHubWorkRequests.INSPECT, new Requests.Receiver(1, 9)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void usesTheActualTokenAuthorForTheReceipt() {
+        when(access.read(any(Duration.class), eq(GitHubTransport.Account.class), eq("/user")))
+                .thenReturn(ResponseEntity.ok(new GitHubTransport.Account(8)));
+        var bound = bind(Optional.of(new CredentialBundle.BearerToken("fixture", null)));
+        assertThat(bound.principal().account()).isEqualTo("8");
+        verifyNoInteractions(installations);
+    }
+}
