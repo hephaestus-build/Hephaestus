@@ -122,7 +122,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         return new UnconfirmedAction<>(client.principal(), act.binding().name(), key, key, target);
     }
 
-    private UnconfirmedAction<?> reply() {
+    private UnconfirmedAction<ActionHandler.Target> reply() {
         return action(
                 "reply",
                 KEY,
@@ -130,7 +130,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                         THREAD, "Look at ![x](https://evil.example.test/a.png)\n\n@[Ada](mention://1/user/2)"));
     }
 
-    private Performed send(UnconfirmedAction<?> action) {
+    private Performed send(UnconfirmedAction<ActionHandler.Target> action) {
         var result = (Performed) dispatcher.perform(action, client, operation -> {});
         receipts.put(
                 action.deliveryId(),

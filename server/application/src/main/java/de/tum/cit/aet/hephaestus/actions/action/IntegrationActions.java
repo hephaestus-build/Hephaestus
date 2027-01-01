@@ -9,15 +9,18 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performed;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.DirectMessagePermission;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Resolution;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,6 +54,8 @@ public class IntegrationActions implements ActionAdapter {
     private final ApplicationEventPublisher events;
     private final List<ActionDispatcher.Provider> providers;
     private final List<Authority> authorities;
+    private final List<DirectMessagePermission> messages;
+    public static final String PERSONAL = "personal";
 
     /** The owner of a session or Review checks the claim, access, audience and personal consent under lock. */
     public interface Authority {
@@ -69,30 +74,75 @@ public class IntegrationActions implements ActionAdapter {
             Cause cause,
             String authority,
             String decision,
-            String item,
+            @Nullable String item,
             Optional<String> thread,
-            Integration.State seen,
+            @Nullable State seen,
             String action,
             String key,
             boolean undo,
-            List<Set<Finding>> findings) {
+            List<Set<Finding>> findings,
+            @Nullable Long targetAccount) {
+        public Source(
+                Principal owner,
+                Cause cause,
+                String authority,
+                String decision,
+                String item,
+                Optional<String> thread,
+                State seen,
+                String action,
+                String key,
+                boolean undo,
+                List<Set<Finding>> findings) {
+            this(owner, cause, authority, decision, item, thread, seen, action, key, undo, findings, null);
+        }
+
         public Source {
             findings = findings.stream().map(Set::copyOf).toList();
             if (owner.workspace() != cause.receiver().workspaceId()
                     || owner.connection() != cause.receiver().connectionId()
                     || cause.run().isPresent())
                 throw new IllegalArgumentException("Only a live decision of this connection can write");
-            long work = Long.parseLong(item);
-            if (decision.isBlank()
-                    || key.isBlank()
-                    || work <= 0
-                    || !Long.toString(work).equals(item)
-                    || findings.isEmpty())
-                throw new IllegalArgumentException("A delivery needs a decision, an item and at least one part");
+            if (decision.isBlank() || key.isBlank() || findings.isEmpty())
+                throw new IllegalArgumentException("A delivery needs a decision, a key and at least one part");
+            if (targetAccount != null) {
+                if (targetAccount <= 0
+                        || !PERSONAL.equals(authority)
+                        || item != null
+                        || seen != null
+                        || thread.isPresent()
+                        || undo
+                        || !key.equals(decision)
+                        || findings.size() != 1)
+                    throw new IllegalArgumentException("A personal delivery needs one account and one receipt");
+            } else {
+                long work = Long.parseLong(Objects.requireNonNull(item));
+                if (work <= 0 || !Long.toString(work).equals(item) || seen == null || PERSONAL.equals(authority))
+                    throw new IllegalArgumentException("An item delivery needs the observed item");
+            }
+        }
+
+        public String requireItem() {
+            return Objects.requireNonNull(item);
+        }
+
+        public State requireState() {
+            return Objects.requireNonNull(seen);
         }
 
         Source withdrawal() {
-            return new Source(owner, cause, authority, decision, item, thread, seen, action, key, true, findings);
+            return new Source(
+                    owner,
+                    cause,
+                    authority,
+                    decision,
+                    requireItem(),
+                    thread,
+                    requireState(),
+                    action,
+                    key,
+                    true,
+                    findings);
         }
 
         String id(boolean removal) {
@@ -100,6 +150,8 @@ public class IntegrationActions implements ActionAdapter {
         }
 
         String id(boolean removal, String value) {
+            if (targetAccount != null)
+                return "integration:" + owner.workspace() + ":personal:" + targetAccount + ":" + decision;
             return "integration:" + owner.workspace() + ":" + owner.connection() + ":" + (removal ? "undo:" : "do:")
                     + value;
         }
@@ -115,13 +167,13 @@ public class IntegrationActions implements ActionAdapter {
                     source.owner(),
                     source.action(),
                     source.key(),
-                    source.item(),
+                    source.requireItem(),
                     source.thread(),
                     new Performed(parts.stream().map(Part::location).toList()));
         }
     }
 
-    public record Changed(Source source, Optional<Integration.State> current) {}
+    public record Changed(Source source, Optional<State> current) {}
 
     public record Offered(String name, Operation operation, String instructions, boolean reversible) {}
 
@@ -132,6 +184,7 @@ public class IntegrationActions implements ActionAdapter {
         var supported = provider.supported(client);
         var enabled = permissions.enabled(owner);
         return provider.actions().stream()
+                .filter(act -> act.operation() != Operation.DIRECT_MESSAGE)
                 .filter(act -> supported.contains(act.operation()) && enabled.contains(act.operation()))
                 .map(act -> new Offered(
                         act.binding().name(),
@@ -155,7 +208,7 @@ public class IntegrationActions implements ActionAdapter {
         return providers.stream().anyMatch(p -> p.provider().equals(provider));
     }
 
-    public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
+    public Optional<State> current(ConnectionClient client, String item, Optional<String> thread) {
         return provider(client.principal()).current(client, item, thread);
     }
 
@@ -167,7 +220,7 @@ public class IntegrationActions implements ActionAdapter {
         var receipt = mapper.readValue(value, Receipt.class);
         var source = receipt.source();
         if (!owner.equals(source.owner())
-                || !item.equals(source.item())
+                || !item.equals(source.requireItem())
                 || !source.authority().equals("session")
                 || source.undo()
                 || receipt.parts().size() != 1) return Optional.empty();
@@ -192,7 +245,7 @@ public class IntegrationActions implements ActionAdapter {
                 .filter(o -> o.source().key().equals(key));
     }
 
-    public List<Own> own(ConnectionClient client, String item, String editName, Integration.State seen) {
+    public List<Own> own(ConnectionClient client, String item, String editName, State seen) {
         var owner = client.principal();
         boolean reply = provider(owner).actions().stream()
                 .anyMatch(a ->
@@ -212,7 +265,7 @@ public class IntegrationActions implements ActionAdapter {
                 .toList();
     }
 
-    public Optional<String> preview(ConnectionClient client, Original original, Integration.State seen) {
+    public Optional<String> preview(ConnectionClient client, Original original, State seen) {
         var source = original.source();
         if (!client.principal().equals(source.owner()) || !source.authority().equals("session") || source.undo())
             return Optional.empty();
@@ -223,13 +276,13 @@ public class IntegrationActions implements ActionAdapter {
                 .flatMap(ignored -> liveText(client, original, seen));
     }
 
-    private Optional<String> liveText(ConnectionClient client, Original original, Integration.State seen) {
+    private Optional<String> liveText(ConnectionClient client, Original original, State seen) {
         var source = original.source();
-        if (!source.seen().version().equals(seen.version())
-                || !source.seen().audience().equals(seen.audience())) return Optional.empty();
+        if (!source.requireState().version().equals(seen.version())
+                || !source.requireState().audience().equals(seen.audience())) return Optional.empty();
         var binding = dispatcher(source).declaration(source.action()).binding();
         if (!(binding instanceof ActionHandler.ReversibleAction<?> action)) return Optional.empty();
-        var address = new ActionInput.Address(source.item(), source.thread());
+        var address = new ActionInput.Address(source.requireItem(), source.thread());
         return action.handler().preview(client, address, original.location());
     }
 
@@ -263,8 +316,9 @@ public class IntegrationActions implements ActionAdapter {
                                 ? rows.confirmed(source.owner().workspace(), source.id(false, key))
                                 : rows.liveOriginal(source.owner().workspace(), source.id(false, key)))
                         .map(value -> mapper.readValue(value, Receipt.class))
-                        .filter(receipt -> receipt.source().item().equals(source.item())
-                                && receipt.source().thread().equals(source.thread()))
+                        .filter(receipt ->
+                                source.requireItem().equals(receipt.source().item())
+                                        && receipt.source().thread().equals(source.thread()))
                         .map(Receipt::recorded));
     }
 
@@ -285,13 +339,53 @@ public class IntegrationActions implements ActionAdapter {
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
-        if (input instanceof ActionInput.DirectMessage dm
-                && (recipient == null
-                        || !recipient.subject().equals(dm.subject())
-                        || recipient.providerId() != source.owner().server()
-                        || !recipient.providerTeamId().equals(source.owner().team())))
-            throw new SecurityException("The private message belongs to another person");
         return queue(source, map(source, input), account, recipient, expiresAt, false);
+    }
+
+    /** A single confirmed app receipt can cover several private findings, even across items. */
+    @Transactional
+    public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
+        var recipients = messages.stream()
+                .flatMap(rule -> rule.recipient(workspace, account).stream())
+                .limit(2)
+                .toList();
+        if (recipients.size() != 1) return;
+        var recipient = recipients.getFirst();
+        var owner = recipient.owner();
+        if (owner.workspace() != workspace) throw new SecurityException("The recipient belongs to another workspace");
+        var action = provider(owner).actions().stream()
+                .filter(act -> act.operation() == Operation.DIRECT_MESSAGE)
+                .findFirst();
+        if (action.isEmpty()) return;
+        var target = new ActionInput.DirectMessage(account, recipient.subject(), text);
+        if (!permitted(owner, target)) return;
+        var id = receipt.toString();
+        var cause = new Cause(new Receiver(workspace, owner.connection()), Optional.empty(), id, at);
+        var source = new Source(
+                owner,
+                cause,
+                PERSONAL,
+                id,
+                null,
+                Optional.empty(),
+                null,
+                action.orElseThrow().binding().name(),
+                id,
+                false,
+                List.of(Set.of()),
+                account);
+        queue(
+                source,
+                target,
+                account,
+                PersonIdentity.of(owner.server(), target.subject(), owner.team()),
+                at.plus(Duration.ofMinutes(30)),
+                false);
+    }
+
+    private boolean permitted(Principal owner, ActionInput.DirectMessage target) {
+        return permissions.permits(owner, Operation.DIRECT_MESSAGE, false)
+                && messages.stream().anyMatch(rule -> rule.allows(owner, target.accountId(), target.subject()));
     }
 
     private ActionHandler.Target map(Source source, ActionInput input) {
@@ -299,7 +393,7 @@ public class IntegrationActions implements ActionAdapter {
         if (input instanceof ActionInput.Remove remove
                 ? !source.undo() || !source.key().equals(remove.originalKey())
                 : source.undo()) throw new SecurityException("Removal requires the original action key");
-        return dispatcher(source).declaration(source.action()).target(input, source.seen());
+        return dispatcher(source).declaration(source.action()).target(input, source.requireState());
     }
 
     /** Both rows commit together. The withdrawal waits in the same lane even if the answering process exits. */
@@ -322,7 +416,7 @@ public class IntegrationActions implements ActionAdapter {
 
     private UUID queue(
             Source source,
-            ActionHandler.Target target,
+            ActionHandler.Destination target,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             @Nullable Instant expiresAt,
@@ -353,8 +447,14 @@ public class IntegrationActions implements ActionAdapter {
         return KIND;
     }
 
-    private static void requireAddress(Source source, ActionHandler.Target target) {
-        if (!source.item().equals(target.item()) || !source.thread().equals(target.thread()))
+    private static void requireAddress(Source source, ActionHandler.Destination destination) {
+        if (destination instanceof ActionInput.DirectMessage message) {
+            if (!Objects.equals(source.targetAccount(), message.accountId()))
+                throw new SecurityException("The direct message belongs to another account");
+            return;
+        }
+        var target = (ActionHandler.Target) destination;
+        if (!source.requireItem().equals(target.item()) || !source.thread().equals(target.thread()))
             throw new SecurityException("The action target does not match the authorized item and thread");
     }
 
@@ -371,7 +471,9 @@ public class IntegrationActions implements ActionAdapter {
         var source = payload.source();
         if (payload.acknowledgement() && !source.undo() && !authority(source).answering(source)) return false;
         var dispatcher = dispatcher(source);
-        action(payload, dispatcher);
+        var action = action(payload, dispatcher);
+        if (action.target() instanceof ActionInput.DirectMessage message)
+            return authority(source).hold(source) && permitted(source.owner(), message);
         var operation = dispatcher.declaration(source.action()).operation();
         return authority(source).hold(source) && permissions.permits(source.owner(), operation, source.undo());
     }
@@ -436,9 +538,9 @@ public class IntegrationActions implements ActionAdapter {
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         ProviderWriteGuard guard = operation -> {
             // A handler can read while preparing the request. Recheck after its last read and before the lease fence.
-            if (!source.undo()) {
-                var latest = integration.current(client, source.item(), source.thread());
-                if (!latest.equals(Optional.of(source.seen()))) {
+            if (!source.undo() && source.targetAccount() == null) {
+                var latest = integration.current(client, source.requireItem(), source.thread());
+                if (!latest.equals(Optional.of(source.requireState()))) {
                     events.publishEvent(new Changed(source, latest));
                     throw new Superseded();
                 }
@@ -490,17 +592,18 @@ public class IntegrationActions implements ActionAdapter {
         return new CheckResult.Unprovable("unconfirmed");
     }
 
-    public record Settling(Source source) {
-        public long workspaceId() {
-            return source.owner().workspace();
-        }
-    }
+    public record Settling(
+            long workspaceId,
+            @ContentFree String authority,
+            @ContentFree String decision) {}
 
-    public record Settled(Source source, ActionState state, ActionStopReason reason, Optional<String> nativeId) {
-        public long workspaceId() {
-            return source.owner().workspace();
-        }
-    }
+    public record Settled(
+            long workspaceId,
+            @ContentFree String authority,
+            @ContentFree String decision,
+            ActionState state,
+            ActionStopReason reason,
+            @ContentFree Optional<String> nativeId) {}
 
     private Optional<Source> decision(@Nullable Long workspace, UUID id) {
         if (workspace == null) return Optional.empty();
@@ -511,7 +614,9 @@ public class IntegrationActions implements ActionAdapter {
 
     @Override
     public void holdOwner(ActionRef action) {
-        decision(action.workspaceId(), action.id()).ifPresent(source -> events.publishEvent(new Settling(source)));
+        decision(action.workspaceId(), action.id())
+                .ifPresent(source -> events.publishEvent(
+                        new Settling(source.owner().workspace(), source.authority(), source.decision())));
     }
 
     @Override
@@ -520,7 +625,13 @@ public class IntegrationActions implements ActionAdapter {
             var nativeId = Optional.ofNullable(ended.readbackRef())
                     .map(raw -> mapper.readValue(raw, Receipt.class))
                     .map(receipt -> receipt.parts().getFirst().location().object());
-            events.publishEvent(new Settled(source, ended.state(), ended.reason(), nativeId));
+            events.publishEvent(new Settled(
+                    source.owner().workspace(),
+                    source.authority(),
+                    source.decision(),
+                    ended.state(),
+                    ended.reason(),
+                    nativeId));
         });
     }
 }

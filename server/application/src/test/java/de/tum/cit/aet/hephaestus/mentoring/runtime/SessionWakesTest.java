@@ -76,8 +76,7 @@ class SessionWakesTest {
         when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.ACTIVE);
     }
 
-    @Test
-    void rechecksTheExactFindingWithTheOriginalCause() {
+    private SessionWoken objection() {
         var wake = SessionWoken.from(11, "shared:4", "inbox:1", Instant.EPOCH, true);
         var input = json.createObjectNode()
                 .put("effect", "RECHECK")
@@ -91,8 +90,27 @@ class SessionWakesTest {
                 .put("check", "c1")
                 .put("version", "before");
         doReturn(Optional.of(input)).when(deliveries).load(wake);
-        doReturn(true).when(deliveries).holdsObjection(wake, 4);
         doReturn(true).when(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        return wake;
+    }
+
+    @Test
+    void shouldLeaveTheObjectionPendingOnAnOutageAndEndItIfAccessIsLost() {
+        var wake = objection();
+        var outage = new IllegalStateException("database unavailable");
+        when(reviews.request(any(), any())).thenThrow(outage).thenThrow(new SecurityException());
+        assertThatThrownBy(() -> wakes.wake(wake)).hasCause(outage);
+        verify(deliveries, never()).decided(eq(11L), eq(4L), eq(wake.id()), any());
+
+        wakes.wake(wake);
+        verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        verifyNoInteractions(runtime);
+    }
+
+    @Test
+    void rechecksTheExactFindingWithTheOriginalCause() {
+        var wake = objection();
+        doReturn(true).when(deliveries).holdsObjection(wake, 4);
         when(reviews.request(any(), any())).thenAnswer(call -> {
             assertThat(OrganizationJobs.currentWorkspace()).contains(11L);
             var look = call.getArgument(0, AnotherLook.Look.class);
