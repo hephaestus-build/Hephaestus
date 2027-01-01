@@ -53,7 +53,79 @@ const reply = z.object({
 		pages: z.array(z.object({ lines: z.array(z.tuple([z.number(), z.string()])) })),
 	}),
 });
+export interface CourseQuestion {
+	text: string;
+	filter: string;
+	kind: string;
+	part: string;
+	title: string;
+	answer: string;
+	link: string;
+}
+
+const hit = z.object({
+	item: z.string().min(1),
+	kind: z.string(),
+	title: z.string(),
+	link: z.string(),
+});
+const found = z.object({ state: z.literal("candidates"), items: z.array(hit) });
+const opened = z.object({
+	state: z.literal("opened"),
+	item: z.string(),
+	part: z.string(),
+	content: z.array(z.object({ content: z.string() })),
+});
+
+/** The question supplies no address. Only a search hit can lead to the text used in the reply. */
+export function questionModel(question: CourseQuestion) {
+	let item: string | undefined;
+	let stage: "question" | "find" | "open" | "done" = "question";
+	return {
+		get stage() {
+			return stage;
+		},
+		answer(raw: unknown) {
+			const { messages, tools, stream } = request.parse(raw);
+			assert.ok(stream);
+			const { text, kind, filter, part, title, answer, link } = question;
+			if (stage === "question") {
+				assert.ok(
+					messages.some((m) => m.role === "user" && JSON.stringify(m.content).includes(text)),
+				);
+				stage = "find";
+				return completion(stream, tools, { name: "find", args: { kind, filter } });
+			}
+			const result = messages.findLast((m) => m.role === "tool");
+			assert.ok(result);
+			const output =
+				typeof result.content === "string"
+					? result.content
+					: result.content?.map((row) => row.text).join("");
+			assert.ok(output !== undefined && output.length > 0);
+			const value: unknown = JSON.parse(output);
+			if (stage === "find") {
+				const match = found
+					.parse(value)
+					.items.find((row) => row.kind === kind && row.title === title && row.link === link);
+				assert.ok(match);
+				item = match.item;
+				stage = "open";
+				return completion(stream, tools, { name: "open", args: { item: match.item, part } });
+			}
+			assert.equal(stage, "open");
+			const read = opened.parse(value);
+			assert.equal(read.item, item);
+			assert.equal(read.part, part);
+			assert.ok(read.content.some((row) => row.content.includes(answer)));
+			stage = "done";
+			return completion(stream, tools, { name: "reply", args: { text: `${answer} ${link}` } });
+		},
+	};
+}
+
 export interface CourseExample {
+	question?: CourseQuestion;
 	title: string;
 	passage: string;
 	place: string;
@@ -119,9 +191,13 @@ function say(
 /** Answer only the model requests. The session must see the plan and the actual comment that Java offers to edit. */
 export class CourseModel {
 	private readonly example: CourseExample;
+	private readonly question?: ReturnType<typeof questionModel>;
 
 	constructor(example: CourseExample) {
 		this.example = example;
+		if (example.question) {
+			this.question = questionModel(example.question);
+		}
 	}
 	stage: "review" | "image" | "comment" | "recheck" | "objection" | "edit" | "done" = "review";
 	failed = false;
@@ -129,6 +205,9 @@ export class CourseModel {
 
 	verify() {
 		assert.equal(this.failed, false);
+		if (this.question) {
+			assert.equal(this.question.stage, "done");
+		}
 		assert.equal(this.stage, "done");
 	}
 
@@ -207,6 +286,9 @@ export class CourseModel {
 	}
 
 	answer(raw: unknown) {
+		if (this.question && this.question.stage !== "done") {
+			return this.question.answer(raw);
+		}
 		const { messages, tools, stream } = request.parse(raw);
 		const inputs = messages
 			.filter((m) => m.role === "user")
