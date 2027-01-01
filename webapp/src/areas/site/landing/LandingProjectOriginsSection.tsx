@@ -18,7 +18,7 @@ export function LandingProjectOriginsSection() {
 					<p className="text-sm text-muted-foreground">
 						MIT license · led by Felix T.J. Dietrich at TUM
 					</p>
-					<InlineLink render={<Link to="/about" preload={false} />}>
+					<InlineLink tone="prose" render={<Link to="/about" preload={false} />}>
 						About the project and the research
 					</InlineLink>
 				</div>
