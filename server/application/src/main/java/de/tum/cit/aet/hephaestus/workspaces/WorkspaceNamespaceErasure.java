@@ -80,7 +80,7 @@ public class WorkspaceNamespaceErasure {
         workspaces.flush();
         for (String reserved : new LinkedHashSet<>(List.of(state.slug(), slugs.label(state.login())))) {
             // The workspace's own slug is the erased one by now, so a current slug is another workspace's.
-            if (slugs.isCurrentSlug(reserved) || !reservations.existsById(reserved)) continue;
+            if (slugs.isCurrentSlug(reserved) || !reservations.existsByIdSlug(reserved)) continue;
             slugs.retire(reserved);
         }
     }

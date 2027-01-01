@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
@@ -34,10 +35,8 @@ public class WorkspaceSlugHistory {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_workspace_slug_history_workspace"))
+    // The baseline enforces the organization and the workspace together with fk_workspace_slug_history_workspace.
+    @JoinColumn(name = "workspace_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @NotNull(message = "Workspace is required")
     @ToString.Exclude
     private Workspace workspace;

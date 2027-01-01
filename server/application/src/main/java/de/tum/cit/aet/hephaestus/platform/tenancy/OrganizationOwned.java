@@ -12,7 +12,7 @@ import org.hibernate.generator.EventType;
 @Getter
 public abstract class OrganizationOwned {
     @Generated(event = EventType.INSERT)
-    @ColumnDefault("nullif(current_setting('hephaestus.organization_id', true), '')::bigint")
+    @ColumnDefault("(NULLIF(current_setting('hephaestus.organization_id'::text, true), ''::text))::bigint")
     @Column(name = "organization_id", nullable = false, insertable = false, updatable = false)
     private long organizationId;
 }

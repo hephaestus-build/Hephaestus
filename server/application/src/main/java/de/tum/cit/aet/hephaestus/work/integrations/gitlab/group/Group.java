@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
@@ -38,7 +39,8 @@ public class Group extends BaseGitServiceEntity {
     private long connectionId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "parent_group_id", foreignKey = @ForeignKey(name = "fk_group_parent_group"))
+    // The baseline enforces the connection, the workspace and the group together with fk_group_parent_group.
+    @JoinColumn(name = "parent_group_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @ToString.Exclude
     private @Nullable Group parentGroup;
 

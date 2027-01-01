@@ -130,10 +130,26 @@ async function generateErd(value: Config): Promise<void> {
 async function diffSchema(value: Config, signal?: AbortSignal): Promise<string | undefined> {
 	await rm(draft, { force: true });
 	await migrate(value, true, signal);
-	return readFile(draft, "utf8").catch(() => undefined);
+	return mappedDrift(await readFile(draft, "utf8").catch(() => ""));
 }
 
 const changeSetPattern = /<changeSet\b[^>]*>[\s\S]*?<\/changeSet>/gu;
+const databaseOnly =
+	/^<changeSet\b[^>]*>\s*<drop(?:Table|Column|View|Sequence|Index|ForeignKeyConstraint|UniqueConstraint|DefaultValue)\b/u;
+
+/**
+ * The differences of what an entity maps; undefined without any. SQL alone may own a table, a key or
+ * a column, and Liquibase wants to drop each one. `ForeignKeyDirectionDatabaseTest` asks for the
+ * owner of each table without an entity.
+ */
+export function mappedDrift(draftXml: string): string | undefined {
+	const sets = draftXml.match(changeSetPattern) ?? [];
+	const mapped = sets.filter((set) => !databaseOnly.test(set));
+	if (mapped.length === 0) {
+		return undefined;
+	}
+	return draftXml.replace(changeSetPattern, (set) => (databaseOnly.test(set) ? "" : set));
+}
 const closingTag = "</databaseChangeLog>";
 
 /**

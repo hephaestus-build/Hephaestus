@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
@@ -74,7 +76,8 @@ public class ReviewSchedule {
     private boolean enabled = true;
 
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL, optional = false, orphanRemoval = true)
-    @JoinColumn(name = "moment_id", nullable = false)
+    // The baseline enforces the workspace and the moment together with fk_review_schedule_moment.
+    @JoinColumn(name = "moment_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private AgreedMoment moment;
 
     public Instant getNextRunAt() {

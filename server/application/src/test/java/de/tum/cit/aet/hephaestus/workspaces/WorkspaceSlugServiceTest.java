@@ -41,7 +41,7 @@ class WorkspaceSlugServiceTest extends BaseUnitTest {
     @Test
     void shouldRejectAvailabilityWhenSlugReservationSurvivesWorkspaceDeletion() {
         var reservations = mock(WorkspaceSlugReservationRepository.class);
-        when(reservations.existsById("deleted-team")).thenReturn(true);
+        when(reservations.existsByIdSlug("deleted-team")).thenReturn(true);
         var service = new WorkspaceSlugService(
                 mock(WorkspaceRepository.class),
                 mock(WorkspaceSlugHistoryRepository.class),
@@ -58,7 +58,7 @@ class WorkspaceSlugServiceTest extends BaseUnitTest {
         var erased = new WorkspaceNamespaceReservation(storedSecrets);
         String token = erased.slugToken("ada");
         var reservations = mock(WorkspaceSlugReservationRepository.class);
-        when(reservations.existsById(anyString())).thenAnswer(call -> token.equals(call.getArgument(0)));
+        when(reservations.existsByIdSlug(anyString())).thenAnswer(call -> token.equals(call.getArgument(0)));
         var service = new WorkspaceSlugService(
                 mock(WorkspaceRepository.class), mock(WorkspaceSlugHistoryRepository.class), reservations, erased);
 

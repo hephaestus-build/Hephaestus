@@ -96,7 +96,7 @@ public class WorkspaceSlugService {
      * of a slug asks this.
      */
     public boolean isReserved(String slug) {
-        return reservations.existsById(slug) || reservations.existsById(erasedNamespaces.slugToken(slug));
+        return reservations.existsByIdSlug(slug) || reservations.existsByIdSlug(erasedNamespaces.slugToken(slug));
     }
 
     /**

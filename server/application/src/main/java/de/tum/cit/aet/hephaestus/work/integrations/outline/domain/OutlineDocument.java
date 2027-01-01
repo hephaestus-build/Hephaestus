@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -127,7 +129,9 @@ public class OutlineDocument {
                 @JoinColumn(name = "workspace_id", referencedColumnName = "workspace_id"),
                 @JoinColumn(name = "connection_id", referencedColumnName = "connection_id"),
                 @JoinColumn(name = "document_id", referencedColumnName = "id")
-            })
+            },
+            // The baseline names it sfk_outline_document_collaborator_document and deletes with the document.
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @Column(name = "collaborator_subject", length = 64, nullable = false)
     @Fetch(FetchMode.SUBSELECT)
     @Setter(AccessLevel.NONE)

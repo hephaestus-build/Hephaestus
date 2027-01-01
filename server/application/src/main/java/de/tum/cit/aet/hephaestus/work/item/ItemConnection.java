@@ -32,10 +32,10 @@ public class ItemConnection {
     @Getter
     private Key id;
 
-    @Column(name = "source_tool", length = 48, updatable = false)
+    @Column(name = "source_tool", nullable = false, length = 48, updatable = false)
     private String sourceTool;
 
-    @Column(name = "server_id", updatable = false)
+    @Column(name = "server_id", nullable = false, updatable = false)
     private long serverId;
 
     @Column(name = "link_keys", columnDefinition = "text[]", updatable = false)

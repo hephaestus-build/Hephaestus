@@ -186,9 +186,11 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 
 - An un-annotated field in a `@NullMarked` package is a NOT NULL column. A column that may be NULL
   carries `@Nullable` on the field.
-- A foreign key backing a plain id column with no JPA association is named `sfk_*`. The gate
-  ignores that prefix (`application/build.gradle.kts`, `liquibaseDiff`). An association's foreign key
-  keeps `fk_*` and is drift-checked, so a misnamed constraint fails in either direction.
+- The gate goes one way: what an entity maps must be in the database, and only the database may have more.
+  `TableOwners.NATIVE_TABLES` names the owner of each table without an entity.
+- A foreign key backing a plain id column with no JPA association is named `sfk_*`.
+  An association's foreign key keeps `fk_*`, and the gate checks it.
+  If the key in the database has more columns than the association, map it with `ConstraintMode.NO_CONSTRAINT`.
 
 ## Webhook receiver
 

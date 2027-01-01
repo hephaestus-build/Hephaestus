@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -64,6 +65,7 @@ class ReviewRun {
     @Column(columnDefinition = "text")
     private @Nullable String outcome;
 
+    @ColumnDefault("0")
     @Column(nullable = false)
     private int startAttempts;
 

@@ -45,7 +45,7 @@ public class Item {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "workspace_id", updatable = false)
+    @Column(name = "workspace_id", nullable = false, updatable = false)
     private long workspaceId;
 
     @Column(name = "server_id", updatable = false)
@@ -55,7 +55,7 @@ public class Item {
     private @Nullable String sourceTool;
 
     @Convert(converter = ItemKindConverter.class)
-    @Column(length = ItemKind.MAX_LENGTH, updatable = false)
+    @Column(nullable = false, length = ItemKind.MAX_LENGTH, updatable = false)
     private ItemKind kind;
 
     @Column(name = "native_id", columnDefinition = "text", updatable = false)
@@ -67,7 +67,7 @@ public class Item {
     @Column(name = "acting_connection_id")
     private @Nullable Long actingConnectionId;
 
-    @Column(name = "created_at", updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(name = "removed_at")

@@ -8,7 +8,6 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.jspecify.annotations.Nullable;
 
 /** The workspace that holds a root group. At most one workspace holds a group, and a connection has one group. */
 @Entity
@@ -30,9 +29,9 @@ public class WorkspaceGroup {
 
     private long workspaceId;
 
-    private @Nullable Long connectionId;
+    private long connectionId;
 
-    public WorkspaceGroup(long groupId, long workspaceId, @Nullable Long connectionId) {
+    public WorkspaceGroup(long groupId, long workspaceId, long connectionId) {
         this.groupId = groupId;
         this.workspaceId = workspaceId;
         this.connectionId = connectionId;

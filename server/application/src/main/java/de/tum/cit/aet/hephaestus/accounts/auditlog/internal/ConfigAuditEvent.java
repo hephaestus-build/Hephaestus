@@ -41,7 +41,7 @@ import org.jspecify.annotations.Nullable;
 public class ConfigAuditEvent {
     /** An event of the installation itself has no customer. */
     @Generated
-    @ColumnDefault("nullif(current_setting('hephaestus.organization_id', true), '')::bigint")
+    @ColumnDefault("(NULLIF(current_setting('hephaestus.organization_id'::text, true), ''::text))::bigint")
     @Column(name = "organization_id", insertable = false, updatable = false)
     private @Nullable Long organizationId;
 

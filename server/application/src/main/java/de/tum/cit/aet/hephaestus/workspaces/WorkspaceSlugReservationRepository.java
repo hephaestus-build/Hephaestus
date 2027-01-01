@@ -11,8 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 /** Reservations have no workspace data and survive workspace deletion. */
 @WorkspaceAgnostic("Instance-wide DNS namespace reservations")
 @Transactional(readOnly = true)
-public interface WorkspaceSlugReservationRepository extends Repository<WorkspaceSlugReservation, String> {
-    boolean existsById(String slug);
+public interface WorkspaceSlugReservationRepository
+        extends Repository<WorkspaceSlugReservation, WorkspaceSlugReservation.Key> {
+    boolean existsByIdSlug(String slug);
 
     /** Removes a reservation's plaintext; the caller reserves its {@link WorkspaceNamespaceReservation} token. */
     @Transactional(propagation = Propagation.MANDATORY)
