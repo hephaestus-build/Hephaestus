@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.ai.contract.ReportDraftCleanup;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.IssueErasure;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackConsentRepository;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Lock the reports separately because a report can have no filing.
  */
 @Component
+@ConditionalOnServerRole
 @Order(26) // Take the filings before Delivery moves the actions of the unclaimed account (35).
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
