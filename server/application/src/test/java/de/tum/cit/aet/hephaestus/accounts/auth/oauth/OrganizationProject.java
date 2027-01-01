@@ -4,8 +4,8 @@ import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Each organization sees the same person and native repository at the same address. */
-record OrganizationProject(long account, long workspace, long server, long repository) {
-    static OrganizationProject create(JdbcTemplate owner, long id) {
+public record OrganizationProject(long account, long workspace, long server, long repository) {
+    public static OrganizationProject create(JdbcTemplate owner, long id) {
         long account = insert(owner, """
                 INSERT INTO account(organization_id, display_name, primary_email, primary_email_verified_at)
                 VALUES (?, 'Sam', 'sam@example.test', now()) RETURNING id
