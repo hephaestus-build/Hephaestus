@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
@@ -34,7 +35,10 @@ import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.net.URI;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -74,6 +78,7 @@ public class OutlineMirrorTransactions {
     private final ApplicationEventPublisher events;
     private final Outline access;
     private final ItemImports imports;
+    private final ItemMentions mentions;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
@@ -155,6 +160,22 @@ public class OutlineMirrorTransactions {
         }
         var saved = documentRepository.saveAndFlush(doc);
         if (existing.isPresent() && previousArchive == null) archived(saved, attempt);
+        var item = saved.getItemId();
+        var slug = saved.getSlug();
+        var revision = saved.getOutlineRevision();
+        if (item != null && slug != null && revision != null && !saved.isDeleted() && slug.matches("[a-zA-Z0-9_~-]+")) {
+            var self = URI.create(grant.serverUrl()).resolve("/doc/" + slug);
+            mentions.stored(
+                    new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId),
+                    "body",
+                    revision.toString(),
+                    List.of(self),
+                    Map.of(
+                            "title",
+                            Objects.requireNonNullElse(saved.getTitle(), ""),
+                            "text",
+                            Objects.requireNonNullElse(saved.getBodyMarkdown(), "")));
+        }
         return OutlineDocumentSnapshot.of(saved);
     }
 

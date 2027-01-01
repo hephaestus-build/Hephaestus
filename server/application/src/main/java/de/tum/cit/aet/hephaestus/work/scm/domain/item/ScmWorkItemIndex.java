@@ -3,13 +3,17 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,6 +23,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ScmWorkItemIndex {
     private final ItemImports imports;
+    private final ItemMentions mentions;
     private final ScmItemQueryRepository queries;
     private final ScmRepositoryAccess access;
 
@@ -58,7 +63,21 @@ class ScmWorkItemIndex {
     }
 
     private ItemRef supply(Selection selection, ScmItemQueryRepository.NativeWork row, long parentItemId) {
-        return imports.supply(
+        var selected = imports.supply(
                 selection.source(), selection.version(), new ItemKind(row.kind()), row.nativeId(), parentItemId);
+        if (row.updated() != null && row.url() != null) {
+            var links = ItemContent.urls(row.url());
+            mentions.stored(
+                    selected,
+                    "description",
+                    row.updated().toString(),
+                    links,
+                    Map.of(
+                            "title",
+                            Objects.requireNonNullElse(row.title(), ""),
+                            "body",
+                            Objects.requireNonNullElse(row.body(), "")));
+        }
+        return selected;
     }
 }

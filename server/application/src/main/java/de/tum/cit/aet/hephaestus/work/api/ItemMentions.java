@@ -1,0 +1,43 @@
+package de.tum.cit.aet.hephaestus.work.api;
+
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ItemMentions {
+    private final ObjectProvider<ItemReaders> readers;
+    private final ItemRelations relations;
+
+    /** Supply the current native links and a complete projection from the provider's write transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void stored(ItemRef item, String part, String version, List<URI> own, Map<String, String> places) {
+        String id = Long.toString(item.itemId());
+        var address = new Address(item.kind().value(), id, part, Optional.empty(), Optional.of(version));
+        var text = new ItemContent(
+                id,
+                version,
+                places.entrySet().stream()
+                        .map(place -> new ItemContent.Part(
+                                place.getKey(), ItemContent.Kind.TEXT, place.getValue(), List.of()))
+                        .toList());
+        var reader = readers.getObject()
+                .bind(item.workspaceId(), Objects.requireNonNull(item.connectionId()), 0, ItemReaders.Purpose.WORK);
+        relations.mentions(reader, address, text, own, true);
+    }
+}

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -195,10 +196,24 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Set<Long> held(long workspaceId, String kind, Long[] ids);
 
-    record NativeWork(long id, String kind, String nativeId) {}
+    record NativeWork(
+            long id,
+            String kind,
+            String nativeId,
+            @Nullable String url,
+            @Nullable Instant updated,
+            @Nullable String title,
+            @Nullable String body) {}
+
+    String DESCRIPTIONS = """
+            (SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind,html_url AS url,updated_at,title,body FROM github.issue WHERE deleted_at IS NULL
+                UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request',html_url,updated_at,title,body FROM github.pull_request WHERE deleted_at IS NULL
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item',web_url,updated_at,title,description FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request',web_url,updated_at,title,description FROM gitlab.merge_request WHERE deleted_at IS NULL
+            """;
 
     String SELECTED_WORK = """
-            SELECT w.id,w.kind,CAST(w.native_id AS text)
+            SELECT w.id,w.kind,CAST(w.native_id AS text),w.url,w.updated_at,w.title,w.body
             """ + ROOTS + """
             JOIN\s""";
     String UNDER_ROOT = """
@@ -207,15 +222,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
               AND w.native_id IS NOT NULL
             """;
 
-    @NativeQuery(SELECTED_WORK + WORK + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
+    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + """
+                UNION ALL SELECT v.id,p.repository_id,v.provider_id,v.native_id,'github.pull_request_review',NULL,NULL,NULL,NULL
+                  FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
+            """ + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
     Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);
 
-    @NativeQuery(SELECTED_WORK + """
-            (SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
-                UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item' FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request' FROM gitlab.merge_request WHERE deleted_at IS NULL)
-            """ + UNDER_ROOT + " ORDER BY w.kind,w.native_id")
+    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + ")" + UNDER_ROOT + " ORDER BY w.kind,w.native_id")
     List<NativeWork> live(long workspaceId, long connectionId, long rootId);
 
     record Child(long itemId, long rowId) {}

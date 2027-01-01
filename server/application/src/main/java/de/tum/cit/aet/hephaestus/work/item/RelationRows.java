@@ -133,6 +133,21 @@ class RelationRows {
         return new SqlArrayValue("text", targets.stream().map(value).toArray());
     }
 
+    @Transactional(readOnly = true)
+    boolean unresolved(long workspace, long connection, Address source) {
+        return jdbc.sql("""
+            SELECT EXISTS(SELECT 1 FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=?
+                AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
+                AND (CAST(? AS text) IS NULL OR version=?) AND to_link IS NOT NULL)
+            """)
+                .params(workspace, connection, Long.parseLong(source.item()), source.part())
+                .param(source.member().orElse(null))
+                .param(source.version().orElse(null))
+                .param(source.version().orElse(null))
+                .query(Boolean.class)
+                .single();
+    }
+
     record Edge(long connectionId, Address source, String sourcePlace, Address target, Optional<String> targetPlace) {}
 
     @Transactional(readOnly = true)

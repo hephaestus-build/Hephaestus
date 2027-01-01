@@ -39,6 +39,8 @@ public interface ItemParts<A extends AccessParameters> {
 
         Optional<ItemContent.Destination> destination(URI link);
 
+        List<URI> references(URI source, String text);
+
         /** Match a link without fetching its destination. */
         Optional<ItemContent.Target> match(URI link);
 
@@ -199,6 +201,7 @@ public interface ItemParts<A extends AccessParameters> {
     @NamedInterface(name = "integrations", propagate = false)
     enum Gap implements Answer, ImageRead {
         UNAVAILABLE,
+        UNRESOLVED,
         REFUSED,
         TOO_LARGE,
         UNSUPPORTED,

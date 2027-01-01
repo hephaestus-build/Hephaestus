@@ -210,6 +210,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 events,
                 OutlineClientFixture.sources(access),
                 mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
+                mock(),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,

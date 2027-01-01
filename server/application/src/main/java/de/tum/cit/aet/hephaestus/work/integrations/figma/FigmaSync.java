@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -25,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -38,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     private final JdbcClient jdbc;
     private final ItemImports imports;
+    private final ItemMentions mentions;
     private final FigmaRecovery recovery;
     private final TransactionTemplate transactions;
     static final String KIND = "figma.file";
@@ -210,7 +213,11 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
                         Timestamp.from(file.touched()),
                         file.version())
                 .update();
-        if (changed > 0) return Saved.STORED;
+        if (changed > 0) {
+            var self = new FigmaFileLink(file.key(), Optional.empty(), Optional.empty()).uri(file.editor());
+            mentions.stored(item, "metadata", file.version(), List.of(self), Map.of("name", file.name()));
+            return Saved.STORED;
+        }
         var current = jdbc.sql(
                         "SELECT selection_id,version FROM figma.file WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace, connection, item.itemId())

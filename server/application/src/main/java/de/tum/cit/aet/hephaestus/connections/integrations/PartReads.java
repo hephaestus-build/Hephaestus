@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Query;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
-import java.net.URI;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.net.URI;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -170,6 +170,12 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                     .map(Set::copyOf)
                     .filter(ids -> !ids.isEmpty() && ids.stream().allMatch(id -> id > 0));
         });
+    }
+
+    @Override
+    public List<URI> references(URI source, String text) {
+        if (!source.isAbsolute() || !links.matches(source)) return List.of();
+        return links.links().references(links.origin(), source, text);
     }
 
     @Override

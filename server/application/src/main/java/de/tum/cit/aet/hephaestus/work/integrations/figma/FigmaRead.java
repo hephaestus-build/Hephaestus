@@ -133,6 +133,17 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
     }
 
     @Override
+    public Optional<ItemContent.Destination> destination(URI origin, URI link) {
+        return FigmaFileLink.parse(link)
+                .map(file -> new ItemContent.Destination(
+                        file.key(),
+                        file.node().isPresent() ? "frame" : "pages",
+                        file.node(),
+                        file.node(),
+                        file.version()));
+    }
+
+    @Override
     public Optional<Target> parse(ItemAccess<Access> access, URI origin, URI link) {
         if (!FigmaApi.ORIGIN.equals(origin)) return Optional.empty();
         return FigmaFileLink.parse(link)

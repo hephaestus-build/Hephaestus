@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -174,61 +175,12 @@ class GitHubReadTest extends BaseUnitTest {
     }
 
     @Test
-    void followsOnlyReferencesVisibleThroughTheSelectedConnection() {
-        var selection = mock(GitHubSelection.class);
-        var provider = new GitHubRead(mock(), mock(), selection, subjects, mock(), mock(), mock());
-        ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
-        var source = new GitHubSelection.Work(
-                OWNER,
-                "44",
-                ItemKind.GITHUB_PULL_REQUEST,
-                "node",
-                "group/app",
-                3,
-                7,
-                8,
-                "head",
-                "now",
-                "Fix #17",
-                "Also GROUP/API#6, #17 and a hidden #88",
-                Set.of(),
-                "OPEN",
-                Instant.EPOCH,
-                null,
-                null,
-                null,
-                "base");
-        var target = new GitHubSelection.Work(
-                OWNER,
-                "45",
-                ItemKind.GITHUB_ISSUE,
-                "other",
-                "group/app",
-                17,
-                8,
-                8,
-                "now",
-                "now",
-                "Issue",
-                "",
-                Set.of(),
-                "OPEN",
-                Instant.EPOCH,
-                null,
-                null,
-                null,
-                null);
-        when(selection.one(access, source.id(), false)).thenReturn(Optional.of(source));
-        when(selection.mentions(access, source, Set.of("group/app#17", "group/api#6", "group/app#88"), 0, 11))
-                .thenReturn(List.of(target));
-        var page = new ItemParts.Page(0, 10);
-        var result = provider.query(access, new ItemParts.Follow(source.address(), "mentions", false, page));
-        assertThat(result.items()).containsExactly(target.address());
-        assertThat(result.sourcePlaces()).containsOnlyKeys(target.address());
-        assertThat(result.sourcePlaces().get(target.address())).containsExactly("title", "body");
-        assertThat(result.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        var stale =
-                provider.query(access, new ItemParts.Follow(source.address().at("before"), "mentions", false, page));
-        assertThat(stale.gap()).contains(ItemParts.Gap.UNAVAILABLE);
+    void extractsLocalAndQualifiedReferencesBeforeTheTargetArrives() {
+        var origin = URI.create("https://work.example");
+        var source = origin.resolve("/group/App/pull/42");
+        assertThat(read.references(origin, source, "Refs #17 group/api#6 and #17, not abc#8"))
+                .extracting(uri -> read.destination(origin, uri).orElseThrow().key())
+                .containsExactly("group/app#17", "group/api#6");
+        assertThat(read.destination(origin, origin.resolve("/unrelated"))).isEmpty();
     }
 }

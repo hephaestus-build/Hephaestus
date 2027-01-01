@@ -28,6 +28,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -320,10 +321,6 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     Optional.of(version));
         }
         var follow = (Follow) query;
-        if (follow.relation().equals("mentions")) {
-            if (follow.incoming() || !root.part().equals("description")) return gap(Gap.UNSUPPORTED);
-            return mentions(access, row, page);
-        }
         if (!follow.relation().equals("closes")
                 || follow.incoming() != row.kind().equals(GITHUB_ISSUE)) return gap(Gap.UNSUPPORTED);
         var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
@@ -338,30 +335,27 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private static final Pattern REFERENCE = Pattern.compile(
             "(?<![A-Za-z0-9_./#])([A-Za-z0-9_-]++/[A-Za-z0-9_.-]++)?#([1-9][0-9]{0,8})(?![A-Za-z0-9_])");
 
-    private Candidates mentions(ItemAccess<Scope> access, Work source, Page page) {
-        var keys = new LinkedHashMap<String, List<String>>();
-        for (var part : description(source).parts()) {
-            if (!part.place().equals("title") && !part.place().equals("body")) continue;
-            var match = REFERENCE.matcher(part.content());
-            while (match.find()) {
-                String path = Objects.requireNonNullElse(match.group(1), source.repository());
-                var key = path.toLowerCase(Locale.ROOT) + "#" + match.group(2);
-                var places = keys.computeIfAbsent(key, ignored -> new ArrayList<>());
-                if (!places.contains(part.place())) places.add(part.place());
-            }
+    @Override
+    public List<URI> references(URI origin, URI source, String text) {
+        var path = PATH.matcher(source.getRawPath());
+        if (!path.matches()) return List.of();
+        var result = new LinkedHashSet<URI>();
+        var match = REFERENCE.matcher(text);
+        while (match.find()) {
+            var project = Objects.requireNonNullElse(match.group(1), path.group(1));
+            result.add(origin.resolve("/" + project + "/issues/" + match.group(2)));
         }
-        var items = selection.mentions(access, source, keys.keySet(), page.offset(), page.limit() + 1);
-        var places = new LinkedHashMap<Address, List<String>>();
-        for (var item : items.stream().limit(page.limit()).toList()) {
-            var key = item.repository().toLowerCase(Locale.ROOT) + "#" + item.number();
-            places.put(item.address(), Objects.requireNonNull(keys.get(key)));
-        }
-        return new Candidates(
-                List.copyOf(places.keySet()),
-                Optional.of(Gap.INCOMPLETE),
-                next(page, items.size()),
-                Optional.empty(),
-                places);
+        return List.copyOf(result);
+    }
+
+    @Override
+    public Optional<ItemContent.Destination> destination(URI origin, URI link) {
+        if (link.getRawQuery() != null || link.getRawFragment() != null || link.getRawPath() == null)
+            return Optional.empty();
+        var matcher = PATH.matcher(link.getRawPath());
+        if (!matcher.matches()) return Optional.empty();
+        return Optional.of(new ItemContent.Destination(
+                matcher.group(1).toLowerCase(Locale.ROOT) + "#" + matcher.group(3), "description"));
     }
 
     @Override
