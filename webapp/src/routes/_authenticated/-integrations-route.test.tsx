@@ -130,6 +130,23 @@ function mockIntegrationPage(entry = SLACK) {
 	return workspace;
 }
 
+function readyRepository() {
+	const workspace = mockIntegrationPage(CONNECTED_GITHUB);
+	server.use(
+		http.get("*/workspaces/intro-course/connections/7/repositories", () =>
+			HttpResponse.json({
+				chosenInGitHub: true,
+				repositories: [{ name: "team/editor", nativeId: "49", acting: true, state: "reading" }],
+			}),
+		),
+	);
+	return workspace;
+}
+
+function storedPermission(writes: unknown[]) {
+	return writes.at(-1) ?? { enabled: false };
+}
+
 describe("integration connection outcome", () => {
 	afterEach(() => {
 		window.sessionStorage.clear();
@@ -160,19 +177,6 @@ describe("integration connection outcome", () => {
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 	});
 
-	function readyRepository() {
-		const workspace = mockIntegrationPage(CONNECTED_GITHUB);
-		server.use(
-			http.get("*/workspaces/intro-course/connections/7/repositories", () =>
-				HttpResponse.json({
-					chosenInGitHub: true,
-					repositories: [{ name: "team/editor", nativeId: "49", acting: true, state: "reading" }],
-				}),
-			),
-		);
-		return workspace;
-	}
-
 	it("asks for fresh sign-in before changing permission and leaves the first choice open after a refusal", async () => {
 		readyRepository();
 		let writes = 0;
@@ -202,9 +206,12 @@ describe("integration connection outcome", () => {
 		expect(writes).toBe(1);
 	});
 
-	it.each([true, false])(
-		"turns on Reviews once with permission %s, then lets the admin reverse it",
-		async (allowed) => {
+	it.each([
+		{ allowed: true, name: "Yes, allow comments" },
+		{ allowed: false, name: "No, keep feedback private" },
+	])(
+		"turns on Reviews once with permission $allowed, then lets the admin reverse it",
+		async ({ allowed, name }) => {
 			const workspace = readyRepository();
 			const writes: unknown[] = [];
 			const user = userEvent.setup();
@@ -213,7 +220,7 @@ describe("integration connection outcome", () => {
 					HttpResponse.json({ ...workspace, practicesEnabled: writes.length > 0 }),
 				),
 				http.get("*/workspaces/intro-course/connections/7/reviews", () =>
-					HttpResponse.json(writes.at(-1) ?? { enabled: false }),
+					HttpResponse.json(storedPermission(writes)),
 				),
 				http.put("*/workspaces/intro-course/connections/7/reviews", async ({ request }) => {
 					const body = await request.json();
@@ -227,7 +234,7 @@ describe("integration connection outcome", () => {
 			await screen.findByText("Ready to read", undefined, ROUTE_RENDER_WAIT);
 			await user.click(
 				await screen.findByRole("button", {
-					name: allowed ? "Yes, allow comments" : "No, keep feedback private",
+					name,
 				}),
 			);
 			const question = { name: "May Hephaestus comment in these repositories?" };
