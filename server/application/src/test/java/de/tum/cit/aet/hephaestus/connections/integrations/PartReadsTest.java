@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
@@ -46,6 +47,38 @@ class PartReadsTest implements ItemReads.Grants {
     @Override
     public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
         return Optional.of(allowed);
+    }
+
+    @Test
+    void requiresAnAuthorOnEveryDeclaredPlaceAndRetainsEachWriterForErasure() {
+        var type = new ItemParts.Kind(
+                "conversation",
+                "Read the messages",
+                "By author",
+                Map.of("body", "Messages"),
+                Map.of(),
+                Set.of(),
+                Set.of("body"));
+        var writer = new PersonIdentity(1, "person", "team");
+        var byline = new ItemContent.Byline(writer, "Writer", Instant.EPOCH, "message-version");
+        var signed = new ItemContent.Part("first", ItemContent.Kind.TEXT, "Hello", List.of(), byline);
+        var unknown = new ItemContent.Part("second", ItemContent.Kind.TEXT, "Reply", List.of());
+        var complete = new ItemParts.Content(new ItemContent("1", "v1", List.of(signed)), Set.of(), Optional.empty());
+        assertEquals(Set.of(writer), complete.writers());
+        assertEquals(complete, complete.checked(type, A));
+        var mixed =
+                new ItemParts.Content(new ItemContent("1", "v1", List.of(signed, unknown)), Set.of(), Optional.empty());
+        assertEquals(Optional.of(Gap.INCOMPLETE), mixed.checked(type, A).gap());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ItemParts.Kind(
+                        "conversation",
+                        "Read",
+                        "By author",
+                        Map.of("body", "Messages"),
+                        Map.of(),
+                        Set.of(),
+                        Set.of("typo")));
     }
 
     @Test

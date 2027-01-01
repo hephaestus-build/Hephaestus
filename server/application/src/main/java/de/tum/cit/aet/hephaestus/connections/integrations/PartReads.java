@@ -235,6 +235,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (!address.item().equals(value.item())
                     || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
             if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
+            return content.checked(kinds.get(address.kind()), address);
         }
         return answer;
     }
