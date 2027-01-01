@@ -543,6 +543,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Connection c WHERE c.workspaceId=:workspaceId AND c.id=:id")
+    Optional<Connection> lockForSettings(long workspaceId, long id);
+
     /** Whether another active connection of the workspace has the same account on the same server. */
     @Query("""
             SELECT count(other) > 0 FROM Connection c
