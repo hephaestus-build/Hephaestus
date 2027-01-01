@@ -23,8 +23,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardCopyState;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
@@ -101,9 +99,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackReadService staff;
-
-    @Autowired
-    FeedbackCardService cards;
 
     @Test
     void shouldLockTheCopyBeforeWithholdingItsPlacement() throws Exception {
@@ -820,29 +815,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .isNull();
     }
 
-    /** Another point of the same review has a card with the same copy, but its removal would remove nothing. */
-    @Test
-    void shouldOfferTheRemovalOnlyOnACardWhoseCommentItCanRemove() {
-        prepare(false);
-        sender.send(workspace.getId(), feedbackId);
-        UUID about = card(supportingCheck);
-        UUID another = card(negativeCheck());
-
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, true));
-        assertThat(copyOf(another)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, false));
-
-        disagree(about, true);
-        assertThat(copyOf(about).removable()).isTrue();
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
-    }
-
-    private FeedbackCopySummaryDTO copyOf(UUID card) {
-        return Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card), false)
-                .summaries()
-                .get(card));
-    }
-
     /** The words can be back after a restore that lost its answer. The next edit fails while the developer asks. */
     @Test
     void shouldDeleteARetractedCommentWhoseRemovalIsAskedWhileAnEditOfItFails() {
@@ -935,23 +907,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().getFirst().getLastError()).isNotNull();
-    }
-
-    /** The provider kept the comment for good, except from another account: the one that wrote it can be used again. */
-    @Test
-    void shouldNotOfferARemovalAgainThatEndedForGood() {
-        prepare(false);
-        sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingCheck);
-        disagree(card, true);
-        provider.otherAccount = true;
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(copyOf(card).removable()).isTrue();
-
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE comment_placement SET stop_reason = NULL WHERE owner_id = ?", feedbackId);
-
-        assertThat(copyOf(card).removable()).isFalse();
     }
 
     /** A blocked account allows no write, so the removal ends without success, and no send follows it. */
@@ -1346,7 +1301,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED);
         assertThat(detail.copyCounts().posted()).isOne();
         assertThat(detail.copyCounts().retracted()).isOne();
-        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.POSTED);
 
         tx.executeWithoutResult(status -> {
             if (!github) {
@@ -1358,7 +1312,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         });
         tx.executeWithoutResult(status -> copies.confirmCorrection(ws, feedbackId, note.getId(), "POSTED"));
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("GONE");
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
         assertThat(copies.withRemovableCopy(ws, developerId, List.of(about), List.of(itemId)))
                 .isEmpty();
         refuseRetry(feedbackId);
@@ -1392,7 +1345,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         sendUntilItEnds();
 
-        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.REMOVED);
         assertThat(provider.deleted).containsExactly(summary.getId());
         assertThat(provider.physical).isEmpty();
     }
@@ -1441,7 +1393,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(failed.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(failed.getLastError()).isNotBlank();
         if (marked) assertThat(failed.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
-        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.REMOVAL_ASKED);
         int writes = provider.updates;
 
         deletedOnWork(failed);
@@ -1450,7 +1401,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(gone.getReadback()).isNull();
         assertThat(gone.getLastError()).isNull();
         assertThat(gone.getStopReason()).isNull();
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
         provider.otherAccount = false;
         if (markId != null) remove(markId);
         sendUntilItEnds();

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,6 +12,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardDTO;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -46,8 +60,10 @@ class DeliveredFeedbackTest extends BaseUnitTest {
     private final CheckFactsQuery checks = mock(CheckFactsQuery.class);
     private final CheckVisibilityPolicy visibility = mock(CheckVisibilityPolicy.class);
     private final JsonMapper json = JsonMapper.builder().build();
+    private final SessionComments comments = mock(SessionComments.class);
+    private final CommentRemovals removals = mock(CommentRemovals.class);
     private final DeliveredFeedback feedback = new DeliveredFeedback(developer, plans, Optional.of(sessions),
-            mock(SessionComments.class), items, checks, visibility, json, mock(CommentRemovals.class));
+            comments, items, checks, visibility, json, removals);
 
     @Test
     void shouldNeverReadAnotherPersonsTranscript() {
@@ -105,6 +121,47 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 second.finding(), new CheckFactsQuery.Support(UUID.randomUUID(), second.key().problem())));
         permit(check);
         assertThat(feedback.read(2, 7)).isEmpty();
+    }
+
+    @Test
+    void shouldShowOnlyTheConfirmedCommentAndWithdrawItByItsOriginalReceipt() {
+        var check = check();
+        var id = UUID.randomUUID();
+        var entry = new EntryKey(UUID.randomUUID(), "7", Place.WORK);
+        var point = new Delivery(5, entry, id, "comment-42");
+        open(List.of(point), List.of(point));
+        permit(check);
+        when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
+        var findings = Set.of(new Finding(check.id().toString(), id.toString(), "v1"));
+        var source = new IntegrationActions.Source(
+                new Principal(2, 3, 4, "notebook", "team", "bot"),
+                new Cause(new Receiver(2, 3), Optional.empty(), "question", Instant.EPOCH),
+                "session", "answer", "5", Optional.empty(),
+                new Integration.State("v1", "readers", "last", "open"),
+                "comment", "answer", false, List.of(findings));
+        var original = new IntegrationActions.Original(source, new Location(point.receipt(), "5"), findings);
+        var intent = new Intent("answer", "shared:5", Intent.Kind.TELL, List.of(entry), List.of(List.of("summary")),
+                List.of(), 3, Intent.State.CONFIRMED, null, point.receipt());
+        var comment = new SessionComments.Comment(point.receipt(), "Look at the missing branch.", original, intent, true);
+        when(comments.delivered(2, 5)).thenReturn(List.of(comment));
+        when(checks.support(2, List.of(id))).thenReturn(Map.of(id, new CheckFactsQuery.Support(check.id(), entry.problem())));
+        var workspace = mock(WorkspaceContext.class);
+        when(workspace.id()).thenReturn(2L);
+        var cards = new FeedbackCardController(feedback, developer);
+        assertThat(cards.getFeedbackCard(workspace, id).getBody())
+                .isInstanceOfSatisfying(FeedbackCardDTO.Posted.class, card -> {
+                    assertThat(card.copies()).hasSize(1);
+                    assertThat(card.problems()).extracting(FeedbackCardDTO.CardProblemDTO::problemId)
+                            .containsExactly(entry.problem());
+                });
+        var card = feedback.read(2, 7).getFirst();
+        assertThat(card.removable()).isTrue();
+        when(removals.save(eq(2L), eq(5L), anyString(), eq(List.of(entry)))).thenReturn(true);
+        feedback.withdraw(2, card);
+        verify(comments).withdraw(eq(comment), anyString());
+        when(comments.delivered(2, 5)).thenReturn(List.of());
+        assertThatThrownBy(() -> cards.getFeedbackCard(workspace, id)).isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(sessions);
     }
 
     private void permit(CheckFacts check) {

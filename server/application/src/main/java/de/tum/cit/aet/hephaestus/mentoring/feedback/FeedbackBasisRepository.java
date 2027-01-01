@@ -36,19 +36,6 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
         """)
     List<UUID> findProblemIds(long workspaceId, UUID feedbackId);
 
-    /** The problems that a feedback states, in the order of their checks: the rows of {@link #findProblemIds}. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository$StatedProblem(
-            s.problemId, s.statement)
-        FROM Finding s WHERE s.workspaceId = :workspaceId AND s.problemId IS NOT NULL AND EXISTS (
-            SELECT 1 FROM TextSource b WHERE b.workspaceId = s.workspaceId AND b.feedbackId = :feedbackId
-                AND b.checkId = s.checkId AND (b.problemId IS NULL OR b.problemId = s.problemId))
-        ORDER BY s.checkId, s.position, s.problemId
-        """)
-    List<StatedProblem> findStatedProblems(long workspaceId, UUID feedbackId);
-
-    record StatedProblem(UUID id, String summary) {}
-
     List<TextSource> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
 
     List<TextSource> findByWorkspaceIdAndCheckId(long workspaceId, UUID checkId);
