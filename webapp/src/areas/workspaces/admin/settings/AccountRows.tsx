@@ -18,7 +18,8 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 /**
  * Accounts of people, one row each with its tool and one action. Somebody with accounts in several
- * tools can have a row for each, so each row names its tool.
+ * tools can have a row for each, so each row names its tool: the reference does, and the row does for
+ * an account that the reader cannot open.
  */
 export function AccountRows({
 	rows,
@@ -41,10 +42,13 @@ export function AccountRows({
 				{rows.map(({ id, reference }) => (
 					<Item key={id} render={<li />} variant="row">
 						<ItemContent>
-							<ItemTitle>
+							{/* The reference measures its own width, so the title must not shrink to its content. */}
+							<ItemTitle className="w-full">
 								<ItemReference to={reference} level="placed" />
 							</ItemTitle>
-							<ItemDescription>{byProvider.get(reference.origin.provider)?.name}</ItemDescription>
+							{!isAvailableReference(reference) && (
+								<ItemDescription>{byProvider.get(reference.origin.provider)?.name}</ItemDescription>
+							)}
 						</ItemContent>
 						{isAvailableReference(reference) && (
 							<ItemActions>

@@ -136,7 +136,8 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 						{row.reference && (
 							<ItemReference to={row.reference} level="named" interactive={false} />
 						)}
-						{row.reference && row.title && " "}
+						{/* A flex container drops a bare space between its items. */}
+						{row.reference && row.title && <span className="whitespace-pre"> </span>}
 						{row.title}
 					</InlineLink>
 				</ItemTitle>

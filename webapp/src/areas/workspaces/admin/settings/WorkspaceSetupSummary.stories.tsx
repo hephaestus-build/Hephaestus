@@ -79,9 +79,18 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
-		await expect(canvas.getByRole("link", { name: "GitHub repositories" })).toHaveAttribute(
-			"href",
-			"/w/ase/admin/integrations",
+		const repositories = canvas.getByRole("link", { name: "GitHub repositories" });
+		await expect(repositories).toHaveAttribute("href", "/w/ase/admin/integrations");
+		// A space stands between the tool and the word, also for a reader who sees the page.
+		const tool = repositories.firstElementChild;
+		const word = repositories.lastChild;
+		if (!tool || !word) {
+			throw new Error("The link has no tool or no word.");
+		}
+		const words = document.createRange();
+		words.selectNodeContents(word);
+		await expect(words.getBoundingClientRect().left).toBeGreaterThan(
+			tool.getBoundingClientRect().right,
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",

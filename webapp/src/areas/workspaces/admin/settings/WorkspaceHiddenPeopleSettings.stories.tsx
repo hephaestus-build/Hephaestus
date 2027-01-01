@@ -53,6 +53,9 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const section = within(canvas.getByRole("region", { name: "Hidden people" }));
 		await expect(section.getAllByRole("listitem")).toHaveLength(2);
+		const name = document.createRange();
+		name.selectNodeContents(section.getByText("Ada Lovelace"));
+		await expect(name.getClientRects()).toHaveLength(1);
 		await expect(section.getByRole("link", { name: "Members" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/members",
