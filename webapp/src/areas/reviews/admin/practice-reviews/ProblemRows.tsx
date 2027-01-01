@@ -129,6 +129,7 @@ export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
+					rowId={problem.id}
 					record={{ kind: "check", id: problem.checkId }}
 					reviewId={problem.reviewId}
 					name={`problem ${name}`}

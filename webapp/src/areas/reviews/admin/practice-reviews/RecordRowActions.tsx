@@ -22,7 +22,7 @@ import {
 	RequestReviewIcon,
 	type RowReviewRequest,
 } from "./RequestReviewAction";
-import { type RecordRef, recordSelection, rowActionsId, traceLevel } from "./review-layers";
+import { type RecordRef, recordSelection, traceLevel } from "./review-layers";
 import {
 	isSameSelection,
 	parseSelectionSearch,
@@ -46,7 +46,12 @@ export const ROW_OPEN_COLUMN: RecordTableColumn = {
 };
 
 export interface RecordRowActionsProps {
-	/** The row's record, which Track makes the selection and the trace stands on. */
+	/**
+	 * The id of the row's own record. It is not always the tracked one: a problem tracks its Check,
+	 * and one Check can have several problems.
+	 */
+	rowId: string;
+	/** The record that Track makes the selection and that the trace stands on. */
 	record: RecordRef;
 	/** The review the record came from, where the row knows it: tracking narrows to it at once. */
 	reviewId?: string;
@@ -64,6 +69,7 @@ export interface RecordRowActionsProps {
  * the row's work. None of them opens the row: the row itself opens the record's sheet.
  */
 export function RecordRowActions({
+	rowId,
 	record,
 	reviewId,
 	checkId,
@@ -77,12 +83,15 @@ export function RecordRowActions({
 		select: (search) => readSelection(parseSelectionSearch(search)),
 	});
 	const tracked = selection !== undefined && isSameSelection(current, selection);
+	// The same id when a list draws the row again, so a level that closes finds the menu of its row
+	// (`DetailDrawerStack`). UI SDK names the menu from a trigger id of its own, so the menu is named here.
+	const triggerId = `row-actions-${rowId}`;
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
 					<Button
-						id={rowActionsId(record)}
+						id={triggerId}
 						variant="quiet"
 						size="icon-sm"
 						// The fill of a tracked row says nothing to a screen reader, so the name says it.
@@ -96,7 +105,11 @@ export function RecordRowActions({
 			>
 				<EllipsisIcon />
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-72 whitespace-normal">
+			<DropdownMenuContent
+				align="end"
+				aria-labelledby={triggerId}
+				className="w-72 whitespace-normal"
+			>
 				{selection !== undefined && <TrackItem selection={selection} tracked={tracked} />}
 				<DropdownMenuItem
 					className={ACTION_ROW}

@@ -152,8 +152,8 @@ export const Narrow = meta.story({
 	},
 });
 
-/** The narrowest table that shows columns: the Check keeps room for its sentence beside Work. */
-export const JustWideEnoughForColumns = meta.story({
+/** A table a little wider than where rows stop stacking: the Check keeps room beside Work. */
+export const ALittleWiderThanStacked = meta.story({
 	decorators: [
 		(Story) => (
 			<div className="w-180">

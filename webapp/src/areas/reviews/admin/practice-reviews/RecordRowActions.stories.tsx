@@ -17,6 +17,7 @@ const meta = preview.meta({
 	component: RecordRowActions,
 	parameters: { layout: "centered" },
 	args: {
+		rowId: REVIEW_ID,
 		record: { kind: "review", id: REVIEW_ID },
 		name: "review of Hephaestus#1423, 3:35 pm",
 	},
@@ -26,7 +27,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", MENU));
-		const menu = within(await screen.findByRole("menu"));
+		// The menu has the name of its button.
+		const menu = within(await screen.findByRole("menu", MENU));
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
 			"TrackNarrows the lists here to the records of its review or work.",
 			"Show traceHow this came about, from the work through the review to the feedback.",

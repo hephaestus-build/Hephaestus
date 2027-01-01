@@ -55,15 +55,6 @@ export function traceLevel(record: RecordRef): PracticeReviewLevel {
 	return { kind: "trace", id: `${record.kind}:${record.id}` };
 }
 
-/**
- * The id of the menu at the end of a record's row. Focus returns there when a level closes and the
- * control that opened it is gone, as after Show trace: it tracks the record, and the narrowed list
- * draws its rows again.
- */
-export function rowActionsId(record: RecordRef): string {
-	return `row-actions-${record.kind}-${record.id}`;
-}
-
 /** The record a level shows, or a trace stands on. Undefined for an id hand-edited into nonsense. */
 export function levelRecord(level: PracticeReviewLevel): RecordRef | undefined {
 	if (level.kind !== "trace") {

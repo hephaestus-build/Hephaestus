@@ -183,6 +183,7 @@ export function CheckRow({ check, withDay = false }: CheckRowProps) {
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
+					rowId={check.id}
 					record={{ kind: "check", id: check.id }}
 					reviewId={check.reviewId}
 					name={`check ${summary}`}

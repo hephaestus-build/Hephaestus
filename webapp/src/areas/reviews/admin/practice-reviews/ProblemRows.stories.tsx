@@ -62,8 +62,8 @@ export const Ready = meta.story({
 	},
 });
 
-/** The narrowest table that shows columns: the Problem keeps room for its sentence beside Work. */
-export const JustWideEnoughForColumns = meta.story({
+/** A table a little wider than where rows stop stacking: the Problem keeps room beside Work. */
+export const ALittleWiderThanStacked = meta.story({
 	decorators: [
 		(Story) => (
 			<div className="w-180">
@@ -118,6 +118,10 @@ export const Places = meta.story({
 		// A thread is read from the review's capture, which is no place in the work: its row names none.
 		await expect(within(table).queryByText(/review_threads\.json/u)).toBeNull();
 		await expect(within(table).getAllByRole("link", { name: /^Open problem/u })).toHaveLength(3);
+		// The three problems belong to one Check. The menu of each row still has an id of its own,
+		// by which a closing panel finds the row that opened it.
+		const menus = within(table).getAllByRole("button", { name: /^Actions for problem /u });
+		await expect(new Set(menus.map((menu) => menu.id)).size).toBe(3);
 	},
 });
 

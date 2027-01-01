@@ -143,6 +143,7 @@ export function FeedbackRow({ feedback, scope }: FeedbackRowProps) {
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
+					rowId={feedback.id}
 					record={{ kind: "feedback", id: feedback.id }}
 					reviewId={feedback.reviewId}
 					name={`feedback ${name}, ${status}, ${when}`}
