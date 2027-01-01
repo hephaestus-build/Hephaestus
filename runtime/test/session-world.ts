@@ -88,7 +88,22 @@ const always = new Map<string, object>([
 			relations: {},
 			version: "A",
 			evidence: "e1",
-			content: [{ place: "comment", kind: "text", content: "Please add a test." }],
+			content: [
+				{
+					place: "comment",
+					kind: "text",
+					content: "Please add a test.",
+					byline: {
+						name: "Pat",
+						time: "2026-01-01T00:00:00Z",
+						version: "message-v2",
+						providerId: "hidden-provider",
+						subject: "hidden-subject",
+						teamId: "hidden-team",
+						accountId: "hidden-account",
+					},
+				},
+			],
 		},
 	],
 	["dispatch", { state: "send" }],
@@ -141,6 +156,8 @@ export class World extends AsyncDisposableStack {
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
+	readonly deliveries = new Map<string, string>();
+	readonly withdrawn = new Set<string>();
 	// Comments that asked for a review and started none, on one item. `decided` holds each decision that Java kept.
 	readonly requests: { id: string; offered: boolean; decided?: boolean }[] = [];
 	otherNews = false;
@@ -150,6 +167,9 @@ export class World extends AsyncDisposableStack {
 
 	// Changed by a release: the model that Java binds.
 	model = "one";
+	imageTokens?: number;
+	image?: object;
+	readonly reservations: number[] = [];
 	// The operations that Java does not have, and those that it refuses.
 	readonly missing = new Set<string>();
 	readonly refuses = new Set<string>();
@@ -228,6 +248,9 @@ export class World extends AsyncDisposableStack {
 	}
 	private other(op: string, owner: string, body: Record<string, unknown>) {
 		const same = always.get(op);
+		if (op === "open" && this.image) {
+			return { ...same, image: this.image };
+		}
 		if (same) {
 			return same;
 		}
@@ -323,7 +346,21 @@ export class World extends AsyncDisposableStack {
 				};
 			}
 			case "reply": {
-				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
+				const { message, text } = z
+					.object({
+						message: z.uuid(),
+						to: z.object({ kind: z.literal("tool"), connection: z.string(), channel: z.string() }),
+						answers: z.string(),
+						text: z.string().optional(),
+					})
+					.parse(body);
+				if (text === undefined) {
+					this.deliveries.delete(message);
+					this.withdrawn.add(message);
+				} else {
+					this.sent.set(key, text);
+					this.deliveries.set(message, text);
+				}
 				return { state: "pending", reason: "Waiting for the tool" };
 			}
 			case "opens": {
@@ -345,6 +382,7 @@ export class World extends AsyncDisposableStack {
 				return { review: `look-${String([...this.looks.keys()].indexOf(key) + 1)}` };
 			}
 			case "reserve": {
+				this.reservations.push(z.number().parse(body.maxInput));
 				return {
 					state: "granted",
 					lease: "a",
@@ -542,7 +580,11 @@ export class World extends AsyncDisposableStack {
 			{
 				HEPHAESTUS_RUNTIME_TOKEN: this.token,
 				MODEL_BINDINGS: JSON.stringify({
-					"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
+					"instance:17": {
+						model: "test",
+						imageTokens: this.imageTokens,
+						url: "https://provider/v1/chat/completions",
+					},
 				}),
 			},
 		);

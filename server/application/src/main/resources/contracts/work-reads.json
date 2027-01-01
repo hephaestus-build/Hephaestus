@@ -361,6 +361,26 @@
 					"evidence": {
 						"type": "string"
 					},
+					"image": {
+						"type": "object",
+						"properties": {
+							"mimeType": {
+								"enum": [
+									"image/png",
+									"image/jpeg"
+								]
+							},
+							"sha256": {
+								"type": "string",
+								"pattern": "^[0-9a-f]{64}$"
+							}
+						},
+						"required": [
+							"mimeType",
+							"sha256"
+						],
+						"additionalProperties": false
+					},
 					"cursor": {
 						"type": "string"
 					},
@@ -371,6 +391,58 @@
 							"properties": {
 								"place": {
 									"type": "string"
+								},
+								"byline": {
+									"type": "object",
+									"properties": {
+										"providerId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"time": {
+											"type": "string",
+											"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+										},
+										"version": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"providerId",
+										"subject",
+										"time",
+										"version"
+									],
+									"additionalProperties": false
 								},
 								"kind": {
 									"enum": [

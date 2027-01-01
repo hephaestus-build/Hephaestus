@@ -58,7 +58,10 @@ export interface Together {
 	 * go. The conversation stays a source of what was written in it, so no text gets more readers.
 	 * A second call changes nothing. `tool`: the message is an answer that a tool can have or wait to send.
 	 */
-	removed: Pair<{ session: Address; conversation: Id; message: Id; tool?: true }, { ok: true }>;
+	removed: Pair<
+		{ session: Address; conversation: Id; message: Id; tool?: true; receipt?: string },
+		{ ok: true }
+	>;
 	/**
 	 * A person said "not now" to Hephaestus. It holds for every session until the time comes or the
 	 * person ends it (`until` absent). Java has the clock and ends it. The reason is never a part of it.
@@ -81,11 +84,11 @@ export interface Together {
 	>;
 	/**
 	 * The answer stands, or it never came. A taken point that the text is not about stays open, with
-	 * the reason in the plan.
+	 * the reason in the plan. Only a confirmed app answer has the UUID of its transcript entry.
 	 */
 	spoken: Pair<
 		{ item: Id; personal: Address; token: string } & (
-			| { outcome: "said"; text: string }
+			| { outcome: "said"; text: string; receipt?: string }
 			| { outcome: "free" }
 		),
 		{ n: number }
