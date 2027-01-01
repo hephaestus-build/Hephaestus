@@ -33,45 +33,12 @@ export default (async (kit) =>
 		if (overview) {
 			scopes.add("description");
 		}
-		if (key === "ready-and-traceable-handoff") scopes.add("closes");
-		for (const scope of scopes) {
-			if (scope === "repository") continue;
-			let cursor: string | undefined;
-			const seen = new Set<string>();
-			for (;;) {
-				const part =
-					scope === "closes" || scope === "mentions"
-						? await kit.follow({
-								item: kit.pin.work,
-								part: "description",
-								relation: scope,
-								...at(cursor),
-							})
-						: await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
-				evidence.push(part);
-				if (part.result.state === "candidates") {
-					for (const link of part.result.items) {
-						if (!link.version) return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-						const opened = await kit.open({
-							item: link.item,
-							part: link.part,
-							member: link.member,
-							version: link.version,
-						});
-						evidence.push(opened);
-						if (opened.receipt.status !== "complete")
-							return { kind: "partial", missing: opened.receipt.omitted };
-					}
-				}
-				if (part.receipt.status === "complete") {
-					break;
-				}
-				cursor = part.receipt.cursor;
-				// An oversized match can be omitted even when a later page is available.
-				if ((part.result.state !== "candidates" && lost(part)) || ended(cursor, seen)) {
-					return { kind: "partial", missing: part.receipt.omitted };
-				}
-			}
+		if (key === "ready-and-traceable-handoff") {
+			scopes.add("closes");
+		}
+		const incomplete = await collect(kit, scopes, evidence);
+		if (incomplete) {
+			return incomplete;
 		}
 		const commits = withdrawLongCommits(evidence);
 		const names = scopes.has("repository") ? changedNames(evidence) : [];
@@ -505,4 +472,54 @@ function plan(evidence: Read[], target: Target, overview: boolean) {
 		selected = select(evidence, eligible);
 	}
 	return { selected, context, parts: [], skipped };
+}
+
+async function collect(
+	kit: Kit,
+	scopes: Set<string>,
+	evidence: Read[],
+): Promise<Answer | undefined> {
+	for (const scope of scopes) {
+		if (scope === "repository") {
+			continue;
+		}
+		let cursor: string | undefined;
+		const seen = new Set<string>();
+		for (;;) {
+			const part =
+				scope === "closes" || scope === "mentions"
+					? await kit.follow({
+							item: kit.pin.work,
+							part: "description",
+							relation: scope,
+							...at(cursor),
+						})
+					: await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
+			evidence.push(part);
+			for (const link of part.result.state === "candidates" ? part.result.items : []) {
+				if (link.version === undefined || link.version === "") {
+					return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+				}
+				const opened = await kit.open({
+					item: link.item,
+					part: link.part,
+					member: link.member,
+					version: link.version,
+				});
+				evidence.push(opened);
+				if (opened.receipt.status !== "complete") {
+					return { kind: "partial", missing: opened.receipt.omitted };
+				}
+			}
+			if (part.receipt.status === "complete") {
+				break;
+			}
+			cursor = part.receipt.cursor;
+			// An oversized match can be omitted even when a later page is available.
+			if ((part.result.state !== "candidates" && lost(part)) || ended(cursor, seen)) {
+				return { kind: "partial", missing: part.receipt.omitted };
+			}
+		}
+	}
+	return undefined;
 }
