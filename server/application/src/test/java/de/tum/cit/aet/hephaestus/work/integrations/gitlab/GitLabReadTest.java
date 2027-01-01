@@ -84,9 +84,9 @@ class GitLabReadTest extends BaseUnitTest {
     void aThreadEditChangesTheGuardAndInternalRepliesCloseAccess() {
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
         var author = new Author(42, true);
-        var original = new Note(6, author, "Check the test", false, false, 44);
-        var edit = new Note(6, author, "Fixed", false, false, 44);
-        var hidden = new Note(7, author, "Private", true, false, 44);
+        var original = new Note(6, author, "Check the test", false, false, 44, Instant.EPOCH);
+        var edit = new Note(6, author, "Fixed", false, false, 44, Instant.EPOCH);
+        var hidden = new Note(7, author, "Private", true, false, 44, Instant.EPOCH);
         when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
                 .thenReturn(List.of(new Discussion("thread", List.of(original))))
                 .thenReturn(List.of(new Discussion("thread", List.of(edit))))
@@ -107,15 +107,15 @@ class GitLabReadTest extends BaseUnitTest {
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
         when(clients.open(OWNER)).thenReturn(client);
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
-        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
+        when(selection.times(WORK)).thenReturn(Map.of());
         var description = (ItemParts.Content) provider.open(access, WORK.address());
         assertThat(description.value().parts()).extracting(part -> part.place())
                 .containsExactly("title", "body", "state", "createdAt");
         assertThat(provider.open(access, WORK.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
         var author = new Author(8, false);
-        var reply = new Note(6, author, "It is in the description.", false, false, 44);
-        var hidden = new Note(7, author, "Private", true, false, 44);
+        var reply = new Note(6, author, "It is in the description.", false, false, 44, Instant.EPOCH);
+        var hidden = new Note(7, author, "Private", true, false, 44, Instant.EPOCH);
         when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject())).thenReturn(List.of(
                 new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
         var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
@@ -130,10 +130,14 @@ class GitLabReadTest extends BaseUnitTest {
         var member = matches.items().getFirst();
         assertThat(member.member()).contains("note:6");
         var thread = new Discussion("thread", List.of(reply));
+        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null)));
         assertThat(discussions.pin(WORK, 3, thread, reply)).contains(member);
+        var undated = new Note(6, author, reply.body(), false, false, 44, null);
+        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
+        assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(undated)), undated)).contains(member);
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(reply, hidden)), reply))
                 .isEmpty();
-        var changed = new Note(6, author, "Edited.", false, false, 44);
+        var changed = new Note(6, author, "Edited.", false, false, 44, Instant.EPOCH);
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(changed)), changed)
                         .orElseThrow().version())
                 .isNotEqualTo(member.version());

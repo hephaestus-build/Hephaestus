@@ -82,13 +82,12 @@ class GitLabDiscussionReads {
         Member.field(fields, "thread", thread);
         Member.field(fields, "author", author);
         if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
-        if (dates != null) {
-            Member.field(fields, "createdAt", dates.createdAt());
-            Member.field(fields, "resolvedAt", dates.resolvedAt());
-        }
+        // The reply may already be visible before the mirror has its timestamps.
+        var created = note.createdAt() == null && dates != null ? dates.createdAt() : note.createdAt();
+        Member.field(fields, "createdAt", created);
+        if (dates != null) Member.field(fields, "resolvedAt", dates.resolvedAt());
         Member.field(fields, "body", note.body());
-        return Optional.of(new Member(member, fields, Set.of(writer))
-                .authored(writer, dates == null ? null : dates.createdAt()));
+        return Optional.of(new Member(member, fields, Set.of(writer)).authored(writer, created));
     }
 
     Optional<Address> pin(Work work, long server, GitLabNotes.Discussion discussion, GitLabNotes.Note note) {
