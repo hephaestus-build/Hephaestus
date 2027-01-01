@@ -42,7 +42,8 @@ class GitHubCommentActionsTest implements Requests.Transport {
             new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, requests.reads());
     private final Integration.State current = new Integration.State("head", "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
-    private final List<Message> messages = new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH)));
+    private final List<Message> messages =
+            new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH)));
     private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))
