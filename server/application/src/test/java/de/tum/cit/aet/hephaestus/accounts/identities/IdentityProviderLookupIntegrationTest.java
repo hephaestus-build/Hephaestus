@@ -53,12 +53,13 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetainTheMirrorProviderSpellingAndRegisterItsInstance() {
-        String spelling = "HTTPS://mirror-" + UUID.randomUUID() + ".example.test:443/";
+    void shouldResolveTheMirrorSpellingToTheStoredAddress() {
+        String host = "mirror-" + UUID.randomUUID() + ".example.test";
+        String spelling = "HTTPS://" + host + ":443/";
         long id = registration.createIdentityProvider(IdentityProviderType.GITLAB, spelling);
         assertThat(lookup.findId(IdentityProviderType.GITLAB, spelling)).contains(id);
         assertThat(lookup.findById(id))
-                .contains(new IdentityProviderLookup.Provider(id, IdentityProviderType.GITLAB, spelling));
+                .contains(new IdentityProviderLookup.Provider(id, IdentityProviderType.GITLAB, "https://" + host));
     }
 
     @Test
@@ -112,7 +113,7 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPreferTheExactOriginAndStillReadARetainedAlias() {
+    void shouldReuseTheSameServerForBothSpellings() {
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         String origin = "https://namespace-" + UUID.randomUUID() + ".example.test";
         var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/"));
@@ -120,11 +121,11 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
         session.clear();
 
         assertThat(lookup.findByOrigin(IdentityProviderType.GITLAB, origin))
-                .contains(new IdentityProviderLookup.Provider(aliasId, IdentityProviderType.GITLAB, origin + "/"));
+                .contains(new IdentityProviderLookup.Provider(aliasId, IdentityProviderType.GITLAB, origin));
         assertThat(lookup.findByOrigin(IdentityProviderType.GITHUB, origin)).isEmpty();
 
-        var exact = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
-        long exactId = Objects.requireNonNull(exact.getId());
+        long exactId = registration.registerIdentityProvider(IdentityProviderType.GITLAB, origin);
+        assertThat(exactId).isEqualTo(aliasId);
         session.clear();
         assertThat(lookup.findByOrigin(IdentityProviderType.GITLAB, origin))
                 .contains(new IdentityProviderLookup.Provider(exactId, IdentityProviderType.GITLAB, origin));

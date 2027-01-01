@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
@@ -192,14 +193,13 @@ public class LoginProvider extends OrganizationOwned {
     private Instant updatedAt;
 
     /**
-     * Normalize on write (trim + strip trailing slashes) so the {@code (type, base_url)} uniqueness
+     * Normalize on write so the {@code (type, base_url)} uniqueness
      * is meaningful — {@code https://gitlab.lrz.de} and {@code https://gitlab.lrz.de/} are the same
      * instance. An OIDC issuer compares as an exact string (OpenID Connect Core § 3.1.3.7), so it
      * keeps its spelling; set the type first.
      */
     public void setBaseUrl(String baseUrl) {
-        this.baseUrl =
-                type == ProviderType.OIDC ? baseUrl.trim() : baseUrl.trim().replaceAll("/+$", "");
+        this.baseUrl = ServerAddress.forProvider(type.name(), baseUrl);
     }
 
     /**

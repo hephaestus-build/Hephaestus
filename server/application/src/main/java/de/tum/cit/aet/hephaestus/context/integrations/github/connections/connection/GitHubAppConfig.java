@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConf
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -111,6 +112,7 @@ public record GitHubAppConfig(
     }
 
     public GitHubAppConfig {
-        serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
+        serverUrl = new ServerAddress(Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                .value();
     }
 }

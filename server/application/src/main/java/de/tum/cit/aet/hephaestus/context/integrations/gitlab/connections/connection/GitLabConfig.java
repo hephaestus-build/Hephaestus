@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,6 +28,7 @@ public record GitLabConfig(
         Objects.requireNonNull(serverUrl, "A GitLab connection names its server");
         if (ScmOrigin.serverUrl(serverUrl).isEmpty())
             throw new IllegalArgumentException("A GitLab connection requires a server URL without a path.");
+        serverUrl = new ServerAddress(serverUrl).value();
     }
 
     @Override

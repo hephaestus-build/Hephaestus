@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.Provider
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
@@ -206,15 +207,16 @@ public class IntegrationAppService implements AppRegistrations {
 
     private IntegrationAppDTO create(Scope scope, RegisterAppDTO request) {
         var declaration = provider(request.kind());
-        if (!declaration.serverUrls().contains(request.serverUrl()))
-            throw new InvalidInputException("Choose a server that this instance allows.");
+        var address = ServerAddress.parse(request.serverUrl())
+                .filter(server -> declaration.serverUrls().contains(server.value()))
+                .orElseThrow(() -> new InvalidInputException("Choose a server that this instance allows."));
         var rows = beforeChange(scope);
-        requireAvailable(rows, request.kind(), request.serverUrl());
+        requireAvailable(rows, request.kind(), address.value());
         var organization = scope.organization();
         var app = organization == null
-                ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), request.serverUrl())
+                ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), address.value())
                 : IntegrationApp.onServer(
-                        organization, scope.workspace(), store.server(request.kind(), request.serverUrl()));
+                        organization, scope.workspace(), store.server(request.kind(), address));
         app.setClientId(credential(request.clientId()));
         app.replaceClientSecret(credential(request.clientSecret()), secrets);
         if (declaration.signingSecret()) {
@@ -225,7 +227,7 @@ public class IntegrationAppService implements AppRegistrations {
         app.setScopes(scopes(declaration, request.optionalScopes()));
         entities.persist(app);
         entities.flush();
-        var registered = new Registered(app.getId(), request.kind(), request.serverUrl(), true);
+        var registered = new Registered(app.getId(), request.kind(), address.value(), true);
         return changed(scope, registered, app, "created");
     }
 

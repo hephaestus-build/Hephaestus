@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -25,6 +25,6 @@ public record RecordedConnection(
         @Nullable String providerAccountId) {
     /** Whether the connection read from the server at {@code url}. False when either names no comparable server. */
     public boolean isAt(@Nullable String url) {
-        return ScmOrigin.same(serverUrl, url);
+        return ServerAddress.same(serverUrl, url);
     }
 }

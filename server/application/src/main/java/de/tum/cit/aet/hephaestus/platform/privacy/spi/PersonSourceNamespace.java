@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
+
 /** Exact source registration, including providers that have never authenticated an account. */
 public record PersonSourceNamespace(Source source, String serverUrl) {
     /** The one GitHub instance. */
@@ -21,5 +23,6 @@ public record PersonSourceNamespace(Source source, String serverUrl) {
     public PersonSourceNamespace {
         if (!source.acceptsSource(serverUrl))
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
+        serverUrl = new ServerAddress(serverUrl).value();
     }
 }

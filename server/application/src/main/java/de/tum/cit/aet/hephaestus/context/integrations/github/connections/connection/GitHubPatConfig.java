@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -19,7 +20,8 @@ import org.jspecify.annotations.Nullable;
 public record GitHubPatConfig(
         @Nullable String serverUrl, @Nullable Long accountId) implements ConnectionConfig {
     public GitHubPatConfig {
-        serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
+        serverUrl = new ServerAddress(Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                .value();
     }
 
     public GitHubPatConfig(@Nullable String serverUrl) {

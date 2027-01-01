@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -516,7 +517,7 @@ public class LoginProviderService implements SystemSecretOwner {
 
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
         // The operator app origin was validated at startup. No admin request may supply it.
-        if (type.operatorPinned()) return Objects.requireNonNull(baseUrl);
+        if (type.operatorPinned()) return new ServerAddress(Objects.requireNonNull(baseUrl)).value();
         if (type == LoginProvider.ProviderType.GITHUB && (baseUrl == null || baseUrl.isBlank())) {
             return GITHUB_COM;
         }
@@ -539,6 +540,7 @@ public class LoginProviderService implements SystemSecretOwner {
             if (type == LoginProvider.ProviderType.GITLAB || type == LoginProvider.ProviderType.GITHUB)
                 scmEndpoints.validate(value);
             else ServerUrlValidator.validate(value);
+            value = new ServerAddress(value).value();
         } catch (InvalidInputException e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage(), e);
         } catch (IllegalArgumentException e) {

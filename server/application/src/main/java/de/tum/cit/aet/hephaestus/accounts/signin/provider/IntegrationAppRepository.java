@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -65,7 +66,8 @@ class IntegrationAppRepository {
     }
 
     /** Every app and sign-in method of an organization shares its one row of a server, whoever registers first. */
-    long server(String kind, String url) {
+    long server(String kind, ServerAddress address) {
+        String url = address.value();
         jdbc.sql("""
             INSERT INTO integration_server(organization_id,type,server_url,outline_origin)
             VALUES(current_organization(),:kind,:url,:origin)

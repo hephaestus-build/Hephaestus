@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Credentials and permissions that an integration asks the administrator to register. */
 public record AppRegistration(
@@ -11,7 +13,8 @@ public record AppRegistration(
         Set<String> optionalScopes,
         boolean signingSecret) {
     public AppRegistration {
-        serverUrls = Set.copyOf(serverUrls);
+        serverUrls =
+                serverUrls.stream().map(url -> new ServerAddress(url).value()).collect(Collectors.toUnmodifiableSet());
         scopes = Set.copyOf(scopes);
         optionalScopes = Set.copyOf(optionalScopes);
     }

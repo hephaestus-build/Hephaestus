@@ -53,7 +53,7 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
         @Nullable
         UUID oauthAppId;
 
-        /** Spelled as in {@code identity_provider.server_url}, because queries join the two. */
+        /** Spelled as in {@code integration_server.server_url}, because queries join the two. */
         @Column(name = "server_url", length = 512)
         @Nullable
         String serverUrl;

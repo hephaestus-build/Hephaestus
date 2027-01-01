@@ -156,6 +156,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, aliasUrl)
                 .orElseThrow()
                 .getId());
+        assertThat(aliasId).isEqualTo(original.getId());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE server_id=? AND"
                                 + " provider_user_key='native-42' AND provider_team_id=''",
@@ -483,7 +484,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
 
     private boolean isSuppressed(long workspaceId, long issue) {
         return OrganizationJobs.workspace(workspaceId)
-                .call(() -> sources.isSuppressed(workspaceId, ItemKind.GITLAB_WORK_ITEM, issue));
+                .call(() -> Boolean.TRUE.equals(new TransactionTemplate(transactions)
+                        .execute(status -> sources.isSuppressed(workspaceId, ItemKind.GITLAB_WORK_ITEM, issue))));
     }
 
     private Connection activate(Connection connection) {

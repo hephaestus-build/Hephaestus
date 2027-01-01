@@ -108,7 +108,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     void shouldIgnoreAnotherServerRegisteredBetweenReads() {
         String host = UUID.randomUUID() + ".example.com";
         var canonical = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
-        var alias = new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + ":443/");
+        var alias = new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + ":443/other");
         var writer = new TransactionTemplate(transactions);
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var reader = new TransactionTemplate(transactions);
@@ -182,7 +182,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         String host = UUID.randomUUID() + ".example.com";
         var canonical = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
         var alias = providers.saveAndFlush(new IdentityProvider(
-                IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/"));
+                IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/other"));
         var target = user(canonical, 42);
         var aliasTarget = user(alias, 42);
         var unrelated = user(alias, 84);
@@ -207,8 +207,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     void shouldResolveTheExactLinkWhenDifferentAccountsShareAnOrigin() {
         String host = UUID.randomUUID() + ".example.com";
         var canonical = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
-        var alias =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://" + host + ":443/"));
+        var alias = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://" + host + ":443/other"));
         var first = accounts.saveAndFlush(new Account("first"));
         var second = accounts.saveAndFlush(new Account("second"));
         link(first, canonical, "42", null);

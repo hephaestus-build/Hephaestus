@@ -12,8 +12,7 @@ import org.jspecify.annotations.Nullable;
  * a port only when it is not the scheme's default. So {@code HTTPS://GitLab.example.com:443/} matches
  * {@code https://gitlab.example.com}, and {@code [2606:4700:4700::1111]} matches
  * {@code [2606:4700:4700:0:0:0:0:1111]}, as they do for a browser's URL origin. Paths, queries and fragments
- * are dropped, so reject them where a URL enters, not here. A comparison key only: persisted provider rows
- * keep the spelling they were created with.
+ * are dropped, so reject them where a URL enters, not here. Use {@link ServerAddress} for a stored address.
  */
 public final class ScmOrigin {
 

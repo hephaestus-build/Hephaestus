@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.conne
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -15,6 +16,10 @@ import org.jspecify.annotations.Nullable;
  */
 public record OutlineConfig(
         @Nullable String serverUrl, @Nullable String teamId) implements ConnectionConfig {
+    public OutlineConfig {
+        if (serverUrl != null) serverUrl = new ServerAddress(serverUrl).value();
+    }
+
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.OUTLINE;

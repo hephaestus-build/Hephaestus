@@ -265,8 +265,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople.Indexed 
     /** The issues and pull requests among {@code items} whose repository is connected to the workspace. */
     private Set<Long> connected(long workspaceId, Collection<StoredWork> items) {
         if (items.isEmpty()) return Set.of();
-        // A disconnected connection still says which server the workspace read from. The address decides, not the
-        // provider's ID: another spelling of the address has an ID of its own.
+        // A disconnected connection still says which server the workspace read from.
         List<RecordedConnection> servers = connections.findAll(workspaceId);
         Map<Place, Boolean> connectedRepository = new HashMap<>();
         return items.stream()

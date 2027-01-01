@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.signin.dev.DevLoginService;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.ArrayList;
@@ -90,7 +90,7 @@ public class IdentityProviderDiscoveryController {
 
     /** An OIDC provider is its issuer, path included, as the account's linked identity reports it. */
     static String issuerOf(ClientRegistration reg) {
-        return ProviderNamespace.of("OIDC", reg.getProviderDetails().getIssuerUri())
+        return ServerAddress.lookup("OIDC", reg.getProviderDetails().getIssuerUri())
                 .orElse("");
     }
 

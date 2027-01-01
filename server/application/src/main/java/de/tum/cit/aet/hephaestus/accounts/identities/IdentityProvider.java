@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.identities;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -47,6 +48,7 @@ public class IdentityProvider extends OrganizationOwned {
     private IdentityProviderType type;
 
     @Column(name = "server_url", updatable = false, nullable = false, length = 512)
+    @Setter(lombok.AccessLevel.NONE)
     private String serverUrl;
 
     @Nullable
@@ -60,7 +62,7 @@ public class IdentityProvider extends OrganizationOwned {
 
     public IdentityProvider(IdentityProviderType type, String serverUrl) {
         this.type = type;
-        this.serverUrl = serverUrl;
+        this.serverUrl = ServerAddress.forProvider(type.name(), serverUrl);
     }
 
     @PrePersist

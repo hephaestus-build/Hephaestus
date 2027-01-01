@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.spi;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,12 +19,12 @@ public interface IdentityProviderLookup {
 
     Optional<Long> findId(IdentityProviderType type, String serverUrl);
 
-    /** The ID of every provider row of {@code type}, aliases of one server included. */
+    /** The ID of every provider row of {@code type}. */
     List<Long> findIdsByType(IdentityProviderType type);
 
     /** Server registration takes place in the caller’s transaction. */
     interface Registration {
-        /** Retains the exact URL spelling that binds a source to its provider. */
+        /** Binds the source to its server before the caller writes an identity. */
         void ensureSource(PersonSourceNamespace namespace);
 
         /** Registers a sign-in namespace in the login resolver's independent transaction. */
@@ -56,7 +56,7 @@ public interface IdentityProviderLookup {
 
         public Optional<String> address() {
             if (type.sourceOrigin(serverUrl).isEmpty()) return Optional.empty();
-            return Optional.of(ProviderNamespace.of(type.name(), serverUrl).orElse(serverUrl));
+            return ServerAddress.lookup(type.name(), serverUrl);
         }
     }
 }

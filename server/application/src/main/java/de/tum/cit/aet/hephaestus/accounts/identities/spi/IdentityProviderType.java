@@ -101,7 +101,7 @@ public enum IdentityProviderType implements ProviderReference.Tool, PersonSource
         return ScmOrigin.of(serverUrl);
     }
 
-    /** A legacy address on this origin would pass its identity restrictions to a new root provider. */
+    /** An operator must resolve a legacy path before sign-in can use the host root. */
     public boolean conflictsWithOrigin(String origin, String stored) {
         return sourceOrigin(stored).isEmpty()
                 && ScmOrigin.of(stored).filter(origin::equals).isPresent();

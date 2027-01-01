@@ -26,6 +26,14 @@ class IdentityUniquenessDatabaseTest {
     }
 
     @Test
+    void shouldRejectANonCanonicalServerBeforeItCanOwnIdentities() throws Exception {
+        try (Connection c = newConnection()) {
+            assertThatThrownBy(() -> insertServer(c, "GITLAB", "HTTPS://SERVER.example:443/"))
+                    .hasMessageContaining("ck_integration_server_address");
+        }
+    }
+
+    @Test
     void shouldRejectARepeatedProviderKeyWithoutATeam() throws Exception {
         try (Connection c = newConnection()) {
             long provider = insertServer(c, "GITHUB", "https://dup-null-team.example");

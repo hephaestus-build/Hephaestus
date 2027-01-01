@@ -4977,7 +4977,19 @@ CREATE TABLE github.repository_collaborator (
     permission text NOT NULL
 );
 
+-- The server key is unique per organization and tool. Reject a second spelling before it can own identities.
+-- An OIDC issuer is an exact identifier, including the path and final slash.
+CREATE FUNCTION public.canonical_server_address(address text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+    SELECT address COLLATE "C" ~ '^https?://([a-z0-9.-]+|\[(0|[1-9a-f][0-9a-f]{0,3})(:(0|[1-9a-f][0-9a-f]{0,3})){7}\])(:[1-9][0-9]{0,4})?(/[^?#[:space:]]*)?$'
+        AND address !~ '/$'
+        AND address !~ '^https://[^/]+:443(/|$)'
+        AND address !~ '^http://[^/]+:80(/|$)'
+$$;
+
 CREATE TABLE public.integration_server (
+    CONSTRAINT ck_integration_server_address CHECK (type = 'OIDC' OR public.canonical_server_address(server_url)),
     CONSTRAINT uk_integration_server_organization UNIQUE (organization_id,id),
     organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     workspace_id bigint,
@@ -6682,7 +6694,7 @@ CREATE VIEW public.integration_server_view WITH (security_invoker='true') AS
 
 COMMENT ON VIEW public.integration_server_view IS 'The type and the address of each identity provider. Accounts owns it. Statements of other modules read it instead of the table identity_provider.';
 
-COMMENT ON COLUMN public.integration_server_view.server_url IS 'The address as it is stored, not normalized. Two spellings of one address are different here, so a reader that compares servers must normalize it first.';
+COMMENT ON COLUMN public.integration_server_view.server_url IS 'The canonical server address or the exact issuer for OpenID Connect.';
 
 CREATE TABLE public.identity_restriction (
     id uuid NOT NULL,
@@ -13442,6 +13454,12 @@ CREATE TABLE public.integration_app (
         (organization_id IS NULL AND workspace_id IS NULL AND server_id IS NULL AND type IS NOT NULL AND server_url IS NOT NULL)
         OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL))
 );
+
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_address CHECK (public.canonical_server_address(server_url));
+
+ALTER TABLE public.integration_app ADD CONSTRAINT ck_integration_app_address CHECK (type = 'OIDC' OR public.canonical_server_address(server_url));
+
+ALTER TABLE public.login_provider ADD CONSTRAINT ck_login_provider_address CHECK (type = 'OIDC' OR public.canonical_server_address(base_url));
 
 ALTER TABLE public.integration_server ADD COLUMN installation_app_id uuid
     REFERENCES public.integration_app(id) ON DELETE SET NULL;

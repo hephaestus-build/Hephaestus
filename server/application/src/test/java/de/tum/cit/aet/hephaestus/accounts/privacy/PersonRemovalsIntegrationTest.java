@@ -158,10 +158,10 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var original = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test"));
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
-        // Every provider row is created through the source namespaces, which copy the restrictions of its aliases.
         long aliasId = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> namespaces.createIdentityProvider(
+                .execute(status -> namespaces.registerIdentityProvider(
                         IdentityProviderType.GITHUB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
+        assertThat(aliasId).isEqualTo(original.getId());
         var alias = providers.findById(aliasId).orElseThrow();
         var otherInstance = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test:8443"));
@@ -261,10 +261,19 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 WorkFixtures.supply(workspaceId, 812204L, new ItemKind(ItemKind.GITHUB_REPOSITORY), "812202", null);
         var issue = WorkFixtures.supply(
                 workspaceId, 812204L, new ItemKind(ItemKind.GITHUB_ISSUE), "812205", repository.itemId());
-        assertThat(sources.isSuppressed(workspaceId, issue.kind().value(), issue.itemId()))
-                .isTrue();
-        assertThat(sources.isSuppressed(-1L, issue.kind().value(), issue.itemId()))
-                .isFalse();
+        long elsewhere = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("other-source"))
+                .getId());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> assertThat(sources.isSuppressed(
+                                        workspaceId, issue.kind().value(), 812205L))
+                                .isTrue()));
+        OrganizationJobs.workspace(elsewhere)
+                .run(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> assertThat(sources.isSuppressed(
+                                        elsewhere, issue.kind().value(), 812205L))
+                                .isFalse()));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThat(removals.holdForAccount(otherAccountId, Removals.AccountWrite.CONTENT))
                     .isTrue();
@@ -274,11 +283,14 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCopyAnErasureToAnAliasThatExistedWhenTheErasureWasAdmitted() {
+    void shouldKeepTheErasureRequestForEverySpellingRegisteredBeforeAdmission() {
         String host = "early-" + UUID.randomUUID() + ".example.test";
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
-        var alias = providers.saveAndFlush(new IdentityProvider(
-                IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/"));
+        var alias = providers
+                .findByTypeAndServerUrl(
+                        IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/")
+                .orElseThrow();
+        assertThat(alias.getId()).isEqualTo(original.getId());
         var otherInstance =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + ":8443"));
         var identity = new PersonIdentity(Objects.requireNonNull(original.getId()), "42", null);
@@ -303,9 +315,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    /** Two different paths on one host are two instances; a bare origin and a path are one (#6185). */
     @Test
-    void shouldCopyAnErasureToTheBareOriginButNeverToAnotherPathOnTheSameHost() {
+    void shouldEraseOnlyTheExactInstallationOnAHost() {
         String host = "paths-" + UUID.randomUUID() + ".example.test";
         var instanceA = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + "/gitlab-a"));
@@ -322,9 +333,19 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                     new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
-        assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
-                .as("login registration stores the bare origin of the same instance")
+        var same = providers
+                .findByTypeAndServerUrl(
+                        IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/gitlab-a/")
+                .orElseThrow();
+        assertThat(removals.isRemoved(Objects.requireNonNull(same.getId()), "42", null))
                 .isTrue();
+        assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
+                .isFalse();
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+                        .execute(status ->
+                                namespaces.registerIdentityProvider(IdentityProviderType.GITLAB, "https://" + host)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("stored provider address");
         assertThat(removals.removedAccounts(Set.of(otherAccount))).isEmpty();
         assertThat(removals.isRemoved(Objects.requireNonNull(instanceB.getId()), "42", null))
                 .as("another path on the same host is another instance, whose person 42 is someone else")
@@ -332,13 +353,13 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCopyAnErasureToAnAliasCreatedAfterIt() {
+    void shouldKeepAnErasureWhenTheServerIsRegisteredAgainAfterIt() {
         String host = "created-" + UUID.randomUUID() + ".example.test";
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
 
         long alias = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> namespaces.createIdentityProvider(
+                .execute(status -> namespaces.registerIdentityProvider(
                         IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/")));
 
         assertThat(jdbc.queryForObject(
@@ -402,7 +423,9 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var writerPid = new AtomicInteger();
-        var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "HTTPS://SLACK.COM:443/"));
+        var alias = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "HTTPS://SLACK.COM:443/")
+                .orElseThrow();
         var aliasIdentity = new PersonIdentity(Objects.requireNonNull(alias.getId()), "UFENCE", "T1");
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
@@ -441,8 +464,6 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                     .containsExactly("T1");
         } finally {
             release.countDown();
-            // The erasure copied its restriction to the alias row; a Slack row other than https://slack.com must not
-            // outlive this test, or every later Slack identity resolves to it and is refused.
             jdbc.update("DELETE FROM identity_restriction WHERE server_id=?", aliasIdentity.serverId());
             providers.deleteById(aliasIdentity.serverId());
         }

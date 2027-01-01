@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
@@ -88,7 +89,7 @@ public class IntegrationApp {
     public static IntegrationApp offer(ProviderType type, String serverUrl) {
         var app = new IntegrationApp();
         app.type = type;
-        app.serverUrl = serverUrl;
+        app.serverUrl = ServerAddress.forProvider(type.name(), serverUrl);
         return app;
     }
 
@@ -117,7 +118,11 @@ public class IntegrationApp {
             ProviderType provider,
             String address) {
         if (serverWorkspace != null && !serverWorkspace.equals(workspace)) return false;
-        if (type != null) return type == provider && Objects.equals(serverUrl, address);
+        if (type != null)
+            return type == provider
+                    && ServerAddress.lookup(provider.name(), address)
+                            .filter(url -> url.equals(serverUrl))
+                            .isPresent();
         return Objects.equals(organizationId, organization)
                 && Objects.equals(serverId, server)
                 && (workspaceId == null ? serverWorkspace == null : workspaceId.equals(workspace));

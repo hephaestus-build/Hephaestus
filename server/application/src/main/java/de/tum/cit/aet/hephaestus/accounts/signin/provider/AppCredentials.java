@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,7 +28,7 @@ public class AppCredentials {
     public Optional<Long> server(
             long organizationId, long workspaceId, IntegrationKind kind, UUID appId, String origin) {
         return candidate(organizationId, workspaceId, kind, Objects.requireNonNull(appId))
-                .filter(row -> row.serverUrl().equals(origin))
+                .filter(row -> ServerAddress.same(row.serverUrl(), origin))
                 .map(Candidate::serverId);
     }
 

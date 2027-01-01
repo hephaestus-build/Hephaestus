@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -112,7 +113,7 @@ public interface ConnectionConfig {
             AuthMode mode, String serverUrl, @Nullable Long installationId) {
         /** Whether the requests go to the server at {@code url}. False when either names no comparable server. */
         public boolean isAt(@Nullable String url) {
-            return ScmOrigin.same(serverUrl, url);
+            return ServerAddress.same(serverUrl, url);
         }
     }
 
