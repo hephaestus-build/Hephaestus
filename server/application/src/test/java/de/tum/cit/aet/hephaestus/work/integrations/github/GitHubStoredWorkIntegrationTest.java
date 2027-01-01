@@ -256,7 +256,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
                 erased
                         ? "UPDATE github.issue SET authored_text_erased = ? WHERE id = ?"
                         : "UPDATE github.issue SET deleted_at = ? WHERE id = ?",
-                erased ? Boolean.TRUE : Timestamp.from(Instant.now()),
+                erased ? true : Timestamp.from(Instant.now()),
                 id);
 
         assertThat(rows.work(ScmItemEvents.ISSUE, id)).isEmpty();
