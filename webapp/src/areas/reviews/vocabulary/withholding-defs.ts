@@ -122,7 +122,6 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	PUBLIC_HISTORY_CHANGED: "HOUSEKEEPING",
 	PUBLIC_DELIVERY_UNRESOLVED: "HOUSEKEEPING",
 	EMPTY_AFTER_SANITIZE: "HOUSEKEEPING",
-	CONVERSATION_EXPIRED: "HOUSEKEEPING",
 	DELIVERY_UNCONFIRMED: "HOUSEKEEPING",
 	NOT_COMPOSED: "HOUSEKEEPING",
 	STEP_LIMIT: "HOUSEKEEPING",
@@ -194,7 +193,6 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	PUBLIC_DELIVERY_UNRESOLVED:
 		"Other feedback for the same person on this work may already have appeared, and that is still unknown.",
 	EMPTY_AFTER_SANITIZE: "Nothing was left to send once the text had been cleaned up.",
-	CONVERSATION_EXPIRED: "It waited for a conversation that never happened, then aged out.",
 	DELIVERY_UNCONFIRMED: "It may have appeared, but that was never confirmed.",
 	NOT_COMPOSED:
 		"The feedback could not be written, for example because time or budget ran out, so nothing was sent.",

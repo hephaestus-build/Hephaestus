@@ -205,28 +205,4 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
         """, nativeQuery = true)
     @Nullable
     Double oldestWaitingOnWorkSeconds();
-
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    List<Feedback> findExpiredConversation(@Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff);
-
-    @WorkspaceAgnostic("System-wide expiry discovers workspaces; every mutation remains tenant-scoped")
-    @Query(value = """
-        SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    List<Long> expiredConversationWorkspaces(@Param("cutoff") Instant cutoff);
-
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback SET state='WITHHELD',stop_reason='CONVERSATION_EXPIRED' WHERE workspace_id=:workspaceId AND id=:id
-          AND destination='CONVERSATION' AND state='READY' AND created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=feedback.workspace_id AND c.feedback_id=feedback.id
-            AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    int expireConversation(
-            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
 }

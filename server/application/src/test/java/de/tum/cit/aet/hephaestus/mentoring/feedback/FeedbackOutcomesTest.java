@@ -245,26 +245,6 @@ class FeedbackOutcomesTest {
         assertThat(delay.totalTime(TimeUnit.SECONDS)).isZero();
     }
 
-    @Test
-    void shouldCountExpiredConversationFeedbackAsWithheld() {
-        var row = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.CONVERSATION)
-                .state(FeedbackState.READY)
-                .build();
-        when(feedback.expireConversation(anyLong(), any(), any())).thenReturn(1);
-
-        outcomes.expireConversation(row, ORDERED);
-
-        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
-                        .tags("destination", "conversation", "state", "withheld", "reason", "conversation_expired")
-                        .counter()
-                        .count())
-                .isEqualTo(1);
-    }
-
     private void review(Feedback row, ReviewOrigin origin) {
         when(reviews.timing(1, row.getReviewId())).thenReturn(Optional.of(new FeedbackReviews.Timing(origin, ORDERED)));
     }

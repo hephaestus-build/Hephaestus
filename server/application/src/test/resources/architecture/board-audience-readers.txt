@@ -52,11 +52,9 @@ FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own ex
 FeedbackExportRepository#findResponses ALL_ROWS OWN_EXPORT_E2 the person's own export: the account's own responses (decision E2)
 FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
 FeedbackRepository#developerOf ALL_ROWS NEVER_SERVED the send transaction reads the addressee of the piece it delivers; it serves no row
-FeedbackRepository#expiredConversationWorkspaces ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper finds workspaces with expired pieces; ids only
 FeedbackRepository#expiredIds ALL_ROWS NEVER_SERVED retention finds expired pieces to delete; ids only
 FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer or the delivery pipeline reading the piece it writes (claims, preparation, repair, readback, thread steps, own-copy edit)
 FeedbackRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA FeedbackOfChecksAdapter reads the ids that findReadableIds returned under BoardAudience.FEEDBACK_READABLE
-FeedbackRepository#findExpiredConversation ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper expires pieces; it serves no row
 FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
 FeedbackRepository#idsBasedOn CHECKED_IN_JAVA FeedbackOfChecksAdapter passes the ids through findReadableIds, which applies BoardAudience.FEEDBACK_READABLE, before it reads a row; erasure finds the feedback that rests on the checks it erases; ids only
 FeedbackRepository#idsOfWorkspace ALL_ROWS NEVER_SERVED the workspace purge finds every feedback row it deletes; ids only

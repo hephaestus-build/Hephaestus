@@ -112,13 +112,6 @@ public class FeedbackOutcomes {
         return read;
     }
 
-    /** Withholds conversation feedback that no conversation showed before {@code cutoff}. */
-    public int expireConversation(Feedback row, Instant cutoff) {
-        int expired = feedback.expireConversation(row.getWorkspaceId(), row.getId(), cutoff);
-        if (expired == 1) moved(row, FeedbackState.WITHHELD, FeedbackStopReason.CONVERSATION_EXPIRED, null);
-        return expired;
-    }
-
     private void moved(
             Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason, @Nullable Instant deliveredAt) {
         // A new reason counts too: a withholding that could still end can become one that lasts.
