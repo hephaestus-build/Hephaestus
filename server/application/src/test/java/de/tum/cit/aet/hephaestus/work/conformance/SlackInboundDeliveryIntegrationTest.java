@@ -26,7 +26,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     private static final String presentKey = "test-key";
     private static final String retiredKey = "test-old-key";
-    private WorkFixtures.SlackApp app;
+    private @Nullable WorkFixtures.SlackApp app;
 
     @Override
     IntegrationKind kind() {
@@ -107,12 +107,13 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Delivery signed(String key, Connection connection, String id, String event) {
+        var registration = Objects.requireNonNull(app);
         String body = """
                 {"api_app_id":"%s","type":"event_callback","team_id":"%s","event_id":"%s","event":%s}
-                """.formatted(app.nativeId(), connection.getProviderAccountId(), id, event);
+                """.formatted(registration.nativeId(), connection.getProviderAccountId(), id, event);
         String time = Long.toString(Instant.now().getEpochSecond());
         return new Delivery(
-                app.path(),
+                registration.path(),
                 Map.of("X-Slack-Request-Timestamp", time, SIGNATURE, "v0=" + hmac(key, "v0:" + time + ":" + body)),
                 body);
     }
