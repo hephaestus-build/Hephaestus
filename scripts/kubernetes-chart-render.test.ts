@@ -509,13 +509,14 @@ await test("the server's operator settings reach the server alone", () => {
 	}
 });
 
+const retention = (config: object) => {
+	const server = workload(rendered([...layersFor("small"), { config }]), "server");
+	return ["HISTORY_MONTHS", "TRACE_DAYS"].map((name) =>
+		envValue(server, `HEPHAESTUS_RETENTION_${name}`),
+	);
+};
+
 await test("the server gets the retention of history and traces, inside the limits it accepts", () => {
-	const retention = (config: object) => {
-		const server = workload(rendered([...layersFor("small"), { config }]), "server");
-		return ["HISTORY_MONTHS", "TRACE_DAYS"].map((name) =>
-			envValue(server, `HEPHAESTUS_RETENTION_${name}`),
-		);
-	};
 	assert.deepEqual(retention({}), ["24", "90"]);
 	assert.deepEqual(retention({ historyMonths: 6, traceDays: 7 }), ["6", "7"]);
 	assert.deepEqual(retention({ historyMonths: 60, traceDays: 180 }), ["60", "180"]);
