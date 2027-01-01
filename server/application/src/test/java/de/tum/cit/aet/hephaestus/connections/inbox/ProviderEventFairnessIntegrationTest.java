@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers.Slots;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Assignment;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -84,10 +85,10 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         try (var pool = Executors.newFixedThreadPool(2 * Math.max(1, slots))) {
             for (int i = 0; i < 2 * Math.max(1, slots); i++) {
                 var server = servers.get(i % 2);
-                results.add(pool.submit(() -> {
+                results.add(pool.submit(OrganizationJobs.captureCall(() -> {
                     ready.await();
                     return new Claim(server, server.claim(store, LEASE));
-                }));
+                })));
             }
             ready.countDown();
             var claims = new ArrayList<Claim>();
@@ -394,7 +395,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                     """, id)).isOne();
         });
         var server = new Slots(8, resolver);
-        var next = CompletableFuture.supplyAsync(() -> server.claim(store, LEASE));
+        var next = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> server.claim(store, LEASE)));
         old.commitAfter(next, () -> assertThat(next).isDone());
         assertThat(next.get()).isEmpty();
         assertThat(server.claim(store, LEASE)).isEmpty();

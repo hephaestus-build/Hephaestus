@@ -57,6 +57,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -113,6 +114,20 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataCopyFence copyFence;
+
+    /** For the calls that the test makes itself. The consumer and its handlers keep the beans of the application. */
+    private ProviderEventStore callerStore;
+
+    private TransactionTemplate callerTransactions;
+
+    @BeforeEach
+    void standInForCallers() {
+        callerStore = fixtureSql.asCaller(store);
+        callerTransactions = fixtureSql.asCaller(transactions);
+        workspaces = fixtureSql.asCaller(workspaces);
+        providers = fixtureSql.asCaller(providers);
+        repositories = fixtureSql.asCaller(repositories);
+    }
 
     private enum Hold {
         RENEWAL,
@@ -172,7 +187,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String delivery = UUID.randomUUID().toString();
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
         String laterDelivery = delivery + "-later";
-        store.store(List.of(
+        callerStore.store(List.of(
                 new InboxArrivals.Arrival(
                         first.getId(), kind, subject, delivery, false, ProviderEvents.details(), payload),
                 new InboxArrivals.Arrival(
@@ -186,7 +201,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 laterDelivery);
         long laterId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, laterDelivery));
-        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(callerStore, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
@@ -207,10 +222,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
             var replicaTwo = consumer(handler, subject, registry);
             try {
                 // A second database session holds the selected row through the handler's fence attempt.
-                var renewal = HeldTransaction.holdIn(transactions, jdbc, () -> {
+                var renewal = HeldTransaction.holdIn(callerTransactions, jdbc, () -> {
                     switch (held) {
                         case RENEWAL ->
-                            assertThat(store.renew(claimed.id(), claimed.leaseEpoch(), Duration.ofMinutes(2)))
+                            assertThat(callerStore.renew(claimed.id(), claimed.leaseEpoch(), Duration.ofMinutes(2)))
                                     .isTrue();
                         case EVENT ->
                             jdbc.queryForObject(
@@ -264,10 +279,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("DONE");
                 assertThat(copies(first, copy)).isEqualTo(1);
                 assertThat(copies(other, copy)).isEqualTo(1);
-                var later = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                var later = StoredEventHandling.claim(callerStore, resolver, Duration.ofMinutes(2))
                         .orElseThrow();
                 assertThat(later.id()).isEqualTo(laterId);
-                assertThat(store.complete(later.id(), later.leaseEpoch())).isTrue();
+                assertThat(callerStore.complete(later.id(), later.leaseEpoch())).isTrue();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
                 assertThat(captureLogs.messagesAtLeast(Level.WARN)).isEmpty();
             } finally {
@@ -284,7 +299,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaceWithSource("paused-step-" + unique);
         String subject = "github.fixture." + unique + ".issues";
-        var pause = HeldTransaction.holdIn(transactions, jdbc, () -> {
+        var pause = HeldTransaction.holdIn(callerTransactions, jdbc, () -> {
             var pausing = workspaces.findById(target.getId()).orElseThrow();
             pausing.suspend();
             workspaces.saveAndFlush(pausing);
@@ -375,7 +390,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var consumer = consumer(copyingHandler(target, unique), subject, registry);
         try {
             var sync = HeldTransaction.holdIn(
-                    transactions,
+                    callerTransactions,
                     jdbc,
                     () -> jdbc.update("UPDATE workspace SET display_name='Synced' WHERE id=?", target.getId()));
             sync.commitAfter(
@@ -404,7 +419,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         doAnswer(call -> {
                     writing.countDown();
                     assertThat(resume.await(20, TimeUnit.SECONDS)).isTrue();
-                    return store.complete(claimed.id(), claimed.leaseEpoch());
+                    return callerStore.complete(claimed.id(), claimed.leaseEpoch());
                 })
                 .when(delayed)
                 .complete(claimed.id(), claimed.leaseEpoch());
@@ -426,7 +441,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 advancePastOriginalLease(claimed, tick);
                 consumer.reap();
                 jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", claimed.id());
-                next = StoredEventHandling.claim(store, resolver, ProviderEventConsumer.LEASE)
+                next = StoredEventHandling.claim(callerStore, resolver, ProviderEventConsumer.LEASE)
                         .orElseThrow();
                 assertThat(next.id()).isEqualTo(claimed.id());
                 assertThat(next.leaseEpoch()).isGreaterThan(claimed.leaseEpoch());
@@ -439,7 +454,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                             .counter()
                             .count())
                     .isOne();
-            assertThat(store.complete(next.id(), next.leaseEpoch())).isTrue();
+            assertThat(callerStore.complete(next.id(), next.leaseEpoch())).isTrue();
         } finally {
             consumer.close();
             registry.close();
@@ -533,9 +548,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     /** Stores an event before every other one of the test database and claims it. */
     private ProviderEventStore.Claimed claimedFirst(Workspace workspace, String subject) {
-        long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), subject);
+        long id = StoredEventHandling.stored(callerStore, jdbc, workspace.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
-        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(callerStore, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         return claimed;
@@ -597,9 +612,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaceWithSource("copy-busy-" + unique);
         String subject = "github.fixture." + unique + ".issues";
-        long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
+        long id = StoredEventHandling.stored(callerStore, jdbc, target.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
-        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(callerStore, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
@@ -636,14 +651,14 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("lock-timeout-" + unique));
         String subject = "github.fixture." + unique + ".issues";
-        long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
+        long id = StoredEventHandling.stored(callerStore, jdbc, target.getId(), subject);
         // The claim counts one more attempt.
         int earlierAttempts = recurring ? properties.retry().maxAttempts() - 1 : 0;
         jdbc.update(
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz, attempt=? WHERE id=?",
                 earlierAttempts,
                 id);
-        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+        var claimed = StoredEventHandling.claim(callerStore, resolver, Duration.ofMinutes(2))
                 .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         RuntimeException lockTimeout = translated
@@ -698,7 +713,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var claimed = claimedFirst(target, subject);
         var renamed = new CountDownLatch(1);
         var holder = new CompletableFuture<Integer>();
-        var other = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+        var other = CompletableFuture.runAsync(() -> callerTransactions.executeWithoutResult(status -> {
             if (atCommit) jdbc.queryForObject("SELECT id FROM item WHERE id=? FOR SHARE", Long.class, itemId);
             else
                 jdbc.queryForObject("SELECT id FROM github.repository WHERE id=? FOR UPDATE", Long.class, repositoryId);
@@ -805,7 +820,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var resolver = mock(ProviderEventHandlerResolver.class);
         when(resolver.dispatch(subject)).thenReturn(Optional.of(handler));
         when(resolver.claimableKeys()).thenAnswer(call -> this.resolver.claimableKeys());
-        return new ProviderEventConsumer(
+        // A claimer binds the organization before it calls the consumer.
+        return fixtureSql.asCaller(new ProviderEventConsumer(
                 store,
                 resolver,
                 List.of(),
@@ -816,6 +832,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventNotifications(null),
                 properties,
                 events,
-                clock);
+                clock));
     }
 }

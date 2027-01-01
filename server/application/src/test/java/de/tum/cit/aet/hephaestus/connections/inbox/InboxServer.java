@@ -6,6 +6,7 @@ import com.sun.management.HotSpotDiagnosticMXBean;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -33,8 +34,12 @@ final class InboxServer implements AutoCloseable {
 
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final ProviderEventHandlerResolver resolver;
+    /** For the calls that a test makes itself, as one of the claimers of this server. */
     final ProviderEventStore store;
+
+    /** As {@link #store}. The claimers of {@link #start()} get the consumer itself and choose their organizations. */
     final ProviderEventConsumer consumer;
+
     final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final ProviderEventClaimers claimers;
     private final JdbcTemplate jdbc;
@@ -45,6 +50,7 @@ final class InboxServer implements AutoCloseable {
             List<ProviderEventProof> proofs,
             EventHandler... handlers) {
         jdbc = context.getBean(JdbcTemplate.class);
+        var fixtureSql = context.getBean(FixtureSql.class);
         var clock = context.getBean(Clock.class);
         var subjects = new ProviderEventSubjects(List.of(new GitHubSubjectParser()));
         var mapper = context.getBean(ObjectMapper.class);
@@ -59,21 +65,24 @@ final class InboxServer implements AutoCloseable {
                 subjects,
                 context.getBean(WorkspaceLocks.class));
         // The proxy opens the transactions of the store, as in the server.
-        store = (ProviderEventStore) context.getAutowireCapableBeanFactory()
+        var stored = (ProviderEventStore) context.getAutowireCapableBeanFactory()
                 .initializeBean(target, "inboxServerStore" + System.identityHashCode(target));
-        consumer = new ProviderEventConsumer(
-                store,
+        store = fixtureSql.asCaller(stored);
+        var worker = new ProviderEventConsumer(
+                stored,
                 resolver,
                 proofs,
                 context.getBean(ProviderEventDispatch.class),
-                new ProviderEventErrorHandler(properties, meters, store, clock, EventTraceContexts.subjects()),
+                new ProviderEventErrorHandler(properties, meters, stored, clock, EventTraceContexts.subjects()),
                 context.getBean(EventTraceContext.class),
                 new ProviderEventMetrics(meters, clock, EventTraceContexts.subjects()),
                 notifications,
                 properties,
                 publisher,
                 clock);
-        claimers = new ProviderEventClaimers(consumer, notifications, properties, StoredEventHandling.organizations());
+        consumer = fixtureSql.asCaller(worker);
+        claimers = new ProviderEventClaimers(
+                worker, notifications, properties, StoredEventHandling.organizations(fixtureSql.first()));
     }
 
     /** Claims and handles on threads of its own until {@link #close()}. */

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
@@ -86,6 +87,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
+        // The sampler of the backlog chooses its own organizations. Every other call stands in for a server's worker.
+        store = fixtureSql.asCaller(store);
+        workspaces = fixtureSql.asCaller(workspaces);
+        poison = fixtureSql.asCaller(poison);
     }
 
     @ParameterizedTest
@@ -338,7 +343,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private double oldest(String gauge, IntegrationKind provider) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
-        new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
+        new ProviderEventBacklogSampler(
+                events, gauges, TestTool.tools(), StoredEventHandling.organizations(fixtureSql.first()));
         gauges.sample();
         return meters.get(gauge)
                 .tag("provider", provider.name().toLowerCase(Locale.ROOT))
@@ -679,10 +685,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         List<Future<Optional<Claimed>>> claims = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(claimers)) {
             for (int index = 0; index < claimers; index++) {
-                claims.add(pool.submit(() -> {
+                claims.add(pool.submit(OrganizationJobs.captureCall(() -> {
                     start.await();
                     return claim();
-                }));
+                })));
             }
             start.countDown();
             List<String> leased = new ArrayList<>();
@@ -770,7 +776,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         // New gauges have no memory of the failed event, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
-        new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
+        new ProviderEventBacklogSampler(
+                events, gauges, TestTool.tools(), StoredEventHandling.organizations(fixtureSql.first()));
         gauges.sample();
         assertThat(newestFailed(meters, "github")).isEqualTo(endedAt);
         assertThat(newestFailed(meters, "gitlab")).isZero();

@@ -43,6 +43,13 @@ public final class StoredEventHandling {
         return jobs;
     }
 
+    /** For a test without an organization of its own, whose sampler or claimers choose this one. */
+    static OrganizationJobs organizations(OrganizationContext organization) {
+        var jobs = mock(OrganizationJobs.class);
+        lenient().when(jobs.active()).thenReturn(List.of(organization));
+        return jobs;
+    }
+
     private static final byte[] EMPTY = "{}".getBytes(StandardCharsets.UTF_8);
 
     private StoredEventHandling() {}

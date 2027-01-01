@@ -87,6 +87,9 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
+        workspaces = fixtureSql.asCaller(workspaces);
+        connections = fixtureSql.asCaller(connections);
+        monitors = fixtureSql.asCaller(monitors);
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("two-servers"))
                 .getId());

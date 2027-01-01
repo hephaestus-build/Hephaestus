@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -32,7 +33,7 @@ public final class InterruptedDelivery {
 
     public InterruptedDelivery(ApplicationContext context, long workspaceId) {
         this.context = context;
-        this.jdbc = context.getBean(JdbcTemplate.class);
+        this.jdbc = context.getBean("fixtureJdbc", JdbcTemplate.class);
         this.workspaceId = workspaceId;
     }
 
@@ -118,7 +119,7 @@ public final class InterruptedDelivery {
     /** Commits on another connection, as the request of an admin does. */
     private static void commit(Runnable change) {
         try {
-            CompletableFuture.runAsync(change).get(20, TimeUnit.SECONDS);
+            CompletableFuture.runAsync(OrganizationJobs.capture(change)).get(20, TimeUnit.SECONDS);
         } catch (Exception failure) {
             throw new IllegalStateException("The change of the admin was not committed", failure);
         }

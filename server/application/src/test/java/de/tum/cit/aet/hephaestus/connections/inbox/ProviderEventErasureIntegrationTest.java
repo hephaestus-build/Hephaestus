@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -50,6 +51,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -126,6 +128,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private Clock clock;
 
+    @BeforeEach
+    void standInForCallers() {
+        workspaces = fixtureSql.asCaller(workspaces);
+        connections = fixtureSql.asCaller(connections);
+        providers = fixtureSql.asCaller(providers);
+    }
+
     @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
@@ -189,15 +198,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 try {
                     assertThat(preparationStarted.await(10, TimeUnit.SECONDS)).isTrue();
                     try (var erasure = copyFence.erase()) {
-                        transactions.executeWithoutResult(status -> {
-                            var contributor = catalog.contributors().stream()
-                                    .filter(candidate -> candidate.store().equals("provider_event"))
-                                    .findFirst()
-                                    .orElseThrow();
-                            var selection = contributor.select(scope);
-                            assertThat(selection.rows()).hasSize(2);
-                            assertThat(contributor.erase(selection, scope)).isEqualTo(2);
-                        });
+                        var contributor = personDataSteps.of(catalog).stream()
+                                .filter(candidate -> candidate.store().equals("provider_event"))
+                                .findFirst()
+                                .orElseThrow();
+                        var selection = contributor.select(scope);
+                        assertThat(selection.rows()).hasSize(2);
+                        assertThat(contributor.erase(selection, scope)).isEqualTo(2);
                     }
                     assertThat(exists(held.id())).isFalse();
                     assertThat(exists(samePersonElsewhere.id())).isFalse();
@@ -262,7 +269,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(store.complete(event.id(), event.leaseEpoch())).isTrue();
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")), List.of());
-        var contributor = catalog.contributors().stream()
+        var contributor = personDataSteps.of(catalog).stream()
                 .filter(candidate -> candidate.store().equals("provider_event"))
                 .findFirst()
                 .orElseThrow();
@@ -384,16 +391,17 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, "github.acme.busy.issues", ProviderEvents.details(), "{}");
         try (var erasure = copyFence.erase();
                 var workers = Executors.newSingleThreadExecutor()) {
-            var writing = workers.submit(() -> assertThatThrownBy(() -> StoredEventHandling.dispatch(
-                            inbox,
-                            event.id(),
-                            1,
-                            Instant.now(),
-                            attempt -> transactions.executeWithoutResult(status -> {
-                                if (namedStep) attempt.claim("persist");
-                                monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42));
-                            })))
-                    .isInstanceOf(TransientDataAccessResourceException.class));
+            var writing =
+                    workers.submit(OrganizationJobs.capture(() -> assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                                    inbox,
+                                    event.id(),
+                                    1,
+                                    Instant.now(),
+                                    attempt -> transactions.executeWithoutResult(status -> {
+                                        if (namedStep) attempt.claim("persist");
+                                        monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42));
+                                    })))
+                            .isInstanceOf(TransientDataAccessResourceException.class)));
             writing.get(10, TimeUnit.SECONDS);
         }
         assertThat(fixtureRows.queryForObject(
@@ -411,9 +419,10 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, "github.acme.deleting.issues", ProviderEvents.details(), "{}");
         var deletion = HeldTransaction.holdIn(
                 transactions, jdbc, () -> fixtureRows.update("DELETE FROM provider_event WHERE id=?", event.id()));
-        var outcome = CompletableFuture.runAsync(() -> assertThatThrownBy(() -> store.assertLease(event.id(), 1))
-                .isInstanceOf(ProviderEventFenceException.class)
-                .hasMessage("erased-during-processing"));
+        var outcome = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> assertThatThrownBy(() -> store.assertLease(event.id(), 1))
+                        .isInstanceOf(ProviderEventFenceException.class)
+                        .hasMessage("erased-during-processing")));
         deletion.commitAfter(outcome);
         outcome.get(10, TimeUnit.SECONDS);
         assertThat(exists(event.id())).isFalse();
@@ -582,7 +591,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var writing = new CountDownLatch(1);
         var finish = new CountDownLatch(1);
         try (var workers = Executors.newSingleThreadExecutor()) {
-            var handler = workers.submit(() -> StoredEventHandling.dispatch(
+            var handler = workers.submit(OrganizationJobs.captureCall(() -> StoredEventHandling.dispatch(
                     inbox,
                     event.id(),
                     1,
@@ -592,7 +601,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         monitors.saveAndFlush(connectedRepository(workspace, "must/not-exist", 42));
                         writing.countDown();
                         await(finish);
-                    })));
+                    }))));
             try {
                 assertThat(writing.await(10, TimeUnit.SECONDS)).isTrue();
                 transactions.executeWithoutResult(status -> {
@@ -643,7 +652,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var event = leased(workspace, "github.acme.replay.issues", ProviderEvents.details(), "{}");
         fixtureRows.update("UPDATE provider_event SET replayed_by=? WHERE id=?", person, event.id());
         var scope = new PersonScope(person, List.of(), List.of());
-        var contributor = catalog.contributors().stream()
+        var contributor = personDataSteps.of(catalog).stream()
                 .filter(store -> store.store().equals("provider_event_replay"))
                 .findFirst()
                 .orElseThrow();
@@ -662,7 +671,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             EventHandler handler, String subject, SimpleMeterRegistry registry, ApplicationEventPublisher activity) {
         var dispatcher = mock(ProviderEventHandlerResolver.class);
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
-        return new ProviderEventConsumer(
+        // A claimer binds the organization before it calls the consumer.
+        return fixtureSql.asCaller(new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
@@ -673,22 +683,24 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventNotifications(null),
                 properties,
                 activity,
-                clock);
+                clock));
     }
 
     private ProviderEventStore.Claimed leased(
             Workspace workspace, String subject, ProviderEvent.Details details, String body) {
         String delivery = UUID.randomUUID().toString();
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
-        store.store(List.of(new InboxArrivals.Arrival(
-                workspace.getId(),
-                IntegrationKind.fromName(
-                        subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),
-                subject,
-                delivery,
-                false,
-                details,
-                payload)));
+        fixtureSql
+                .asCaller(store)
+                .store(List.of(new InboxArrivals.Arrival(
+                        workspace.getId(),
+                        IntegrationKind.fromName(
+                                subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),
+                        subject,
+                        delivery,
+                        false,
+                        details,
+                        payload)));
         long id = Objects.requireNonNull(
                 fixtureRows.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, delivery));
         fixtureRows.update(
