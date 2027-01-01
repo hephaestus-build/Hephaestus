@@ -135,7 +135,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private TenantData seed(Workspace ws) {
         String slug = "practice-" + ws.getWorkspaceSlug();
-        var work = modelFixtures.work(ws, slug, "github.pull_request", 1L);
+        // A thread has no repository that could refuse the person their own feedback.
+        var work = modelFixtures.work(ws, slug, "slack.thread", 1L);
         var author = accountId(overlapUser);
         String words = "Feedback in " + ws.getWorkspaceSlug();
         var check = modelFixtures.checkWithProblem(work, author, words, words);
