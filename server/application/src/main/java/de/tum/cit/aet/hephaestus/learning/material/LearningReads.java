@@ -158,8 +158,10 @@ public class LearningReads {
                 .filter(version -> OfferedTexts.changed(decided.get(version.id()), version.content()))
                 .map(LearningEntryRepository.Version::id)
                 .collect(Collectors.toSet());
-        var rows = jdbc.sql("SELECT e.*,coalesce(ev.name,ed.name) AS name,ed.revision,ed.updated_at,ed.updated_by_id,"
-                        + MATERIAL + "," + COMPETENCIES + "FROM public.learning_entry e" + WORDS.formatted("e") + """
+        var rows = jdbc.sql(
+                        "SELECT e.*,coalesce(ev.name,ed.name) AS name,ev.number,ed.revision,ed.updated_at,ed.updated_by_id,"
+                                + MATERIAL + "," + COMPETENCIES + "FROM public.learning_entry e" + WORDS.formatted("e")
+                                + """
                 WHERE e.workspace_id=:workspace ORDER BY e.kind<>'COMPETENCY',
                   CASE e.kind WHEN 'COMPETENCY' THEN e.position ELSE 0 END,lower(coalesce(ev.name,ed.name)),e.key
                 """)
@@ -179,6 +181,7 @@ public class LearningReads {
                                     row.getString("icon"),
                                     row.getString("color"),
                                     kind == LearningKind.COMPETENCY ? row.getInt("position") : null,
+                                    row.getObject("number", Integer.class),
                                     row.getString("catalog_key") == null
                                             ? Origin.OWN
                                             : Objects.equals(current, decision) ? Origin.CATALOG : Origin.CHANGED_HERE,

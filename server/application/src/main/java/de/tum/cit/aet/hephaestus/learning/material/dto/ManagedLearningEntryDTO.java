@@ -29,6 +29,13 @@ public record ManagedLearningEntryDTO(
         @Nullable
         Integer position,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                nullable = true,
+                description = "The number of the version in use. Null if nobody published the entry")
+        @Nullable
+        Integer currentVersion,
+
         Origin origin,
 
         @Schema(description = "The catalog has other words than those that the workspace last took or declined")
@@ -41,7 +48,19 @@ public record ManagedLearningEntryDTO(
         List<LearningRefDTO> competencies) {
     public ManagedLearningEntryDTO withDraft(LearningDraftInfoDTO info) {
         return new ManagedLearningEntryDTO(
-                key, kind, name, state, icon, color, position, origin, releaseOffered, info, material, competencies);
+                key,
+                kind,
+                name,
+                state,
+                icon,
+                color,
+                position,
+                currentVersion,
+                origin,
+                releaseOffered,
+                info,
+                material,
+                competencies);
     }
 
     public enum Origin {

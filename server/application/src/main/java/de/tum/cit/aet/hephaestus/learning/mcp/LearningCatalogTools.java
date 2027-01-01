@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.mcp;
 
-import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
-import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
@@ -14,8 +12,11 @@ import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.ShownPictureDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.ShownTextDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.TakeOfferedLearningRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningPictureDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -45,6 +46,12 @@ final class LearningCatalogTools {
              "properties": {"key": {"type": "string"},
                             "currentVersion": {"type": "integer", "minimum": 1, "description": "From get_learning_release"},
                             "offeredTag": {"type": "string", "description": "From get_learning_release. If one of the texts changed since, nothing changes"}}}
+            """;
+
+    private static final String TAKE_INPUT = """
+            {"type": "object", "additionalProperties": false, "required": ["key", "offeredTag"],
+             "properties": {"key": {"type": "string"},
+                            "offeredTag": {"type": "string", "description": "From get_offered_learning. If a text changed since, nothing is taken"}}}
             """;
 
     private LearningCatalogTools() {}
@@ -142,9 +149,10 @@ final class LearningCatalogTools {
                     "get_offered_learning",
                     "Read a catalog entry",
                     "Returns the whole text of a competency or practice of the catalog: name, summary, page "
-                            + "in Markdown and the names of its pictures. Pass picture to get the SVG of one picture. "
-                            + "Show it to the admin before take_from_learning_catalog, because people read the entry "
-                            + "as soon as it is taken.",
+                            + "in Markdown, the names of its pictures, and the offeredTag that take_from_learning_catalog "
+                            + "needs. Pass picture to get the SVG of one picture. Show the text to the admin before "
+                            + "you take the entry, because people read it as soon as it is taken. The practices of a "
+                            + "competency each have their own text.",
                     LearningTools.WORDS_INPUT,
                     LearningTools.WORDS);
         }
@@ -152,11 +160,13 @@ final class LearningCatalogTools {
         @Override
         @RequireAtLeastWorkspaceAdmin
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-            var text = adoption.offered(LearningTools.ctx(), LearningTools.key(arguments))
-                    .text();
+            var offered = adoption.offered(LearningTools.ctx(), LearningTools.key(arguments));
+            var text = offered.text();
+            var words = tools.words(text, List.of());
+            words.put("offeredTag", offered.offeredTag());
             return tools.words(
                     arguments,
-                    text,
+                    words,
                     text.pictures().stream()
                             .map(picture -> new LearningPictureDTO(picture.fileName(), picture.svg()))
                             .toList());
@@ -180,7 +190,7 @@ final class LearningCatalogTools {
                     "Takes a competency or practice of the catalog into use, so people read it at once. A "
                             + "competency brings its practices that the workspace does not have yet. Undo it with "
                             + "set_learning_entry_state or delete_learning_entry for each new entry.",
-                    LearningTools.KEY_INPUT,
+                    TAKE_INPUT,
                     LearningTools.ENTRY,
                     McpTools.Effect.ADDS);
         }
@@ -189,7 +199,10 @@ final class LearningCatalogTools {
         @RequireAtLeastWorkspaceAdmin
         @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-            return tools.changed(arguments, key -> adoption.take(LearningTools.ctx(), key));
+            var request = tools.input(
+                    Map.of("offeredTag", McpTools.requiredString(arguments, "offeredTag")),
+                    TakeOfferedLearningRequestDTO.class);
+            return tools.changed(arguments, key -> adoption.take(LearningTools.ctx(), key, request.offeredTag()));
         }
     }
 

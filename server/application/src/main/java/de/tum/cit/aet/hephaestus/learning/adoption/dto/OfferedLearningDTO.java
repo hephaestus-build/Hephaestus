@@ -22,5 +22,8 @@ public record OfferedLearningDTO(
 
         ShownTextDTO text,
 
+        @Schema(description = "Stands for this text and the texts of its material. Send it when you take the entry")
+        String offeredTag,
+
         @Schema(description = "What explains a competency, in order. Each one has its own text to read")
         List<CatalogRefDTO> material) {}

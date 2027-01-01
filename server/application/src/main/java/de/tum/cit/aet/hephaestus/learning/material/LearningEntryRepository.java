@@ -39,6 +39,7 @@ public class LearningEntryRepository {
             LearningKind kind,
             LearningState state,
             @Nullable Long currentVersionId,
+            @Nullable Integer currentVersion,
             @Nullable String catalogKey,
             @Nullable Long catalogVersionId) {}
 
@@ -63,12 +64,15 @@ public class LearningEntryRepository {
         """;
 
     private static final String ENTRY = """
-        SELECT id,key,kind,state,current_version_id,catalog_key,catalog_version_id
-        FROM public.learning_entry WHERE workspace_id=:workspace
+        SELECT e.id,e.key,e.kind,e.state,e.current_version_id,v.number AS current_version,e.catalog_key,
+          e.catalog_version_id
+        FROM public.learning_entry e
+        LEFT JOIN public.learning_entry_version v ON v.id=e.current_version_id AND v.workspace_id=e.workspace_id
+        WHERE e.workspace_id=:workspace
         """;
 
     public Optional<Entry> find(long workspace, String key) {
-        return jdbc.sql(ENTRY + " AND key=:key")
+        return jdbc.sql(ENTRY + " AND e.key=:key")
                 .param("workspace", workspace)
                 .param("key", key)
                 .query(LearningEntryRepository::entry)
@@ -77,7 +81,9 @@ public class LearningEntryRepository {
 
     /** The competencies in their order, then the material by its key. */
     public List<Entry> all(long workspace) {
-        return jdbc.sql(ENTRY + " ORDER BY kind<>'COMPETENCY',CASE kind WHEN 'COMPETENCY' THEN position ELSE 0 END,key")
+        return jdbc.sql(
+                        ENTRY
+                                + " ORDER BY e.kind<>'COMPETENCY',CASE e.kind WHEN 'COMPETENCY' THEN e.position ELSE 0 END,e.key")
                 .param("workspace", workspace)
                 .query(LearningEntryRepository::entry)
                 .list();
@@ -90,6 +96,7 @@ public class LearningEntryRepository {
                 LearningKind.valueOf(row.getString("kind")),
                 LearningState.valueOf(row.getString("state")),
                 row.getObject("current_version_id", Long.class),
+                row.getObject("current_version", Integer.class),
                 row.getString("catalog_key"),
                 row.getObject("catalog_version_id", Long.class));
     }

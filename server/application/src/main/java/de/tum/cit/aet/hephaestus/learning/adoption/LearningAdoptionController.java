@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.learning.adoption;
 
-import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
-import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.OfferedLearningDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.TakeOfferedLearningRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -62,10 +63,11 @@ public class LearningAdoptionController {
     @ApiResponse(responseCode = "204", description = "The workspace has the entry")
     @ApiResponse(
             responseCode = "409",
-            description = "The workspace has an entry of its own with this key",
+            description = "The workspace has an entry of its own with this key, or the catalog has another text now",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<Void> take(WorkspaceContext ctx, @PathVariable String key) {
-        adoption.take(ctx, key);
+    public ResponseEntity<Void> take(
+            WorkspaceContext ctx, @PathVariable String key, @RequestBody @Valid TakeOfferedLearningRequestDTO request) {
+        adoption.take(ctx, key, request.offeredTag());
         return ResponseEntity.noContent().build();
     }
 

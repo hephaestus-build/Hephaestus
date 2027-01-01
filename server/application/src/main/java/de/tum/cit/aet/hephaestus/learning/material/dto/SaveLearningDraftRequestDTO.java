@@ -20,5 +20,14 @@ public record SaveLearningDraftRequestDTO(
         @Positive
         Integer expectedRevision,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                nullable = true,
+                description = "The version in use that a new draft starts from. Null to save a draft that exists")
+        @JsonProperty(required = true)
+        @Nullable
+        @Positive
+        Integer currentVersion,
+
         @JsonProperty(required = true) @NotNull @Valid LearningContentDTO content)
         implements ClosedPracticeInput {}

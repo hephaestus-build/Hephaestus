@@ -100,7 +100,7 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(published.path("competencies").path(0).asString()).isEqualTo("testing");
 
         // The client changes the words and does not send the drawing again.
-        int second = revision(answer("save_learning_draft", draft("small-tests", null, "Second words", null)));
+        int second = revision(answer("save_learning_draft", newDraft("small-tests", 1, "Second words")));
         int third = revision(answer("save_learning_draft", draft("small-tests", second, "Third words", null)));
         answer("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", third));
         var read = answer("get_learning_entry", Map.of("key", "small-tests"));
@@ -111,7 +111,7 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
                         .asString())
                 .isEqualTo(SVG);
 
-        answer("use_learning_version", Map.of("key", "small-tests", "number", 1));
+        answer("use_learning_version", Map.of("key", "small-tests", "number", 1, "currentVersion", 2));
         assertThat(answer("list_learning_versions", Map.of("key", "small-tests"))
                         .path("versions")
                         .valueStream()
@@ -141,8 +141,9 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldArrangeArchiveAndDelete() {
         for (var key : List.of("testing", "reading"))
             answer("create_learning_entry", Map.of("key", key, "kind", "COMPETENCY", "name", key));
+        int draft = 0;
         for (var key : List.of("small-tests", "fast-tests"))
-            answer("create_learning_entry", Map.of("key", key, "kind", "PRACTICE", "name", key));
+            draft = revision(answer("create_learning_entry", Map.of("key", key, "kind", "PRACTICE", "name", key)));
 
         answer("set_competency_material", change("testing", List.of(), List.of("small-tests", "fast-tests")));
         assertThat(keys(answer(
@@ -177,9 +178,15 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         look.put("icon", "TestTube");
         look.put("color", null);
         answer("set_competency_look", look);
-        assertThat(answer("delete_learning_entry", Map.of("key", "fast-tests"))
-                        .path("deleted")
-                        .asBoolean())
+        var seen = new HashMap<String, Object>();
+        seen.put("key", "fast-tests");
+        seen.put("currentVersion", null);
+        seen.put("draftRevision", null);
+        assertThat(problem("delete_learning_entry", seen).path("status").asInt())
+                .as("it has a draft")
+                .isEqualTo(409);
+        seen.put("draftRevision", draft);
+        assertThat(answer("delete_learning_entry", seen).path("deleted").asBoolean())
                 .isTrue();
         assertThat(problem("set_learning_entry_state", Map.of("key", "testing", "state", "ARCHIVED"))
                         .path("status")
@@ -199,12 +206,17 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
                 .getLast();
         assertThat(answer("list_offered_learning", Map.of()).path("offered").size())
                 .isEqualTo(LearningTools.PAGE_SIZE);
-        assertThat(answer("get_offered_learning", Map.of("key", key))
-                        .path("page")
-                        .asString())
+        var offered = answer("get_offered_learning", Map.of("key", key));
+        assertThat(offered.path("page").asString())
                 .as("the admin reads the text before people do")
                 .isNotBlank();
-        assertThat(answer("take_from_learning_catalog", Map.of("key", key))
+        assertThat(answer(
+                                "take_from_learning_catalog",
+                                Map.of(
+                                        "key",
+                                        key,
+                                        "offeredTag",
+                                        offered.path("offeredTag").asString()))
                         .path("origin")
                         .asString())
                 .isEqualTo("CATALOG");
@@ -289,10 +301,17 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         var draft = new HashMap<String, Object>();
         draft.put("key", key);
         draft.put("expectedRevision", revision);
+        draft.put("currentVersion", null);
         draft.put("name", name);
         draft.put("summary", "What it is about.");
         draft.put("page", PAGE);
         draft.put("pictures", List.of(picture));
+        return draft;
+    }
+
+    private static Map<String, Object> newDraft(String key, int currentVersion, String name) {
+        var draft = draft(key, null, name, null);
+        draft.put("currentVersion", currentVersion);
         return draft;
     }
 

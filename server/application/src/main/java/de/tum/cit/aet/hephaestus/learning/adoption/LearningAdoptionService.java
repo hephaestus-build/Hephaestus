@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.adoption;
 
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogRefDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -102,6 +102,7 @@ public class LearningAdoptionService {
                 content.icon(),
                 content.color(),
                 shown(content.text()),
+                tag(entry, offered),
                 material(entry, offered, here));
     }
 
@@ -131,9 +132,13 @@ public class LearningAdoptionService {
                 entry.key(), entry.kind(), entry.content().text().name(), taken, here != null && !taken);
     }
 
-    /** Takes an entry. A competency brings its material that the workspace does not have yet. */
+    /**
+     * Takes an entry. A competency brings its material that the workspace does not have yet.
+     *
+     * @param offeredTag the texts that the admin read, because people read them as soon as the entry is taken
+     */
     @Transactional
-    public void take(WorkspaceContext ctx, String key) {
+    public void take(WorkspaceContext ctx, String key, String offeredTag) {
         changes.lock(ctx);
         var offered = catalog.offered();
         var wanted = offered.get(key);
@@ -145,6 +150,9 @@ public class LearningAdoptionService {
                     "This workspace has an entry of its own with the key " + key
                             + ". Delete it before you take the entry of the catalog.",
                     null);
+        if (!tag(wanted, offered).equals(offeredTag))
+            throw ProblemType.CHANGED_SINCE_SHOWN.conflict(
+                    "The text of the catalog changed after you opened it. Read it again.", null);
         for (var added : copy(ctx.id(), wanted, offered))
             audit.record(ConfigAuditEntry.created(
                     ConfigAuditEntityType.LEARNING_ENTRY, added, ctx.id(), entries.snapshot(ctx.id(), added)));
@@ -287,6 +295,16 @@ public class LearningAdoptionService {
 
     private String tag(LearningContentDTO words) {
         return CanonicalDigest.sha256Hex(json.writeValueAsString(words));
+    }
+
+    /** What people get to read when a workspace takes the entry. */
+    private String tag(LearningCatalog.Entry entry, Map<String, LearningCatalog.Entry> offered) {
+        var material = entry.content().material().stream()
+                .map(offered::get)
+                .filter(Objects::nonNull)
+                .map(LearningCatalog.Entry::content)
+                .toList();
+        return CanonicalDigest.sha256Hex(json.writeValueAsString(List.of(entry.content(), material)));
     }
 
     private Map<String, Entry> here(WorkspaceContext ctx) {

@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.mcp;
 
-import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
-import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
-import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
@@ -28,6 +25,9 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.SetLearningStateRequestDT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -65,6 +65,8 @@ class LearningTools {
             "\"page\": {\"type\": \"integer\", \"minimum\": 0, \"description\": \"Zero-based page of 20\"}";
     private static final String REVISION = "\"expectedRevision\": {\"type\": \"integer\", \"minimum\": 1,"
             + " \"description\": \"The revision that get_learning_draft returned\"}";
+    private static final String CURRENT = "\"currentVersion\": {\"type\": \"integer\", \"minimum\": 1,"
+            + " \"description\": \"The version in use, from list_learning_entries\"}";
     private static final String TEXTS = """
             "name": {"type": "string", "minLength": 1, "maxLength": 128},
             "summary": {"type": "string", "maxLength": 300, "description": "One or two sentences that people read in the list"},
@@ -73,7 +75,6 @@ class LearningTools {
     private static final String KEY_LIST =
             "{\"type\": \"array\", \"maxItems\": 1000, \"items\": {\"type\": \"string\"}}";
 
-    static final String KEY_INPUT = input("\"key\"", KEY);
     static final String KEY_CURSOR_INPUT = input("\"key\"", KEY, CURSOR);
     static final String PAGE_INPUT = input("", PAGE);
     private static final String LIST_INPUT =
@@ -85,8 +86,17 @@ class LearningTools {
             CURSOR,
             "\"picture\": {\"type\": \"string\", \"description\": \"The file name of a picture, to get its SVG\"}");
     private static final String REVISION_INPUT = input("\"key\", \"expectedRevision\"", KEY, REVISION);
-    private static final String VERSION_INPUT =
-            input("\"key\", \"number\"", KEY, "\"number\": {\"type\": \"integer\", \"minimum\": 1}");
+    private static final String VERSION_INPUT = input(
+            "\"key\", \"number\", \"currentVersion\"",
+            KEY,
+            "\"number\": {\"type\": \"integer\", \"minimum\": 1}",
+            CURRENT);
+    private static final String DELETE_INPUT = input(
+            "\"key\", \"currentVersion\", \"draftRevision\"",
+            KEY,
+            nullable(CURRENT),
+            "\"draftRevision\": {\"type\": [\"integer\", \"null\"], \"minimum\": 1,"
+                    + " \"description\": \"The draft that waits, from list_learning_entries\"}");
     private static final String STATE_INPUT = input(
             "\"key\", \"state\"",
             KEY,
@@ -110,19 +120,21 @@ class LearningTools {
                     + " \"description\": \"The keys of the competencies that a new practice explains\"}",
             pictures("\"string\""));
     private static final String SAVE_INPUT = input(
-            "\"key\", \"expectedRevision\", \"name\", \"summary\", \"page\", \"pictures\"",
+            "\"key\", \"expectedRevision\", \"currentVersion\", \"name\", \"summary\", \"page\", \"pictures\"",
             KEY,
-            REVISION.replace("\"integer\"", "[\"integer\", \"null\"]"),
+            nullable(REVISION),
+            nullable(CURRENT),
             TEXTS,
             pictures("[\"string\", \"null\"]"));
 
     static final String ENTRY = """
             {"type": "object", "additionalProperties": false,
-             "required": ["key", "kind", "name", "state", "origin", "releaseOffered", "draftRevision", "material", "competencies"],
+             "required": ["key", "kind", "name", "state", "origin", "releaseOffered", "currentVersion", "draftRevision", "material", "competencies"],
              "properties": {
                "key": {"type": "string"}, "kind": {"enum": %s}, "name": {"type": "string"}, "state": {"enum": %s},
                "origin": {"enum": %s, "description": "OWN: written here. CHANGED_HERE: from the catalog, with other words now"},
-               "releaseOffered": {"type": "boolean"}, "draftRevision": {"type": ["integer", "null"]},
+               "releaseOffered": {"type": "boolean"},
+               "currentVersion": {"type": ["integer", "null"]}, "draftRevision": {"type": ["integer", "null"]},
                "material": {"type": "array", "items": {"type": "string"}},
                "competencies": {"type": "array", "items": {"type": "string"}}}}
             """.formatted(
@@ -165,10 +177,18 @@ class LearningTools {
         return McpTools.optionalInt(arguments, "expectedRevision", 0);
     }
 
+    private static @Nullable Integer number(Map<String, Object> arguments, String name) {
+        return arguments.get(name) == null ? null : McpTools.optionalInt(arguments, name, 0);
+    }
+
     private static String names(Enum<?>[] values) {
         return Arrays.stream(values)
                 .map(value -> "\"" + value.name() + "\"")
                 .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static String nullable(String property) {
+        return property.replace("\"integer\"", "[\"integer\", \"null\"]");
     }
 
     private static String input(String required, String... properties) {
@@ -306,6 +326,7 @@ class LearningTools {
             String state,
             String origin,
             boolean releaseOffered,
+            @Nullable Integer currentVersion,
             @Nullable Integer draftRevision,
             List<String> material,
             List<String> competencies) {
@@ -318,6 +339,7 @@ class LearningTools {
                     entry.state().name(),
                     entry.origin().name(),
                     entry.releaseOffered(),
+                    entry.currentVersion(),
                     draft == null ? null : draft.revision(),
                     entry.material().stream().map(LearningRefDTO::key).toList(),
                     entry.competencies().stream().map(LearningRefDTO::key).toList());
@@ -350,7 +372,8 @@ class LearningTools {
                     "List competencies and practices",
                     "Lists the competencies of this workspace in their order, then its practices by name, "
                             + "in every state, 20 to a page. A competency names what explains it, and a practice "
-                            + "names its competencies. draftRevision is the draft that waits, or null. releaseOffered "
+                            + "names its competencies. currentVersion is the version that people read, and draftRevision the "
+                            + "draft that waits. Each one is null if there is none. releaseOffered "
                             + "says that list_learning_releases has a newer text. get_learning_entry returns the text "
                             + "that people read, and get_learning_draft the text of a draft.",
                     LIST_INPUT,
@@ -478,8 +501,8 @@ class LearningTools {
                     "Save a learning draft",
                     "Replaces the whole draft of a competency or practice, or starts one. People do not "
                             + "read it before publish_learning_draft. Name the revision from get_learning_draft as "
-                            + "expectedRevision, or null to start a draft. If somebody else saved, published or "
-                            + "discarded the draft since, nothing is saved. Write the page in Markdown without HTML. "
+                            + "expectedRevision. To start a draft, send null and name the version that you started "
+                            + "from as currentVersion. If somebody else changed the entry since, nothing is saved. Write the page in Markdown without HTML. "
                             + "Show each picture with ![description](file-name.svg), and send every picture that the "
                             + "page shows: svg null keeps the stored picture of that name. discard_learning_draft "
                             + "throws the draft of a published entry away.",
@@ -495,11 +518,13 @@ class LearningTools {
             var revision = arguments.get("expectedRevision");
             var body = new HashMap<String, Object>();
             body.put("expectedRevision", revision);
+            body.put("currentVersion", arguments.get("currentVersion"));
             body.put("content", content(arguments, tools.pictures(arguments, revision != null)));
             var request = tools.input(body, SaveLearningDraftRequestDTO.class);
             return tools.changed(
                     arguments,
-                    key -> tools.entries.saveDraft(ctx(), key, request.expectedRevision(), request.content()));
+                    key -> tools.entries.saveDraft(
+                            ctx(), key, request.expectedRevision(), request.currentVersion(), request.content()));
         }
     }
 
@@ -609,8 +634,9 @@ class LearningTools {
                     "use_learning_version",
                     "Use a published version",
                     "Puts a published version of a competency or practice in use, an older or a newer one. "
-                            + "People read its words from now on. A draft stays as it is. Undo it with this tool and "
-                            + "the number that was current in list_learning_versions.",
+                            + "People read its words from now on. A draft stays as it is. currentVersion is the one in "
+                            + "use. If another one came into use since, nothing changes. Undo it with the two "
+                            + "numbers exchanged.",
                     VERSION_INPUT,
                     ENTRY,
                     McpTools.Effect.CHANGES);
@@ -621,7 +647,12 @@ class LearningTools {
         @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
             return tools.changed(
-                    arguments, key -> tools.entries.use(ctx(), key, McpTools.optionalInt(arguments, "number", 0)));
+                    arguments,
+                    key -> tools.entries.use(
+                            ctx(),
+                            key,
+                            McpTools.optionalInt(arguments, "number", 0),
+                            McpTools.optionalInt(arguments, "currentVersion", 0)));
         }
     }
 
@@ -671,10 +702,12 @@ class LearningTools {
                     "delete_learning_entry",
                     "Delete a competency or practice",
                     "Deletes a competency or practice with its draft, all versions and all pictures. "
-                            + "Nothing brings them back. The practices of a deleted competency stay. An entry that a "
-                            + "criterion, a Check or a Finding names cannot go: archive it with "
+                            + "Nothing brings them back. The practices of a deleted competency stay, and members lose "
+                            + "each goal that only names it. Name currentVersion and draftRevision as "
+                            + "list_learning_entries returned them. If one changed since, nothing goes. An entry "
+                            + "that a criterion, a Check or a Finding names cannot go: archive it with "
                             + "set_learning_entry_state. Ask the admin first.",
-                    KEY_INPUT,
+                    DELETE_INPUT,
                     DELETED,
                     McpTools.Effect.REMOVES);
         }
@@ -683,7 +716,8 @@ class LearningTools {
         @RequireAtLeastWorkspaceAdmin
         @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-            tools.entries.delete(ctx(), key(arguments));
+            tools.entries.delete(
+                    ctx(), key(arguments), number(arguments, "currentVersion"), number(arguments, "draftRevision"));
             return McpTools.result(Map.of("key", key(arguments), "deleted", true));
         }
     }

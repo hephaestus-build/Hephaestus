@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -79,10 +79,16 @@ public class LearningEntryService {
      * Saves the draft, or starts one.
      *
      * @param expectedRevision the draft that the admin edited, or null if there was none
+     * @param currentVersion the version in use that a new draft starts from. It does not count for a draft that exists:
+     *     the admin may publish that draft after other words came into use
      */
     @Transactional
     public LearningDraftDTO saveDraft(
-            WorkspaceContext ctx, String key, @Nullable Integer expectedRevision, LearningContentDTO content) {
+            WorkspaceContext ctx,
+            String key,
+            @Nullable Integer expectedRevision,
+            @Nullable Integer currentVersion,
+            LearningContentDTO content) {
         LearningTextRules.checkDraft(content);
         var entry = lock(ctx, key);
         var draft = entries.draft(ctx.id(), entry.id()).orElse(null);
@@ -90,6 +96,7 @@ public class LearningEntryService {
         if (draft != null && draft.content().equals(content)) return view(ctx, draft);
         if (expectedRevision == null) {
             if (draft != null) throw stale(ctx, draft);
+            requireInUse(entry, currentVersion);
             entries.addDraft(ctx.id(), entry.id(), content, self());
         } else {
             entries.saveDraft(ctx.id(), expected(ctx, draft, expectedRevision).id(), content, self());
@@ -149,20 +156,31 @@ public class LearningEntryService {
                 .toList();
     }
 
-    /** Puts a published version in use, an older or a newer one. */
+    /**
+     * Puts a published version in use, an older or a newer one.
+     *
+     * @param currentVersion the version that was in use when the admin chose
+     */
     @Transactional
-    public void use(WorkspaceContext ctx, String key, int number) {
-        change(
-                ctx,
-                key,
-                entry -> entries.use(
-                        ctx.id(),
-                        entry.id(),
-                        entries.published(ctx.id(), entry.id()).stream()
-                                .filter(version -> version.number() == number)
-                                .findFirst()
-                                .orElseThrow(() -> new EntityNotFoundException("Version", String.valueOf(number)))
-                                .id()));
+    public void use(WorkspaceContext ctx, String key, int number, int currentVersion) {
+        change(ctx, key, entry -> {
+            // A client that lost the answer sends the same choice again.
+            if (Objects.equals(entry.currentVersion(), number)) return;
+            var chosen = entries.published(ctx.id(), entry.id()).stream()
+                    .filter(version -> version.number() == number)
+                    .findFirst()
+                    .orElseThrow(() -> new EntityNotFoundException("Version", String.valueOf(number)));
+            requireInUse(entry, currentVersion);
+            entries.use(ctx.id(), entry.id(), chosen.id());
+        });
+    }
+
+    private static void requireInUse(Entry entry, @Nullable Integer currentVersion) {
+        if (!Objects.equals(entry.currentVersion(), currentVersion)) throw changed();
+    }
+
+    private static RuntimeException changed() {
+        return ProblemType.CHANGED_SINCE_SHOWN.conflict("Somebody changed this entry after you opened it.", null);
     }
 
     /** Archives an entry or brings it back. */
@@ -177,10 +195,19 @@ public class LearningEntryService {
         });
     }
 
-    /** Deletes an entry that nothing names. */
+    /**
+     * Deletes an entry that nothing names. Nothing brings it back, so it goes only as the admin saw it.
+     *
+     * @param currentVersion the version in use, or null for an entry that nobody published
+     * @param draftRevision the draft, or null if there was none
+     */
     @Transactional
-    public void delete(WorkspaceContext ctx, String key) {
+    public void delete(
+            WorkspaceContext ctx, String key, @Nullable Integer currentVersion, @Nullable Integer draftRevision) {
         var entry = lock(ctx, key);
+        requireInUse(entry, currentVersion);
+        var draft = entries.draft(ctx.id(), entry.id()).map(Version::revision).orElse(null);
+        if (!Objects.equals(draft, draftRevision)) throw changed();
         var before = entries.snapshot(ctx.id(), entry.id());
         try {
             entries.delete(ctx.id(), entry.id());

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.OfferedLearningDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.ShownPictureDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.TakeOfferedLearningRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogTagRequestDTO;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.SaveLearningCatalogEntryRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.SetCatalogOfferedRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.competencies.dto.UpdateCompetencyLookRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningRefDTO;
@@ -35,6 +37,7 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.PublishLearningDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.SaveLearningDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.SetLearningStateRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.UseLearningVersionRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -107,7 +110,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         publish(at, TESTING);
         publish(at, TESTS);
-        var saved = saveDraft(at, TESTS, null, words("Second words"));
+        var saved = startDraft(at, TESTS, 1, words("Second words"));
         var read = read(at + "/entries/" + TESTS, LearningEntryDTO.class);
         assertThat(read.name()).isEqualTo("First words");
         assertThat(read.competencies()).extracting(LearningRefDTO::key).containsExactly(TESTING);
@@ -119,7 +122,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(LearningVersionDTO::number, LearningVersionDTO::name, LearningVersionDTO::current)
                 .containsExactly(tuple(2, "Second words", true), tuple(1, "First words", false));
 
-        send(HttpMethod.POST, at + "/entries/" + TESTS + "/versions/1/use", null, HttpStatus.OK);
+        var back = new UseLearningVersionRequestDTO(2);
+        send(HttpMethod.POST, at + "/entries/" + TESTS + "/versions/1/use", back, HttpStatus.OK);
         assertThat(read(at + "/entries/" + TESTS, LearningEntryDTO.class).name())
                 .isEqualTo("First words");
     }
@@ -133,12 +137,12 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         int theirs = saveDraft(at, TESTS, seen, words("Theirs")).revision();
         var draft = at + "/entries/" + TESTS + "/draft";
 
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(seen, words("Mine")))
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(seen, null, words("Mine")))
                 .jsonPath("$.reason")
                 .isEqualTo("CHANGED")
                 .jsonPath("$.updatedBy")
                 .isNotEmpty();
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(null, words("Mine")));
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(null, null, words("Mine")));
         conflict(HttpMethod.POST, draft + "/publish", new PublishLearningDraftRequestDTO(seen));
         conflict(HttpMethod.DELETE, draft + "?revision=" + seen, null);
         assertThat(read(draft, LearningDraftDTO.class).name()).isEqualTo("Theirs");
@@ -147,7 +151,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(saveDraft(at, TESTS, seen, words("Theirs")).revision()).isEqualTo(theirs);
 
         publish(at, TESTS, theirs);
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(theirs, words("Mine")))
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(theirs, null, words("Mine")))
                 .jsonPath("$.reason")
                 .isEqualTo("GONE");
     }
@@ -159,19 +163,60 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var draft = at + "/entries/" + TESTS + "/draft";
         create(at, material(TESTS, "First words"));
         int deleted = revision(at, TESTS);
-        send(HttpMethod.DELETE, at + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
+        delete(at, TESTS, null, deleted);
         create(at, material(TESTS, "Another entry"));
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(deleted, words("From an old page")));
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(deleted, null, words("From an old page")));
 
         publish(at, TESTS);
-        int discarded = saveDraft(at, TESTS, null, words("Discarded")).revision();
+        int discarded = startDraft(at, TESTS, 1, words("Discarded")).revision();
         send(HttpMethod.DELETE, draft + "?revision=" + discarded, null, HttpStatus.NO_CONTENT);
-        saveDraft(at, TESTS, null, words("Theirs"));
+        startDraft(at, TESTS, 1, words("Theirs"));
 
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(discarded, words("From an old page")));
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(discarded, null, words("From an old page")));
         conflict(HttpMethod.POST, draft + "/publish", new PublishLearningDraftRequestDTO(discarded));
         conflict(HttpMethod.DELETE, draft + "?revision=" + discarded, null);
         assertThat(read(draft, LearningDraftDTO.class).name()).isEqualTo("Theirs");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldChangeAnEntryOnlyAsTheAdminSawIt() {
+        var at = learning("learn-seen");
+        var entry = at + "/entries/" + TESTS;
+        create(at, material(TESTS, "First words"));
+        int draft = revision(at, TESTS);
+        publish(at, TESTS);
+        conflict(HttpMethod.DELETE, deletion(at, TESTS, null, draft), null);
+
+        publish(at, TESTS, startDraft(at, TESTS, 1, words("Theirs")).revision());
+        conflict(HttpMethod.PUT, entry + "/draft", new SaveLearningDraftRequestDTO(null, 1, words("From version 1")));
+        conflict(HttpMethod.DELETE, deletion(at, TESTS, 1, null), null);
+
+        var use = entry + "/versions/1/use";
+        send(HttpMethod.POST, use, new UseLearningVersionRequestDTO(2), HttpStatus.OK);
+        // The answer got lost, and the browser sends the same choice again.
+        send(HttpMethod.POST, use, new UseLearningVersionRequestDTO(2), HttpStatus.OK);
+        conflict(HttpMethod.POST, entry + "/versions/2/use", new UseLearningVersionRequestDTO(2000));
+
+        int newer = startDraft(at, TESTS, 1, words("Their draft")).revision();
+        conflict(HttpMethod.DELETE, deletion(at, TESTS, 1, null), null);
+        assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class))
+                .singleElement()
+                .satisfies(shown -> assertThat(shown.currentVersion()).isEqualTo(1));
+        delete(at, TESTS, 1, newer);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTakeOnlyTheTextsThatTheAdminRead() {
+        var at = learning("learn-read");
+        var competency = catalog.offered().values().iterator().next();
+        var read = offeredText(at, competency.key());
+
+        changeCatalog(competency.content().material().getFirst(), words("A material that nobody read"));
+
+        conflict(HttpMethod.POST, at + "/catalog/" + competency.key(), read);
+        assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
     }
 
     @Test
@@ -194,7 +239,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 at + "/entries/" + TESTS + "/draft?revision=" + unfinished,
                 null,
                 HttpStatus.BAD_REQUEST);
-        send(HttpMethod.DELETE, at + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
+        delete(at, TESTS, null, unfinished);
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
     }
 
@@ -320,7 +365,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         get(two + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
         create(two, material(TESTS, "Of the second"));
-        send(HttpMethod.DELETE, two + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
+        delete(two, TESTS, null, revision(two, TESTS));
 
         assertThat(read(one + "/entries/" + TESTS, LearningEntryDTO.class).name())
                 .isEqualTo("Of the first");
@@ -338,10 +383,26 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
         assertThat(list(at + "/material", LearningMaterialDTO[].class)).isEmpty();
         for (var hidden : List.of(
-                "/entries", "/catalog", "/catalog/" + firstMaterial(), "/releases", "/entries/any-entry/versions"))
-            get(at + hidden, HttpStatus.FORBIDDEN);
+                "/entries",
+                "/catalog",
+                "/catalog/" + firstMaterial(),
+                "/releases",
+                "/entries/any-entry/draft",
+                "/entries/any-entry/versions")) get(at + hidden, HttpStatus.FORBIDDEN);
+        var keys = new ChangeKeysRequestDTO(List.of(), List.of());
+        send(HttpMethod.PUT, at + "/competencies/order", keys, HttpStatus.FORBIDDEN);
+        send(HttpMethod.PUT, at + "/entries/any-entry/material", keys, HttpStatus.FORBIDDEN);
+        send(
+                HttpMethod.PATCH,
+                at + "/entries/any-entry",
+                new UpdateCompetencyLookRequestDTO(null, null),
+                HttpStatus.FORBIDDEN);
         send(HttpMethod.POST, at + "/entries", material(TESTS, "Mine"), HttpStatus.FORBIDDEN);
-        send(HttpMethod.POST, at + "/catalog/testing-discipline", null, HttpStatus.FORBIDDEN);
+        send(
+                HttpMethod.POST,
+                at + "/catalog/" + firstMaterial(),
+                new TakeOfferedLearningRequestDTO("any"),
+                HttpStatus.FORBIDDEN);
         get("/admin/learning-catalog/entries", HttpStatus.FORBIDDEN);
     }
 
@@ -369,7 +430,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // What an admin deleted does not come back.
         var gone = firstMaterial();
-        send(HttpMethod.DELETE, at + "/entries/" + gone, null, HttpStatus.NO_CONTENT);
+        delete(at, gone, 1, null);
         install(workspace);
         get(at + "/entries/" + gone, HttpStatus.NOT_FOUND);
     }
@@ -383,13 +444,17 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var own = material.getFirst();
         create(at, material(own, "Something else"));
 
-        send(HttpMethod.POST, at + "/catalog/" + competency.key(), null, HttpStatus.NO_CONTENT);
-        send(HttpMethod.POST, at + "/catalog/" + competency.key(), null, HttpStatus.NO_CONTENT);
+        take(at, competency.key());
+        take(at, competency.key());
         // The competency takes the place of the own entry in the count. The second request adds nothing.
         AuditedRequestCheck.acceptBulk(LearningAdoptionController.class, "take", material.size());
         AuditedRequestCheck.acceptUnchanged(LearningAdoptionController.class, "take");
-        conflict(HttpMethod.POST, at + "/catalog/" + own, null);
-        send(HttpMethod.POST, at + "/catalog/no-such-entry", null, HttpStatus.NOT_FOUND);
+        conflict(HttpMethod.POST, at + "/catalog/" + own, offeredText(at, own));
+        send(
+                HttpMethod.POST,
+                at + "/catalog/no-such-entry",
+                new TakeOfferedLearningRequestDTO("any"),
+                HttpStatus.NOT_FOUND);
 
         assertThat(read(at + "/entries/" + competency.key(), LearningEntryDTO.class)
                         .material())
@@ -424,7 +489,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         get(at + "/entries/" + entry.key(), HttpStatus.NOT_FOUND);
 
         // A newer text with one other drawing: only the digest of that one is another.
-        send(HttpMethod.POST, at + "/catalog/" + entry.key(), null, HttpStatus.NO_CONTENT);
+        take(at, entry.key());
         var other = new LearningPictureDTO("another.svg", SVG);
         changeCatalog(
                 entry.key(),
@@ -459,7 +524,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean take(WorkspaceContext ctx, String key) {
-        adoption.take(ctx, key);
+        adoption.take(ctx, key, adoption.offered(ctx, key).offeredTag());
         return true;
     }
 
@@ -468,9 +533,9 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldOfferANewerTextUntilAnAdminTakesOrDeclinesIt() {
         var at = learning("learn-release");
         var key = firstMaterial();
-        send(HttpMethod.POST, at + "/catalog/" + key, null, HttpStatus.NO_CONTENT);
+        take(at, key);
         assertThat(releases(at)).isEmpty();
-        saveDraft(at, key, null, words("Our next words"));
+        startDraft(at, key, 1, words("Our next words"));
 
         changeCatalog(key, words("Newer words"));
         var first = releases(at).getFirst();
@@ -626,11 +691,16 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         send(HttpMethod.POST, at + "/entries", request, HttpStatus.CREATED);
     }
 
-    private LearningDraftDTO saveDraft(String at, String key, @Nullable Integer revision, LearningContentDTO content) {
-        return Objects.requireNonNull(exchange(
-                        HttpMethod.PUT,
-                        at + "/entries/" + key + "/draft",
-                        new SaveLearningDraftRequestDTO(revision, content))
+    private LearningDraftDTO saveDraft(String at, String key, int revision, LearningContentDTO content) {
+        return saveDraft(at, key, new SaveLearningDraftRequestDTO(revision, null, content));
+    }
+
+    private LearningDraftDTO startDraft(String at, String key, int currentVersion, LearningContentDTO content) {
+        return saveDraft(at, key, new SaveLearningDraftRequestDTO(null, currentVersion, content));
+    }
+
+    private LearningDraftDTO saveDraft(String at, String key, SaveLearningDraftRequestDTO request) {
+        return Objects.requireNonNull(exchange(HttpMethod.PUT, at + "/entries/" + key + "/draft", request)
                 .expectStatus()
                 .isOk()
                 .expectBody(LearningDraftDTO.class)
@@ -652,6 +722,26 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 at + "/entries/" + key + "/draft/publish",
                 new PublishLearningDraftRequestDTO(revision),
                 HttpStatus.OK);
+    }
+
+    private void delete(String at, String key, @Nullable Integer currentVersion, @Nullable Integer draftRevision) {
+        send(HttpMethod.DELETE, deletion(at, key, currentVersion, draftRevision), null, HttpStatus.NO_CONTENT);
+    }
+
+    private static String deletion(
+            String at, String key, @Nullable Integer currentVersion, @Nullable Integer draftRevision) {
+        return at + "/entries/" + key + "?"
+                + (currentVersion == null ? "" : "currentVersion=" + currentVersion + "&")
+                + (draftRevision == null ? "" : "draftRevision=" + draftRevision);
+    }
+
+    private void take(String at, String key) {
+        send(HttpMethod.POST, at + "/catalog/" + key, offeredText(at, key), HttpStatus.NO_CONTENT);
+    }
+
+    private TakeOfferedLearningRequestDTO offeredText(String at, String key) {
+        return new TakeOfferedLearningRequestDTO(
+                read(at + "/catalog/" + key, OfferedLearningDTO.class).offeredTag());
     }
 
     private void state(String at, String key, LearningState state) {
