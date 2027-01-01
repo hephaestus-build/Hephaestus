@@ -1,5 +1,8 @@
 import { cn } from "cn";
-import { GitLabCheckCircleIcon, GitLabErrorIcon } from "@/components/icons/gitlab-icons";
+import {
+	GitLabCheckCircleIcon,
+	GitLabErrorIcon,
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import { Warning, Information } from "@/integrations/gitlab/foundations/glyphs";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 import parts from "@/integrations/gitlab/foundations/SpacingAndShape.module.css";

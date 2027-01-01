@@ -1,3 +1,4 @@
+import type { ContextWords } from "@/domain/items/context/context";
 import {
 	GitLabCheckCircleIcon,
 	GitLabCommentIcon,
@@ -7,8 +8,7 @@ import {
 	GitLabMergeRequestIcon,
 	GitLabReviewCheckmarkIcon,
 	GitLabReviewListIcon,
-} from "@/components/icons/gitlab-icons";
-import type { ContextWords } from "@/domain/items/context/context";
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import {
 	ApprovalSolid,
 	Commit,

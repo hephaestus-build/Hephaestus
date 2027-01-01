@@ -1,4 +1,7 @@
-import { GitLabCheckCircleIcon, GitLabClockIcon } from "@/components/icons/gitlab-icons";
+import {
+	GitLabCheckCircleIcon,
+	GitLabClockIcon,
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { state } from "./states";
 import tone from "./State.module.css";

@@ -13,7 +13,7 @@ const abbreviation = /\b(?:PR|MR)s?\b/u;
 const workLabel =
 	/^(?:(?:open|closed|new|merged|draft|linked|no|\d+)\s+)*(?:issues?|repos?|repositor(?:y|ies)|commits?|branch(?:es)?|chat threads?|boards?|channels?|documents?)$/iu;
 const iconModule =
-	/^(?:@primer\/octicons(?:-react)?|@gitlab\/(?:svgs|ui))(?:\/|$)|\/(?:icons\/brand|(?:integration-)?provider-icons|gitlab-icons)$/u;
+	/^(?:@primer\/octicons(?:-react)?|@gitlab\/(?:svgs|ui))(?:\/|$)|\/(?:icons\/brand|(?:integration-)?provider-icons)$/u;
 const icon =
 	/^(?:(?:mark|logo|si|fa|icon|brand)?(?:github|gitlab|slack|outline|figma|figjam)(?:\w*(?:mark|logo|icon))?|git(?:pullrequest|merge)\w*|issue(?:opened|closed)icon)$/iu;
 const color =

@@ -19,7 +19,7 @@ import {
 import { scanOwnedSource } from "./owned-source-sbom.ts";
 import { SOURCE_CATALOGERS } from "./release-source-sbom.ts";
 
-const file = "webapp/src/components/gitlab-icons.tsx";
+const file = "webapp/src/integrations/gitlab/foundations/gitlab-icons.tsx";
 const header = `/**
  * Owned from: https://gitlab.com/gitlab-org/gitlab-svgs/-/blob/v3.164.0/sprite_icons.svg
  * Package: pkg:npm/%40gitlab/svgs@3.164.0
@@ -95,7 +95,7 @@ await test("a detected header fails closed when malformed or not at the start", 
 	]) {
 		assert.throws(
 			() => ownedComponent(file, changed),
-			/webapp\/src\/components\/gitlab-icons\.tsx/u,
+			/webapp\/src\/integrations\/gitlab\/foundations\/gitlab-icons\.tsx/u,
 		);
 	}
 });
@@ -161,7 +161,7 @@ await test("release capture reads the exact commit, while admission reads new an
 	const env = environmentForGitFixture();
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: directory, env, encoding: "utf8" }).trim();
-	await mkdir(path.join(directory, "webapp/src/components"), { recursive: true });
+	await mkdir(path.join(directory, path.dirname(file)), { recursive: true });
 	await writeFile(path.join(directory, file), header);
 	git("init", "-q");
 	git("add", ".");
@@ -233,7 +233,7 @@ await test(
 		const env = environmentForGitFixture();
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: directory, env, encoding: "utf8" }).trim();
-		await mkdir(path.join(directory, "webapp/src/components"), { recursive: true });
+		await mkdir(path.join(directory, path.dirname(file)), { recursive: true });
 		await mkdir(path.join(directory, "server"));
 		await writeFile(path.join(directory, file), header);
 		for (const name of ["buildscript", "settings"]) {

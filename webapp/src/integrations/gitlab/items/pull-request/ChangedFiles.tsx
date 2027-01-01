@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { GitLabCheckCircleIcon } from "@/components/icons/gitlab-icons";
 import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Progress } from "@/integrations/gitlab/components/Progress";
 import { GitLabReference } from "@/integrations/gitlab/components/Reference";
+import { GitLabCheckCircleIcon } from "@/integrations/gitlab/foundations/gitlab-icons";
 import {
 	FileAddition,
 	FileDeletion,

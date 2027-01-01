@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import {
 	GitLabCommentsIcon,
 	GitLabCheckCircleIcon,
@@ -9,8 +10,7 @@ import {
 	GitLabIssueClosedIcon,
 	GitLabReviewListIcon,
 	GitLabReviewWarningIcon,
-} from "@/components/icons/gitlab-icons";
-import type { Register } from "@/domain/integrations/contract/define-integration";
+} from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { GitLabThread, type Thread } from "@/integrations/gitlab/items/pull-request/Review";
