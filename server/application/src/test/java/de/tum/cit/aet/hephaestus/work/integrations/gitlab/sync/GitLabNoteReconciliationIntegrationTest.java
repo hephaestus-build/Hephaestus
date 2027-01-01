@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -122,29 +124,20 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         ExchangeFunction missing =
                 request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
         ExchangeFunction present = request -> Mono.just(parent("{\"id\":" + mr.getNativeId() + "}"));
-        assertThat(service(remaining)
-                        .reconcileParent(workspaceId, project, mr, null)
-                        .removed())
-                .isOne();
+        assertThat(service(remaining).reconcileParent(mr).removed()).isOne();
         assertThat(notes.findById(deleted.getId())).isEmpty();
         shared.assertTakenBack(true, false);
 
         long second = shared.second();
         ExchangeFunction incomplete = request -> Mono.just(page("[]", 1, 1, ""));
         assertThat(service(second, incomplete, missing, present)
-                        .reconcileParent(second, project, mr, null)
-                        .skipped())
-                .isTrue();
+                .reconcileParent(mr).skipped()).isTrue();
         shared.assertTakenBack(true, false);
         assertThat(service(second, remaining, missing, missing)
-                        .reconcileParent(second, project, mr, null)
-                        .skipped())
-                .isTrue();
+                .reconcileParent(mr).skipped()).isTrue();
         shared.assertTakenBack(true, false);
         assertThat(service(second, remaining, missing, present)
-                        .reconcileParent(second, project, mr, null)
-                        .removed())
-                .isZero();
+                .reconcileParent(mr).removed()).isZero();
         shared.assertTakenBack(true, true);
     }
 
@@ -155,12 +148,12 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
         when(access.mayWrite(workspaceId, project)).thenReturn(true, false, true);
 
-        assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
+        assertThat(service.reconcileParent(issue).removed())
                 .isZero();
         assertThat(notes.findById(deleted.getId())).isPresent();
         shared.assertTakenBack(true, false);
 
-        assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
+        assertThat(service.reconcileParent(issue).removed())
                 .isOne();
         assertThat(notes.findById(deleted.getId())).isEmpty();
         shared.assertTakenBack(true, false);
@@ -173,7 +166,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         var other = comment(mr, 5002);
         var shared = delivered(context);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
-        assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
+        assertThat(service.reconcileParent(issue).removed())
                 .isEqualTo(1);
         shared.assertTakenBack(true, false);
         assertThat(notes.findById(deleted.getId())).isEmpty();
@@ -187,7 +180,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         comment(issue, 1);
         diffNote(discussion(mr), 2);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
-        assertThat(service.reconcileRepository(workspaceId, project, null).removed())
+        assertThat(service.reconcileRepository(null).removed())
                 .isEqualTo(2);
 
         assertThat(syncNote(issue, 1).outcome()).isEqualTo(GitLabNoteProcessor.Outcome.DELETED);
@@ -219,7 +212,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         notes.saveAndFlush(diffNote);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
 
-        assertThat(service.reconcileRepository(workspaceId, project, null).removed())
+        assertThat(service.reconcileRepository(null).removed())
                 .isZero();
 
         assertThat(notes.findById(note.getId())).isPresent();
@@ -238,7 +231,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 1,
                 1,
                 "")));
-        assertThat(service.reconcileParent(workspaceId, project, mr, null).removed())
+        assertThat(service.reconcileParent(mr).removed())
                 .isEqualTo(2);
         assertThat(publications.inRepository(ScmDomainEvent.CommentDeleted.class, project.getId()))
                 .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
@@ -253,7 +246,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 .containsExactly(reply.getId());
         assertThat(discussions.findById(discussion.getId())).isPresent();
         assertThat(service(request -> Mono.just(page("[]", 0, 1, "")))
-                        .reconcileParent(workspaceId, project, mr, null)
+                        .reconcileParent(mr)
                         .removed())
                 .isEqualTo(1);
         assertThat(discussions.findById(discussion.getId())).isEmpty();
@@ -271,7 +264,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                     : Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
                             .build());
         });
-        var result = service.reconcileRepository(workspaceId, project, null);
+        var result = service.reconcileRepository(null);
         assertThat(result.skipped()).isTrue();
         assertThat(result.removed()).isEqualTo(1);
         assertThat(notes.findById(note.getId())).isPresent();
@@ -294,7 +287,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         doCallRealMethod().when(handle).stopsHere();
         when(handle.isCancellationRequested()).thenReturn(true);
 
-        var result = service.reconcileRepository(workspaceId, project, handle);
+        var result = service.reconcileRepository(handle);
 
         assertThat(result.skipped()).isTrue();
         assertThat(result.removed()).isZero();
@@ -311,7 +304,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         var service = service(request ->
                 Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build()));
 
-        var result = service.reconcileRepository(workspaceId, project, null);
+        var result = service.reconcileRepository(null);
 
         assertThat(result.skipped()).isTrue();
         assertThat(result.unverified()).isEqualTo(2);
@@ -335,7 +328,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
             }
             return Mono.just(page(listed(issue, 4), 3, 2, ""));
         });
-        assertThat(service.reconcileParent(workspaceId, project, issue, null).skipped())
+        assertThat(service.reconcileParent(issue).skipped())
                 .isTrue();
         assertThat(notes.findById(existing.getId())).isPresent();
         var missingHeaders = service(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -343,7 +336,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 .body("[]")
                 .build()));
         assertThat(missingHeaders
-                        .reconcileParent(workspaceId, project, issue, null)
+                        .reconcileParent(issue)
                         .skipped())
                 .isTrue();
         assertThat(notes.findById(existing.getId())).isPresent();
@@ -351,7 +344,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                             comment(issue, 5304);
                             return Mono.just(page("[]", 0, 1, ""));
                         })
-                        .reconcileParent(workspaceId, project, issue, null)
+                        .reconcileParent(issue)
                         .removed())
                 .isEqualTo(2);
         assertThat(notes.findByProviderIdAndNativeId(providerId, note(5304))).isPresent();
@@ -369,7 +362,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                                         ? HttpStatus.OK
                                         : HttpStatus.NOT_FOUND)
                         .build()));
-        assertThat(service.reconcileParent(workspaceId, project, issue, null).skipped())
+        assertThat(service.reconcileParent(issue).skipped())
                 .isTrue();
         assertThat(notes.findById(missing.getId())).isPresent();
         assertThat(notes.findById(stillPresent.getId())).isPresent();
@@ -379,7 +372,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                                 complete,
                                 request -> Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
                                         .build()))
-                        .reconcileParent(workspaceId, project, issue, null)
+                        .reconcileParent(issue)
                         .skipped())
                 .isTrue();
         assertThat(notes.findById(missing.getId())).isPresent();
@@ -393,7 +386,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         var stored = storedNotes(mergeRequest);
         var service = service(request -> Mono.just(page("[{\"id\":9101,\"noteable_id\":9100}]", 1, 1, "")));
 
-        var result = service.reconcileParent(workspaceId, project, stored.parent(), null);
+        var result = service.reconcileParent(stored.parent());
 
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
@@ -414,7 +407,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 },
                 request -> Mono.just(parent("{\"id\":9100}")));
 
-        var result = service.reconcileParent(workspaceId, project, stored.parent(), null);
+        var result = service.reconcileParent(stored.parent());
 
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
@@ -446,7 +439,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                                 : stored.parent().getNativeId())
                         + "}")));
 
-        var result = service.reconcileParent(workspaceId, project, stored.parent(), null);
+        var result = service.reconcileParent(stored.parent());
 
         assertThat(read).containsExactlyInAnyOrderElementsOf(missing);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
@@ -467,7 +460,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                         .body(body)
                         .build()));
 
-        var result = service.reconcileParent(workspaceId, project, stored.parent(), null);
+        var result = service.reconcileParent(stored.parent());
 
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
@@ -487,7 +480,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                                 : ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
                                         .build()));
 
-        var result = service.reconcileParent(workspaceId, project, stored.parent(), null);
+        var result = service.reconcileParent(stored.parent());
 
         // The first read of the parent answers. The client makes three attempts for the last one, because GitLab has an
         // outage.
@@ -513,12 +506,12 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
 
         var replaced = service(listing, confirmation, request -> Mono.just(parent("{\"id\":9100}")))
-                .reconcileParent(workspaceId, project, mr, null);
+                .reconcileParent(mr);
 
         assertThat(replaced.skipped()).isTrue();
         assertThat(discussions.findById(empty.getId())).isPresent();
 
-        var unchanged = service(listing).reconcileParent(workspaceId, project, mr, null);
+        var unchanged = service(listing).reconcileParent(mr);
 
         assertThat(unchanged.skipped()).isFalse();
         assertThat(discussions.findById(empty.getId())).isEmpty();
@@ -536,7 +529,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                     return Mono.just(parent("{\"id\":" + mr.getNativeId() + "}"));
                 });
 
-        var result = service.reconcileParent(workspaceId, project, mr, null);
+        var result = service.reconcileParent(mr);
 
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, false, 0));
         assertThat(parentReads).hasValue(0);
@@ -574,7 +567,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
             var service =
                     service(workspaceId, gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
 
-            assertThat(service.reconcileParent(workspaceId, project, issue, null)
+            assertThat(service.reconcileParent(issue)
                             .removed())
                     .isEqualTo(1);
         }
@@ -618,14 +611,14 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                     .isEqualTo(2);
     }
 
-    private GitLabNoteReconciliationService service(ExchangeFunction exchange) {
+    private Pass service(ExchangeFunction exchange) {
         return service(
                 exchange,
                 request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()));
     }
 
     /** The number still holds the stored parent. */
-    private GitLabNoteReconciliationService service(ExchangeFunction exchange, ExchangeFunction confirmation) {
+    private Pass service(ExchangeFunction exchange, ExchangeFunction confirmation) {
         return service(
                 exchange,
                 confirmation,
@@ -633,12 +626,12 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                         + (request.url().getPath().contains("/merge_requests/") ? mr : issue).getNativeId() + "}")));
     }
 
-    private GitLabNoteReconciliationService service(
+    private Pass service(
             ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(workspaceId, exchange, confirmation, parent);
     }
 
-    private GitLabNoteReconciliationService service(
+    private Pass service(
             long workspace, ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(
                 workspace,
@@ -654,10 +647,10 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 }));
     }
 
-    private GitLabNoteReconciliationService service(long workspace, String serverUrl, GitLabWebClients clients) {
+    private Pass service(long workspace, String serverUrl, GitLabWebClients clients) {
         var credentials = new ConnectedWorkspaces();
-        var grant = projectAdmission
-                .capture(workspace, project)
+        var grant = OrganizationJobs.workspace(workspace)
+                .call(() -> projectAdmission.capture(workspace, project))
                 .orElseThrow()
                 .connection()
                 .fencingToken();
@@ -666,7 +659,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         var gitlab = GitLabCallsFixture.over(credentials, clients);
         when(access.mayWrite(workspace, project)).thenReturn(true);
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
-        return new GitLabNoteReconciliationService(
+        var service = new GitLabNoteReconciliationService(
                 access,
                 projectAdmission,
                 deletedComments,
@@ -678,6 +671,19 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 removal,
                 transactions,
                 Clock.systemUTC());
+        return new Pass(workspace, project, service);
+    }
+
+    private record Pass(long workspace, Project project, GitLabNoteReconciliationService service) {
+        GitLabNoteReconciliationService.Outcome reconcileParent(GitLabWork parent) {
+            return OrganizationJobs.workspace(workspace)
+                    .call(() -> service.reconcileParent(workspace, project, parent, null));
+        }
+
+        GitLabNoteReconciliationService.Outcome reconcileRepository(@Nullable SyncExecutionHandle handle) {
+            return OrganizationJobs.workspace(workspace)
+                    .call(() -> service.reconcileRepository(workspace, project, handle));
+        }
     }
 
     private static ClientResponse parent(String body) {

@@ -144,6 +144,18 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
+    public void commitCase(long workspaceId, UUID owner) {
+        bind(workspaceId);
+        if (rows.commitCase(workspaceId, owner) == 0) throw new SecurityException();
+    }
+
+    /** The sweep holds the exclusive copy fence. No save can still be in progress. */
+    public void releaseAbandonedCases(long workspaceId, int limit) {
+        bind(workspaceId);
+        for (var owner : rows.abandonedCases(workspaceId, limit)) release(workspaceId, "SAVING", owner);
+    }
+
+    @Override
     public void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority) {
         bind(workspaceId);
         var family = rows.family(workspaceId, manifest);
@@ -164,7 +176,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         bind(workspaceId);
         if (!workspaces.holdActive(workspaceId) || rows.retain(workspaceId, object) != 1) throw new SecurityException();
         var part = address.path("address");
-        if (part.isObject() && (kind.equals("TRACE") || kind.equals("CASE"))) {
+        if (part.isObject() && (kind.equals("TRACE") || kind.equals("SAVING") || kind.equals("CASE"))) {
             if (!rows.lockReader(workspaceId, authority)) throw new SecurityException();
             var prior = previous(workspaceId, authority, part);
             if (prior.isPresent()
@@ -262,14 +274,6 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     public List<JsonNode> projections(long workspaceId, Collection<UUID> parts) {
         bind(workspaceId);
         return rows.projections(workspaceId, parts.toArray(UUID[]::new)).stream()
-                .map(mapper::readTree)
-                .toList();
-    }
-
-    @Override
-    public List<JsonNode> referring(long workspaceId, String target) {
-        bind(workspaceId);
-        return rows.referring(workspaceId, target).stream()
                 .map(mapper::readTree)
                 .toList();
     }
@@ -384,6 +388,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
             requests.add(EvidenceKeys.part(key, part));
         retireRequests(workspaceId, requests);
         release(workspaceId, "CASE", id);
+        release(workspaceId, "SAVING", id);
     }
 
     @Override

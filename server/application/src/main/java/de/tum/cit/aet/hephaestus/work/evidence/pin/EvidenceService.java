@@ -88,6 +88,11 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
     }
 
     @Override
+    public void commitCase(long workspaceId, UUID id) {
+        index.commitCase(workspaceId, id);
+    }
+
+    @Override
     public JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision) {
         if (!access.ownerKind().equals("case")
                 || !access.ownerId().equals(id.toString())
@@ -96,13 +101,19 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
                 || itemId <= 0
                 || revision.isBlank()
                 || revision.length() > 1024) throw new SecurityException();
-        return capture(
+        var pin = capture(
                 access,
                 EvidenceKeys.request(id, itemId),
                 Long.toString(itemId),
                 EvidenceKeys.authority(access, id),
                 revision,
                 true);
+        tools.saveCase(access, id, itemId, new ItemVersion(revision, null));
+        index.addPeopleOf(
+                access.workspaceId(),
+                UUID.fromString(pin.at("/manifest/id").asString()),
+                index.opened(access.workspaceId(), "SAVING", id));
+        return pin;
     }
 
     @Override
@@ -200,7 +211,7 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
     }
 
     private void retain(PinnedSources.Access access, UUID manifest, String authority) {
-        String kind = access.ownerKind().equals("case") ? "CASE" : "TRACE";
+        String kind = access.ownerKind().equals("case") ? "SAVING" : "TRACE";
         index.retainCapture(access.workspaceId(), manifest, kind, UUID.fromString(access.ownerId()), authority);
     }
 

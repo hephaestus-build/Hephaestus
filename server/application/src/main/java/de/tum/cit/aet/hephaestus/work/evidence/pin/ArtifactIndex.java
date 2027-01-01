@@ -63,6 +63,8 @@ interface ArtifactIndex {
 
     boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata);
 
+    void commitCase(long workspaceId, UUID owner);
+
     /** After publication, retain every part of this manifest in one transaction. */
     void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority);
 
@@ -94,8 +96,6 @@ interface ArtifactIndex {
     List<UUID> opened(long workspaceId, String kind, UUID owner);
 
     List<JsonNode> projections(long workspaceId, Collection<UUID> parts);
-
-    List<JsonNode> referring(long workspaceId, String target);
 
     /** Includes the sources of opened parts and the {@link EvidenceWriters writers} of earlier steps. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);

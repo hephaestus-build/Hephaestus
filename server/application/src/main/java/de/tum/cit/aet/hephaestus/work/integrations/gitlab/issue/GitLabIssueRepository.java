@@ -180,14 +180,6 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("nativeIds") Collection<Long> nativeIds,
             @Param("before") Instant before);
 
-    /** Before an issue is erased. Its children stay. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic(
-            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE GitLabIssue i SET i.parentIssue = NULL WHERE i.parentIssue.id = :parentId")
-    int releaseChildren(@Param("parentId") long parentId);
-
     /** Whether GitLab's count of the notes of an issue is not known. */
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
@@ -208,12 +200,16 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             """)
     Optional<StoredRevision> findRevision(@Param("id") long id);
 
-    @WorkspaceAgnostic("The reader holds the merge request that names these issues, and checks each answer")
-    @Query("""
-            SELECT i FROM MergeRequest m JOIN m.closingIssues i JOIN FETCH i.project LEFT JOIN FETCH i.author
-            WHERE m.id = :mergeRequestId AND i.confidential = FALSE ORDER BY i.project.id, i.iid
-            """)
-    List<GitLabIssue> findClosedBy(@Param("mergeRequestId") long mergeRequestId);
+    @Query(value = """
+            SELECT i.* FROM item_relation r JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id
+            JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='gitlab.work_item'
+            JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
+            JOIN gitlab.issue i ON i.provider_id=t.server_id AND CAST(i.native_id AS text)=t.native_id
+            WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
+                AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL AND NOT i.confidential
+            ORDER BY i.project_id,i.iid
+            """, nativeQuery = true)
+    List<GitLabIssue> findClosedBy(long workspaceId, @Nullable Long connectionId, long itemId);
 
     @WorkspaceAgnostic("The reader holds the merge request that names these issues, and checks each answer")
     @Query("""
@@ -228,11 +224,20 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
         long getClosed();
     }
 
-    /** What the stored children of an issue give when GitLab gave no count. */
-    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
-    @Query("""
-            SELECT COUNT(i) AS total, COALESCE(SUM(CASE WHEN i.state = CLOSED THEN 1 ELSE 0 END), 0) AS closed
-            FROM GitLabIssue i WHERE i.parentIssue.id = :parentId AND i.deletedAt IS NULL
-            """)
-    Children countChildren(@Param("parentId") long parentId);
+    /** Count only children imported on the same connection in the authorized repository. */
+    @Query(value = """
+            SELECT count(*) AS total, count(*) FILTER (WHERE child.state='closed') AS closed
+            FROM gitlab.issue p
+            JOIN item parent ON parent.server_id=p.provider_id AND parent.native_id=CAST(p.native_id AS text)
+                AND parent.kind='gitlab.work_item' AND parent.removed_at IS NULL
+            JOIN item_relation r ON r.workspace_id=parent.workspace_id AND r.to_item_id=parent.id
+                AND r.connection_id=parent.acting_connection_id AND r.kind='parent'
+            JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.kind=parent.kind
+                AND s.server_id=parent.server_id AND s.removed_at IS NULL
+            JOIN gitlab.issue child ON child.provider_id=s.server_id AND CAST(child.native_id AS text)=s.native_id
+                AND child.project_id=p.project_id AND child.deleted_at IS NULL AND NOT child.confidential
+            WHERE parent.workspace_id=:workspaceId AND p.id=:parentId
+            """, nativeQuery = true)
+    Children countChildren(long parentId, long workspaceId);
+
 }

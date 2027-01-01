@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.capture;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -15,6 +16,22 @@ import org.jspecify.annotations.Nullable;
  */
 public final class CapturedReferences {
     private static final ScopedValue<CapturedReferences> CURRENT = ScopedValue.newInstance();
+    private final Set<PersonIdentity> writers = new HashSet<>();
+    private boolean root = true;
+
+    /** Only entries on the saved item belong to its discussion. Writers remain in scope on linked items. */
+    public static void endRoot() {
+        if (CURRENT.isBound()) CURRENT.get().root = false;
+    }
+
+    public static void writer(PersonIdentity writer) {
+        if (CURRENT.isBound()) CURRENT.get().writers.add(writer);
+    }
+
+    public Set<PersonIdentity> writers() {
+        return Set.copyOf(writers);
+    }
+
     private final Set<Long> repositories = new HashSet<>();
     private final Set<Entry> entries = new HashSet<>();
 
@@ -28,11 +45,11 @@ public final class CapturedReferences {
     }
 
     public static void repository(long id) {
-        if (CURRENT.isBound()) CURRENT.get().repositories.add(id);
+        if (CURRENT.isBound() && CURRENT.get().root) CURRENT.get().repositories.add(id);
     }
 
     public static void include(Kind kind, @Nullable Long id) {
-        if (!CURRENT.isBound()) return;
+        if (!CURRENT.isBound() || !CURRENT.get().root) return;
         if (id == null)
             throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "The work has an entry without an ID.");
         CURRENT.get().entries.add(new Entry(kind, id));

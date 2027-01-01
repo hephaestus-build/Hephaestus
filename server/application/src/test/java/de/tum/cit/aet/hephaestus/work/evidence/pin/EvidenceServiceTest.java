@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -244,6 +245,7 @@ class EvidenceServiceTest {
     void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
         var rows = mock(ArtifactRepository.class);
         var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock(), List.of());
+        when(rows.release(7, "SAVING", review)).thenReturn(true);
         when(rows.release(7, "CASE", review)).thenReturn(true);
         records.removeCase(7, review, 4);
         verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
@@ -775,6 +777,7 @@ class EvidenceServiceTest {
         var saved = evidence.saveCase(admin, review, 4, "a");
         assertThatThrownBy(() -> evidence.readCase(admin, review, saved, input.put("op", "source")))
                 .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(tools);
+        verify(tools).saveCase(admin, review, 4, new ItemVersion("a", null));
+        verifyNoMoreInteractions(tools);
     }
 }

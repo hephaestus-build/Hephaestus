@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -30,7 +28,6 @@ class TrialComparisonsService implements TrialComparisons {
     private final ReviewRecorder recorder;
     private final ReviewRepository reviews;
     private final ReviewTermination termination;
-    private final Optional<RuntimeClient> client;
     private final ComparisonReports reports;
 
     /** Price resolution locks the model and assignment. */
@@ -46,19 +43,15 @@ class TrialComparisonsService implements TrialComparisons {
     public ComparisonStartedDTO start(PersonAct act, long ws, UUID key, ComparisonRequestDTO request) {
         var versions = request.versions();
         long owner = act.requireSelf();
-        if (client.isPresent()) hold.trial(ws, owner);
-        else hold.hold(act, ws);
+        hold.trial(ws, owner);
         var id = named("comparison:" + ws + ":" + owner + ":" + key);
         var body = new CanonicalDigest().add(request.caseRef().toString());
         request.practiceVersionIds().forEach(body::add);
         String digest = body.hex();
         if (admission.replay(ws, trialKey(id, 1), digest, ReviewKind.TRIAL).isPresent())
             return new ComparisonStartedDTO(id, reports.reviewIds(ws, owner, id));
-        var capture = client.isPresent()
-                ? cases.forTrial(ws, owner, request.caseRef())
-                : cases.require(ws, owner, request.caseRef());
-        var material = rows.material(capture);
-        if (client.isPresent() && material.isEmpty()) throw AvailableCases.unknown();
+        var capture = cases.forTrial(ws, owner, request.caseRef());
+        var material = rows.material(capture).orElseThrow(AvailableCases::unknown);
         int position = 0;
         for (var selection : planner.select(capture, versions)) {
             recordTrial(ws, selection, trialKey(id, ++position), digest, capture, material, null);
@@ -70,14 +63,12 @@ class TrialComparisonsService implements TrialComparisons {
     @Transactional
     public void cancelTrial(PersonAct act, long ws, UUID trial) {
         long owner = act.requireSelf();
-        if (client.isPresent()) hold.trial(ws, owner);
-        else hold.hold(act, ws);
+        hold.trial(ws, owner);
         var saved = reviews.findByIdAndWorkspaceId(trial, ws)
                 .filter(review -> Objects.equals(review.getRequestedById(), owner))
                 .map(Review::getSavedCaseId)
                 .orElseThrow(AvailableCases::unknown);
-        if (client.isPresent()) cases.forTrial(ws, owner, saved);
-        else cases.require(ws, owner, saved);
+        cases.forTrial(ws, owner, saved);
         termination.cancel(ws, trial);
     }
 
@@ -92,7 +83,7 @@ class TrialComparisonsService implements TrialComparisons {
             UUID key,
             String digest,
             CaseAccess.Capture capture,
-            Optional<CaseRows.Material> material,
+            CaseRows.Material material,
             @Nullable JsonNode experiment) {
         var trial = selection.request().toBuilder()
                 .requestKey(key)
@@ -106,7 +97,7 @@ class TrialComparisonsService implements TrialComparisons {
         plan.checks().put("savedTrial", true);
         if (experiment != null) plan.checks().set("experiment", experiment);
         var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, capture.id());
-        material.ifPresent(data -> pin(ws, review, data.pin()));
+        pin(ws, review, material.pin());
         return review;
     }
 

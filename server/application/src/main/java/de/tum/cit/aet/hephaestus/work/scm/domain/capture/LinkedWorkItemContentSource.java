@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import de.tum.cit.aet.hephaestus.work.git.CommitMessages;
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -127,7 +128,7 @@ public class LinkedWorkItemContentSource {
             Map<IssueKey, StoredIssue> closing = new LinkedHashMap<>();
             if (change != null) {
                 long own = change.work().repository().id();
-                for (var issue : stored.closedBy(change.work().id()))
+                for (var issue : stored.closedBy(capture.pinned().item()))
                     if (issue.work().repository().id() == own) closing.put(key(issue), issue);
             }
             // An event review reads references from the words its occasion retained. The linked issues themselves are
@@ -255,7 +256,7 @@ public class LinkedWorkItemContentSource {
                 range.key(),
                 range.base(),
                 range.head(),
-                commit -> references.collect(null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
+                commit -> references.collect(null, CommitMessages.withoutTrailerAddresses(commit.message())));
     }
 
     /** The same context from a change and the issues that it closes, as stored now. */

@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.io.IOException;
@@ -125,10 +127,17 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
+        var imports = mock(ItemImports.class);
+        lenient()
+                .when(imports.supply(any(), any(), eq(DocumentEvents.DOCUMENT), anyString(), Mockito.isNull()))
+                .thenAnswer(
+                        _ -> new ItemRef(WORKSPACE, mirrorIds.incrementAndGet(), DocumentEvents.DOCUMENT, CONNECTION));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 mock(ApplicationEventPublisher.class),
                 OutlineClientFixture.sources(access),
-                mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
+                imports,
+                mock(),
+                mock(),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,

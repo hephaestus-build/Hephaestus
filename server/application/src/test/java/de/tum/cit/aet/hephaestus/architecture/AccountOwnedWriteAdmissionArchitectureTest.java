@@ -72,7 +72,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "own_note",
                         "calibration_capture",
                         "calibration_session",
-                        "calibration_file",
                         "captured_version",
                         "mentoring_plan_person_milestone");
         assertThat(classes.stream()

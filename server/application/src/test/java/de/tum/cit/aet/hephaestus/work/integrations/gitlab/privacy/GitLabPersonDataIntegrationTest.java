@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -42,6 +43,9 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private OwnerScope owners;
+
     private Workspace workspace;
     private IdentityProvider provider;
     private long providerId;
@@ -60,8 +64,11 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
-        authoredChange = store(person);
-        store(other);
+        fixtureSql.write(rows -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            authoredChange = store(person);
+            store(other);
+        });
     }
 
     @Test
@@ -69,6 +76,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(null, List.of(), List.of(person));
         var others = new PersonScope(null, List.of(), List.of(other));
         transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
 
             for (var store : personData.stores()) {
@@ -83,6 +91,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
             }
         });
         transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
             assertThat(personData.named(List.of(person, other))).containsExactly(other);
             for (var store : personData.stores()) {
                 assertThat(store.left(scope).rows()).as(store.store()).isEmpty();

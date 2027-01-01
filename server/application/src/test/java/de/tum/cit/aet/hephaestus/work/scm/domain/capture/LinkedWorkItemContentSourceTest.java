@@ -18,6 +18,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -114,7 +115,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         // Git disabled by default; the commit-message scan must no-op. Individual tests enable it.
         lenient().when(gitRepositoryManager.isEnabled()).thenReturn(false);
         lenient()
-                .when(issueRepository.countChildrenByParentIssueId(anyLong(), any()))
+                .when(issueRepository.countChildrenByParentIssueId(anyLong(), anyLong()))
                 .thenReturn(new Rollup(0, 0));
         lenient()
                 .when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any()))
@@ -495,10 +496,10 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             Issue epic = issue(42, "Auth epic", "");
             epic.setId(4200L);
             mirrored.add(epic);
-            when(issueRepository.countChildrenByParentIssueId(4200L, Issue.State.CLOSED))
+            when(issueRepository.countChildrenByParentIssueId(4200L, 1L))
                     .thenReturn(new Rollup(3, 1));
 
-            JsonNode item = payload(sampleMetadata()).get("workItems").get(0);
+            JsonNode item = OrganizationJobs.workspace(1L).call(() -> payload(sampleMetadata())).get("workItems").get(0);
 
             assertThat(item.get("subIssuesTotal").asInt()).isEqualTo(3);
             assertThat(item.get("subIssuesCompleted").asInt()).isEqualTo(1);
@@ -511,10 +512,10 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             Issue plain = issue(42, "Standalone", "");
             plain.setId(4201L);
             mirrored.add(plain);
-            when(issueRepository.countChildrenByParentIssueId(4201L, Issue.State.CLOSED))
+            when(issueRepository.countChildrenByParentIssueId(4201L, 1L))
                     .thenReturn(new Rollup(0, 0));
 
-            JsonNode item = payload(sampleMetadata()).get("workItems").get(0);
+            JsonNode item = OrganizationJobs.workspace(1L).call(() -> payload(sampleMetadata())).get("workItems").get(0);
 
             assertThat(item.has("subIssuesTotal")).isFalse();
             assertThat(item.has("subIssuesCompleted")).isFalse();
@@ -530,7 +531,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             mr.setTitle("#1: Add a short demo learner introduction");
             mr.setBody("Closes #1");
             reviewed(mr);
-            when(pullRequestRepository.findClosingIssuesById(PR_ID))
+            when(pullRequestRepository.findClosingIssuesById(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID, PR_ID))
                     .thenReturn(List.of(issue(1, "Add a short demo learner introduction", "")));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
@@ -555,7 +556,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pr.setId(PR_ID);
             pr.setBody("Closes #42, see also #7");
             reviewed(pr);
-            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
+            when(pullRequestRepository.findClosingIssuesById(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID, PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
             mirrored.add(issue(7, "Mentioned one", ""));
 
             JsonNode root = payload(sampleMetadata());
@@ -574,7 +575,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             reviewed(pr);
             var other = issue(42, "Foreign closing issue", "Foreign text");
             other.getRepository().setId(456L);
-            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(other));
+            when(pullRequestRepository.findClosingIssuesById(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID, PR_ID)).thenReturn(List.of(other));
             mirrored.add(issue(42, "Local mention", "Local text"));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));

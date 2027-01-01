@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.ArtifactErasure;
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -413,6 +412,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), mock());
         var copy = UUID.fromString(
                 evidence.saveCase(access, saved, 4, "a").at("/manifest/id").asString());
+        records.commitCase(workspace, saved);
         erased(SourceDependencies.item(workspace, 6));
         sweep(objects);
         assertThat(objects.recover(workspace, copy)).isPresent();
@@ -462,19 +462,17 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void sweep(InMemoryEvidenceObjects bucket) {
-        var spaces = mock(Workspaces.class);
-        when(spaces.allIds())
-                .thenReturn(
-                        jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other));
+        var active =
+                jdbc.query("SELECT id FROM workspace WHERE id IN (?,?)", (row, _) -> row.getLong(1), workspace, other);
         new ArtifactExpiry(
                         records,
                         bucket,
                         _ -> mock(CleanupRuns.Cleanup.class),
                         fence,
-                        spaces,
+                        mock(),
                         Clock.systemUTC(),
                         new Retention(24, 90))
-                .sweep();
+                .expire(active);
     }
 
     /** Nobody can open or publish it, and it names nobody, before the sweep reaches the bucket. */

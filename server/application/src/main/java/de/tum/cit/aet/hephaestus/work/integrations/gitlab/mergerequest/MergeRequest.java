@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -211,17 +210,6 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @ManyToMany
     @JoinTable(
             schema = "gitlab",
-            name = "merge_request_closing_issue",
-            joinColumns = @JoinColumn(name = "merge_request_id"),
-            foreignKey = @ForeignKey(name = "fk_merge_request_closing_issue_merge_request"),
-            inverseJoinColumns = @JoinColumn(name = "issue_id"),
-            inverseForeignKey = @ForeignKey(name = "fk_merge_request_closing_issue_issue"))
-    @ToString.Exclude
-    private Set<GitLabIssue> closingIssues = new HashSet<>();
-
-    @ManyToMany
-    @JoinTable(
-            schema = "gitlab",
             name = "merge_request_commit",
             joinColumns = @JoinColumn(name = "merge_request_id"),
             foreignKey = @ForeignKey(name = "fk_merge_request_commit_merge_request"),
@@ -284,19 +272,10 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
         return changed;
     }
 
-    /**
-     * Replaces the issues that GitLab says the merge request closes. The set is GitLab's statement of now.
-     *
-     * @param listed how many issues the whole list of GitLab had, also those of other projects and those not stored
-     * @return whether the set changed
-     */
-    public boolean replaceClosingIssues(Set<GitLabIssue> issues, int listed) {
+    /** Count also the issues outside the selection, so the review can detect incomplete coverage. */
+    public void observeClosingIssues(int listed) {
         closingIssuesListed = listed;
         closingIssuesReadFor = closingContent();
-        if (closingIssues.equals(issues)) return false;
-        closingIssues.clear();
-        closingIssues.addAll(issues);
-        return true;
     }
 
     public enum State {

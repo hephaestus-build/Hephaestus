@@ -38,6 +38,9 @@ public class ItemConnection {
     @Column(name = "server_id", updatable = false)
     private long serverId;
 
+    @Column(name = "link_keys", columnDefinition = "text[]", updatable = false)
+    private @Nullable String[] linkKeys;
+
     @Column(name = "parent_item_id", updatable = false)
     private @Nullable Long parentItemId;
 }

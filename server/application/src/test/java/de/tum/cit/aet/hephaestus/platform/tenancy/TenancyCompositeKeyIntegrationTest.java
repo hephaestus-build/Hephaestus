@@ -38,7 +38,7 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
     void shouldRecognizeMirrorCollectionsButNotUnrelatedForeignKeys() {
         assertThat(scopedTables.isSingleKeyColumn("github.label", "repository_id", false))
                 .isTrue();
-        assertThat(scopedTables.isSingleKeyColumn("github.issue_blocking", "blocked_issue_id", true))
+        assertThat(scopedTables.isSingleKeyColumn("github.issue_assignee", "issue_id", true))
                 .isTrue();
         assertThat(scopedTables.isSingleKeyColumn("github.issue", "author_id", true))
                 .isFalse();

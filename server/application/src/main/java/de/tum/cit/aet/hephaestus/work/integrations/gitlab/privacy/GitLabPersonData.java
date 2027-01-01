@@ -142,7 +142,7 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                         "gitlab.issue",
                         "issue",
                         "author_id",
-                        "id,provider_id,native_id,project_id,iid,type,title,description,web_url,state,confidential,author_id,parent_issue_id,milestone_id,user_notes_count,child_items_total,child_items_closed,created_at,updated_at,closed_at,last_sync_at,deleted_at",
+                        "id,provider_id,native_id,project_id,iid,type,title,description,web_url,state,confidential,author_id,milestone_id,user_notes_count,child_items_total,child_items_closed,created_at,updated_at,closed_at,last_sync_at,deleted_at",
                         "id",
                         "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,authored_text_erased=TRUE",
                         true),
@@ -262,48 +262,40 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "access_level", "expires_at", "from_group_native_id", "group_id", "origin"))
                         .ownedBy(List.of("group_id", "user_id", "origin"), List.of("group_id")),
                 IntegrationTable.item(
-                                "gitlab.issue",
-                                nativeRole(byName, "gitlab.issue_closer", "closed_by_id"),
-                                nativeRole(byName, "gitlab.issue", "author_id", "title", "description", "web_url"),
-                                IntegrationTable.internal(
-                                        "authored_text_erased",
-                                        "child_items_closed",
-                                        "child_items_total",
-                                        "closed_as_duplicate",
-                                        "closed_at",
-                                        "confidential",
-                                        "created_at",
-                                        "deleted_at",
-                                        "discussions_observed_at",
-                                        "discussions_read_whole",
-                                        "discussions_unstored_notes",
-                                        "id",
-                                        "iid",
-                                        "last_sync_at",
-                                        "milestone_id",
-                                        "native_id",
-                                        "parent_issue_id",
-                                        "project_id",
-                                        "provider_id",
-                                        "read_whole_at",
-                                        "state",
-                                        "state_observed_at",
-                                        "type",
-                                        "updated_at",
-                                        "user_notes_count"))
+                        "gitlab.issue",
+                        nativeRole(byName, "gitlab.issue_closer", "closed_by_id"),
+                        nativeRole(byName, "gitlab.issue", "author_id", "title", "description", "web_url"),
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "child_items_closed",
+                                "child_items_total",
+                                "closed_as_duplicate",
+                                "closed_at",
+                                "confidential",
+                                "created_at",
+                                "deleted_at",
+                                "discussions_observed_at",
+                                "discussions_read_whole",
+                                "discussions_unstored_notes",
+                                "id",
+                                "iid",
+                                "last_sync_at",
+                                "milestone_id",
+                                "native_id",
+                                "project_id",
+                                "provider_id",
+                                "read_whole_at",
+                                "state",
+                                "state_observed_at",
+                                "type",
+                                "updated_at",
+                                "user_notes_count"))
                         .ownedBy(List.of("id"), List.of("project_id")),
                 IntegrationTable.child(
                                 "gitlab.issue_assignee",
                                 nativeRole(byName, "gitlab.issue_assignee", "user_id"),
                                 IntegrationTable.internal("issue_id"))
                         .ownedBy(List.of("issue_id", "user_id"), List.of("issue_id")),
-                // Only the two related issue keys are stored.
-                IntegrationTable.child(
-                                "gitlab.issue_blocking",
-                                IntegrationTable.internal("blocked_issue_id", "blocking_issue_id"))
-                        .ownedBy(
-                                List.of("blocked_issue_id", "blocking_issue_id"),
-                                List.of("blocked_issue_id", "blocking_issue_id")),
                 // Only the issue and label keys are stored.
                 IntegrationTable.child("gitlab.issue_label", IntegrationTable.internal("issue_id", "label_id"))
                         .ownedBy(List.of("issue_id", "label_id"), List.of("issue_id", "label_id")),
@@ -446,11 +438,6 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "updated_at",
                                         "last_sync_at"))
                         .ownedBy(List.of("id"), List.of("project_id", "group_id")),
-                // The closure links two items, independently of who closed them.
-                IntegrationTable.child(
-                                "gitlab.merge_request_closing_issue",
-                                IntegrationTable.internal("merge_request_id", "issue_id"))
-                        .ownedBy(List.of("merge_request_id", "issue_id"), List.of("merge_request_id", "issue_id")),
                 // Only the change and commit keys are stored. Commit authors are handled on the commit.
                 IntegrationTable.child(
                                 "gitlab.merge_request_commit",

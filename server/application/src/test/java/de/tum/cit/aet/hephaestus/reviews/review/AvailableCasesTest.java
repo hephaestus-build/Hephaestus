@@ -66,6 +66,7 @@ class AvailableCasesTest extends BaseUnitTest {
                 DocumentEvents.DOCUMENT.value(),
                 22L,
                 List.of(),
+                Set.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -73,7 +74,7 @@ class AvailableCasesTest extends BaseUnitTest {
                 Set.of(),
                 List.of());
         var saved = new CaseAccess.Capture(
-                UUID.randomUUID(), 7, 9, 42, "version", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), "digest", deps);
+                UUID.randomUUID(), 7, 9, 42, "version", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), deps);
         return new CaseRows.Listed(saved.id(), saved.capturedAt(), new SavedCaseRepository.Details(null, null), saved);
     }
 }

@@ -46,6 +46,20 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                 .add(ItemEvidence.identity(reader, root, visibility))
                 .hex();
         var index = store.index();
+        var authority = new CanonicalDigest()
+                .add("files")
+                .add(ItemEvidence.authority(read))
+                .hex();
+        if (read.saved()) {
+            var held = index.reads(workspace, authority).stream()
+                    .filter(row -> identity.equals(row.required("address").asString()))
+                    .toList();
+            if (held.size() != 1) return new Listing(List.of(), Optional.of(Gap.UNAVAILABLE));
+            var stored = UUID.fromString(held.getFirst().required("object").asString());
+            var saved = EvidenceService.JSON.readValue(store.open(workspace, identity, stored), Listing.class);
+            if (!reader.visibility(root).equals(Optional.of(visibility))) throw new SecurityException();
+            return saved;
+        }
         var known = index.version(workspace, identity);
         UUID id;
         Listing listing;
@@ -119,12 +133,9 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         index.recordRead(
                 workspace,
                 id,
-                read.owner().name(),
+                read.referenceKind(),
                 read.cause(),
-                new CanonicalDigest()
-                        .add("files")
-                        .add(ItemEvidence.authority(read))
-                        .hex(),
+                authority,
                 address,
                 workOwner ? reader.connectionId() : null);
         return listing;
@@ -149,13 +160,16 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                     && !requested.member().orElseThrow().equals(file.path())) continue;
             var address = file.address(root);
             if (read.reader().visibility(address).isEmpty()) return gap(Gap.REFUSED);
-            if (!file.path().toLowerCase(Locale.ROOT).contains(text)) {
+            boolean pathMatches = file.path().toLowerCase(Locale.ROOT).contains(text);
+            if (read.saving() || !pathMatches) {
                 var answer = work.open(read, new Reference(address, file.object()));
                 if (answer instanceof Unread missing) return gap(missing.reason());
-                if (((Opened) answer)
-                        .content().parts().stream()
-                                .noneMatch(part ->
-                                        part.content().toLowerCase(Locale.ROOT).contains(text))) continue;
+                if (!pathMatches
+                        && ((Opened) answer)
+                                .content().parts().stream()
+                                        .noneMatch(part -> part.content()
+                                                .toLowerCase(Locale.ROOT)
+                                                .contains(text))) continue;
             }
             matches.add(address);
         }

@@ -131,7 +131,6 @@ public class DeletedIssues {
     private void eraseOne(Issue issue, EventContext context) {
         // The listeners read the issue as it was, so it goes after them.
         events.publishEvent(new ScmDomainEvent.IssueDeleted(issue.getId(), context));
-        issues.deleteClosingLinks(issue.getId());
         issues.delete(issue);
     }
 }

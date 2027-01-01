@@ -48,7 +48,7 @@ public class CalibrationTrials {
         if (replay.isPresent()) return replay.orElseThrow();
         var selection = planner.select(capture, List.of(trial.practice())).getFirst();
         return comparisons.recordTrial(
-                ws, selection, trial.key(), trial.digest(), capture, material, trial.experiment());
+                ws, selection, trial.key(), trial.digest(), capture, material.orElseThrow(), trial.experiment());
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

@@ -184,7 +184,8 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
             // The number may have changed hands during the network reads. Hold the original until all effects commit.
             if (mergeRequestProcessor.storedVersion(project, iid, nativeId).isEmpty()) return;
             if (closing != null) {
-                mergeRequestProcessor.replaceClosingIssues(project, iid, closing, stored.version(), stored.context());
+                mergeRequestProcessor.replaceClosingIssues(
+                        stored.context().workspaceId(), project, iid, closing, stored.version(), stored.context());
             }
             if (threads != null) discussionSyncService.applyThreadResolutions(project, iid, threads);
             if (merge) {

@@ -71,7 +71,7 @@ public class GitCommits {
     static Member member(CommitDetails commit, PersonIdentity author, Set<PersonIdentity> writers) {
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "sha", commit.sha());
-        Member.field(fields, "message", commit.rawMessage());
+        Member.field(fields, "message", CommitMessages.withoutTrailerAddresses(commit.rawMessage()));
         Member.field(fields, "parentCount", commit.parentShas().size());
         Member.field(fields, "authoredAt", commit.authoredAt());
         int index = 0;
