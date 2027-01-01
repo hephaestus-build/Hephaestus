@@ -182,7 +182,10 @@ The checks, the unique indexes and the keys between the tables of Connections ar
   It can handle the `Event` there or leave it for the queue.
 - **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.
 - **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection. When an account installs our GitHub App, Connection asks Workspaces for the workspace of the account (`AccountWorkspaces`). It then starts the connection, and gives the first repositories to Work through Connected Repositories. One transaction holds all of this. Workspaces asks back through `ConnectedProvider`: which provider a workspace uses, and which connections a member can link an account to. No answer contains a credential. When an admin resumes a workspace, Work receives `WorkspaceResumedEvent` and requests a sync if the workspace is active and in scope.
-- **Figma.** A workspace does not connect to Figma. [ADR 0185](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) gives the reasons.
+- **Figma.** An admin connects a Figma account and selects files or folders for the workspace.
+  Work stores the file reference and version. It reads pages, frames, images and comments on demand.
+  A restricted file also requires a current confirmation for the member. Shared reviews cannot read it.
+  The [connection decision](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0207-figma-connects-to-a-workspace.md) separates this access from sign-in and plugin submissions.
 
 ## Next steps
 

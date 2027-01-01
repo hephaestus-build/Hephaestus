@@ -95,8 +95,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) AI processing is authorized for each purpose under the tightest rule.
 - [0182](0182-a-review-opens-on-the-exact-version-across-hosts.md) A review opens on the exact version across hosts.
 - [0184](0184-feedback-retention-deletes-a-lineage-when-its-newest-revision-expires.md) Feedback retention deletes a lineage when its newest revision expires.
-- [0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) Hephaestus reads a Figma version with the member's own grant, at the member's request.
-- [0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) Figma signs in, and a linked member's consent also grants the read.
 - [0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) One account identifies a person across workspaces.
 - [0189](0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md) PostgreSQL 19 is the release baseline, and the operator upgrades a bundled cluster.
 - [0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) A change is judged against the advisory snapshot that it pins, and a release against the newest advisories.
@@ -113,6 +111,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 
 - [0204](0204-each-code-import-belongs-to-one-connection.md) Each code import belongs to one connection.
 - [0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) Work shows the work and puts no number beside a person.
+- [0207](0207-figma-connects-to-a-workspace.md) Figma connects to a workspace.
 
 ### Not built yet
 
@@ -195,13 +194,13 @@ The header holds `**Status:**`, `**Date:**` and `**Authors:**`, then optional re
 
 An ADR records a decision. It is not a changelog. A bug fix after the fact goes in a changeset (`.changeset/*.md`).
 
-| Change | What to do |
-| --- | --- |
-| A name, a path or a link is stale, or the prose breaks the [writing standard](../contributor/simplified-technical-english.mdx) | **Correct** it in place. Add no update block. Git history records the change. Do not change what was decided. |
-| One rule or one consequence of the decision changed | **Update.** Append `## Update — YYYY-MM-DD: <what changed>` with the reason. Never rewrite the text above it. If another ADR made the change, add it to `**Amended by:**`. |
-| The Decision no longer holds as written, or the ADR would get its third update | **Supersede.** Write a new ADR that states what is true now. Cite each ADR that it replaces. List their rejected options under "Already priced and declined", with links. Set the status of each old ADR to `Superseded by NNNN`, and change nothing else in it. |
-| A new ADR makes a part of another ADR wrong | **Cut** the wrong sentences there, with their updates and amendments, and link the new ADR. Do not add an amendment on top. |
-| The decision no longer applies, and nothing replaces it | **Deprecate.** Set the status to `Deprecated` and append one update with the reason. |
+| Change                                                                                                                         | What to do                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A name, a path or a link is stale, or the prose breaks the [writing standard](../contributor/simplified-technical-english.mdx) | **Correct** it in place. Add no update block. Git history records the change. Do not change what was decided.                                                                                                                                                    |
+| One rule or one consequence of the decision changed                                                                            | **Update.** Append `## Update — YYYY-MM-DD: <what changed>` with the reason. Never rewrite the text above it. If another ADR made the change, add it to `**Amended by:**`.                                                                                       |
+| The Decision no longer holds as written, or the ADR would get its third update                                                 | **Supersede.** Write a new ADR that states what is true now. Cite each ADR that it replaces. List their rejected options under "Already priced and declined", with links. Set the status of each old ADR to `Superseded by NNNN`, and change nothing else in it. |
+| A new ADR makes a part of another ADR wrong                                                                                    | **Cut** the wrong sentences there, with their updates and amendments, and link the new ADR. Do not add an amendment on top.                                                                                                                                      |
+| The decision no longer applies, and nothing replaces it                                                                        | **Deprecate.** Set the status to `Deprecated` and append one update with the reason.                                                                                                                                                                             |
 
 A new ADR can change an old decision.
 It then says what changed and why, and it cites a source for the new reason.

@@ -1,6 +1,6 @@
 # ADR 0185: Hephaestus reads a Figma version with the member's own grant, at the member's request
 
-**Status:** Accepted
+**Status:** Superseded by [0207](0207-figma-connects-to-a-workspace.md)
 **Date:** 2026-12-15
 **Authors:** Felix T.J. Dietrich
 
