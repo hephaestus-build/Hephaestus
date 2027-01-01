@@ -165,6 +165,18 @@ export const UnknownTypeFromTheOtherEnd = meta.story({
 	},
 });
 
+/** The same type with a person at its other end is not linked work. People lists it. */
+export const UnknownTypeWithAPerson = meta.story({
+	args: {
+		relations: github.relations
+			.filter(({ type }) => type === "author_of" || type === "assigned_to")
+			.map((relation) => ({ ...relation, type: "github.subscribed_to" })),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("list")).toBeNull();
+	},
+});
+
 /** A read can return relations of the work nearby. Only a relation with one end here is a row. */
 export const OnlyThisWork = meta.story({
 	args: {

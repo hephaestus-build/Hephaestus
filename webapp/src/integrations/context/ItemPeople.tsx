@@ -3,7 +3,15 @@ import type { ItemPartsGap } from "@/api/types.gen";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { NOTICE_TRAITS } from "@/domain/items/ladder";
 import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
-import { missingText, sameEnd, statedIn, type ContextRelation, type WordsFor } from "./context";
+import {
+	missingText,
+	ownName,
+	sameEnd,
+	statedIn,
+	type ContextEnd,
+	type ContextRelation,
+	type WordsFor,
+} from "./context";
 import { fieldLabel, relationWords } from "./relation-defs";
 
 export interface ItemPeopleProps {
@@ -22,15 +30,21 @@ export interface ItemPeopleProps {
  * A team is one entry: the tool asks its members, and the list does not name them.
  */
 export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeopleProps) {
-	const roles = new Map<string, { relation: ContextRelation; other: ContextRelation["to"] }[]>();
+	const roles = new Map<
+		string,
+		{ relation: ContextRelation; other: ContextEnd; note?: string }[]
+	>();
 	for (const relation of relations) {
 		const outgoing = sameEnd(relation.from, here);
-		const named = relationWords(relation.type, statedIn(relation, here, wordsFor));
-		const role = outgoing ? named.from : named.to;
-		if (named.group !== "people" || role === undefined || outgoing === sameEnd(relation.to, here)) {
+		const other = outgoing ? relation.to : relation.from;
+		const named = relationWords(relation.type, other, statedIn(relation, here, wordsFor));
+		if (named.group !== "people" || outgoing === sameEnd(relation.to, here)) {
 			continue;
 		}
-		const entry = { relation, other: outgoing ? relation.to : relation.from };
+		// Nobody knows the role of a type without words from its other end. The type keeps its name as a note.
+		const unnamed = !outgoing && named.to === undefined;
+		const role = outgoing ? named.from : (named.to ?? "Connected");
+		const entry = { relation, other, note: unnamed ? ownName(relation.type) : undefined };
 		roles.set(role, [...(roles.get(role) ?? []), entry]);
 	}
 	if (roles.size === 0 && missing === undefined) {
@@ -54,7 +68,7 @@ export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeoplePro
 							{Array.from(roles, ([role, entries]) => (
 								<div key={role} className="col-span-full grid grid-cols-subgrid gap-y-0.5">
 									<dt className="text-xs/5 text-muted-foreground">{role}</dt>
-									{entries.map(({ relation, other }, index) => (
+									{entries.map(({ relation, other, note }, index) => (
 										<dd
 											key={index}
 											className="col-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3 wrap-anywhere @sm/people:col-start-2"
@@ -84,6 +98,9 @@ export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeoplePro
 													{fieldLabel(name)}: <bdi className="text-foreground">{value}</bdi>
 												</span>
 											))}
+											{note !== undefined && (
+												<span className="text-xs text-muted-foreground">{note}</span>
+											)}
 										</dd>
 									))}
 								</div>

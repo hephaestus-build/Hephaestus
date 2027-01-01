@@ -1,6 +1,12 @@
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { capitalise } from "@/lib/text";
-import { ownName, type ContextWords, type RelationWords } from "./context";
+import {
+	isActor,
+	ownName,
+	type ContextEnd,
+	type ContextWords,
+	type RelationWords,
+} from "./context";
 
 /** The relation types that two tools or more have, each read from both of its ends. */
 const RELATION_DEFS = {
@@ -28,10 +34,12 @@ const RELATION_DEFS = {
 
 /**
  * A type that neither the tool nor the common list names keeps its own name, read from its start.
- * Nobody knows its words from the other end, so `to` is absent and the row says "Linked from".
+ * Nobody knows its words from the other end, so `to` is absent and the row says so.
+ * Nobody knows its group either: it is a relation with people when its other end is somebody.
  */
 export function relationWords(
 	type: string,
+	other: ContextEnd,
 	words?: ContextWords,
 ): Omit<RelationWords, "to"> & { to?: string } {
 	const common = definitionFor<RelationWords, undefined>(RELATION_DEFS, type, undefined);
@@ -41,7 +49,7 @@ export function relationWords(
 		undefined,
 	);
 	return {
-		group: native?.group ?? common?.group ?? "work",
+		group: native?.group ?? common?.group ?? (isActor(other) ? "people" : "work"),
 		from: native?.from ?? common?.from ?? capitalise(ownName(type)),
 		to: native?.to ?? common?.to,
 	};

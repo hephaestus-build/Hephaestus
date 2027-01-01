@@ -175,17 +175,19 @@ export const BetweenTwoReads = meta.story({
 	},
 });
 
-/** The list never says that it is complete. It says since when Hephaestus follows the work. */
-export const SeenSince = meta.story({
+/** The list never says that it is complete. It says since when Hephaestus has followed the work. */
+export const FollowedSince = meta.story({
 	args: { events: github.events.slice(0, 3), coverage: { followedSince: daysBefore(40) } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Seen since \d+ \w+ \d{4}\.$/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/^Hephaestus has followed this since \d+ \w+ \d{4}\.$/u),
+		).toBeVisible();
 		await expect(canvas.queryByText(/complete/iu)).toBeNull();
 	},
 });
 
-/** Hephaestus did not see the work for a time. The list names the gap, and a gap that is still open. */
-export const SeenSinceWithGaps = meta.story({
+/** Hephaestus did not follow the work for a time. The list names the gap, and a gap that is still open. */
+export const FollowedSinceWithGaps = meta.story({
 	args: {
 		events: github.events.slice(0, 3),
 		coverage: {
@@ -195,13 +197,15 @@ export const SeenSinceWithGaps = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^Seen since .+\. Not seen from .+ to .+\. Not seen after .+\.$/u),
+			canvas.getByText(
+				/^Hephaestus has followed this since .+\. Hephaestus did not follow this from .+ to .+\. Hephaestus stopped following this on .+\.$/u,
+			),
 		).toBeVisible();
 	},
 });
 
 /** Hephaestus lost the connection for some hours of one day. The sentence names the day once. */
-export const SeenSinceWithAShortGap = meta.story({
+export const FollowedSinceWithAShortGap = meta.story({
 	args: {
 		events: github.events.slice(0, 3),
 		coverage: {
@@ -211,7 +215,9 @@ export const SeenSinceWithAShortGap = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^Seen since .+\. Not seen for a time on [^.]+\.$/u),
+			canvas.getByText(
+				/^Hephaestus has followed this since .+\. Hephaestus did not follow this for a time on [^.]+\.$/u,
+			),
 		).toBeVisible();
 	},
 });
@@ -251,10 +257,10 @@ export const NotAvailable = meta.story({
 });
 
 /** Hephaestus follows the work and has no event of it yet. The sentence stands alone. */
-export const SeenSinceAndNothingYet = meta.story({
+export const FollowedSinceAndNothingYet = meta.story({
 	args: { events: [], coverage: { followedSince: daysBefore(3) } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Seen since .+\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/^Hephaestus has followed this since .+\.$/u)).toBeVisible();
 		await expect(canvas.queryByRole("list")).toBeNull();
 	},
 });

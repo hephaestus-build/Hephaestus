@@ -99,6 +99,29 @@ export const PersonNotAvailable = meta.story({
 	},
 });
 
+/**
+ * A type that this build does not know, with a person at its other end, is a relation with people.
+ * From its start the type gives the role. From its other end nobody knows the role.
+ */
+export const UnknownType = meta.story({
+	args: {
+		relations: [
+			...github.relations
+				.filter(({ type, fields }) => type === "requested_from" && fields.state === "Approved")
+				.map((relation) => ({ ...relation, fields: {}, type: "github.suggested_reviewer" })),
+			...github.relations
+				.filter(({ type }) => type === "author_of")
+				.map((relation) => ({ ...relation, type: "github.subscribed_to" })),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(rolesOf(canvas)).toEqual([
+			expect.stringMatching(/^Suggested reviewer: .*Dune Lark/u),
+			expect.stringMatching(/^Connected: .*Moss Pier.*subscribed to$/u),
+		]);
+	},
+});
+
 /** A renamed account says so once, beside its name. */
 export const RenamedAccount = meta.story({
 	args: {

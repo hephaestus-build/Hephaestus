@@ -12,7 +12,7 @@ import {
 type Origin = "PROVIDER" | "TEXT";
 
 /** One end of a relation, and what an event is about: an item, a part inside it, or an actor. */
-interface ContextEnd {
+export interface ContextEnd {
 	reference: ProviderReference;
 	/** The part inside the item, by the type and the key that the tool gives it. */
 	part?: { type: string; key: string };
@@ -49,10 +49,10 @@ export interface ContextEvent {
 	changes: readonly EventChange[];
 }
 
-/** How far the copy of Hephaestus reaches. It never says that a history is complete. */
+/** Since when Hephaestus follows a piece of work. It never says that a history is complete. */
 export interface Coverage {
 	followedSince: Date;
-	/** The times in which Hephaestus was not connected. An open gap has no end. */
+	/** The times in which Hephaestus did not follow it. An open gap has no end. */
 	gaps?: readonly { from: Date; until?: Date }[];
 }
 
@@ -125,6 +125,14 @@ export function wordsOf(end: ContextEnd, wordsFor?: WordsFor) {
  */
 export function statedIn(relation: ContextRelation, here: Visible, wordsFor?: WordsFor) {
 	return wordsOf(relation.from, wordsFor) ?? wordsFor?.(here.origin.provider);
+}
+
+// A reference has no other sign that it is somebody and not a piece of work.
+const ACTOR_KINDS = new Set(["person", "account", "team"]);
+
+/** A person, an account or a team that the reader can see. */
+export function isActor(end: ContextEnd) {
+	return isVisibleReference(end.reference) && ACTOR_KINDS.has(end.reference.kind);
 }
 
 /** The words of a type that nobody named: its key without the tool. */

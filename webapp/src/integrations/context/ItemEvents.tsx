@@ -63,9 +63,11 @@ function moment(when: Date) {
 /** A gap within one day names the day once. */
 function gapText(from: string, until?: string) {
 	if (until === undefined) {
-		return `Not seen after ${from}.`;
+		return `Hephaestus stopped following this on ${from}.`;
 	}
-	return from === until ? `Not seen for a time on ${from}.` : `Not seen from ${from} to ${until}.`;
+	return from === until
+		? `Hephaestus did not follow this for a time on ${from}.`
+		: `Hephaestus did not follow this from ${from} to ${until}.`;
 }
 
 function leftOut(reason: string) {
@@ -94,7 +96,7 @@ function Change({ old, next }: { old?: ChangeSide; next?: ChangeSide }) {
 
 /**
  * What happened to a piece of work, or to the work that a filter selects.
- * The list never says that it is complete: it says since when Hephaestus follows the work.
+ * The list never says that it is complete: it says since when Hephaestus has followed the work.
  */
 export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEventsProps) {
 	const now = useNow();
@@ -175,7 +177,7 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 			{coverage !== undefined && (
 				<p className="text-muted-foreground">
 					{[
-						`Seen since ${formatDate(coverage.followedSince)}.`,
+						`Hephaestus has followed this since ${formatDate(coverage.followedSince)}.`,
 						...(coverage.gaps ?? []).map(({ from, until }) =>
 							gapText(formatDate(from), until === undefined ? undefined : formatDate(until)),
 						),

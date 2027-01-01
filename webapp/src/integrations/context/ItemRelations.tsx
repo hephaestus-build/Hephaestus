@@ -33,7 +33,7 @@ export function ItemRelations({ here, relations, wordsFor, missing }: ItemRelati
 		const outgoing = sameEnd(relation.from, here);
 		const other = outgoing ? relation.to : relation.from;
 		const words = statedIn(relation, here, wordsFor);
-		const named = relationWords(relation.type, words);
+		const named = relationWords(relation.type, other, words);
 		// Exactly one end is this work.
 		if (named.group === "people" || outgoing === sameEnd(relation.to, here)) {
 			return [];
