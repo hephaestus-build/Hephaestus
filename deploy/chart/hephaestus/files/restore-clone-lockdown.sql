@@ -1,4 +1,5 @@
 BEGIN;
+SET LOCAL row_security = off;
 
 -- The work stops too: no review starts and no model is called.
 DO $$
@@ -15,15 +16,12 @@ END
 $$;
 
 DO $$
-DECLARE
-    silent BOOLEAN;
 BEGIN
-    INSERT INTO silent_mode (id, engaged, reason, changed_at)
-    VALUES (1, TRUE, 'Restore clone: pre-boot safety lock', now())
-    ON CONFLICT (id) DO UPDATE SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
-        changed_by_account_id = NULL, revision = gen_random_uuid()
-    RETURNING engaged INTO silent;
-    IF silent IS NOT TRUE THEN
+    PERFORM silence_organizations('Restore clone: pre-boot safety lock', clock_timestamp(), NULL, TRUE);
+    IF EXISTS (
+        SELECT FROM organization o LEFT JOIN silent_mode s ON s.organization_id = o.id
+        WHERE s.engaged IS DISTINCT FROM TRUE
+    ) THEN
         RAISE EXCEPTION 'restore clone lockdown did not turn on silent mode';
     END IF;
 END
