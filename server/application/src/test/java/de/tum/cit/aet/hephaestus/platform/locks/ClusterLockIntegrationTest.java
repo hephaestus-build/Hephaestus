@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.platform.locks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -75,8 +77,8 @@ class ClusterLockIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(locks.call(name, Duration.ZERO, () -> "ran")).isEmpty();
         dying.abort(Runnable::run);
-        // The pool counts the connection as used until it is closed.
-        dying.close();
+        // The pool counts the connection as used until it is closed, also when it then finds the connection dead.
+        assertThatThrownBy(dying::close).isInstanceOf(SQLException.class);
         assertThat(locks.call(name, Duration.ofSeconds(5), () -> "ran")).contains("ran");
     }
 
