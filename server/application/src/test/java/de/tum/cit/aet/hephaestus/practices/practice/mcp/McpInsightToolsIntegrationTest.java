@@ -222,7 +222,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         jdbc.sql("""
             INSERT INTO text_source(id,workspace_id,feedback_id,check_id,problem_id,person_account_id,ordinal)
             SELECT gen_random_uuid(),workspace_id,:feedback,check_id,problem_id,:person,:position FROM finding
-            WHERE workspace_id=:ws AND check_id=:check AND seen
+            WHERE workspace_id=:ws AND check_id=:check AND problem_id IS NOT NULL
             """)
                 .param("ws", finding.getWorkspaceId())
                 .param("feedback", id)
@@ -585,7 +585,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 case LIST -> "{\"signal\":\"DISAGREE\"}";
                 default -> "{}";
             };
-            var refused = response(call(tool, args)).path("check");
+            var refused = response(call(tool, args)).path("result");
             assertThat(refused.path("isError").asBoolean()).as(tool).isTrue();
             assertThat(refused.path("content").path(0).path("text").asString())
                     .isEqualTo("Your role in this workspace does not allow this tool. Only a workspace admin or owner"
@@ -598,7 +598,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldListTheReviewOperationToolsWithClosedInputsForAReadGrant() {
         JsonNode tools = response("""
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-            """).path("check").path("tools");
+            """).path("result").path("tools");
         for (String name : List.of(QUEUE, TIMING, HEALTH)) {
             var tool = tools.valueStream()
                     .filter(candidate -> candidate.path("name").asString().equals(name))
@@ -670,12 +670,15 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void assertRefused(String name, String arguments) {
-        assertThat(response(call(name, arguments)).path("check").path("isError").asBoolean())
+        assertThat(response(call(name, arguments))
+                        .path("result")
+                        .path("isError")
+                        .asBoolean())
                 .isTrue();
     }
 
     private JsonNode check(String name, String arguments) {
-        JsonNode check = response(call(name, arguments)).path("check");
+        JsonNode check = response(call(name, arguments)).path("result");
         assertThat(check.path("isError").asBoolean(true)).isFalse();
         return check.path("structuredContent");
     }

@@ -287,7 +287,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         return JSON.readTree(Objects.requireNonNull(body))
-                .at("/check/tools")
+                .at("/result/tools")
                 .valueStream()
                 .map(tool -> tool.path("name").asString())
                 .toList();
@@ -425,9 +425,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                                 accountId))
                         .isOne()));
         assertThat(atReturn.toString()).doesNotContain(CLAIM, QUOTE, PATH, "NOT_MET");
-        assertThat(atReturn.at("/check/structuredContent").isObject()).isFalse();
-        assertThat(atReturn.at("/check/isError").asBoolean()).isTrue();
-        assertThat(atReturn.at("/check/content/0/text").asString()).contains("Your role in this workspace");
+        assertThat(atReturn.at("/result/structuredContent").isObject()).isFalse();
+        assertThat(atReturn.at("/result/isError").asBoolean()).isTrue();
+        assertThat(atReturn.at("/result/content/0/text").asString()).contains("Your role in this workspace");
         assertThat(refused.count()).isEqualTo(before + 1);
         assertThat(answer(
                         flow.callTool(writeToken, workspace.getWorkspaceSlug(), trialRequest(tool, UUID.randomUUID()))))
@@ -439,7 +439,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {TRY, GET})
     void shouldReturnTheFindingWhenTheGrantScopeAndRoleStillHold(String tool) {
-        var check = answer(trialCall(tool, () -> {})).at("/check/structuredContent");
+        var check = answer(trialCall(tool, () -> {})).at("/result/structuredContent");
         assertThat(check.at("/summary").asString()).isEqualTo("Summary");
         assertThat(check.at("/explanation").asString()).isEqualTo("Explanation");
         assertThat(check.at("/problems/0/claim").asString()).isEqualTo(CLAIM);
@@ -463,7 +463,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         String again = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
                 .accessToken();
         assertThat(answer(flow.callTool(again, workspace.getWorkspaceSlug(), request))
-                        .at("/check/structuredContent/proposals")
+                        .at("/result/structuredContent/proposals")
                         .isArray())
                 .isTrue();
     }
@@ -476,7 +476,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .accessToken();
 
         assertThat(answer(getCall(writeToken, trial, step))
-                        .at("/check/structuredContent/phase")
+                        .at("/result/structuredContent/phase")
                         .asString())
                 .isEqualTo(QUOTE);
         getCall(readToken, trial, step)
@@ -503,7 +503,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         proxy.addAdvice(0, endsTheRole);
         try {
             var refused = answer(getCall(writeToken, trial, step));
-            assertThat(refused.at("/check/content/0/text").asString()).contains("Your role in this workspace");
+            assertThat(refused.at("/result/content/0/text").asString()).contains("Your role in this workspace");
             assertThat(refused.toString()).doesNotContain(QUOTE);
         } finally {
             proxy.removeAdvice(endsTheRole);
@@ -518,7 +518,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         var refused = answer(getCall(writeToken, trial, storeCall(trial)));
 
-        assertThat(refused.at("/check/isError").asBoolean()).isTrue();
+        assertThat(refused.at("/result/isError").asBoolean()).isTrue();
         assertThat(refused.toString()).doesNotContain(QUOTE);
     }
 
@@ -2156,7 +2156,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-        return JSON.readTree(Objects.requireNonNull(body)).path("check");
+        return JSON.readTree(Objects.requireNonNull(body)).path("result");
     }
 
     private static JsonNode structured(JsonNode check) {
