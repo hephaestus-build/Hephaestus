@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.time.Clock;
@@ -16,8 +15,8 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
         implements EvidenceCoverage.StoredAnswers {
     private static final String RECEIPT = "receipt";
 
-    private String identity(String id) {
-        return new CanonicalDigest().add(RECEIPT).add(work.binding()).add(id).hex();
+    private String identity(JsonNode query, String id) {
+        return PartReceipt.question(work, query).add(RECEIPT).add(id).hex();
     }
 
     private SharedParts receipts() {
@@ -29,7 +28,7 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
     JsonNode keep(UUID review, JsonNode query, WorkTools.Answer answer) {
         var result = (ObjectNode) answer.result();
         var response = PartReceipt.answer(work, query, result);
-        var key = identity(EvidenceQuery.text(response.path("receipt"), "id"));
+        var key = identity(query, EvidenceQuery.text(response.path("receipt"), "id"));
         var shape = result.deepCopy();
         var accounts = new ArrayList<String>();
         var dependencies = work.snapshot().dependencies();
@@ -54,6 +53,7 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
         var proof = new Proof(shape, answer.source().value(), part, accounts);
         var store = receipts();
         var text = EvidenceService.JSON.writeValueAsString(proof);
+        if (part.isPresent() && !restore(query, proof).result().equals(response)) return unavailable(query);
         var row = store.keep(workspace, key, text, true, dependencies, people, () -> true);
         if (!text.equals(store.decrypt(workspace, key, row))) return unavailable(query);
         index.recordRead(
@@ -83,7 +83,7 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
 
     @Override
     public WorkTools.Answer get(JsonNode query, String id) {
-        var key = identity(id);
+        var key = identity(query, id);
         var object = index.version(workspace, key);
         if (object.isEmpty()) {
             // The one answer permitted without a store contains neither observations nor a completeness claim.
@@ -93,11 +93,13 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
         }
         var text = receipts().open(workspace, key, object.orElseThrow());
         var proof = EvidenceService.JSON.readValue(text, Proof.class);
-        var result = proof.result();
-        var source = new SourceKind(proof.source());
         if (proof.part().isEmpty())
-            return new WorkTools.Answer(PartReceipt.answer(work, query, result), List.of(), source, object);
+            return new WorkTools.Answer(
+                    PartReceipt.answer(work, query, proof.result()), List.of(), new SourceKind(proof.source()), object);
+        return restore(query, proof);
+    }
 
+    private WorkTools.Answer restore(JsonNode query, Proof proof) {
         var row = original(proof.part().orElseThrow()).orElseThrow(EvidenceQuery::invalid);
         var metadata = row.metadata();
         if (metadata == null) throw EvidenceQuery.invalid();
@@ -106,12 +108,13 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
         var body = EvidenceService.JSON.readValue(bytes, ItemEvidence.Body.class);
         var accounts = proof.accounts().iterator();
         var page = WorkTools.page(
-                result,
+                proof.result().deepCopy(),
                 body.content(),
                 body.image(),
                 body.gap(),
                 Integer.parseInt(query.path("cursor").asString("0")),
                 _ -> Optional.of(accounts.next()).filter(value -> !value.isEmpty()));
-        return new WorkTools.Answer(PartReceipt.answer(work, query, page), body.writers(), source, proof.part());
+        return new WorkTools.Answer(
+                PartReceipt.answer(work, query, page), body.writers(), new SourceKind(proof.source()), proof.part());
     }
 }

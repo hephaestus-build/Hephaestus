@@ -239,8 +239,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var query = PartReceipt.query(operation, input);
         return use(access, reviewId, runId, pin, work -> {
             var receipts = new StoredReceipts(access.workspaceId(), work, index, storage(), clock);
-            var answer = read(access, access.evidenceOwner(reviewId), work, query);
             try {
+                var answer = read(access, access.evidenceOwner(reviewId), work, query);
                 return receipts.keep(reviewId, query, answer);
             } catch (IllegalStateException | SecurityException unavailable) {
                 return receipts.unavailable(query);
