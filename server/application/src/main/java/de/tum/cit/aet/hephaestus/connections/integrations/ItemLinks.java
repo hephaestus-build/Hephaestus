@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import java.net.URI;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 
 /** One authorized reader and origin per connection. Never follow a redirect or fetch a supplied URL. */
+@NamedInterface(name = "integrations", propagate = false)
 public record ItemLinks(URI origin, ItemContent.Links links, ItemReads<ItemContent, ItemContent, ?> reads) {
     private boolean matches(URI url) {
         return url.getHost() != null

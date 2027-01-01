@@ -157,11 +157,11 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                     VALUES (?,?,?,?,'being said','{}','NEVER',?)
                     """, item, workspace, person, "news-" + person, mentor);
-            owner.update(
-                    "INSERT INTO person_quiet(workspace_id,account_id,quiet_until)"
-                            + " VALUES (?,?,now() + interval '1 day')",
-                    workspace,
-                    person);
+            owner.update("""
+                WITH m AS (INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered)
+                    VALUES(gen_random_uuid(),?,'session','quiet',now()+interval '1 day',false) RETURNING id,workspace_id)
+                INSERT INTO person_quiet(workspace_id,account_id,moment_id) SELECT workspace_id,?,id FROM m
+                """, workspace, person);
             owner.update(
                     "INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
             owner.update(

@@ -1,0 +1,65 @@
+package de.tum.cit.aet.hephaestus.connections.integrations;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
+
+/** Resolved references. Evidence, audience and consent belong to the decision. */
+@NamedInterface(name = "integrations", propagate = false)
+public sealed interface ActionInput {
+    Address address();
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Address(String item, Optional<String> thread) implements ActionHandler.Target {
+        public Address {
+            if (item.isBlank() || thread.filter(String::isBlank).isPresent())
+                throw new IllegalArgumentException("Invalid action address");
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Comment(Address address, Optional<String> place, String text) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Reply(Address address, String text) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record React(Address address, Location message, String emoji) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Edit(Address address, String originalKey, Location message, String text) implements ActionInput {}
+    /** Resolve removal with the binding of the original delivery, including a reaction. */
+    @NamedInterface(name = "integrations", propagate = false)
+    record Remove(Address address, String originalKey) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Resolve(Address address) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Reopen(Address address) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record DirectMessage(Address address, String subject, String text) implements ActionInput {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Announce(Address address, UUID review) implements ActionInput {}
+
+    default void validate() {
+        Objects.requireNonNull(address());
+        boolean invalid = switch (this) {
+            case Comment c ->
+                c.text().isBlank() || c.place().filter(String::isBlank).isPresent();
+            case Reply r -> r.text().isBlank() || r.address().thread().isEmpty();
+            case React r -> r.emoji().isBlank() || r.message() == null;
+            case Edit e -> e.text().isBlank() || e.originalKey().isBlank() || e.message() == null;
+            case Remove r -> r.originalKey().isBlank();
+            case Resolve r -> r.address().thread().isEmpty();
+            case Reopen r -> r.address().thread().isEmpty();
+            case DirectMessage d -> d.subject().isBlank() || d.text().isBlank();
+            case Announce a -> a.review() == null;
+        };
+        if (invalid) throw new IllegalArgumentException("Incomplete action input");
+    }
+}

@@ -54,7 +54,7 @@ public final class Requests {
     public record Principal(
             long workspace, long connection, long server, String integration, String team, String account) {}
 
-    @NamedInterface(name = "integrations", propagate = false)
+    @NamedInterface(name = "spi", propagate = false)
     public interface Transport {
         Principal principal();
 

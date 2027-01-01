@@ -210,9 +210,9 @@ public class ItemPlans {
         if (until == null) {
             quietRows.end(workspaceId, person);
         } else if (row == null) {
-            quietRows.save(new PersonQuiet(workspaceId, person, until));
+            quietRows.save(new PersonQuiet(workspaceId, person, id, until));
         } else {
-            row.until(until);
+            row.until(id, until);
         }
         String name = People.person(person);
         tellItemsOf(
@@ -233,7 +233,7 @@ public class ItemPlans {
         tellItemsOf(
                 over.workspaceId(),
                 over.person(),
-                "quiet-over:" + over.person() + ":" + over.until(),
+                "quiet-over:" + over.cause(),
                 null,
                 People.person(over.person()) + " wants quiet no longer");
         return true;
@@ -247,7 +247,7 @@ public class ItemPlans {
     }
 
     /** A quiet time whose day has come. */
-    public record Over(long workspaceId, long person, Instant until) {}
+    public record Over(long workspaceId, long person, Instant until, String cause) {}
 
     /** The workspaces where a quiet time is over. */
     List<Long> workspacesWithQuietOver(Instant now) {
@@ -259,7 +259,11 @@ public class ItemPlans {
     public List<Over> quietTimesOver(long workspaceId, Instant now) {
         locks.bind(workspaceId);
         return quietRows.over(workspaceId, now).stream()
-                .map(one -> new Over(one.workspaceId(), one.person(), one.getUntil()))
+                .map(one -> new Over(
+                        one.workspaceId(),
+                        one.person(),
+                        one.getUntil(),
+                        one.getMoment().getCause()))
                 .toList();
     }
 

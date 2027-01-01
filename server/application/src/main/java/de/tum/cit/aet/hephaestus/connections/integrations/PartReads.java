@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
+@NamedInterface(name = "integrations", propagate = false)
 public final class PartReads<A extends AccessParameters> implements ItemParts.Authorized {
     private final ItemReads<ItemContent, ItemContent, A> reads;
     private final ItemParts<A> source;

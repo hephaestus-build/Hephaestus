@@ -390,7 +390,7 @@ public class PracticesPersonDataCatalog
                                 "review_schedule",
                                 "review_schedule",
                                 "t.created_by_account_id=:account",
-                                "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,next_run_at",
+                                "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,moment_id",
                                 "id,workspace_id",
                                 "created_by_account_id=NULL"),
                         new FeedbackPersonDataStore(

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
@@ -79,7 +80,12 @@ public class IntegrationActions implements ActionAdapter {
                     || owner.connection() != cause.receiver().connectionId()
                     || cause.run().isPresent())
                 throw new IllegalArgumentException("Only a live decision of this connection can write");
-            if (decision.isBlank() || key.isBlank() || item.isBlank() || findings.isEmpty())
+            long work = Long.parseLong(item);
+            if (decision.isBlank()
+                    || key.isBlank()
+                    || work <= 0
+                    || !Long.toString(work).equals(item)
+                    || findings.isEmpty())
                 throw new IllegalArgumentException("A delivery needs a decision, an item and at least one part");
         }
 
@@ -107,22 +113,30 @@ public class IntegrationActions implements ActionAdapter {
                     source.owner(),
                     source.action(),
                     source.key(),
+                    source.item(),
+                    source.thread(),
                     new Performed(parts.stream().map(Part::location).toList()));
         }
     }
 
     public record Changed(Source source, Optional<Integration.State> current) {}
 
+    public record Offered(String name, Operation operation, String instructions, boolean reversible) {}
+
     /** The session receives only actions the administrator and the current authenticated server both allow. */
-    public List<String> available(ConnectionClient client) {
+    public List<Offered> available(ConnectionClient client) {
         var owner = client.principal();
         var provider = provider(owner);
         var supported = provider.supported(client);
         var enabled = permissions.enabled(owner);
         return provider.actions().stream()
                 .filter(act -> supported.contains(act.operation()) && enabled.contains(act.operation()))
-                .map(act -> act.binding().name())
-                .sorted()
+                .map(act -> new Offered(
+                        act.binding().name(),
+                        act.operation(),
+                        act.usage().instructions(),
+                        !act.undo().isEmpty()))
+                .sorted(java.util.Comparator.comparing(Offered::name))
                 .toList();
     }
 
@@ -149,7 +163,8 @@ public class IntegrationActions implements ActionAdapter {
                 provider(source.owner()).actions(),
                 key -> rows.confirmed(source.owner().workspace(), source.id(false, key))
                         .map(value -> mapper.readValue(value, Receipt.class))
-                        .filter(receipt -> receipt.source().item().equals(source.item()))
+                        .filter(receipt -> receipt.source().item().equals(source.item())
+                                && receipt.source().thread().equals(source.thread()))
                         .map(Receipt::recorded));
     }
 
@@ -166,18 +181,32 @@ public class IntegrationActions implements ActionAdapter {
     @Transactional
     public UUID enqueue(
             Source source,
-            Object target,
+            ActionInput input,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
-        return queue(source, target, account, recipient, expiresAt, false);
+        if (input instanceof ActionInput.DirectMessage dm
+                && (recipient == null
+                        || !recipient.subject().equals(dm.subject())
+                        || recipient.providerId() != source.owner().server()
+                        || !recipient.providerTeamId().equals(source.owner().team())))
+            throw new SecurityException("The private message belongs to another person");
+        return queue(source, map(source, input), account, recipient, expiresAt, false);
+    }
+
+    private ActionHandler.Target map(Source source, ActionInput input) {
+        requireAddress(source, input.address());
+        if (input instanceof ActionInput.Remove remove
+                ? !source.undo() || !source.key().equals(remove.originalKey())
+                : source.undo()) throw new SecurityException("Removal requires the original action key");
+        return dispatcher(source).declaration(source.action()).target(input, source.seen());
     }
 
     /** Both rows commit together. The withdrawal waits in the same lane even if the answering process exits. */
     @Transactional
     public void acknowledge(
             Source source,
-            Object reaction,
+            ActionInput.React input,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
@@ -186,13 +215,14 @@ public class IntegrationActions implements ActionAdapter {
                 || declaration.operation() != Operation.REACT
                 || declaration.undo().isEmpty())
             throw new IllegalArgumentException("Only a reaction that can be removed can acknowledge a question");
+        var reaction = map(source, input);
         queue(source, reaction, account, recipient, expiresAt, true);
         queue(source.withdrawal(), reaction, account, recipient, null, true);
     }
 
     private UUID queue(
             Source source,
-            Object target,
+            ActionHandler.Target target,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             @Nullable Instant expiresAt,
@@ -202,6 +232,7 @@ public class IntegrationActions implements ActionAdapter {
             throw new IllegalArgumentException("This action cannot be undone");
         if (!binding.input().isInstance(target))
             throw new IllegalArgumentException("Wrong input for " + source.action());
+        requireAddress(source, target);
         var request = ActionRequest.keyedByIdempotency(
                 KIND,
                 source.owner().workspace(),
@@ -222,6 +253,11 @@ public class IntegrationActions implements ActionAdapter {
         return KIND;
     }
 
+    private static void requireAddress(Source source, ActionHandler.Target target) {
+        if (!source.item().equals(target.item()) || !source.thread().equals(target.thread()))
+            throw new SecurityException("The action target does not match the authorized item and thread");
+    }
+
     private Payload payload(@Nullable Long workspace, JsonNode raw) {
         var payload = mapper.treeToValue(raw, Payload.class);
         if (!Objects.equals(workspace, payload.source().owner().workspace()))
@@ -234,7 +270,9 @@ public class IntegrationActions implements ActionAdapter {
         var payload = payload(workspaceId, raw);
         var source = payload.source();
         if (payload.acknowledgement() && !source.undo() && !authority(source).answering(source)) return false;
-        var operation = dispatcher(source).declaration(source.action()).operation();
+        var dispatcher = dispatcher(source);
+        action(payload, dispatcher);
+        var operation = dispatcher.declaration(source.action()).operation();
         return authority(source).hold(source) && permissions.permits(source.owner(), operation, source.undo());
     }
 
@@ -248,12 +286,14 @@ public class IntegrationActions implements ActionAdapter {
     private UnconfirmedAction<?> action(Payload payload, ActionDispatcher dispatcher) {
         var source = payload.source();
         var binding = dispatcher.declaration(source.action()).binding();
+        var target = mapper.treeToValue(payload.target(), binding.input());
+        requireAddress(source, target);
         return new UnconfirmedAction<>(
                 source.owner(),
                 source.action(),
                 source.key(),
                 DeliveryKeys.fromIdempotencyKey(KIND.keyPrefix(), source.owner().workspace(), source.id(false)),
-                mapper.treeToValue(payload.target(), binding.input()));
+                target);
     }
 
     private String receipt(Source source, Performed result) {
@@ -350,13 +390,29 @@ public class IntegrationActions implements ActionAdapter {
         return new CheckResult.Unprovable("unconfirmed");
     }
 
+    public record Settling(Source source) {}
+
+    public record Settled(Source source, ActionState state, ActionStopReason reason, Optional<String> nativeId) {}
+
+    private Optional<Source> decision(@Nullable Long workspace, UUID id) {
+        if (workspace == null) return Optional.empty();
+        return rows.integrationDecision(workspace, id)
+                .map(json -> mapper.readValue(json, Source.class))
+                .filter(source -> source.owner().workspace() == workspace);
+    }
+
     @Override
     public void holdOwner(ActionRef action) {
-        // The receipt belongs to the action row itself.
+        decision(action.workspaceId(), action.id()).ifPresent(source -> events.publishEvent(new Settling(source)));
     }
 
     @Override
     public void ended(ActionEnded ended) {
-        events.publishEvent(ended);
+        decision(ended.workspaceId(), ended.id()).ifPresent(source -> {
+            var nativeId = Optional.ofNullable(ended.readbackRef())
+                    .map(raw -> mapper.readValue(raw, Receipt.class))
+                    .map(receipt -> receipt.parts().getFirst().location().object());
+            events.publishEvent(new Settled(source, ended.state(), ended.reason(), nativeId));
+        });
     }
 }

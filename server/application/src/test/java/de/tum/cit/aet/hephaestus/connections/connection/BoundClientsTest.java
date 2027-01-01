@@ -1,0 +1,107 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Tag("unit")
+class BoundClientsTest {
+    private final ConnectionRepository rows = mock();
+    private final Transport transport = mock();
+    private final Receiver receiver = new Receiver(1, 2);
+    private final BoundClients clients;
+    private boolean inside;
+
+    BoundClientsTest() {
+        var manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenAnswer(call -> {
+            inside = true;
+            return new SimpleTransactionStatus();
+        });
+        doAnswer(call -> {
+                    inside = false;
+                    return null;
+                })
+                .when(manager)
+                .commit(any());
+        var locks = mock(WorkspaceLocks.class);
+        when(locks.holdActive(1)).thenReturn(true);
+        var row = mock(Connection.class);
+        when(row.getKind()).thenReturn(new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook"));
+        when(row.getState()).thenReturn(ConnectionState.ACTIVE);
+        when(row.getServerId()).thenReturn(3L);
+        when(row.getVersion()).thenReturn(7L);
+        when(row.getOrigin()).thenReturn(NotebookProvider.ORIGIN.toString());
+        when(row.getProviderAccountId()).thenReturn("book");
+        when(rows.findByIdAndWorkspaceId(2L, 1)).thenReturn(Optional.of(row));
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(7L));
+        var credentials = mock(CredentialReader.class);
+        Optional<CredentialBundle> token = Optional.of(new CredentialBundle.BearerToken("example", null));
+        when(credentials.credentialsOf(row)).thenAnswer(call -> {
+            assertThat(inside).isTrue();
+            return token;
+        });
+        ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
+        when(providers.stream()).thenAnswer(call -> Stream.of(new NotebookProvider(Map.of()).integration()));
+        ObjectProvider<ProviderTransport> transports = mock();
+        var endpoint = mock(ProviderTransport.class);
+        when(transports.stream()).thenAnswer(call -> Stream.of(endpoint));
+        when(endpoint.provider()).thenReturn("notebook");
+        when(transport.principal()).thenReturn(new Principal(1, 2, 3, "notebook", "book", "bot"));
+        when(endpoint.bind(receiver, 3, NotebookProvider.ORIGIN, "book", new ConnectionVersion(0, 0), Set.of(), token))
+                .thenAnswer(call -> {
+                    assertThat(inside).isFalse();
+                    return transport;
+                });
+        clients = new BoundClients(rows, credentials, locks, new TransactionTemplate(manager), transports, providers);
+    }
+
+    @Test
+    void refusesTheNextRequestAfterRevocation() {
+        when(transport.read(NotebookProvider.FIND, "first")).thenAnswer(call -> {
+            assertThat(inside).isFalse();
+            return Optional.empty();
+        });
+        var client = clients.open(receiver);
+        assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "second");
+    }
+
+    @Test
+    void refusesAChangedGrantOrAChangedPrincipal() {
+        var client = clients.open(receiver);
+        when(transport.principal()).thenReturn(new Principal(1, 2, 3, "notebook", "book", "elsewhere"));
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(8L));
+        assertThatThrownBy(() -> clients.open(receiver)).isInstanceOf(SecurityException.class);
+    }
+}

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -13,6 +14,11 @@ import java.util.UUID;
  */
 public record SessionWoken(
         UUID id, long workspaceId, @ContentFree String session) {
+    public static SessionWoken from(long workspace, String session, String cause) {
+        String delivery = workspace + "/" + session + "/" + cause;
+        return new SessionWoken(UUID.nameUUIDFromBytes(delivery.getBytes(StandardCharsets.UTF_8)), workspace, session);
+    }
+
     public SessionWoken(long workspaceId, String session) {
         this(UUID.randomUUID(), workspaceId, session);
     }

@@ -18,6 +18,7 @@ public interface ReviewScheduleRepository extends JpaRepository<ReviewSchedule, 
     boolean existsByWorkspaceIdAndKind(long workspaceId, String kind);
 
     @WorkspaceAgnostic("The scheduler reads due schedules across workspaces")
-    @Query("SELECT s FROM ReviewSchedule s WHERE s.enabled = TRUE AND s.nextRunAt <= :now ORDER BY s.nextRunAt, s.id")
+    @Query(
+            "SELECT s FROM ReviewSchedule s WHERE s.enabled = TRUE AND s.moment.dueAt <= :now ORDER BY s.moment.dueAt, s.id")
     List<ReviewSchedule> findDue(@Param("now") Instant now, Pageable pageable);
 }
