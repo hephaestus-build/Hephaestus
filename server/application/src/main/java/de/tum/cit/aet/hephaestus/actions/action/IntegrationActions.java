@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performe
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectMessagePermission;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
@@ -76,7 +76,7 @@ public class IntegrationActions implements ActionAdapter {
             String decision,
             @Nullable String item,
             Optional<String> thread,
-            Integration.@Nullable State seen,
+            @Nullable State seen,
             String action,
             String key,
             boolean undo,
@@ -89,7 +89,7 @@ public class IntegrationActions implements ActionAdapter {
                 String decision,
                 String item,
                 Optional<String> thread,
-                Integration.State seen,
+                State seen,
                 String action,
                 String key,
                 boolean undo,
@@ -126,7 +126,7 @@ public class IntegrationActions implements ActionAdapter {
             return Objects.requireNonNull(item);
         }
 
-        public Integration.State requireState() {
+        public State requireState() {
             return Objects.requireNonNull(seen);
         }
 
@@ -173,7 +173,7 @@ public class IntegrationActions implements ActionAdapter {
         }
     }
 
-    public record Changed(Source source, Optional<Integration.State> current) {}
+    public record Changed(Source source, Optional<State> current) {}
 
     public record Offered(String name, Operation operation, String instructions, boolean reversible) {}
 
@@ -208,7 +208,7 @@ public class IntegrationActions implements ActionAdapter {
         return providers.stream().anyMatch(p -> p.provider().equals(provider));
     }
 
-    public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
+    public Optional<State> current(ConnectionClient client, String item, Optional<String> thread) {
         return provider(client.principal()).current(client, item, thread);
     }
 
@@ -245,7 +245,7 @@ public class IntegrationActions implements ActionAdapter {
                 .filter(o -> o.source().key().equals(key));
     }
 
-    public List<Own> own(ConnectionClient client, String item, String editName, Integration.State seen) {
+    public List<Own> own(ConnectionClient client, String item, String editName, State seen) {
         var owner = client.principal();
         boolean reply = provider(owner).actions().stream()
                 .anyMatch(a ->
@@ -265,7 +265,7 @@ public class IntegrationActions implements ActionAdapter {
                 .toList();
     }
 
-    public Optional<String> preview(ConnectionClient client, Original original, Integration.State seen) {
+    public Optional<String> preview(ConnectionClient client, Original original, State seen) {
         var source = original.source();
         if (!client.principal().equals(source.owner()) || !source.authority().equals("session") || source.undo())
             return Optional.empty();
@@ -276,7 +276,7 @@ public class IntegrationActions implements ActionAdapter {
                 .flatMap(ignored -> liveText(client, original, seen));
     }
 
-    private Optional<String> liveText(ConnectionClient client, Original original, Integration.State seen) {
+    private Optional<String> liveText(ConnectionClient client, Original original, State seen) {
         var source = original.source();
         if (!source.requireState().version().equals(seen.version())
                 || !source.requireState().audience().equals(seen.audience())) return Optional.empty();
