@@ -13,14 +13,30 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class ConnectionReviewsTest {
@@ -28,14 +44,63 @@ class ConnectionReviewsTest {
     private final WorkspaceLocks workspaces = mock();
     private final MemberLocks members = mock();
     private final AuditLog audit = mock();
-    private final ConnectionReviews reviews = new ConnectionReviews(workspaces, members, rows, audit);
+    private final WorkspaceFeatures features = new WorkspaceFeatures();
+    private final WorkspaceRepository work = mock();
+    private final ConnectionReviews reviews =
+            new ConnectionReviews(workspaces, members, rows, audit, new WorkspaceSettingsService(work, mock()));
     private final Connection connection = spy(new Connection());
 
     ConnectionReviewsTest() {
         doReturn(ConnectionState.ACTIVE).when(connection).getState();
-        when(workspaces.holdActive(1)).thenReturn(true);
+        when(workspaces.lockActive(1)).thenReturn(Optional.of(mock()));
+        var workspace = mock(Workspace.class);
+        when(workspace.getFeatures()).thenReturn(features);
+        when(work.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
         when(rows.lockForSettings(1, 2)).thenReturn(Optional.of(connection));
         when(rows.findByIdAndWorkspaceId(2L, 1)).thenReturn(Optional.of(connection));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void eitherAnswerEnablesTheOpenedPullRequestTrigger(boolean comment) {
+        when(members.holdAdmin(1, 3)).thenReturn(true);
+        var queries = mock(WorkspaceQueries.class);
+        when(queries.findById(1))
+                .thenAnswer(call -> Optional.of(new WorkspaceQueries.ReviewWorkspace(
+                        mock(),
+                        true,
+                        new WorkspaceQueries.ReviewFeatures(
+                                features.getPracticesEnabled(),
+                                features.getPracticeReviewEventEnabled(),
+                                features.getPracticeReviewRequestEnabled(),
+                                features.getBoardReviewsEnabled()))));
+        var change = new PullRequestItemDescriptor();
+        var items = mock(ItemIndexService.class);
+        var triggers = new ReviewTriggers(queries, new ItemDescriptorRegistry(List.of(change)), items);
+        var event = new Observation.Observed(
+                new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH),
+                Optional.of("1"),
+                new Observation(
+                        Observation.Kind.OPENED,
+                        "11",
+                        "open",
+                        Optional.of("head"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Observation.Actor.PERSON,
+                        Optional.of("writer"),
+                        Optional.empty(),
+                        Observation.Address.SHARED));
+        assertThat(triggers.enabled(event, change.kind())).isFalse();
+        reviews.choose(1, 2, 3, comment);
+        assertThat(reviews.enabled(1, 2)).isEqualTo(comment);
+        assertThat(triggers.enabled(event, change.kind())).isTrue();
+        triggers.record(event, 11, change.kind());
+        verify(items).record(any(ItemEventInput.class));
+        reviews.choose(1, 2, 3, !comment);
+        assertThat(features.getPracticesEnabled()).isTrue();
+        assertThat(reviews.enabled(1, 2)).isEqualTo(!comment);
     }
 
     @Test

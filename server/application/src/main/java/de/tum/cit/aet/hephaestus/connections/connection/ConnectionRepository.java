@@ -354,7 +354,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     /** As {@link #lockGrant}, with a lock that writers of the connection's data take together. */
     @NativeQuery("""
-        SELECT id FROM connection
+        SELECT version FROM connection
         WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
           AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
         FOR SHARE

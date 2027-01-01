@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visibility;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
-import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -34,13 +32,11 @@ class PartReadsTest implements ItemReads.Grants {
     private int checks;
     private int revokeAt = Integer.MAX_VALUE;
     private final PartReads<Visibility> reads = new PartReads<>(
-            new NotebookProvider(
-                            Map.of(
-                                    "a",
-                                    new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
-                                    "b",
-                                    new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)),
-                            mock(NotebookTables.class))
+            new NotebookProvider(Map.of(
+                            "a",
+                            new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
+                            "b",
+                            new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)))
                     .integration(),
             this,
             "read");

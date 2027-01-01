@@ -46,7 +46,7 @@ public class ConnectionReviewsController {
     }
 
     @PutMapping
-    @Operation(summary = "Choose whether Hephaestus may comment on this connection")
+    @Operation(summary = "Turn on Reviews and choose whether Hephaestus may comment on this connection")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
     @RequiresRecentSignIn
     public ConnectionReviewsDTO setConnectionReviews(

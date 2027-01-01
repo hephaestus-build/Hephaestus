@@ -133,29 +133,4 @@ public final class EventRouter {
                             false)));
         return List.copyOf(result);
     }
-
-    /** Completion is a decision of Reviews. A webhook that reports our own review cannot make the same turn. */
-    public static List<Route> reviewed(Observed completion, Facts facts) {
-        if (!facts.readable() || facts.silent() || !facts.current()) return List.of();
-        var routes = new ArrayList<Route>();
-        if (completion.event().address() == Address.SHARED)
-            routes.add(new Route(
-                    completion,
-                    Destination.SHARED,
-                    Effect.TURN,
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.empty(),
-                    false));
-        if (facts.account().isPresent())
-            routes.add(new Route(
-                    completion,
-                    Destination.PERSONAL,
-                    Effect.TURN,
-                    facts.account(),
-                    Optional.empty(),
-                    Optional.empty(),
-                    false));
-        return List.copyOf(routes);
-    }
 }
