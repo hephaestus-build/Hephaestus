@@ -146,27 +146,37 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         boolean getRootRemoved();
     }
 
+    // A native ID may remain under a stale repository name. Follow this copy to its repository,
+    // through the pull request for a review, before matching a stored row.
+    String IMPORTS = """
+        FROM item i
+        JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+        LEFT JOIN item_connection h ON i.kind='github.pull_request_review' AND h.workspace_id=c.workspace_id
+            AND h.connection_id=c.connection_id AND h.item_id=c.parent_item_id
+        JOIN item root ON root.workspace_id=i.workspace_id AND root.server_id=i.server_id
+            AND root.id=coalesce(h.parent_item_id,c.parent_item_id,i.id)
+        JOIN\s""" + PLACES + """
+         place ON place.server_id=root.server_id AND place.kind=root.kind AND place.native_id=root.native_number
+        """;
+
+    String WORK_ROW = WORK + """
+         w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number
+            AND w.repository_id=place.id
+        """;
+
     String NODES = """
         SELECT i.id,i.workspace_id,i.kind,coalesce(w.id,place.id) AS row_id,i.source_tool AS tool,
             i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_server_id,
             holder.kind AS holder_kind,pr.id AS holder_row_id,holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
             c.parent_item_id AS parent_id,root.id AS root_id,place.id AS repository_id,root.removed_at IS NOT NULL AS root_removed
-        FROM item i
-        JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+        """ + IMPORTS + """
         LEFT JOIN active_connection active ON active.workspace_id=c.workspace_id
             AND active.connection_id=c.connection_id AND active.server_id=i.server_id
         LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
             AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
-        LEFT JOIN item_connection h ON h.workspace_id=c.workspace_id AND h.item_id=holder.id AND h.connection_id=c.connection_id
         LEFT JOIN github.pull_request pr ON pr.server_id=holder.server_id AND pr.native_id=holder.native_number
-        JOIN item root ON root.workspace_id=i.workspace_id AND root.server_id=i.server_id
-            AND root.id=coalesce(h.parent_item_id,c.parent_item_id,i.id)
-        JOIN\s""" + PLACES + """
-         place ON place.server_id=root.server_id AND place.kind=root.kind AND place.native_id=root.native_number
-        LEFT JOIN\s""" + WORK + """
-         w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number
-            AND w.repository_id=place.id
-        """;
+            AND pr.repository_id=place.id
+        LEFT JOIN\s""" + WORK_ROW;
 
     String SELECTED = " AND i.acting_connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)";
 
@@ -176,11 +186,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND w.id=ANY(CAST(:ids AS bigint[]))" + SELECTED)
     List<Node> ofWork(long workspaceId, Long[] ids);
 
-    String WORK_ITEMS = """
-            FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            JOIN\s""" + WORK + """
-             w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number
-            """;
+    String WORK_ITEMS = IMPORTS + " JOIN " + WORK_ROW;
 
     record ImportedItem(long workspaceId, long itemId) {}
 
