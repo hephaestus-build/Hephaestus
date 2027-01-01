@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { checkPracticeFiles } from "../../sdk/checkPracticeFiles.gen.js";
+import type { Options } from "../../sdk.gen";
+import { checkPracticeFiles } from "../../sdk/checkPracticeFiles.gen";
 import type {
 	CheckPracticeFilesData,
 	CheckPracticeFilesError,
 	CheckPracticeFilesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Check a practice folder without saving it

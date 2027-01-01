@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getProfile } from "../../sdk/getProfile.gen.js";
-import type { GetProfileData, GetProfileError, GetProfileResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getProfile } from "../../sdk/getProfile.gen";
+import type { GetProfileData, GetProfileError, GetProfileResponse } from "../../types.gen";
 
 export const getProfileQueryKey = (options?: Options<GetProfileData>) =>
 	createQueryKey("getProfile", options, false, ["Account"]);

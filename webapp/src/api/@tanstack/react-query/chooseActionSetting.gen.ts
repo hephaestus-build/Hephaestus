@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { chooseActionSetting } from "../../sdk/chooseActionSetting.gen.js";
+import type { Options } from "../../sdk.gen";
+import { chooseActionSetting } from "../../sdk/chooseActionSetting.gen";
 import type {
 	ChooseActionSettingData,
 	ChooseActionSettingError,
 	ChooseActionSettingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Switch an action on or off

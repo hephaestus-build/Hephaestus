@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updatePersonAccount } from "../../sdk/updatePersonAccount.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updatePersonAccount } from "../../sdk/updatePersonAccount.gen";
 import type {
 	UpdatePersonAccountData,
 	UpdatePersonAccountError,
 	UpdatePersonAccountResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Mark an account as automated, or take the mark back

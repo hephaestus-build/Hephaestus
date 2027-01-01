@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { previewPracticeRelease } from "../../sdk/previewPracticeRelease.gen.js";
+import type { Options } from "../../sdk.gen";
+import { previewPracticeRelease } from "../../sdk/previewPracticeRelease.gen";
 import type {
 	PreviewPracticeReleaseData,
 	PreviewPracticeReleaseError,
 	PreviewPracticeReleaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Preview the selected catalog fields and workflow

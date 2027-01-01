@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateReviewSettings } from "../../sdk/updateReviewSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateReviewSettings } from "../../sdk/updateReviewSettings.gen";
 import type {
 	UpdateReviewSettingsData,
 	UpdateReviewSettingsError,
 	UpdateReviewSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update the workspace's review settings

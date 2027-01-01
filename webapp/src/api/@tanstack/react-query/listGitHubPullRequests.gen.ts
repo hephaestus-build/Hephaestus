@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listGitHubPullRequests } from "../../sdk/listGitHubPullRequests.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listGitHubPullRequests } from "../../sdk/listGitHubPullRequests.gen";
 import type {
 	ListGitHubPullRequestsData,
 	ListGitHubPullRequestsError,
 	ListGitHubPullRequestsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listGitHubPullRequestsQueryKey = (options: Options<ListGitHubPullRequestsData>) =>
 	createQueryKey("listGitHubPullRequests", options, false, ["git-hub-work"]);

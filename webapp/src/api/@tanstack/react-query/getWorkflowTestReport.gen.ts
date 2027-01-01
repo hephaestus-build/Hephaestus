@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getWorkflowTestReport } from "../../sdk/getWorkflowTestReport.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getWorkflowTestReport } from "../../sdk/getWorkflowTestReport.gen";
 import type {
 	GetWorkflowTestReportData,
 	GetWorkflowTestReportError,
 	GetWorkflowTestReportResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getWorkflowTestReportQueryKey = (options: Options<GetWorkflowTestReportData>) =>
 	createQueryKey("getWorkflowTestReport", options, false, ["Calibration"]);

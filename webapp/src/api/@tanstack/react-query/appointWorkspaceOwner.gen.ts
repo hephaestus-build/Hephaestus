@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { appointWorkspaceOwner } from "../../sdk/appointWorkspaceOwner.gen.js";
+import type { Options } from "../../sdk.gen";
+import { appointWorkspaceOwner } from "../../sdk/appointWorkspaceOwner.gen";
 import type {
 	AppointWorkspaceOwnerData,
 	AppointWorkspaceOwnerError,
 	AppointWorkspaceOwnerResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Appoint the owner of a workspace that has none

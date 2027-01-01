@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminCompleteLlmModelPrice } from "../../sdk/adminCompleteLlmModelPrice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminCompleteLlmModelPrice } from "../../sdk/adminCompleteLlmModelPrice.gen";
 import type {
 	AdminCompleteLlmModelPriceData,
 	AdminCompleteLlmModelPriceError,
 	AdminCompleteLlmModelPriceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Fill missing cache rates on a current or past price

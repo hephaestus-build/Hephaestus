@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { refuseMcpConsentRequest } from "../../sdk/refuseMcpConsentRequest.gen.js";
+import type { Options } from "../../sdk.gen";
+import { refuseMcpConsentRequest } from "../../sdk/refuseMcpConsentRequest.gen";
 import type {
 	RefuseMcpConsentRequestData,
 	RefuseMcpConsentRequestError,
 	RefuseMcpConsentRequestResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Refuse an MCP client

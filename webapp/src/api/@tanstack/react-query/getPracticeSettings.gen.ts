@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getPracticeSettings } from "../../sdk/getPracticeSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getPracticeSettings } from "../../sdk/getPracticeSettings.gen";
 import type {
 	GetPracticeSettingsData,
 	GetPracticeSettingsError,
 	GetPracticeSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getPracticeSettingsQueryKey = (options: Options<GetPracticeSettingsData>) =>
 	createQueryKey("getPracticeSettings", options, false, ["Practice Settings"]);

@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { logout } from "../../sdk/logout.gen.js";
-import type { LogoutData, LogoutError, LogoutResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { logout } from "../../sdk/logout.gen";
+import type { LogoutData, LogoutError, LogoutResponse } from "../../types.gen";
 
 /**
  * Log out — revoke the current token + clear the cookie

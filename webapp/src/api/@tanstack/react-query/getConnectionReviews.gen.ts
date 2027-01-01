@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getConnectionReviews } from "../../sdk/getConnectionReviews.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getConnectionReviews } from "../../sdk/getConnectionReviews.gen";
 import type {
 	GetConnectionReviewsData,
 	GetConnectionReviewsError,
 	GetConnectionReviewsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getConnectionReviewsQueryKey = (options: Options<GetConnectionReviewsData>) =>
 	createQueryKey("getConnectionReviews", options, false, ["Connections"]);

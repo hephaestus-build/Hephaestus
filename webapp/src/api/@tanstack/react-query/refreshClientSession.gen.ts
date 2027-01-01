@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { refreshClientSession } from "../../sdk/refreshClientSession.gen.js";
+import type { Options } from "../../sdk.gen";
+import { refreshClientSession } from "../../sdk/refreshClientSession.gen";
 import type {
 	RefreshClientSessionData,
 	RefreshClientSessionError,
 	RefreshClientSessionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Rotate the session's access token and refresh secret

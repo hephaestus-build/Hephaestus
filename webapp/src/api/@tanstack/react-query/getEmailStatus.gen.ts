@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getEmailStatus } from "../../sdk/getEmailStatus.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getEmailStatus } from "../../sdk/getEmailStatus.gen";
 import type {
 	GetEmailStatusData,
 	GetEmailStatusError,
 	GetEmailStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getEmailStatusQueryKey = (options?: Options<GetEmailStatusData>) =>
 	createQueryKey("getEmailStatus", options, false, ["Instance Email"]);

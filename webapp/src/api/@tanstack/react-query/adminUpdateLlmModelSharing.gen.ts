@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateLlmModelSharing } from "../../sdk/adminUpdateLlmModelSharing.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateLlmModelSharing } from "../../sdk/adminUpdateLlmModelSharing.gen";
 import type {
 	AdminUpdateLlmModelSharingData,
 	AdminUpdateLlmModelSharingError,
 	AdminUpdateLlmModelSharingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Share a model with all or selected workspaces

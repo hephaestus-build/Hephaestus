@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { withdrawPersonalAiScope } from "../../sdk/withdrawPersonalAiScope.gen.js";
+import type { Options } from "../../sdk.gen";
+import { withdrawPersonalAiScope } from "../../sdk/withdrawPersonalAiScope.gen";
 import type {
 	WithdrawPersonalAiScopeData,
 	WithdrawPersonalAiScopeError,
 	WithdrawPersonalAiScopeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Withdraw the confirmation that your AI choice covers personal AI conversations

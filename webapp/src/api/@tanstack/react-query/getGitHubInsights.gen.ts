@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getGitHubInsights } from "../../sdk/getGitHubInsights.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getGitHubInsights } from "../../sdk/getGitHubInsights.gen";
 import type {
 	GetGitHubInsightsData,
 	GetGitHubInsightsError,
 	GetGitHubInsightsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getGitHubInsightsQueryKey = (options: Options<GetGitHubInsightsData>) =>
 	createQueryKey("getGitHubInsights", options, false, ["git-hub-work"]);

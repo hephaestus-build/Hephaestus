@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminCountConfigAuditEvents } from "../../sdk/adminCountConfigAuditEvents.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminCountConfigAuditEvents } from "../../sdk/adminCountConfigAuditEvents.gen";
 import type {
 	AdminCountConfigAuditEventsData,
 	AdminCountConfigAuditEventsError,
 	AdminCountConfigAuditEventsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminCountConfigAuditEventsQueryKey = (
 	options?: Options<AdminCountConfigAuditEventsData>,

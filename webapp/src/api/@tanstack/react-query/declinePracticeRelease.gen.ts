@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { declinePracticeRelease } from "../../sdk/declinePracticeRelease.gen.js";
+import type { Options } from "../../sdk.gen";
+import { declinePracticeRelease } from "../../sdk/declinePracticeRelease.gen";
 import type {
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseError,
 	DeclinePracticeReleaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Decline this version of a practice release

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { settleFeedbackSend } from "../../sdk/settleFeedbackSend.gen.js";
+import type { Options } from "../../sdk.gen";
+import { settleFeedbackSend } from "../../sdk/settleFeedbackSend.gen";
 import type {
 	SettleFeedbackSendData,
 	SettleFeedbackSendError,
 	SettleFeedbackSendResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Say whether an unconfirmed comment is on the work

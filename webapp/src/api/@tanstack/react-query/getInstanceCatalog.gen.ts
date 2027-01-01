@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getInstanceCatalog } from "../../sdk/getInstanceCatalog.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getInstanceCatalog } from "../../sdk/getInstanceCatalog.gen";
 import type {
 	GetInstanceCatalogData,
 	GetInstanceCatalogError,
 	GetInstanceCatalogResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getInstanceCatalogQueryKey = (options?: Options<GetInstanceCatalogData>) =>
 	createQueryKey("getInstanceCatalog", options, false, ["catalog-admin"]);

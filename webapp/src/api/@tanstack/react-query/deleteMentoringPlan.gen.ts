@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deleteMentoringPlan } from "../../sdk/deleteMentoringPlan.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deleteMentoringPlan } from "../../sdk/deleteMentoringPlan.gen";
 import type {
 	DeleteMentoringPlanData,
 	DeleteMentoringPlanError,
 	DeleteMentoringPlanResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete a Mentoring Plan

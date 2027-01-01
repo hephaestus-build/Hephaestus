@@ -206,7 +206,7 @@ export type AdminLlmUsageReport = {
 	 */
 	fx?: FxRateInfo;
 	/**
-	 * Current installation budget and the selected month's spending on model tests and report drafts.
+	 * Installation budget and all shared model costs for the selected month
 	 */
 	installation: InstallationUsage;
 	/**
@@ -214,7 +214,11 @@ export type AdminLlmUsageReport = {
 	 */
 	month: string;
 	/**
-	 * One row per workspace, including workspaces with no ledger activity this month
+	 * Shared model costs by organization, excluding installation-only calls
+	 */
+	organizations: Array<OrganizationUsage>;
+	/**
+	 * Workspaces in the acting organization, including those with no charges this month
 	 */
 	workspaces: Array<AdminWorkspaceLlmUsage>;
 };
@@ -410,6 +414,24 @@ export type AllowPublic = {
 	allowPublic: boolean;
 };
 
+export type AppConnection = {
+	connectionId: number;
+	workspaceId: number;
+};
+
+export type AppProvider = {
+	kind: string;
+	optionalScopes: Array<string>;
+	scopes: Array<string>;
+	serverUrls: Array<string>;
+	signingSecret: boolean;
+};
+
+export type AppRegistrations = {
+	apps: Array<IntegrationApp>;
+	providers: Array<AppProvider>;
+};
+
 export type ApplicabilityClauseKind = "CHANGED_PATH" | "DIFF_CONTAINS" | "HAS_ITEMS" | "MERGED";
 
 export type AppliesWhen = {
@@ -527,6 +549,7 @@ export type AuthEventEventType =
 	| "LLM_MODEL_PRICE_CHANGED"
 	| "LLM_MODEL_SHARING_CHANGED"
 	| "LLM_SETTINGS_CHANGED"
+	| "INTEGRATION_APP_CHANGED"
 	| "LOGIN_PROVIDER_CREATED"
 	| "LOGIN_PROVIDER_UPDATED"
 	| "LOGIN_PROVIDER_DELETED"
@@ -1040,6 +1063,7 @@ export type ChangeReviewReason =
 	| "ALREADY_CURRENT"
 	| "WAITING"
 	| "UNAVAILABLE"
+	| "ITEM_CLOSED"
 	| "START_UNCONFIRMED"
 	| "WITHHELD";
 
@@ -5814,8 +5838,17 @@ export type IncompleteTool = {
 	tool: IntegrationKind;
 };
 
+export type InstallationApp = {
+	allowed: boolean;
+	clientId: string;
+	enabled: boolean;
+	id: string;
+	kind: string;
+	serverUrl: string;
+};
+
 /**
- * The current choice and the selected month's spend on instance model tests and report drafts.
+ * The current choice and the selected month's spend on all installation-funded calls.
  */
 export type InstallationUsage = {
 	/**
@@ -5883,6 +5916,21 @@ export type InstanceTools = {
 	 * Who may create workspaces — ADMIN_ONLY restricts creation to instance admins
 	 */
 	creationPolicy?: WorkspacePropertiesCreationPolicy;
+};
+
+export type IntegrationApp = {
+	clientId: string;
+	clientSecretSetAt: string;
+	connectionCount: number;
+	connections: Array<AppConnection>;
+	enabled: boolean;
+	id: string;
+	kind: string;
+	nativeAppId?: string;
+	scopes: Array<string>;
+	serverUrl: string;
+	signingSecretSetAt?: string;
+	version: number;
 };
 
 /**
@@ -7514,6 +7562,13 @@ export type OrganizationAdminRequest = {
 
 export type OrganizationState = "ACTIVE" | "SUSPENDED" | "ERASING";
 
+export type OrganizationUsage = {
+	confirmedCostUsd: number;
+	organizationId: number;
+	unknown?: boolean;
+	unmeasured: LlmUnmeasuredUsage;
+};
+
 export type OrganizationView = {
 	first: boolean;
 	host: string;
@@ -8059,7 +8114,7 @@ export type PersonalAiModel = {
 };
 
 /**
- * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.
+ * The signed-in person's readiness for personal AI conversations, without any amounts.
  */
 export type PersonalAiReadiness = {
 	readiness: PersonalAiState;
@@ -8073,7 +8128,7 @@ export type PersonalAiScopeRequest = {
 };
 
 /**
- * What the instance provides for questions that people ask outside a workspace
+ * What this organization provides for questions that people ask outside a workspace
  */
 export type PersonalAiSettings = {
 	/**
@@ -8089,7 +8144,7 @@ export type PersonalAiSettings = {
 	 */
 	inHouseModelId?: number;
 	/**
-	 * The models that can be chosen, and each chosen one even when it no longer can
+	 * Shared models and the reason a model cannot answer
 	 */
 	models: Array<PersonalAiModel>;
 	/**
@@ -8102,7 +8157,15 @@ export type PersonalAiSettings = {
 	personMonthlyBudgetUsd?: number;
 };
 
-export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SET_UP" | "READY";
+export type PersonalAiState =
+	| "CHOOSE_AI"
+	| "AI_OFF"
+	| "CONFIRM_SCOPE"
+	| "NOT_SET_UP"
+	| "PERSONAL_LIMIT"
+	| "ORGANIZATION_LIMIT"
+	| "INSTALLATION_LIMIT"
+	| "READY";
 
 export type PersonalModelProblem = "DISABLED" | "PRICE_INCOMPLETE" | "LIMITS_UNKNOWN";
 
@@ -9682,6 +9745,14 @@ export type RefusedAnswer = {
 		  };
 	at: number;
 	reason: string;
+};
+
+export type RegisterApp = {
+	clientId: string;
+	kind: string;
+	nativeAppId?: string;
+	optionalScopes?: Array<string>;
+	serverUrl: string;
 };
 
 export type RegisterPasskeyRequest = {
@@ -12610,6 +12681,12 @@ export type UpdateAccountStatusRequest = {
 
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
 
+export type UpdateApp = {
+	enabled?: boolean;
+	optionalScopes?: Array<string>;
+	version: number;
+};
+
 /**
  * Activate, pause or resume a channel
  */
@@ -15124,6 +15201,16 @@ export type ProblemWritable = {
 	summary: string;
 };
 
+export type RegisterAppWritable = {
+	clientId: string;
+	clientSecret: string;
+	kind: string;
+	nativeAppId?: string;
+	optionalScopes?: Array<string>;
+	serverUrl: string;
+	signingSecret?: string;
+};
+
 export type ReviewCheckDetailWritable = {
 	acceptedAt: string | null;
 	/**
@@ -15193,6 +15280,14 @@ export type ReviewProblemDetailWritable = {
 	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
+};
+
+export type UpdateAppWritable = {
+	clientSecret?: string;
+	enabled?: boolean;
+	optionalScopes?: Array<string>;
+	signingSecret?: string;
+	version: number;
 };
 
 export type GetProvenanceKeysData = {
@@ -15837,6 +15932,283 @@ export type DeclineGitHubInstallationResponses = {
 export type DeclineGitHubInstallationResponse =
 	DeclineGitHubInstallationResponses[keyof DeclineGitHubInstallationResponses];
 
+export type ListInstallationAppsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/installation-apps";
+};
+
+export type ListInstallationAppsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListInstallationAppsError =
+	ListInstallationAppsErrors[keyof ListInstallationAppsErrors];
+
+export type ListInstallationAppsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<InstallationApp>;
+};
+
+export type ListInstallationAppsResponse =
+	ListInstallationAppsResponses[keyof ListInstallationAppsResponses];
+
+export type WithdrawInstallationAppData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/installation-apps/{id}";
+};
+
+export type WithdrawInstallationAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawInstallationAppError =
+	WithdrawInstallationAppErrors[keyof WithdrawInstallationAppErrors];
+
+export type WithdrawInstallationAppResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
+
+export type AllowInstallationAppData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/installation-apps/{id}";
+};
+
+export type AllowInstallationAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AllowInstallationAppError =
+	AllowInstallationAppErrors[keyof AllowInstallationAppErrors];
+
+export type AllowInstallationAppResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
+
+export type ListInstanceAppsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/instance/integration-apps";
+};
+
+export type ListInstanceAppsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListInstanceAppsError = ListInstanceAppsErrors[keyof ListInstanceAppsErrors];
+
+export type ListInstanceAppsResponses = {
+	/**
+	 * OK
+	 */
+	200: AppRegistrations;
+};
+
+export type ListInstanceAppsResponse = ListInstanceAppsResponses[keyof ListInstanceAppsResponses];
+
+export type RegisterInstanceAppData = {
+	body: RegisterAppWritable;
+	path?: never;
+	query?: never;
+	url: "/admin/instance/integration-apps";
+};
+
+export type RegisterInstanceAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RegisterInstanceAppError = RegisterInstanceAppErrors[keyof RegisterInstanceAppErrors];
+
+export type RegisterInstanceAppResponses = {
+	/**
+	 * OK
+	 */
+	200: IntegrationApp;
+};
+
+export type RegisterInstanceAppResponse =
+	RegisterInstanceAppResponses[keyof RegisterInstanceAppResponses];
+
+export type UpdateInstanceAppData = {
+	body: UpdateAppWritable;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/instance/integration-apps/{id}";
+};
+
+export type UpdateInstanceAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateInstanceAppError = UpdateInstanceAppErrors[keyof UpdateInstanceAppErrors];
+
+export type UpdateInstanceAppResponses = {
+	/**
+	 * OK
+	 */
+	200: IntegrationApp;
+};
+
+export type UpdateInstanceAppResponse =
+	UpdateInstanceAppResponses[keyof UpdateInstanceAppResponses];
+
+export type ListOrganizationAppsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/integration-apps";
+};
+
+export type ListOrganizationAppsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOrganizationAppsError =
+	ListOrganizationAppsErrors[keyof ListOrganizationAppsErrors];
+
+export type ListOrganizationAppsResponses = {
+	/**
+	 * OK
+	 */
+	200: AppRegistrations;
+};
+
+export type ListOrganizationAppsResponse =
+	ListOrganizationAppsResponses[keyof ListOrganizationAppsResponses];
+
+export type RegisterOrganizationAppData = {
+	body: RegisterAppWritable;
+	path?: never;
+	query?: never;
+	url: "/admin/integration-apps";
+};
+
+export type RegisterOrganizationAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RegisterOrganizationAppError =
+	RegisterOrganizationAppErrors[keyof RegisterOrganizationAppErrors];
+
+export type RegisterOrganizationAppResponses = {
+	/**
+	 * OK
+	 */
+	200: IntegrationApp;
+};
+
+export type RegisterOrganizationAppResponse =
+	RegisterOrganizationAppResponses[keyof RegisterOrganizationAppResponses];
+
+export type UpdateOrganizationAppData = {
+	body: UpdateAppWritable;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/admin/integration-apps/{id}";
+};
+
+export type UpdateOrganizationAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateOrganizationAppError =
+	UpdateOrganizationAppErrors[keyof UpdateOrganizationAppErrors];
+
+export type UpdateOrganizationAppResponses = {
+	/**
+	 * OK
+	 */
+	200: IntegrationApp;
+};
+
+export type UpdateOrganizationAppResponse =
+	UpdateOrganizationAppResponses[keyof UpdateOrganizationAppResponses];
+
 export type AdminListLlmCallPoolsData = {
 	body?: never;
 	path?: never;
@@ -16146,6 +16518,62 @@ export type AdminProbeLlmConnectionResponses = {
 
 export type AdminProbeLlmConnectionResponse =
 	AdminProbeLlmConnectionResponses[keyof AdminProbeLlmConnectionResponses];
+
+export type AdminClearInstallationLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/installation-budget";
+};
+
+export type AdminClearInstallationLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminClearInstallationLlmBudgetError =
+	AdminClearInstallationLlmBudgetErrors[keyof AdminClearInstallationLlmBudgetErrors];
+
+export type AdminClearInstallationLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
+
+export type AdminUpdateInstallationLlmBudgetData = {
+	body: UpdateLlmBudgetRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/installation-budget";
+};
+
+export type AdminUpdateInstallationLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminUpdateInstallationLlmBudgetError =
+	AdminUpdateInstallationLlmBudgetErrors[keyof AdminUpdateInstallationLlmBudgetErrors];
+
+export type AdminUpdateInstallationLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
 
 export type AdminListLlmModelsData = {
 	body?: never;
@@ -28236,6 +28664,113 @@ export type SubmitHostCaptureResponses = {
 
 export type SubmitHostCaptureResponse =
 	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
+
+export type ListWorkspaceAppsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/integration-apps";
+};
+
+export type ListWorkspaceAppsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceAppsError = ListWorkspaceAppsErrors[keyof ListWorkspaceAppsErrors];
+
+export type ListWorkspaceAppsResponses = {
+	/**
+	 * OK
+	 */
+	200: AppRegistrations;
+};
+
+export type ListWorkspaceAppsResponse =
+	ListWorkspaceAppsResponses[keyof ListWorkspaceAppsResponses];
+
+export type RegisterWorkspaceAppData = {
+	body: RegisterAppWritable;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/integration-apps";
+};
+
+export type RegisterWorkspaceAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RegisterWorkspaceAppError =
+	RegisterWorkspaceAppErrors[keyof RegisterWorkspaceAppErrors];
+
+export type RegisterWorkspaceAppResponses = {
+	/**
+	 * OK
+	 */
+	200: IntegrationApp;
+};
+
+export type RegisterWorkspaceAppResponse =
+	RegisterWorkspaceAppResponses[keyof RegisterWorkspaceAppResponses];
+
+export type UpdateWorkspaceAppData = {
+	body: UpdateAppWritable;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/integration-apps/{id}";
+};
+
+export type UpdateWorkspaceAppErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateWorkspaceAppError = UpdateWorkspaceAppErrors[keyof UpdateWorkspaceAppErrors];
+
+export type UpdateWorkspaceAppResponses = {
+	/**
+	 * OK
+	 */
+	200: IntegrationApp;
+};
+
+export type UpdateWorkspaceAppResponse =
+	UpdateWorkspaceAppResponses[keyof UpdateWorkspaceAppResponses];
 
 export type WorkspaceListAvailableLlmModelsData = {
 	body?: never;

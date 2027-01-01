@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { assignFirstAdmin } from "../../sdk/assignFirstAdmin.gen.js";
-import type { AssignFirstAdminData, AssignFirstAdminError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { assignFirstAdmin } from "../../sdk/assignFirstAdmin.gen";
+import type { AssignFirstAdminData, AssignFirstAdminError } from "../../types.gen";
 
 /**
  * Change the first administrator before they sign in

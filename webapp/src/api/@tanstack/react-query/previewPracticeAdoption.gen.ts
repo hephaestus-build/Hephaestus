@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { previewPracticeAdoption } from "../../sdk/previewPracticeAdoption.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { previewPracticeAdoption } from "../../sdk/previewPracticeAdoption.gen";
 import type {
 	PreviewPracticeAdoptionData,
 	PreviewPracticeAdoptionError,
 	PreviewPracticeAdoptionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const previewPracticeAdoptionQueryKey = (options: Options<PreviewPracticeAdoptionData>) =>
 	createQueryKey("previewPracticeAdoption", options, false, ["Practice Catalog Adoption"]);

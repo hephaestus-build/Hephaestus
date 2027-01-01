@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deleteConversation } from "../../sdk/deleteConversation.gen.js";
-import type { DeleteConversationData, DeleteConversationError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deleteConversation } from "../../sdk/deleteConversation.gen";
+import type { DeleteConversationData, DeleteConversationError } from "../../types.gen";
 
 export const deleteConversationMutation = (
 	options?: Partial<Options<DeleteConversationData>>,

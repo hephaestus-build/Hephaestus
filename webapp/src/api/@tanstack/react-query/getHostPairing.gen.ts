@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getHostPairing } from "../../sdk/getHostPairing.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getHostPairing } from "../../sdk/getHostPairing.gen";
 import type {
 	GetHostPairingData,
 	GetHostPairingError,
 	GetHostPairingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getHostPairingQueryKey = (options: Options<GetHostPairingData>) =>
 	createQueryKey("getHostPairing", options, false, ["Account"]);

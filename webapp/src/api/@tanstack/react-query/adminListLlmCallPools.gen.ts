@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminListLlmCallPools } from "../../sdk/adminListLlmCallPools.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminListLlmCallPools } from "../../sdk/adminListLlmCallPools.gen";
 import type {
 	AdminListLlmCallPoolsData,
 	AdminListLlmCallPoolsError,
 	AdminListLlmCallPoolsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminListLlmCallPoolsQueryKey = (options?: Options<AdminListLlmCallPoolsData>) =>
 	createQueryKey("adminListLlmCallPools", options, false, ["Admin LLM"]);

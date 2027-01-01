@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeLearningGoal } from "../../sdk/removeLearningGoal.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeLearningGoal } from "../../sdk/removeLearningGoal.gen";
 import type {
 	RemoveLearningGoalData,
 	RemoveLearningGoalError,
 	RemoveLearningGoalResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove a learning goal

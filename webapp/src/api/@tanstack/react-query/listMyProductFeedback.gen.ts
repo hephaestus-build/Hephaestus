@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listMyProductFeedback } from "../../sdk/listMyProductFeedback.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listMyProductFeedback } from "../../sdk/listMyProductFeedback.gen";
 import type {
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackError,
 	ListMyProductFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listMyProductFeedbackQueryKey = (options?: Options<ListMyProductFeedbackData>) =>
 	createQueryKey("listMyProductFeedback", options, false, ["my-product-feedback"]);

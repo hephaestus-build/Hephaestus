@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listWorkspaceNotices } from "../../sdk/listWorkspaceNotices.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listWorkspaceNotices } from "../../sdk/listWorkspaceNotices.gen";
 import type {
 	ListWorkspaceNoticesData,
 	ListWorkspaceNoticesError,
 	ListWorkspaceNoticesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listWorkspaceNoticesQueryKey = (options: Options<ListWorkspaceNoticesData>) =>
 	createQueryKey("listWorkspaceNotices", options, false, ["Workspace notices"]);

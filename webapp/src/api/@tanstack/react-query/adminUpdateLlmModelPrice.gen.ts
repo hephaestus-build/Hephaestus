@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateLlmModelPrice } from "../../sdk/adminUpdateLlmModelPrice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateLlmModelPrice } from "../../sdk/adminUpdateLlmModelPrice.gen";
 import type {
 	AdminUpdateLlmModelPriceData,
 	AdminUpdateLlmModelPriceError,
 	AdminUpdateLlmModelPriceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Reprice a model

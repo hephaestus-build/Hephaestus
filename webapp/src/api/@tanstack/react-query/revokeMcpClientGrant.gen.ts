@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { revokeMcpClientGrant } from "../../sdk/revokeMcpClientGrant.gen.js";
+import type { Options } from "../../sdk.gen";
+import { revokeMcpClientGrant } from "../../sdk/revokeMcpClientGrant.gen";
 import type {
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantError,
 	RevokeMcpClientGrantResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Disconnect an MCP client from the workspace

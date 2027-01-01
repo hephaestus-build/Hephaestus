@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { dismissPracticeProposal } from "../../sdk/dismissPracticeProposal.gen.js";
+import type { Options } from "../../sdk.gen";
+import { dismissPracticeProposal } from "../../sdk/dismissPracticeProposal.gen";
 import type {
 	DismissPracticeProposalData,
 	DismissPracticeProposalError,
 	DismissPracticeProposalResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Dismiss a proposal for a practice in use

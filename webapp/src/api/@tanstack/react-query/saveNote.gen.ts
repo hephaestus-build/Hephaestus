@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { saveNote } from "../../sdk/saveNote.gen.js";
-import type { SaveNoteData, SaveNoteError, SaveNoteResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { saveNote } from "../../sdk/saveNote.gen";
+import type { SaveNoteData, SaveNoteError, SaveNoteResponse } from "../../types.gen";
 
 export const saveNoteMutation = (
 	options?: Partial<Options<SaveNoteData>>,

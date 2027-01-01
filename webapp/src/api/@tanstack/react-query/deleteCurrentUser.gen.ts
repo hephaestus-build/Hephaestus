@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deleteCurrentUser } from "../../sdk/deleteCurrentUser.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deleteCurrentUser } from "../../sdk/deleteCurrentUser.gen";
 import type {
 	DeleteCurrentUserData,
 	DeleteCurrentUserError,
 	DeleteCurrentUserResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete the current account (GDPR Art. 17)

@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnPracticePageFeedback } from "../../sdk/getOwnPracticePageFeedback.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnPracticePageFeedback } from "../../sdk/getOwnPracticePageFeedback.gen";
 import type {
 	GetOwnPracticePageFeedbackData,
 	GetOwnPracticePageFeedbackError,
 	GetOwnPracticePageFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOwnPracticePageFeedbackQueryKey = (
 	options: Options<GetOwnPracticePageFeedbackData>,

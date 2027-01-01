@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminStopRestoreChecks } from "../../sdk/adminStopRestoreChecks.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminStopRestoreChecks } from "../../sdk/adminStopRestoreChecks.gen";
 import type {
 	AdminStopRestoreChecksData,
 	AdminStopRestoreChecksError,
 	AdminStopRestoreChecksResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End the pending restore checks as unproven

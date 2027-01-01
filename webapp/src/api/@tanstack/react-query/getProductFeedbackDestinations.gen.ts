@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getProductFeedbackDestinations } from "../../sdk/getProductFeedbackDestinations.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getProductFeedbackDestinations } from "../../sdk/getProductFeedbackDestinations.gen";
 import type {
 	GetProductFeedbackDestinationsData,
 	GetProductFeedbackDestinationsError,
 	GetProductFeedbackDestinationsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getProductFeedbackDestinationsQueryKey = (
 	options?: Options<GetProductFeedbackDestinationsData>,

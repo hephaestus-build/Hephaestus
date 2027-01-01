@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnPracticeProfileOverview } from "../../sdk/getOwnPracticeProfileOverview.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnPracticeProfileOverview } from "../../sdk/getOwnPracticeProfileOverview.gen";
 import type {
 	GetOwnPracticeProfileOverviewData,
 	GetOwnPracticeProfileOverviewError,
 	GetOwnPracticeProfileOverviewResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOwnPracticeProfileOverviewQueryKey = (
 	options: Options<GetOwnPracticeProfileOverviewData>,

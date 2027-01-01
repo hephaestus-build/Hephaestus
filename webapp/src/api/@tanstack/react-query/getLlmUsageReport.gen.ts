@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getLlmUsageReport } from "../../sdk/getLlmUsageReport.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getLlmUsageReport } from "../../sdk/getLlmUsageReport.gen";
 import type {
 	GetLlmUsageReportData,
 	GetLlmUsageReportError,
 	GetLlmUsageReportResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getLlmUsageReportQueryKey = (options: Options<GetLlmUsageReportData>) =>
 	createQueryKey("getLlmUsageReport", options, false, ["LLM Usage"]);
