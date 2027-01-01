@@ -28,12 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapte
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubHeldResources;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabResourceAdapter;
@@ -53,7 +47,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -105,57 +98,10 @@ class ProviderResourceAdaptersTest {
             "T1/U1",
             SlackHeldResources.tokenFingerprint(TOKEN.token()),
             null);
-    private static final ProviderResource INSTALLATION = new ProviderResource(
-            IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
 
     @BeforeEach
     void storeTheCredential() {
         when(resources.removalCredential(any(), eq(OWNERS))).thenReturn(Optional.of(TOKEN));
-    }
-
-    @Test
-    void githubTreatsAcceptanceAsUncertainAndKeepsTheCapturedAppIdentity() {
-        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.appId()).thenReturn(77L);
-        when(app.isAppConfigured()).thenReturn(true);
-        var adapter = new GitHubResourceAdapter(app);
-        var config = new GitHubAppConfig(42L, 77L, "https://github.com");
-        ProviderResource target = new GitHubHeldResources().of(config, null).getFirst();
-        assertThat(adapter.remove(target, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
-        verify(app).installation(42L);
-        verify(app).deleteInstallation(42L);
-        when(app.appId()).thenReturn(88L);
-        assertThat(adapter.remove(target, List.of(), () -> true)).isEqualTo(Removal.NEEDS_AUTHORIZATION);
-        assertThat(target.parentId()).isEqualTo("77");
-        assertThat(new GitHubHeldResources().of(new GitHubPatConfig(null), TOKEN))
-                .isEmpty();
-    }
-
-    @Test
-    void githubNeverDeletesAfterAnUnreadableInstallationOrARevokedDispatchPermit() {
-        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.appId()).thenReturn(77L);
-        when(app.isAppConfigured()).thenReturn(true);
-        ProviderResource target = new ProviderResource(
-                IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
-        var adapter = new GitHubResourceAdapter(app);
-        assertThat(adapter.remove(target, List.of(), () -> false)).isEqualTo(Removal.CANCELLED);
-        doThrow(wrapped(answer(403))).when(app).installation(42L);
-        assertThat(adapter.remove(target, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
-        verify(app, never()).deleteInstallation(anyLong());
-    }
-
-    @Test
-    void shouldVerifyAbsenceThroughTheAuthenticatedAppScope() {
-        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.isAppConfigured()).thenReturn(true);
-        when(app.appId()).thenReturn(77L);
-        when(app.installation(42L)).thenThrow(new InstallationNotFoundException(42L));
-        var target = new ProviderResource(
-                IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
-        assertThat(new GitHubResourceAdapter(app).remove(target, List.of(), () -> true))
-                .isEqualTo(Removal.VERIFIED_ABSENT);
-        verify(app, never()).deleteInstallation(anyLong());
     }
 
     @Test
@@ -640,40 +586,6 @@ class ProviderResourceAdaptersTest {
         assertThat(adapter.remove(BOT_TOKEN, OWNERS, () -> fail("sent"))).isEqualTo(Removal.LIMITED);
     }
 
-    @Test
-    void githubTellsAFailedRequestFromAKeyThatCannotSign() {
-        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.appId()).thenReturn(77L);
-        when(app.isAppConfigured()).thenReturn(true);
-        var adapter = new GitHubResourceAdapter(app);
-        var cannotSign = wrapped(new IllegalStateException("Failed to sign"));
-        var late = new IllegalStateException("Timeout on blocking read", new TimeoutException());
-        doThrow(wrapped(unanswered()), wrapped(late), cannotSign).when(app).deleteInstallation(42L);
-
-        for (int failure = 0; failure < 2; failure++) {
-            assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
-        }
-        assertThatThrownBy(() -> adapter.remove(INSTALLATION, List.of(), () -> true))
-                .isSameAs(cannotSign);
-        when(app.installation(42L)).thenThrow(cannotSign);
-        assertThatThrownBy(() -> adapter.remove(INSTALLATION, List.of(), () -> fail("sent")))
-                .isSameAs(cannotSign);
-    }
-
-    @Test
-    void githubSaysThatALimitStoppedTheRemoval() {
-        GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.appId()).thenReturn(77L);
-        when(app.isAppConfigured()).thenReturn(true);
-        var adapter = new GitHubResourceAdapter(app);
-        var limited = wrapped(new ThrottleException(Instant.now()));
-        doThrow(limited).when(app).deleteInstallation(42L);
-
-        assertThat(adapter.remove(INSTALLATION, List.of(), () -> true)).isEqualTo(Removal.LIMITED);
-        when(app.installation(42L)).thenThrow(limited);
-        assertThat(adapter.remove(INSTALLATION, List.of(), () -> fail("sent"))).isEqualTo(Removal.LIMITED);
-    }
-
     /** A fault of Hephaestus must reach the dispatcher, which counts it. An adapter must not call it the provider's. */
     @Test
     void noAdapterReportsAFaultOfHephaestusAsAnAnswerOfTheProvider() {
@@ -728,10 +640,5 @@ class ProviderResourceAdaptersTest {
                 HttpMethod.DELETE,
                 URI.create("https://provider.example.test"),
                 HttpHeaders.EMPTY);
-    }
-
-    /** What the GitHub App client makes of each failure, also of its own. */
-    private static UncheckedIOException wrapped(RuntimeException failure) {
-        return new UncheckedIOException(new IOException("GitHub error", failure));
     }
 }

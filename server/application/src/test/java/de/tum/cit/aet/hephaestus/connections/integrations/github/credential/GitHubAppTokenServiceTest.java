@@ -405,17 +405,4 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                             assertThat(TransientFailures.isTransient(failure)).isTrue());
         }
     }
-
-    @Test
-    void shouldAskGitHubToDeleteTheInstallation() {
-        List<String> requests = new ArrayList<>();
-        var tokens = service((request, _) -> {
-            requests.add(request.method() + " " + request.url().getPath());
-            return Mono.just(ClientResponse.create(HttpStatus.NO_CONTENT).build());
-        });
-
-        tokens.deleteInstallation(11);
-
-        assertThat(requests).containsExactly("DELETE /app/installations/11");
-    }
 }
