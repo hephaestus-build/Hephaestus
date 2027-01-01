@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -69,7 +70,7 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         var open = piece(t.plusSeconds(5));
         var recent = List.of(byWork, byDeveloper, byPractice, tie, open);
         show(recent);
-        var shown = recent.stream().collect(java.util.stream.Collectors.toMap(
+        var shown = recent.stream().collect(Collectors.toMap(
                 DeliveredFeedback.Card::id, card -> List.of(card.check())));
         // The developer answered before the practice changed; a changed practice has no work resolution.
         var changed = Map.of(byDeveloper.id(), t.plusSeconds(300), byPractice.id(), t.plusSeconds(400));

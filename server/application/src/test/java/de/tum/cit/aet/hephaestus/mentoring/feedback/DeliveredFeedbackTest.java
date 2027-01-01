@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -120,7 +121,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         when(items.items(2, List.of(5L))).thenReturn(Map.of(5L, new ItemRefDTO("5", "github.pull_request", null, null, reference)));
     }
 
-    private tools.jackson.databind.node.ObjectNode answer(String receipt) {
+    private ObjectNode answer(String receipt) {
         return json.createObjectNode().put("id", receipt).put("kind", "ANSWER").put("surface", "APP")
                 .put("text", "Hello").put("createdAt", Instant.EPOCH.toString()).put("deleted", false);
     }

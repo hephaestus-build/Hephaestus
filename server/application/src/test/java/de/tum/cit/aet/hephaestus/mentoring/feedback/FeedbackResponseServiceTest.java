@@ -32,6 +32,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,7 +95,7 @@ class FeedbackResponseServiceTest {
     void shown(@Nullable Instant at) {
         var card = mock(DeliveredFeedback.Card.class);
         when(card.id()).thenReturn(id);
-        when(feedback.read(1, 2)).thenReturn(at == null ? java.util.List.of() : java.util.List.of(card));
+        when(feedback.read(1, 2)).thenReturn(at == null ? List.of() : List.of(card));
     }
 
     @Test
