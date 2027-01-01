@@ -22,7 +22,4 @@ public interface AppInstallations {
 
     /** Whether the installation still exists, also as a paused one. */
     boolean exists(long installationId);
-
-    /** Whether the App has an installation on the account with this provider ID, which stays when the login changes. */
-    boolean existsOnAccount(long accountId);
 }

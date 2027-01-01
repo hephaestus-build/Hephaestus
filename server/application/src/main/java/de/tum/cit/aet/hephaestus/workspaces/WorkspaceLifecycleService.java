@@ -347,8 +347,7 @@ public class WorkspaceLifecycleService {
     }
 
     /**
-     * Finishes an owner's deletion that started before {@code time} and did not end. A new installation does not stop
-     * it: the owner asked for the deletion, and only the closing of a workspace ends with a new installation.
+     * Finishes an owner's deletion that started before {@code time} and did not end.
      *
      * @return whether it erased the workspace
      */
@@ -467,8 +466,8 @@ public class WorkspaceLifecycleService {
     }
 
     /**
-     * An owner confirms that the closed workspace may be erased {@link Workspace#ERASURE_GRACE} from now, unless the app
-     * is installed again first. A repeated confirmation keeps the first date.
+     * An owner confirms that the closed workspace may be erased {@link Workspace#ERASURE_GRACE} from now. A
+     * repeated confirmation keeps the first date.
      *
      * @throws WorkspaceLifecycleViolationException if the workspace is not closed, or an owner's deletion runs
      */

@@ -69,11 +69,6 @@ public class GitHubAppInstallations implements AppInstallations {
         }
     }
 
-    @Override
-    public boolean existsOnAccount(long accountId) {
-        return installations.installedOnAccount(accountId);
-    }
-
     private <T> T get(Class<T> type, String uri, Object... variables) {
         T answer =
                 app.read(WebClientConnectors.READ_TIMEOUT, type, uri, variables).getBody();

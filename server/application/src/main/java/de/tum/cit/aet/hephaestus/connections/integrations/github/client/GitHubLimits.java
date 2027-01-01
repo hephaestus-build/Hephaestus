@@ -52,11 +52,6 @@ public class GitHubLimits {
         this.clock = ControlledClock.operationalClock(clock);
     }
 
-    /** GitHub counts public calls without a token together by the address that sends them. */
-    static String unauthenticated() {
-        return name("unauthenticated");
-    }
-
     public static String installation(long installationId) {
         return name("installation " + installationId);
     }

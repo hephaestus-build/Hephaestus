@@ -19,12 +19,6 @@ public class OrganizationService {
         return organizations.findByNativeIdAndServerId(nativeId, serverId).map(Organization::getId);
     }
 
-    /** The immutable native id at its provider of the organization with this id. */
-    @Transactional(readOnly = true)
-    public Optional<Long> findNativeId(long id) {
-        return organizations.findById(id).map(Organization::getNativeId);
-    }
-
     /**
      * Ensure an organization row exists (by stable native id + provider) and keep its login up to date (rename-safe).
      * An organization that still has the login from before gives it up, because the provider gave it to this one.

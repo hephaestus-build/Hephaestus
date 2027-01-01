@@ -56,16 +56,6 @@ class GitHubRest {
         return new Calls(credential, refused);
     }
 
-    <T> ResponseEntity<T> readPublicAccount(Duration longest, Class<T> body, long accountId) {
-        URI address = address("/user/{id}", accountId);
-        String limit = GitHubLimits.unauthenticated();
-        return reads.read(
-                "GitHub REST",
-                longest,
-                () -> limits.check(limit, Count.REST),
-                left -> exchange(limit, left, body, HttpStatusCode::isError, get(address, GitHubRestApi.JSON)));
-    }
-
     final class Calls implements GitHubCalls.Rest {
         private final Function<Duration, GitHubCredential> credential;
         private final Consumer<GitHubCredential> refused;

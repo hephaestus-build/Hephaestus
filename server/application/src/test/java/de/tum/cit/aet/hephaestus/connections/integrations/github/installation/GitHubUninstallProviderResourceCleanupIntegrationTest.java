@@ -6,27 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -35,10 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationHistory;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
@@ -51,13 +39,14 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubClosedWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -66,7 +55,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
@@ -80,7 +68,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -88,22 +75,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -112,26 +95,16 @@ import tools.jackson.databind.node.ObjectNode;
  * uninstall of an installation that the workspace does not use changes nothing. The installation events arrive through
  * the real handler; GitHub and Outline are fixtures.
  */
-// The same context as OutlineDocumentSyncIntegrationTest: Outline is off by default, and a removal skips a
-// connection whose integration is off.
+// Outline is off by default, and a removal skips a connection whose integration is off.
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String OUTLINE = "https://outline.example.test";
-
-    @Autowired
-    private IdentityProviderRepository identityProviders;
-
-    @Autowired
-    private OrganizationService organizationService;
 
     @Autowired
     private GitHubInstallationBinding binding;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @Autowired
-    private InstallationHistory history;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -174,9 +147,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     private MembershipService memberships;
 
     @Autowired
-    private ClosedWorkspaceErasure closedWorkspaces;
-
-    @Autowired
     private PracticeModelTestFixtures modelFixtures;
 
     @Autowired
@@ -184,6 +154,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
 
     @Autowired
     private ConnectedRepositoryRepository monitors;
+
+    @Autowired
+    private OrganizationRepository organizations;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -201,24 +174,27 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     @Autowired
     private OutlineWebhookClient outlineWebhookClient;
 
-    private final GitHubAppTokenService appTokens = mock(GitHubAppTokenService.class);
+    /** GitHub's answers about the App, also for the handlers of the inbox. */
+    @MockitoBean
+    private GitHubAppTokenService appTokens;
 
     /** Outline's subscriptions, from id to URL. */
     private final ConcurrentHashMap<String, String> outline = new ConcurrentHashMap<>();
 
+    @Autowired
     private GitHubInstallationEventHandler installations;
+
+    @Autowired
+    private ActiveConnections sources;
 
     @BeforeEach
     void setUp() {
+        // The App of the fixtures. A connection stores it, and the database refuses the 0 of a mock.
+        when(appTokens.appId()).thenReturn(1L);
         // An attempt that an earlier test left open would hold a new installation back.
         jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
         PublicAddressRows.belongTo(jdbc, urls);
-        if (identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .isEmpty()) {
-            identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        }
-        installations = new GitHubInstallationEventHandler(binding, appTokens);
+        ensureGitHubProvider();
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
                         .map(subscription ->
@@ -292,7 +268,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 jdbc,
                 () -> assertThat(locks.share(workspace.getId(), fencingToken)).isTrue());
 
-        var uninstall = CompletableFuture.runAsync(() -> binding.end(connectedWorkspace, connectedId, installationId));
+        var uninstall = CompletableFuture.runAsync(
+                inFirstOrganization(() -> binding.end(connectedWorkspace, connectedId, installationId)));
         writer.commitAfter(uninstall, () -> assertThat(uninstall).isNotDone());
         uninstall.get(20, TimeUnit.SECONDS);
 
@@ -355,7 +332,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 jdbc,
                 () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true));
 
-        var disconnect = CompletableFuture.runAsync(() -> disconnectGitHub(workspace, installationId));
+        var disconnect =
+                CompletableFuture.runAsync(inFirstOrganization(() -> disconnectGitHub(workspace, installationId)));
         suspension.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
         disconnect.get(20, TimeUnit.SECONDS);
 
@@ -373,8 +351,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 () -> connectionLifecycle.disconnect(
                         gitHubConnection(workspace, installationId), byAdmin(), gitHubStrategy));
 
-        var suspension = CompletableFuture.runAsync(
-                () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true));
+        var suspension = CompletableFuture.runAsync(inFirstOrganization(
+                () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true)));
         disconnect.commitAfter(suspension, () -> assertThat(suspension).isNotDone());
         suspension.get(20, TimeUnit.SECONDS);
 
@@ -435,6 +413,13 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     void shouldKeepTheWorkspaceWhenItReadsItsWorkFromGitLabNow() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
+        var organization = new Organization();
+        organization.setServerId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        organization.setNativeId(installationId);
+        organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
+        organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
+        WorkspaceTestFixtures.linkOrganization(
+                workspace, organizations.saveAndFlush(organization).getId());
         transactionTemplate.executeWithoutResult(status -> {
             Connection github = connections
                     .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
@@ -469,7 +454,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     }
 
     @Test
-    void shouldEraseTheClosedWorkspaceAtItsErasureDateWhenGitHubConfirmsTheAppIsGone() throws Exception {
+    void shouldEraseTheClosedWorkspaceAtItsErasureDate() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         String subscription = "subscription-" + UUID.randomUUID();
@@ -480,12 +465,11 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 installations,
                 installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
-        appIsGone(workspace, installationId);
 
-        erasure().eraseDue(eraseAfter.minusSeconds(60));
+        lifecycle.eraseClosedWorkspace(workspace.getId(), eraseAfter.minusSeconds(60));
         assertThat(workspaceStatus(workspace)).as("before its date").isEqualTo("SUSPENDED");
 
-        erasure().eraseDue(eraseAfter.plusSeconds(1));
+        lifecycle.eraseClosedWorkspace(workspace.getId(), eraseAfter.plusSeconds(1));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(eraseAfter(workspace)).isNull();
@@ -507,7 +491,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
 
-        assertThat(closedWorkspaces.eraseIfDue(workspace.getId(), eraseAfter.minusSeconds(1)))
+        assertThat(lifecycle.eraseClosedWorkspace(workspace.getId(), eraseAfter.minusSeconds(1)))
                 .isFalse();
 
         assertThat(jdbc.queryForObject(
@@ -515,31 +499,32 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 .isFalse();
     }
 
-    /** An uninstall names an installation and no workspace, so a pause of the workspace holds nothing back. */
+    /** An uninstall only ends the access of Hephaestus, so it does not wait for the resume. */
     @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldCloseAPausedWorkspaceLikeAnActiveOneWhenTheSignedUninstallArrives(boolean pausedByGitHub)
             throws Exception {
         long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
-        monitors.saveAndFlush(connectedRepository(workspace, workspace.getAccountLogin() + "/app", installationId));
+        var organization = fixtureSql.first().bind();
+        Workspace workspace = organization.call(() -> installedWorkspace(installationId));
+        Connection otherTool = organization.call(() -> {
+            monitors.saveAndFlush(connectedRepository(workspace, workspace.getAccountLogin() + "/app", installationId));
+            if (pausedByGitHub) {
+                when(appTokens.isInstallationSuspended(installationId)).thenReturn(true);
+                handleOn(
+                        connectedWorkspace,
+                        connectedId,
+                        installations,
+                        installationEvent("installation.suspend", installationId));
+            } else {
+                lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+            }
+            return outlineConnection(workspace, "subscription-" + UUID.randomUUID());
+        });
         long monitored = monitoredRepositories(workspace);
-        Connection otherTool = outlineConnection(workspace, "subscription-" + UUID.randomUUID());
-        if (pausedByGitHub) {
-            when(appTokens.isInstallationSuspended(installationId)).thenReturn(true);
-            handleOn(
-                    connectedWorkspace,
-                    connectedId,
-                    installations,
-                    installationEvent("installation.suspend", installationId));
-        } else {
-            lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
-        }
         assertThat(workspaceStatus(workspace)).isEqualTo(pausedByGitHub ? "ACTIVE" : "SUSPENDED");
         assertThat(isClosed(workspace)).isFalse();
-        // Every installation event has one order, so an event of an earlier test could hold this one back.
-        jdbc.update("DELETE FROM provider_event");
 
         String delivery = UUID.randomUUID().toString();
         postSigned(delivery, installationPayload("installation.deleted", installationId, installationId));
@@ -552,209 +537,78 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 .isEqualTo(monitored);
         assertThat(stateOf(otherTool)).isEqualTo("ACTIVE");
         assertThat(eraseAfter(workspace)).as("only an owner sets the date").isNull();
-        Instant eraseAfter = scheduleErasure(workspace);
+        Instant eraseAfter = organization.call(() -> scheduleErasure(workspace));
         assertThat(eraseAfter).isCloseTo(Instant.now().plus(Workspace.ERASURE_GRACE), within(Duration.ofMinutes(5)));
-        appIsGone(workspace, installationId);
-        erasure().eraseDue(eraseAfter.minusSeconds(60));
+        organization.run(() -> lifecycle.eraseClosedWorkspace(workspace.getId(), eraseAfter.minusSeconds(60)));
         assertThat(monitoredRepositories(workspace)).as("before its date").isEqualTo(monitored);
 
-        erasure().eraseDue(eraseAfter.plusSeconds(1));
+        organization.run(() -> lifecycle.eraseClosedWorkspace(workspace.getId(), eraseAfter.plusSeconds(1)));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(monitoredRepositories(workspace)).isZero();
     }
 
+    /** GitHub reports the end of its suspension once. */
+    @UnboundEntryPoint
     @Test
-    void shouldAskOnlyTheAppThatOwnedTheInstallationBeforeErasing() throws Exception {
+    void shouldEndGitHubsSuspensionAfterTheResumeWhenItsEventArrivesDuringAnAdminsPause() throws Exception {
         long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
-        handleOn(
-                connectedWorkspace,
-                connectedId,
-                installations,
-                installationEvent("installation.deleted", installationId));
-        Instant due = scheduleErasure(workspace).plusSeconds(1);
-        appIsGone(workspace, installationId);
-
-        when(appTokens.appId()).thenReturn(2L);
-        erasure().eraseDue(due);
-
-        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
-        assertThat(eraseAfter(workspace)).isNotNull();
-        verify(appTokens, never()).installation(installationId);
-
-        when(appTokens.appId()).thenReturn(1L);
-        erasure().eraseDue(due.plus(Duration.ofDays(1)));
-        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
-    }
-
-    @Test
-    void shouldKeepTheWorkspaceWhenTheRecordedAppIsUnknown() throws Exception {
-        long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
-        handleOn(
-                connectedWorkspace,
-                connectedId,
-                installations,
-                installationEvent("installation.deleted", installationId));
-        Instant due = scheduleErasure(workspace).plusSeconds(1);
-        appIsGone(workspace, installationId);
-        jdbc.update("UPDATE connection SET github_app_id = NULL WHERE workspace_id = ?", workspace.getId());
-
-        erasure().eraseDue(due);
-
-        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
-        verify(appTokens, never()).installation(installationId);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "installation, 200",
-        "installation, 401",
-        "installation, 403",
-        "installation, 429",
-        "installation, 502",
-        "account, 401",
-        "account, 403",
-        "account, 429",
-        "account, 502"
-    })
-    void shouldKeepTheWorkspaceUntilGitHubConfirmsAbsenceOnTheNextRun(String lookup, int status) throws Exception {
-        long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
-        handleOn(
-                connectedWorkspace,
-                connectedId,
-                installations,
-                installationEvent("installation.deleted", installationId));
-        Instant due = scheduleErasure(workspace).plusSeconds(1);
-        long accountId = accountId(workspace);
-        var clock = MutableClock.atFixedInstant();
-        Instant retry = clock.instant().plus(Duration.ofDays(1));
-        var calls = GitHubAppCallsFixture.over(
-                (request, _) -> {
-                    String path = request.url().getPath();
-                    boolean account = path.equals("/user/" + accountId);
-                    if (account && lookup.equals("installation")) {
-                        return Mono.just(ClientResponse.create(HttpStatus.OK)
-                                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                                .body("{\"id\":" + accountId + ",\"login\":\"renamed\",\"type\":\"Organization\"}")
-                                .build());
-                    }
-                    if ((account || path.equals("/orgs/renamed/installation"))
-                            && clock.instant().isBefore(retry)) {
-                        var response = ClientResponse.create(HttpStatus.valueOf(status));
-                        if (status == 429) response.header(HttpHeaders.RETRY_AFTER, "60");
-                        if (status == 200)
-                            response.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                                    .body("{\"id\":505,\"account\":{\"id\":" + accountId + "}}");
-                        return Mono.just(response.build());
-                    }
-                    return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
-                },
-                clock);
-        var job = erasure(workspace, calls);
-
-        job.eraseDue(due);
-        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
-        assertThat(eraseAfter(workspace)).isNotNull();
-
-        clock.advance(Duration.ofDays(1));
-        job.eraseDue(due.plus(Duration.ofDays(1)));
-        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
-    }
-
-    @Test
-    void shouldKeepTheWorkspaceWhenTheAccountIsRenamedDuringTheLookup() throws Exception {
-        long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
-        handleOn(
-                connectedWorkspace,
-                connectedId,
-                installations,
-                installationEvent("installation.deleted", installationId));
-        Instant due = scheduleErasure(workspace).plusSeconds(1);
-        long accountId = accountId(workspace);
-        var renamed = new AtomicBoolean();
-        var calls = GitHubAppCallsFixture.over((request, _) -> {
-            String path = request.url().getPath();
-            if (path.equals("/user/" + accountId)) {
-                String login = renamed.get() ? "current" : "former";
-                return Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body("{\"id\":" + accountId + ",\"login\":\"" + login + "\",\"type\":\"Organization\"}")
-                        .build());
-            }
-            if (path.equals("/orgs/former/installation")) renamed.set(true);
-            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        var organization = fixtureSql.first().bind();
+        Workspace workspace = organization.call(() -> installedWorkspace(installationId));
+        organization.run(() -> {
+            binding.reportSuspension(connectedWorkspace, connectedId, installationId, true);
+            lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
         });
+        when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
 
-        erasure(workspace, calls).eraseDue(due);
+        String delivery = UUID.randomUUID().toString();
+        postSigned(delivery, installationPayload("installation.unsuspend", installationId, installationId));
+        consumer.claimAndHandle();
 
-        assertThat(renamed).isTrue();
-        assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
-        assertThat(eraseAfter(workspace)).isNotNull();
+        assertThat(stateOfEvent("github-" + delivery)).isEqualTo("QUEUED");
+        assertThat(providerSuspended()).isTrue();
+
+        organization.run(() -> lifecycle.resumeWorkspace(workspace.getWorkspaceSlug()));
+        handleUntilDone("github-" + delivery);
+
+        assertThat(providerSuspended()).isFalse();
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
     }
 
-    @Test
-    void shouldKeepTheClosedWorkspaceWhenGitHubDoesNotConfirmTheAppIsGone() throws Exception {
+    private boolean providerSuspended() {
+        return fixtureSql.read(rows -> sources.providerSuspended(connectedWorkspace));
+    }
+
+    /** One installation serves several workspaces, and an organization can install the App again for another one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEraseTheClosedWorkspaceWhileAnotherWorkspaceUsesTheAppOnItsAccount(boolean sameInstallation)
+            throws Exception {
         long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId);
+        Workspace closed = installedWorkspace(installationId);
+        long otherInstallation = sameInstallation ? installationId : newInstallationId();
+        String login = "uninstall-" + installationId;
+        var owner = persistUser("other-" + login);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, owner);
+        Workspace other = connectInstallation(
+                createWorkspace("other-" + installationId, login, login, AccountType.ORG, owner),
+                otherInstallation,
+                installationId,
+                login,
+                GitHubAccountType.ORGANIZATION,
+                null);
         handleOn(
                 connectedWorkspace,
                 connectedId,
                 installations,
                 installationEvent("installation.deleted", installationId));
-        Instant eraseAfter = scheduleErasure(workspace);
-        appIsGone(workspace, installationId);
-        long accountId = accountId(workspace);
+        Instant due = scheduleErasure(closed).plusSeconds(1);
 
-        Instant due = eraseAfter.plusSeconds(1);
+        assertThat(lifecycle.eraseClosedWorkspace(closed.getId(), due)).isTrue();
 
-        // The organization changed its login: the job asks by account id.
-        jdbc.update("UPDATE workspace SET account_login = ? WHERE id = ?", "renamed-org", workspace.getId());
-        doReturn(true).when(appTokens).installedOnAccount(accountId);
-        erasure().eraseDue(due);
-        assertThat(workspaceStatus(workspace))
-                .as("the organization has the app again")
-                .isEqualTo("SUSPENDED");
-
-        doThrow(new IllegalStateException("GitHub gave no answer"))
-                .when(appTokens)
-                .installedOnAccount(accountId);
-        erasure().eraseDue(due);
-        assertThat(workspaceStatus(workspace)).as("GitHub gave no answer").isEqualTo("SUSPENDED");
-
-        doReturn(false).when(appTokens).installedOnAccount(accountId);
-        doReturn(installation(installationId)).when(appTokens).installation(installationId);
-        erasure().eraseDue(due);
-        assertThat(workspaceStatus(workspace))
-                .as("the installation still exists")
-                .isEqualTo("SUSPENDED");
-        assertThat(eraseAfter(workspace)).isNotNull();
-    }
-
-    /** The new installation can wait for a person, or its event can be lost, so only GitHub knows of it. */
-    @Test
-    void shouldEraseTheClosedWorkspaceOfAPersonalAccountOnlyWhenTheAccountHasNoInstallation() throws Exception {
-        long installationId = newInstallationId();
-        Workspace workspace = installedWorkspace(installationId, GitHubAccountType.USER);
-        assertThat(WorkspaceTestFixtures.organizationOf(workspace)).isNull();
-        binding.end(connectedWorkspace, connectedId, installationId);
-        Instant due = scheduleErasure(workspace).plusSeconds(1);
-        when(appTokens.isAppConfigured()).thenReturn(true);
-        when(appTokens.appId()).thenReturn(1L);
-        when(appTokens.installation(installationId)).thenThrow(new InstallationNotFoundException(installationId));
-
-        when(appTokens.installedOnAccount(installationId)).thenReturn(true);
-        erasure().eraseDue(due);
-        assertThat(workspaceStatus(workspace))
-                .as("the person has the app again")
-                .isEqualTo("SUSPENDED");
-
-        when(appTokens.installedOnAccount(installationId)).thenReturn(false);
-        erasure().eraseDue(due);
-        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+        assertThat(workspaceStatus(closed)).isEqualTo("PURGED");
+        assertThat(workspaceStatus(other)).isEqualTo("ACTIVE");
+        assertThat(githubState(other)).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -767,10 +621,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 installations,
                 installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);
-        appIsGone(workspace, installationId);
 
         lifecycle.cancelErasure(context(workspace));
-        erasure().eraseDue(eraseAfter.plusSeconds(1));
+        lifecycle.eraseClosedWorkspace(workspace.getId(), eraseAfter.plusSeconds(1));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
         assertThat(eraseAfter(workspace)).isNull();
@@ -786,6 +639,12 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
         assertThatThrownBy(() -> lifecycle.scheduleErasure(context(workspace)))
                 .isInstanceOf(WorkspaceLifecycleViolationException.class);
         assertThat(eraseAfter(workspace)).isNull();
+    }
+
+    /** Another thread does not inherit the organization of the caller. */
+    private Runnable inFirstOrganization(Runnable call) {
+        var organization = fixtureSql.first();
+        return () -> organization.bind().run(call);
     }
 
     /** Sends an installation event as GitHub does. */
@@ -808,12 +667,16 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
 
     /** Handles the stored event. */
     private void handleUntilDone(String deliveryKey) {
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+        // Another thread has no organization.
+        await().pollInSameThread().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             consumer.claimAndHandle();
-            assertThat(jdbc.queryForObject(
-                            "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, deliveryKey))
-                    .isEqualTo("DONE");
+            assertThat(stateOfEvent(deliveryKey)).isEqualTo("DONE");
         });
+    }
+
+    private @Nullable String stateOfEvent(String deliveryKey) {
+        return jdbc.queryForObject(
+                "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, deliveryKey);
     }
 
     private @Nullable Boolean isClosed(Workspace workspace) {
@@ -826,35 +689,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 "SELECT count(*) FROM github.connected_repository WHERE workspace_id = ?",
                 Long.class,
                 workspace.getId()));
-    }
-
-    private GitHubClosedWorkspaceErasure erasure(Workspace workspace, GitHubAppCalls calls) {
-        var tokens = new GitHubAppTokenService(calls, mock(ConnectionProblemRecorder.class));
-        jdbc.update(
-                "UPDATE connection SET github_app_id = ? WHERE workspace_id = ?", tokens.appId(), workspace.getId());
-        var asked = new GitHubAppInstallations(tokens, calls);
-        return new GitHubClosedWorkspaceErasure(closedWorkspaces, history, tokens, asked, organizationService);
-    }
-
-    private GitHubClosedWorkspaceErasure erasure() {
-        var asked = new GitHubAppInstallations(
-                appTokens, GitHubAppCallsFixture.over((request, next) -> next.exchange(request)));
-        return new GitHubClosedWorkspaceErasure(closedWorkspaces, history, appTokens, asked, organizationService);
-    }
-
-    /** GitHub answers that the installation is deleted, and that the account has no installation. */
-    private void appIsGone(Workspace workspace, long installationId) {
-        when(appTokens.isAppConfigured()).thenReturn(true);
-        when(appTokens.appId()).thenReturn(1L);
-        when(appTokens.installation(installationId)).thenThrow(new InstallationNotFoundException(installationId));
-        when(appTokens.installedOnAccount(accountId(workspace))).thenReturn(false);
-    }
-
-    /** The GitHub ID of the account that the erasure checks. */
-    private long accountId(Workspace workspace) {
-        Long organizationId = Objects.requireNonNull(WorkspaceTestFixtures.organizationOf(
-                workspaceRepository.findById(workspace.getId()).orElseThrow()));
-        return organizationService.findNativeId(organizationId).orElseThrow();
     }
 
     private Instant scheduleErasure(Workspace workspace) {
@@ -878,10 +712,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
         OffsetDateTime eraseAfter = jdbc.queryForObject(
                 "SELECT erase_after FROM workspace WHERE id = ?", OffsetDateTime.class, workspace.getId());
         return eraseAfter == null ? null : eraseAfter.toInstant();
-    }
-
-    private static GitHubAppTokenService.AppInstallation installation(long id) {
-        return new GitHubAppTokenService.AppInstallation(id, "Organization", null, null, null);
     }
 
     private static long newInstallationId() {

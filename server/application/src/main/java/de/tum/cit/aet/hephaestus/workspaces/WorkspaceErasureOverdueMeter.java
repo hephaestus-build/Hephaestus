@@ -20,9 +20,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Measures how long the promised erasure of a workspace that has waited longest is overdue: from the erasure date of a
- * closed workspace, or from the time when an owner deleted a workspace. The provider's daily erasure keeps a closed
- * workspace while it cannot confirm that the app is gone, and {@link WorkspaceDeletionJob} keeps a deleted one while its
- * deletion fails. Every replica measures, so the gauge does not depend on which replica erases.
+ * closed workspace, or from the time when an owner deleted a workspace. {@link ClosedWorkspaceErasureJob} keeps
+ * a closed workspace and {@link WorkspaceDeletionJob} a deleted one while its erasure fails. Every replica measures, so the gauge does not depend on which replica erases.
  */
 @Component
 @ConditionalOnServerRole

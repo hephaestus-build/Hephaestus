@@ -81,7 +81,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     protected AccountRepository accountRepository;
 
     @Autowired
-    private IdentityRepository fixtureIdentities;
+    protected IdentityRepository fixtureIdentities;
 
     @Autowired
     private WorkspaceRepository fixtureWorkspaces;
