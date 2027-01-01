@@ -70,7 +70,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record State(String version, String audience, String lastMessage, String threadState) {}
+    public record State(ProviderVersion version, String audience, String lastMessage, String threadState) {}
 
     @NamedInterface(name = "spi", propagate = false)
     public interface Listen<E> {

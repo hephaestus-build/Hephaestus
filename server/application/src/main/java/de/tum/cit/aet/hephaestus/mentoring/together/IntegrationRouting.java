@@ -144,7 +144,8 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                         .map(f -> "check:" + f.check() + "/finding:" + f.finding())
                         .orElse(event.kind().name());
                 var touches = event.thread().map(t -> List.of(Touch.thread(t))).orElse(List.of());
-                if (event.kind() == Observation.Kind.VERSION) event.version().ifPresent(step.head::revision);
+                if (event.kind() == Observation.Kind.VERSION)
+                    event.version().ifPresent(version -> step.head.revision(version.value()));
                 var wake = SessionWoken.from(ws, Sessions.shared(item), cause.id(), cause.at(), true);
                 step.observed(
                         wake,
@@ -156,7 +157,8 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                     actions.reaction(principal).ifPresent(name -> {
                         var address = new ActionInput.Address(Long.toString(item), event.thread());
                         var location = new Location(
-                                event.message().orElseThrow(), event.thread().orElseThrow());
+                                event.message().orElseThrow().value(),
+                                event.thread().orElseThrow());
                         var decision = new IntegrationActions.Source(
                                 principal,
                                 cause,

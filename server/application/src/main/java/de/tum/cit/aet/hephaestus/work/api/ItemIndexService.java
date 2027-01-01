@@ -155,7 +155,7 @@ public class ItemIndexService {
             return;
         }
         if (event.nativeRevision() != null
-                && !descriptor.readRevision(version.value()).equals(event.nativeRevision())) return;
+                && !descriptor.providerVersion(version).equals(event.nativeRevision())) return;
         events.record(new ItemEventInput(
                 item.workspaceId(),
                 item.itemId(),

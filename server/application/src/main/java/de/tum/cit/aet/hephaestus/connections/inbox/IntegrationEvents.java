@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
@@ -64,7 +65,7 @@ public abstract class IntegrationEvents<E> implements EventHandler {
     }
 
     /** A provider can report the same comment in two different deliveries. */
-    private static String cause(Receiver receiver, Observation fact, String delivery, int index) {
+    private static String cause(Receiver receiver, Observation fact, DeliveryId delivery, int index) {
         if (fact.item() != null
                 && fact.kind() == Observation.Kind.MESSAGE_ADDED
                 && fact.message().isPresent())
@@ -74,9 +75,9 @@ public abstract class IntegrationEvents<E> implements EventHandler {
                             .add(Long.toString(receiver.connectionId()))
                             .add(fact.item())
                             .addNullable(fact.thread().orElse(null))
-                            .add(fact.message().orElseThrow())
+                            .add(fact.message().orElseThrow().value())
                             .hex();
-        return "inbox:" + delivery + ":" + index;
+        return "inbox:" + delivery.value() + ":" + index;
     }
 
     /** For a verified delivery whose native writer already claimed and committed its refresh. */
@@ -90,7 +91,7 @@ public abstract class IntegrationEvents<E> implements EventHandler {
         if (!integration.provider().equals(event.tool())) throw new SecurityException("Wrong integration");
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
-        String id = Long.toString(steps.eventId());
+        var id = new DeliveryId(Long.toString(steps.eventId()));
         var listen = integration.listen();
         List<Observation> observations = List.copyOf(listen.translate(payload));
         if (observations.stream().anyMatch(value -> !listen.reports().contains(value.kind())))

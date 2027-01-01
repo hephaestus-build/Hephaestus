@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -63,7 +64,14 @@ class ObservedChangeTest {
             index.recordObservation(
                     new DocumentItemDescriptor(),
                     new ProviderOccasion(
-                            ref, DocumentEvents.PUBLISHED, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
+                            ref,
+                            DocumentEvents.PUBLISHED,
+                            new ProviderVersion(seen),
+                            Instant.EPOCH,
+                            FoundBy.WEBHOOK,
+                            null,
+                            null,
+                            null));
         verify(events)
                 .record(new ItemEventInput(
                         1,
@@ -108,7 +116,8 @@ class ObservedChangeTest {
         for (String seen : List.of("c".repeat(40), head))
             index.recordObservation(
                     new PullRequestItemDescriptor(),
-                    new ProviderOccasion(ref, name, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
+                    new ProviderOccasion(
+                            ref, name, new ProviderVersion(seen), Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
         verify(events)
                 .record(new ItemEventInput(
                         1,

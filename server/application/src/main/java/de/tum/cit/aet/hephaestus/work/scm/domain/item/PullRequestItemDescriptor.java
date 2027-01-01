@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -30,12 +31,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.RepositoryWork, ItemDescriptor.Child {
     @Override
-    public String readRevision(String reviewVersion) {
+    public ProviderVersion providerVersion(ItemVersion revision) {
+        String reviewVersion = revision.value();
         // The occasion also tracks the base and description. File addresses use the head alone.
         String[] parts = reviewVersion.split(":", 4);
-        if (parts.length != 4 || !parts[0].equals("change")) return reviewVersion;
-        return ScmVersion.parse(new ItemVersion(reviewVersion, parts[2]))
+        if (parts.length != 4 || !parts[0].equals("change")) return new ProviderVersion(reviewVersion);
+        return ScmVersion.parse(revision.baseVersion() == null ? new ItemVersion(reviewVersion, parts[2]) : revision)
                 .map(ScmVersion.Parsed::head)
+                .map(ProviderVersion::new)
                 .orElseThrow(SecurityException::new);
     }
 

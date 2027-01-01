@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -94,7 +96,12 @@ public class WorkTools {
 
     /** The caller has checked ownership of the pin. Only a selected item can supply its connection. */
     public Answer pinned(
-            PinnedSources.Access access, UUID cause, long item, String revision, String operation, JsonNode input) {
+            PinnedSources.Access access,
+            UUID cause,
+            long item,
+            ItemVersion revision,
+            String operation,
+            JsonNode input) {
         try {
             var root = bind(access, cause, item, revision);
             var answer = atRoot(root.read(), root.kind(), Long.toString(item), root.revision(), operation, input);
@@ -107,27 +114,27 @@ public class WorkTools {
 
     /** Rebind the original destination. A link can have lost access since the root was admitted. */
     public void requireVisible(
-            PinnedSources.Access access, UUID cause, long item, String revision, long viewer, Set<UUID> inputs) {
+            PinnedSources.Access access, UUID cause, long item, ItemVersion revision, long viewer, Set<UUID> inputs) {
         var root = bind(access, cause, item, revision);
         work.requireVisible(root.read(), viewer, inputs);
         root.check().run();
     }
 
-    private record Root(Read read, String kind, String revision, Runnable check) {}
+    private record Root(Read read, String kind, ProviderVersion revision, Runnable check) {}
 
-    private Root bind(PinnedSources.Access access, UUID cause, long item, String revision) {
+    private Root bind(PinnedSources.Access access, UUID cause, long item, ItemVersion revision) {
         var selected = selected(access.workspaceId(), item);
         var root = selected.orElseThrow(SecurityException::new);
         long connection = Objects.requireNonNull(root.connectionId());
         var nativeRevision = descriptors.all().stream()
                 .filter(descriptor -> descriptor.kind().value().equals(root.kind()))
                 .findFirst()
-                .map(descriptor -> descriptor.readRevision(revision))
-                .orElse(revision);
+                .map(descriptor -> descriptor.providerVersion(revision))
+                .orElseGet(() -> new ProviderVersion(revision.value()));
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         if (!saved && access.accountId() == 0) {
-            var bound =
-                    readers.review(access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision);
+            var bound = readers.review(
+                    access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision.value());
             var reader = bound.reader();
             if (!reader.covers(bound.address())) throw new SecurityException();
             return new Root(new Read(reader, cause, WorkReads.Owner.TRACE), root.kind(), nativeRevision, () -> {
@@ -178,7 +185,7 @@ public class WorkTools {
                     read,
                     address.kind(),
                     address.item(),
-                    address.version().orElseThrow(SecurityException::new),
+                    new ProviderVersion(address.version().orElseThrow(SecurityException::new)),
                     operation,
                     input);
             if (!reader.covers(address) || !selected(workspace, item).equals(Optional.of(root)))
@@ -189,12 +196,13 @@ public class WorkTools {
         }
     }
 
-    private Answer atRoot(Read read, String name, String item, String revision, String operation, JsonNode input) {
+    private Answer atRoot(
+            Read read, String name, String item, ProviderVersion revision, String operation, JsonNode input) {
         var kind = read.reader().kinds().get(name);
         if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
         var fixed = kind.parts().keySet().stream()
                 .filter(part -> !kind.independentVersions().contains(part))
-                .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision)))
+                .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision.value())))
                 .toList();
         String token = input.path("item").asString("");
         boolean bare = token.equals(item);

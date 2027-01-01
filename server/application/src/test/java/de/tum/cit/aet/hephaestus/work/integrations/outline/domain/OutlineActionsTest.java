@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
@@ -91,7 +92,7 @@ class OutlineActionsTest extends BaseUnitTest {
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
         var act = dispatcher.declaration("outline." + name);
-        var target = act.target(input, new State("1", "team", "question", "open"));
+        var target = act.target(input, new State(new ProviderVersion("1"), "team", "question", "open"));
         return new UnconfirmedAction<>(client.principal(), act.binding().name(), key, key, target);
     }
 

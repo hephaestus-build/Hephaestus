@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
@@ -60,7 +61,7 @@ public class GitHubDeliveries {
                 subject.itemId(),
                 kind,
                 state,
-                pull.head().sha(),
+                new ProviderVersion(pull.head().sha()),
                 pull.author(),
                 pull.updatedAt(),
                 null,
