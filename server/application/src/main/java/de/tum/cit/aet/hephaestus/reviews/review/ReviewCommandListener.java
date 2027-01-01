@@ -67,14 +67,16 @@ public class ReviewCommandListener {
                     new PersonIdentity(command.serverId(), Long.toString(command.authorNativeId()), null),
                     key,
                     answer);
+            var refusal = outcome.status() == ReviewRequestStatus.REFUSED ? notStarted(outcome.reason()) : null;
+            // An admin who reads the log knows who asked, so it gives the public reason and not the AI choice.
             log.info(
                     "Review command: status={}, reason={}, reviewId={}, workspaceId={}, itemId={}",
                     outcome.status(),
-                    outcome.reason(),
+                    refusal,
                     outcome.reviewId(),
                     command.workspaceId(),
                     command.itemId());
-            return outcome.status() == ReviewRequestStatus.REFUSED ? notStarted(outcome.reason()) : null;
+            return refusal;
         } catch (AccessForbiddenException forbidden) {
             refused(command, forbidden);
             return NotStarted.NOT_ALLOWED;
@@ -86,12 +88,13 @@ public class ReviewCommandListener {
             refused(command, invalid);
             return NotStarted.OTHER;
         } catch (ReviewRequestRejected rejected) {
+            var refusal = notStarted(rejected);
             log.warn(
                     "Review command refused: workspaceId={}, itemId={}, reason={}",
                     command.workspaceId(),
                     command.itemId(),
-                    rejected.reason());
-            return notStarted(rejected);
+                    refusal);
+            return refusal;
         }
     }
 

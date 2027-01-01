@@ -536,6 +536,59 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /** Each person answers the same whatever they chose about AI, so the answer tells nobody that choice. */
+    @Test
+    void shouldCallOnlyAVisibleMemberWithoutALinkToAToolOfTheWorkspaceUnlinked(
+            @Autowired WorkspaceRepository workspaces, @Autowired ConnectionRepository connections) {
+        String server = "https://gitlab.unlinked.example.com";
+        var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("unlinked-members"), server);
+        long ws = Objects.requireNonNull(workspace.getId());
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, server)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, server)));
+        for (var choice : List.of(AiChoice.NO_AI, AiChoice.CLOUD)) {
+            var linked = member(workspace, choice);
+            var identity = new Identity();
+            identity.setAccount(linked);
+            identity.setServerId(Objects.requireNonNull(provider.getId()));
+            identity.setProviderUserKey("linked-" + choice);
+            identities.saveAndFlush(identity);
+            long linkedId = Objects.requireNonNull(linked.getId());
+            long unlinkedId = Objects.requireNonNull(member(workspace, choice).getId());
+            long hiddenId = Objects.requireNonNull(member(workspace, choice).getId());
+            memberships
+                    .findByWorkspace_IdAndId_AccountId(ws, hiddenId)
+                    .orElseThrow()
+                    .setHidden(true);
+
+            assertThat(selections.unlinked(ws, unlinkedId)).as("%s", choice).isTrue();
+            assertThat(selections.unlinked(ws, linkedId))
+                    .as("linked, %s", choice)
+                    .isFalse();
+            assertThat(selections.unlinked(ws, hiddenId))
+                    .as("hidden, %s", choice)
+                    .isFalse();
+            assertThat(selections.selectableAccountIds(ws, List.of(linkedId, unlinkedId, hiddenId)))
+                    .containsExactly(linkedId);
+
+            identity.setDisabledAt(Instant.now());
+            identities.saveAndFlush(identity);
+            assertThat(selections.unlinked(ws, linkedId))
+                    .as("removed link, %s", choice)
+                    .isTrue();
+        }
+    }
+
+    private Account member(Workspace workspace, AiChoice choice) {
+        var account = new Account("Member " + choice);
+        account.setAiChoice(choice);
+        account.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(account);
+        addMember(workspace, account, Membership.WorkspaceRole.MEMBER, null);
+        return account;
+    }
+
     @Test
     void shouldExcludeHiddenAndNoAiMembersFromBothEligibilityReaders() {
         var visible = accounts.saveAndFlush(new Account("Visible eligible"));

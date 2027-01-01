@@ -10,9 +10,12 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -46,15 +49,29 @@ class ReviewCommandListenerLoggingTest {
         assertThat(refusal.getThrowableProxy()).isNull();
     }
 
+    /** An admin can read the log and knows who wrote the comment, so it must not tell the AI choice of that person. */
     @Test
-    void shouldLogTheReasonOfARefusal() {
+    void shouldLogThePublicReasonOfARefusalAndNotTheAiChoice() {
         ReviewRequestService requests = mock(ReviewRequestService.class);
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(ReviewPlanner.ownAiChoiceRefusal());
 
         assertThat(logged(requests))
                 .extracting(ILoggingEvent::getFormattedMessage)
-                .containsExactly("Review command refused: workspaceId=11, itemId=22, reason=MEMBER_AI_DECLINED");
+                .containsExactly("Review command refused: workspaceId=11, itemId=22, reason=AI_UNAVAILABLE");
+    }
+
+    @Test
+    void shouldLogThePublicReasonOfARefusedOutcomeAndNotTheAiChoice() {
+        ReviewRequestService requests = mock(ReviewRequestService.class);
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenReturn(new ReviewRequestOutcomeDTO(
+                        ReviewRequestStatus.REFUSED, null, ReviewRequestReason.MEMBER_AI_DECLINED));
+
+        assertThat(logged(requests))
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly("Review command: status=REFUSED, reason=AI_UNAVAILABLE, reviewId=null, workspaceId=11,"
+                        + " itemId=22");
     }
 
     private static List<ILoggingEvent> logged(ReviewRequestService requests) {

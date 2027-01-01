@@ -17,6 +17,11 @@ public enum ReviewRequestReason {
     REVIEW_MODEL_UNBOUND,
     /** The person declined AI, made no choice, or chose a tier that no ready model is within. */
     MEMBER_AI_DECLINED,
+    /**
+     * The person who asks has no standing link to an account in a tool that the workspace uses. It says nothing about
+     * their AI choice, and it is the answer for each choice.
+     */
+    REQUESTER_UNLINKED,
     PERSON_DATA_ERASED,
     FEEDBACK_MODE_OFF,
     SUBJECT_UNLINKED,
