@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
@@ -68,6 +69,7 @@ public class ScmWorkItemIndex {
     private final ApplicationEventPublisher publisher;
     private final ItemEventRepository ledger;
     private final ScmItemService versions;
+    private final MeterRegistry meters;
 
     record Selection(
             WorkspaceConnectionRef source, ConnectionVersion version, StoredRepository repository, ItemRef root) {}
@@ -466,10 +468,20 @@ public class ScmWorkItemIndex {
             case ScmDomainEvent.IssueUpdated issue -> issue.changedFields().isEmpty();
             default -> false;
         };
-        if (!snapshot) return event;
+        if (!snapshot) {
+            if (event instanceof ScmDomainEvent.PullRequestUpdated && recorded(item, ".changed")) return null;
+            return event;
+        }
         var previous =
                 ledger.latestObservation(item.workspaceId(), item.itemId()).orElse(null);
-        if (previous == null) return null;
+        if (previous == null || (previous.getVersion() == null && previous.getFence() == null)) {
+            meters.counter(
+                            "hephaestus.work.snapshot.without.baseline",
+                            "kind",
+                            item.kind().value())
+                    .increment();
+            return null;
+        }
         if (event instanceof ScmDomainEvent.PullRequestUpdated change) {
             var pull = change.pullRequest();
             String head = pull.headRefOid();
@@ -484,7 +496,35 @@ public class ScmWorkItemIndex {
                         pull, change.context().withSourceKey(ScmEventIdentity.push(pull.id(), prior, head)));
             }
         }
-        return changed(item, previous) ? event : null;
+        if (!changed(item, previous)) return null;
+        return event instanceof ScmDomainEvent.PullRequestUpdated && recorded(item, ".edited") ? null : event;
+    }
+
+    // A delivery with a diff and one without it describe one edit. The item lock orders their observations.
+    private boolean recorded(ItemRef item, String suffix) {
+        String name = item.kind().value() + suffix;
+        try {
+            var version = versions.currentVersion(item);
+            if (version.isPresent())
+                return ledger.existsByWorkspaceIdAndItemIdAndNameAndItemVersion(
+                        item.workspaceId(),
+                        item.itemId(),
+                        name,
+                        version.orElseThrow().value());
+        } catch (ItemCaptureException unavailable) {
+            if (unavailable.code() != ItemCaptureCode.VERSION_UNAVAILABLE
+                    && unavailable.code() != ItemCaptureCode.SOURCE_NOT_READY) throw unavailable;
+        }
+        try {
+            return versions.pendingFence(item)
+                    .filter(fence -> ledger.existsByWorkspaceIdAndItemIdAndNameAndPendingFence(
+                            item.workspaceId(), item.itemId(), name, fence))
+                    .isPresent();
+        } catch (ItemCaptureException unavailable) {
+            if (unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE
+                    || unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY) return false;
+            throw unavailable;
+        }
     }
 
     /** A snapshot without a diff can prove a new version, but cannot name the fields that moved. */

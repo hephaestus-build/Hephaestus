@@ -26,6 +26,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     boolean existsByWorkspaceIdAndItemIdAndNameAndItemVersion(
             long workspaceId, long itemId, String name, String itemVersion);
 
+    boolean existsByWorkspaceIdAndItemIdAndNameAndPendingFence(
+            long workspaceId, long itemId, String name, String pendingFence);
+
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKey(
             long workspaceId, long itemId, String name, String sourceKey);
 

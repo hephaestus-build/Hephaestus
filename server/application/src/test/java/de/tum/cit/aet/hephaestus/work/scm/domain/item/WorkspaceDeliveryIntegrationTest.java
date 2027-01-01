@@ -386,6 +386,30 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void anEditWithAndWithoutAFieldListIsOneEventInEitherOrder() throws Exception {
+        connect(true);
+        var handler = pullHandler();
+        var data = payload("github/pull_request.opened");
+        var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
+        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        data.put("action", "edited");
+        data.remove("changes");
+        var pull = data.withObject("pull_request");
+        var title = pull.path("title").asString();
+        pull.put("title", "New title").put("updated_at", "2026-03-01T10:00:00Z");
+        var snapshot = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
+        data.putObject("changes").putObject("title").put("from", title);
+        var edit = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
+
+        handleIn(a, handler, snapshot);
+        handleIn(b, handler, edit);
+        handleIn(a, handler, edit);
+        handleIn(b, handler, snapshot);
+        assertThat(observers("github.pull_request.changed")).containsExactly(a);
+        assertThat(observers("github.pull_request.edited")).containsExactly(b);
+    }
+
+    @Test
     void gitLabMergeRequest() throws Exception {
         var place = connect(false);
         var project = app.getBean(ProjectRepository.class).findById(place.id()).orElseThrow();
