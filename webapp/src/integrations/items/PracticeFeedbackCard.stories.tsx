@@ -1523,3 +1523,49 @@ export const SameNumberInDifferentProjects = meta.story({
 		);
 	},
 });
+
+const MERGE_REQUEST_17_URL = "https://gitlab.example.com/acme/api/-/merge_requests/17";
+
+/**
+ * GitHub and GitLab can give two changes the same number. The head names the tool of each count,
+ * and each popup links only its own change.
+ */
+export const SameNumberOnGitHubAndGitLab = meta.story({
+	args: {
+		card: {
+			...card,
+			state: "open",
+			reviewedWork: [
+				{ ref: pullRequest(17), date: inStoryYear("08-28T00:00"), outcome: "NOT_MET" },
+				{
+					date: inStoryYear("09-03T00:00"),
+					outcome: "NOT_MET",
+					ref: {
+						id: "gitlab-17",
+						kind: "github.pull_request",
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "github.pull_request",
+							id: "17",
+							nativeLabel: "!17",
+							url: MERGE_REQUEST_17_URL,
+						}),
+					},
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		for (const [label, url] of [
+			["Recurring in one pull request on GitHub", pullRequest(17).reference.url],
+			["Recurring in one merge request on GitLab", MERGE_REQUEST_17_URL],
+		] as const) {
+			const trigger = canvas.getByRole("button", { name: new RegExp(`^${label}:`, "u") });
+			await userEvent.click(trigger);
+			const panel = await screen.findByRole("dialog", { name: label });
+			await expect(within(panel).getByRole("link")).toHaveAttribute("href", url);
+			await userEvent.keyboard("{Escape}");
+			await expect(trigger).toHaveFocus();
+		}
+	},
+});
