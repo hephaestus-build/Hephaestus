@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { runWorkflowTests } from "../../sdk/runWorkflowTests.gen.js";
+import type { Options } from "../../sdk.gen";
+import { runWorkflowTests } from "../../sdk/runWorkflowTests.gen";
 import type {
 	RunWorkflowTestsData,
 	RunWorkflowTestsError,
 	RunWorkflowTestsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Run a workflow version on test cases without posting

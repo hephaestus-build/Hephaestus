@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { putPracticeVersionsInUse } from "../../sdk/putPracticeVersionsInUse.gen.js";
+import type { Options } from "../../sdk.gen";
+import { putPracticeVersionsInUse } from "../../sdk/putPracticeVersionsInUse.gen";
 import type {
 	PutPracticeVersionsInUseData,
 	PutPracticeVersionsInUseError,
 	PutPracticeVersionsInUseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Use published versions

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationReport } from "../../sdk/calibrationReport.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationReport } from "../../sdk/calibrationReport.gen";
 import type {
 	CalibrationReportData,
 	CalibrationReportError,
 	CalibrationReportResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Inspect your trial

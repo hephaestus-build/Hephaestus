@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { editMyProductFeedbackDraft } from "../../sdk/editMyProductFeedbackDraft.gen.js";
+import type { Options } from "../../sdk.gen";
+import { editMyProductFeedbackDraft } from "../../sdk/editMyProductFeedbackDraft.gen";
 import type {
 	EditMyProductFeedbackDraftData,
 	EditMyProductFeedbackDraftError,
 	EditMyProductFeedbackDraftResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Edit a held report before it is filed

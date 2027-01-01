@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { authorizeMcpClient } from "../../sdk/authorizeMcpClient.gen.js";
-import type { AuthorizeMcpClientData, AuthorizeMcpClientError } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { authorizeMcpClient } from "../../sdk/authorizeMcpClient.gen";
+import type { AuthorizeMcpClientData, AuthorizeMcpClientError } from "../../types.gen";
 
 export const authorizeMcpClientQueryKey = (options?: Options<AuthorizeMcpClientData>) =>
 	createQueryKey("authorizeMcpClient", options, false, ["MCP authorization"]);

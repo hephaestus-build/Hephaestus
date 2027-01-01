@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { openConversation } from "../../sdk/openConversation.gen.js";
+import type { Options } from "../../sdk.gen";
+import { openConversation } from "../../sdk/openConversation.gen";
 import type {
 	OpenConversationData,
 	OpenConversationError,
 	OpenConversationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const openConversationMutation = (
 	options?: Partial<Options<OpenConversationData>>,

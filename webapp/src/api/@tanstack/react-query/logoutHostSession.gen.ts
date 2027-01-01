@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { logoutHostSession } from "../../sdk/logoutHostSession.gen.js";
+import type { Options } from "../../sdk.gen";
+import { logoutHostSession } from "../../sdk/logoutHostSession.gen";
 import type {
 	LogoutHostSessionData,
 	LogoutHostSessionError,
 	LogoutHostSessionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End the host session its refresh secret belongs to

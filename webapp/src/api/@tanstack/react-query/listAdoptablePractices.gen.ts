@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listAdoptablePractices } from "../../sdk/listAdoptablePractices.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listAdoptablePractices } from "../../sdk/listAdoptablePractices.gen";
 import type {
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesError,
 	ListAdoptablePracticesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listAdoptablePracticesQueryKey = (options: Options<ListAdoptablePracticesData>) =>
 	createQueryKey("listAdoptablePractices", options, false, ["Practice Catalog Adoption"]);

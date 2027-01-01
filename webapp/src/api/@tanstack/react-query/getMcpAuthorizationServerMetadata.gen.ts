@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getMcpAuthorizationServerMetadata } from "../../sdk/getMcpAuthorizationServerMetadata.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getMcpAuthorizationServerMetadata } from "../../sdk/getMcpAuthorizationServerMetadata.gen";
 import type {
 	GetMcpAuthorizationServerMetadataData,
 	GetMcpAuthorizationServerMetadataError,
 	GetMcpAuthorizationServerMetadataResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getMcpAuthorizationServerMetadataQueryKey = (
 	options?: Options<GetMcpAuthorizationServerMetadataData>,

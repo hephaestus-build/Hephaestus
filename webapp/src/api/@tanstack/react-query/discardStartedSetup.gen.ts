@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { discardStartedSetup } from "../../sdk/discardStartedSetup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { discardStartedSetup } from "../../sdk/discardStartedSetup.gen";
 import type {
 	DiscardStartedSetupData,
 	DiscardStartedSetupError,
 	DiscardStartedSetupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Discard a started setup

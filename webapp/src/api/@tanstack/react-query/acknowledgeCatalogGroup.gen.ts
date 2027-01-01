@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { acknowledgeCatalogGroup } from "../../sdk/acknowledgeCatalogGroup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { acknowledgeCatalogGroup } from "../../sdk/acknowledgeCatalogGroup.gen";
 import type {
 	AcknowledgeCatalogGroupData,
 	AcknowledgeCatalogGroupError,
 	AcknowledgeCatalogGroupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const acknowledgeCatalogGroupMutation = (
 	options?: Partial<Options<AcknowledgeCatalogGroupData>>,

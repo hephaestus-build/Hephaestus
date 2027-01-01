@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConnectionProject } from "../../sdk/updateConnectionProject.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConnectionProject } from "../../sdk/updateConnectionProject.gen";
 import type {
 	UpdateConnectionProjectData,
 	UpdateConnectionProjectError,
 	UpdateConnectionProjectResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Pause or resume a project, or choose this connection to review and write in it

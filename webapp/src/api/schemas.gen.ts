@@ -363,23 +363,30 @@ export const AdminLlmUsageReportSchema = {
 		},
 		installation: {
 			$ref: "#/components/schemas/InstallationUsage",
-			description:
-				"Current installation budget and the selected month's spending on model tests and report drafts.",
+			description: "Installation budget and all shared model costs for the selected month",
 		},
 		month: {
 			type: "string",
 			description: "Calendar month (UTC), ISO yyyy-MM",
 			example: "2026-07",
 		},
+		organizations: {
+			type: "array",
+			description: "Shared model costs by organization, excluding installation-only calls",
+			items: {
+				$ref: "#/components/schemas/OrganizationUsage",
+			},
+		},
 		workspaces: {
 			type: "array",
-			description: "One row per workspace, including workspaces with no ledger activity this month",
+			description:
+				"Workspaces in the acting organization, including those with no charges this month",
 			items: {
 				$ref: "#/components/schemas/AdminWorkspaceLlmUsage",
 			},
 		},
 	},
-	required: ["installation", "month", "workspaces"],
+	required: ["installation", "month", "organizations", "workspaces"],
 } as const;
 
 export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
@@ -783,6 +790,71 @@ export const AllowPublicSchema = {
 	required: ["allowPublic"],
 } as const;
 
+export const AppConnectionSchema = {
+	type: "object",
+	properties: {
+		connectionId: {
+			type: "integer",
+			format: "int64",
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["connectionId", "workspaceId"],
+} as const;
+
+export const AppProviderSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+		},
+		optionalScopes: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		scopes: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		serverUrls: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		signingSecret: {
+			type: "boolean",
+		},
+	},
+	required: ["kind", "optionalScopes", "scopes", "serverUrls", "signingSecret"],
+} as const;
+
+export const AppRegistrationsSchema = {
+	type: "object",
+	properties: {
+		apps: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IntegrationApp",
+			},
+		},
+		providers: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AppProvider",
+			},
+		},
+	},
+	required: ["apps", "providers"],
+} as const;
+
 export const ApplicabilityClauseKindSchema = {
 	type: "string",
 	enum: ["CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS", "MERGED"],
@@ -984,6 +1056,7 @@ export const AuthEventEventTypeSchema = {
 		"LLM_MODEL_PRICE_CHANGED",
 		"LLM_MODEL_SHARING_CHANGED",
 		"LLM_SETTINGS_CHANGED",
+		"INTEGRATION_APP_CHANGED",
 		"LOGIN_PROVIDER_CREATED",
 		"LOGIN_PROVIDER_UPDATED",
 		"LOGIN_PROVIDER_DELETED",
@@ -2174,6 +2247,7 @@ export const ChangeReviewReasonSchema = {
 		"ALREADY_CURRENT",
 		"WAITING",
 		"UNAVAILABLE",
+		"ITEM_CLOSED",
 		"START_UNCONFIRMED",
 		"WITHHELD",
 	],
@@ -11419,10 +11493,36 @@ export const IncompleteToolSchema = {
 	required: ["tool"],
 } as const;
 
+export const InstallationAppSchema = {
+	type: "object",
+	properties: {
+		allowed: {
+			type: "boolean",
+		},
+		clientId: {
+			type: "string",
+		},
+		enabled: {
+			type: "boolean",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			type: "string",
+		},
+		serverUrl: {
+			type: "string",
+		},
+	},
+	required: ["allowed", "clientId", "enabled", "id", "kind", "serverUrl"],
+} as const;
+
 export const InstallationUsageSchema = {
 	type: "object",
 	description:
-		"The current choice and the selected month's spend on instance model tests and report drafts.",
+		"The current choice and the selected month's spend on all installation-funded calls.",
 	properties: {
 		choice: {
 			$ref: "#/components/schemas/AdminLlmUsageReportInstallationBudgetChoice",
@@ -11512,6 +11612,71 @@ export const InstanceToolsSchema = {
 		},
 	},
 	required: ["available"],
+} as const;
+
+export const IntegrationAppSchema = {
+	type: "object",
+	properties: {
+		clientId: {
+			type: "string",
+		},
+		clientSecretSetAt: {
+			type: "string",
+			format: "date-time",
+		},
+		connectionCount: {
+			type: "integer",
+			format: "int64",
+		},
+		connections: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AppConnection",
+			},
+		},
+		enabled: {
+			type: "boolean",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			type: "string",
+		},
+		nativeAppId: {
+			type: "string",
+		},
+		scopes: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		serverUrl: {
+			type: "string",
+		},
+		signingSecretSetAt: {
+			type: "string",
+			format: "date-time",
+		},
+		version: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: [
+		"clientId",
+		"clientSecretSetAt",
+		"connectionCount",
+		"connections",
+		"enabled",
+		"id",
+		"kind",
+		"scopes",
+		"serverUrl",
+		"version",
+	],
 } as const;
 
 export const IntegrationCatalogEntrySchema = {
@@ -11617,7 +11782,7 @@ export const IntegrationNextActionSchema = {
 export const IntegrationNoActionReasonSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["ERASING", "OTHER_CONNECTED", "NOT_ENABLED", "PROBLEM"],
+	examples: ["ERASING", "OTHER_CONNECTED", "NOT_ENABLED", "APP_UNAVAILABLE", "PROBLEM"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -14349,6 +14514,27 @@ export const OrganizationStateSchema = {
 	enum: ["ACTIVE", "SUSPENDED", "ERASING"],
 } as const;
 
+export const OrganizationUsageSchema = {
+	type: "object",
+	properties: {
+		confirmedCostUsd: {
+			type: "number",
+			format: "decimal",
+		},
+		organizationId: {
+			type: "integer",
+			format: "int64",
+		},
+		unknown: {
+			type: "boolean",
+		},
+		unmeasured: {
+			$ref: "#/components/schemas/LlmUnmeasuredUsage",
+		},
+	},
+	required: ["confirmedCostUsd", "organizationId", "unmeasured"],
+} as const;
+
 export const OrganizationViewSchema = {
 	type: "object",
 	properties: {
@@ -15533,7 +15719,7 @@ export const PersonalAiModelSchema = {
 export const PersonalAiReadinessSchema = {
 	type: "object",
 	description:
-		"The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.",
+		"The signed-in person's readiness for personal AI conversations, without any amounts.",
 	properties: {
 		readiness: {
 			$ref: "#/components/schemas/PersonalAiState",
@@ -15555,7 +15741,7 @@ export const PersonalAiScopeRequestSchema = {
 
 export const PersonalAiSettingsSchema = {
 	type: "object",
-	description: "What the instance provides for questions that people ask outside a workspace",
+	description: "What this organization provides for questions that people ask outside a workspace",
 	properties: {
 		cloudModelId: {
 			type: "integer",
@@ -15573,7 +15759,7 @@ export const PersonalAiSettingsSchema = {
 		},
 		models: {
 			type: "array",
-			description: "The models that can be chosen, and each chosen one even when it no longer can",
+			description: "Shared models and the reason a model cannot answer",
 			items: {
 				$ref: "#/components/schemas/PersonalAiModel",
 			},
@@ -15596,7 +15782,16 @@ export const PersonalAiSettingsSchema = {
 
 export const PersonalAiStateSchema = {
 	type: "string",
-	enum: ["CHOOSE_AI", "AI_OFF", "CONFIRM_SCOPE", "NOT_SET_UP", "READY"],
+	enum: [
+		"CHOOSE_AI",
+		"AI_OFF",
+		"CONFIRM_SCOPE",
+		"NOT_SET_UP",
+		"PERSONAL_LIMIT",
+		"ORGANIZATION_LIMIT",
+		"INSTALLATION_LIMIT",
+		"READY",
+	],
 } as const;
 
 export const PersonalModelProblemSchema = {
@@ -19558,6 +19753,44 @@ export const RefusedAnswerSchema = {
 	required: ["answer", "at", "reason"],
 } as const;
 
+export const RegisterAppSchema = {
+	type: "object",
+	properties: {
+		clientId: {
+			type: "string",
+			maxLength: 512,
+			minLength: 0,
+		},
+		kind: {
+			type: "string",
+			maxLength: 10,
+			minLength: 0,
+		},
+		nativeAppId: {
+			type: "string",
+			maxLength: 128,
+			minLength: 0,
+		},
+		optionalScopes: {
+			type: "array",
+			items: {
+				type: "string",
+				maxLength: 128,
+				minLength: 0,
+			},
+			maxItems: 12,
+			minItems: 0,
+			uniqueItems: true,
+		},
+		serverUrl: {
+			type: "string",
+			maxLength: 512,
+			minLength: 0,
+		},
+	},
+	required: ["clientId", "kind", "serverUrl"],
+} as const;
+
 export const RegisterPasskeyRequestSchema = {
 	type: "object",
 	properties: {
@@ -23143,6 +23376,7 @@ export const ReviewRequestReasonSchema = {
 		"VERSION_SUPERSEDED",
 		"PENDING_DEADLINE_EXCEEDED",
 		"ITEM_GONE",
+		"ITEM_CLOSED",
 		"LEGACY_REVIEW_UNBOUND",
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
@@ -27046,6 +27280,32 @@ export const UpdateAccountStatusRequestSchema = {
 export const UpdateAccountStatusRequestTargetStatusSchema = {
 	type: "string",
 	enum: ["ACTIVE", "BLOCKED"],
+} as const;
+
+export const UpdateAppSchema = {
+	type: "object",
+	properties: {
+		enabled: {
+			type: "boolean",
+		},
+		optionalScopes: {
+			type: "array",
+			items: {
+				type: "string",
+				maxLength: 128,
+				minLength: 0,
+			},
+			maxItems: 12,
+			minItems: 0,
+			uniqueItems: true,
+		},
+		version: {
+			type: "integer",
+			format: "int64",
+			minimum: 0,
+		},
+	},
+	required: ["version"],
 } as const;
 
 export const UpdateConnectionChannelRequestSchema = {
@@ -31796,6 +32056,56 @@ export const ProblemWritableSchema = {
 	],
 } as const;
 
+export const RegisterAppWritableSchema = {
+	type: "object",
+	properties: {
+		clientId: {
+			type: "string",
+			maxLength: 512,
+			minLength: 0,
+		},
+		clientSecret: {
+			type: "string",
+			maxLength: 4096,
+			minLength: 0,
+			writeOnly: true,
+		},
+		kind: {
+			type: "string",
+			maxLength: 10,
+			minLength: 0,
+		},
+		nativeAppId: {
+			type: "string",
+			maxLength: 128,
+			minLength: 0,
+		},
+		optionalScopes: {
+			type: "array",
+			items: {
+				type: "string",
+				maxLength: 128,
+				minLength: 0,
+			},
+			maxItems: 12,
+			minItems: 0,
+			uniqueItems: true,
+		},
+		serverUrl: {
+			type: "string",
+			maxLength: 512,
+			minLength: 0,
+		},
+		signingSecret: {
+			type: "string",
+			maxLength: 4096,
+			minLength: 0,
+			writeOnly: true,
+		},
+	},
+	required: ["clientId", "clientSecret", "kind", "serverUrl"],
+} as const;
+
 export const ReviewCheckDetailWritableSchema = {
 	type: "object",
 	properties: {
@@ -32106,4 +32416,42 @@ export const ReviewProblemDetailWritableSchema = {
 		"summary",
 		"unverifiableReason",
 	],
+} as const;
+
+export const UpdateAppWritableSchema = {
+	type: "object",
+	properties: {
+		clientSecret: {
+			type: "string",
+			maxLength: 4096,
+			minLength: 0,
+			writeOnly: true,
+		},
+		enabled: {
+			type: "boolean",
+		},
+		optionalScopes: {
+			type: "array",
+			items: {
+				type: "string",
+				maxLength: 128,
+				minLength: 0,
+			},
+			maxItems: 12,
+			minItems: 0,
+			uniqueItems: true,
+		},
+		signingSecret: {
+			type: "string",
+			maxLength: 4096,
+			minLength: 0,
+			writeOnly: true,
+		},
+		version: {
+			type: "integer",
+			format: "int64",
+			minimum: 0,
+		},
+	},
+	required: ["version"],
 } as const;

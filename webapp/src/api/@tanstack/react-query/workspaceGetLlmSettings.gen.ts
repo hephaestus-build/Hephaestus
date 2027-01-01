@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { workspaceGetLlmSettings } from "../../sdk/workspaceGetLlmSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { workspaceGetLlmSettings } from "../../sdk/workspaceGetLlmSettings.gen";
 import type {
 	WorkspaceGetLlmSettingsData,
 	WorkspaceGetLlmSettingsError,
 	WorkspaceGetLlmSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const workspaceGetLlmSettingsQueryKey = (options: Options<WorkspaceGetLlmSettingsData>) =>
 	createQueryKey("workspaceGetLlmSettings", options, false, ["Workspace LLM"]);

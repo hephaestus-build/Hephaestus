@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getMemberOnboardingSettings } from "../../sdk/getMemberOnboardingSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getMemberOnboardingSettings } from "../../sdk/getMemberOnboardingSettings.gen";
 import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsError,
 	GetMemberOnboardingSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getMemberOnboardingSettingsQueryKey = (
 	options: Options<GetMemberOnboardingSettingsData>,

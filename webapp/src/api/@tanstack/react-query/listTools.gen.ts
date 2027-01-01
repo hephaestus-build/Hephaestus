@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listTools } from "../../sdk/listTools.gen.js";
-import type { ListToolsData, ListToolsError, ListToolsResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listTools } from "../../sdk/listTools.gen";
+import type { ListToolsData, ListToolsError, ListToolsResponse } from "../../types.gen";
 
 export const listToolsQueryKey = (options: Options<ListToolsData>) =>
 	createQueryKey("listTools", options, false, ["Tools"]);

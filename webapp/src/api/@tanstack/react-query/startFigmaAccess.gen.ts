@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { startFigmaAccess } from "../../sdk/startFigmaAccess.gen.js";
+import type { Options } from "../../sdk.gen";
+import { startFigmaAccess } from "../../sdk/startFigmaAccess.gen";
 import type {
 	StartFigmaAccessData,
 	StartFigmaAccessError,
 	StartFigmaAccessResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Request permission to check your access to Figma files

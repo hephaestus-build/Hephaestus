@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminCreateLlmModel } from "../../sdk/adminCreateLlmModel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminCreateLlmModel } from "../../sdk/adminCreateLlmModel.gen";
 import type {
 	AdminCreateLlmModelData,
 	AdminCreateLlmModelError,
 	AdminCreateLlmModelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Create a model on an LLM connection

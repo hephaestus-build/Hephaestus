@@ -2,18 +2,18 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetPersonalAiSettings } from "../../sdk/adminGetPersonalAiSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetPersonalAiSettings } from "../../sdk/adminGetPersonalAiSettings.gen";
 import type {
 	AdminGetPersonalAiSettingsData,
 	AdminGetPersonalAiSettingsError,
 	AdminGetPersonalAiSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetPersonalAiSettingsQueryKey = (
 	options?: Options<AdminGetPersonalAiSettingsData>,
-) => createQueryKey("adminGetPersonalAiSettings", options, false, ["Admin LLM"]);
+) => createQueryKey("adminGetPersonalAiSettings", options, false, ["Organization AI"]);
 
 /**
  * Get the models and budgets of personal conversations

@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { cancelErasure } from "../../sdk/cancelErasure.gen.js";
-import type {
-	CancelErasureData,
-	CancelErasureError,
-	CancelErasureResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { cancelErasure } from "../../sdk/cancelErasure.gen";
+import type { CancelErasureData, CancelErasureError, CancelErasureResponse } from "../../types.gen";
 
 /**
  * Cancel the erasure of a closed workspace

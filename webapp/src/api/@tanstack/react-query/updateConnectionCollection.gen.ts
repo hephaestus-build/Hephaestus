@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConnectionCollection } from "../../sdk/updateConnectionCollection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConnectionCollection } from "../../sdk/updateConnectionCollection.gen";
 import type {
 	UpdateConnectionCollectionData,
 	UpdateConnectionCollectionError,
 	UpdateConnectionCollectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Pause or resume a collection. Its documents stay

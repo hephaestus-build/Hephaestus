@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getMyReview } from "../../sdk/getMyReview.gen.js";
-import type { GetMyReviewData, GetMyReviewError, GetMyReviewResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getMyReview } from "../../sdk/getMyReview.gen";
+import type { GetMyReviewData, GetMyReviewError, GetMyReviewResponse } from "../../types.gen";
 
 export const getMyReviewQueryKey = (options: Options<GetMyReviewData>) =>
 	createQueryKey("getMyReview", options, false, ["my-reviews"]);

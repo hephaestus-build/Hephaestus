@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setPracticeFeedbackMode } from "../../sdk/setPracticeFeedbackMode.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setPracticeFeedbackMode } from "../../sdk/setPracticeFeedbackMode.gen";
 import type {
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeError,
 	SetPracticeFeedbackModeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const setPracticeFeedbackModeMutation = (
 	options?: Partial<Options<SetPracticeFeedbackModeData>>,

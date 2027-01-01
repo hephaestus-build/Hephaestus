@@ -2,14 +2,10 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listOwnChecks } from "../../sdk/listOwnChecks.gen.js";
-import type {
-	ListOwnChecksData,
-	ListOwnChecksError,
-	ListOwnChecksResponse,
-} from "../../types.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listOwnChecks } from "../../sdk/listOwnChecks.gen";
+import type { ListOwnChecksData, ListOwnChecksError, ListOwnChecksResponse } from "../../types.gen";
 
 export const listOwnChecksQueryKey = (options: Options<ListOwnChecksData>) =>
 	createQueryKey("listOwnChecks", options, false, ["Practice Checks"]);

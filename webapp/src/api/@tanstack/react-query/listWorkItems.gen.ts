@@ -2,14 +2,10 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listWorkItems } from "../../sdk/listWorkItems.gen.js";
-import type {
-	ListWorkItemsData,
-	ListWorkItemsError,
-	ListWorkItemsResponse,
-} from "../../types.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listWorkItems } from "../../sdk/listWorkItems.gen";
+import type { ListWorkItemsData, ListWorkItemsError, ListWorkItemsResponse } from "../../types.gen";
 
 export const listWorkItemsQueryKey = (options: Options<ListWorkItemsData>) =>
 	createQueryKey("listWorkItems", options, false, ["work-item"]);

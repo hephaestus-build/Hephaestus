@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnEvidence } from "../../sdk/getOwnEvidence.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnEvidence } from "../../sdk/getOwnEvidence.gen";
 import type {
 	GetOwnEvidenceData,
 	GetOwnEvidenceError,
 	GetOwnEvidenceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOwnEvidenceQueryKey = (options: Options<GetOwnEvidenceData>) =>
 	createQueryKey("getOwnEvidence", options, false, ["Practice Checks"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeFeedbackComment } from "../../sdk/removeFeedbackComment.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeFeedbackComment } from "../../sdk/removeFeedbackComment.gen";
 import type {
 	RemoveFeedbackCommentData,
 	RemoveFeedbackCommentError,
 	RemoveFeedbackCommentResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Have a comment on your work removed

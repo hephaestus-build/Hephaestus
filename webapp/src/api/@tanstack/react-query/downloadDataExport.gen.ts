@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { downloadDataExport } from "../../sdk/downloadDataExport.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { downloadDataExport } from "../../sdk/downloadDataExport.gen";
 import type {
 	DownloadDataExportData,
 	DownloadDataExportError,
 	DownloadDataExportResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const downloadDataExportQueryKey = (options: Options<DownloadDataExportData>) =>
 	createQueryKey("downloadDataExport", options, false, ["Account"]);

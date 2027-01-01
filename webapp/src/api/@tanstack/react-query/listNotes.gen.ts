@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listNotes } from "../../sdk/listNotes.gen.js";
-import type { ListNotesData, ListNotesError, ListNotesResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listNotes } from "../../sdk/listNotes.gen";
+import type { ListNotesData, ListNotesError, ListNotesResponse } from "../../types.gen";
 
 export const listNotesQueryKey = (options: Options<ListNotesData>) =>
 	createQueryKey("listNotes", options, false, ["Conversation"]);

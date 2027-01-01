@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getMyRunPage } from "../../sdk/getMyRunPage.gen.js";
-import type { GetMyRunPageData, GetMyRunPageError, GetMyRunPageResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getMyRunPage } from "../../sdk/getMyRunPage.gen";
+import type { GetMyRunPageData, GetMyRunPageError, GetMyRunPageResponse } from "../../types.gen";
 
 export const getMyRunPageQueryKey = (options: Options<GetMyRunPageData>) =>
 	createQueryKey("getMyRunPage", options, false, ["run-history"]);

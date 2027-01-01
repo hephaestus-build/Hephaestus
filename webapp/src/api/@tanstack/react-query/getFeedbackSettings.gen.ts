@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getFeedbackSettings } from "../../sdk/getFeedbackSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getFeedbackSettings } from "../../sdk/getFeedbackSettings.gen";
 import type {
 	GetFeedbackSettingsData,
 	GetFeedbackSettingsError,
 	GetFeedbackSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getFeedbackSettingsQueryKey = (options: Options<GetFeedbackSettingsData>) =>
 	createQueryKey("getFeedbackSettings", options, false, ["Feedback Settings"]);

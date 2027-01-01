@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { clearOwnFeedbackResponse } from "../../sdk/clearOwnFeedbackResponse.gen.js";
+import type { Options } from "../../sdk.gen";
+import { clearOwnFeedbackResponse } from "../../sdk/clearOwnFeedbackResponse.gen";
 import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseError,
 	ClearOwnFeedbackResponseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Clear the response to delivered feedback

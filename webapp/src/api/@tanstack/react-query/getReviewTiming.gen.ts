@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewTiming } from "../../sdk/getReviewTiming.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewTiming } from "../../sdk/getReviewTiming.gen";
 import type {
 	GetReviewTimingData,
 	GetReviewTimingError,
 	GetReviewTimingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getReviewTimingQueryKey = (options: Options<GetReviewTimingData>) =>
 	createQueryKey("getReviewTiming", options, false, ["Practice reviews"]);

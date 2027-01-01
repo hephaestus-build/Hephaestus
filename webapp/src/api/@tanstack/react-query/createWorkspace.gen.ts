@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createWorkspace } from "../../sdk/createWorkspace.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createWorkspace } from "../../sdk/createWorkspace.gen";
 import type {
 	CreateWorkspaceData,
 	CreateWorkspaceError,
 	CreateWorkspaceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Create a workspace

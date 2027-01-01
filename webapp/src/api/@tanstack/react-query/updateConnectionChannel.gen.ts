@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConnectionChannel } from "../../sdk/updateConnectionChannel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConnectionChannel } from "../../sdk/updateConnectionChannel.gen";
 import type {
 	UpdateConnectionChannelData,
 	UpdateConnectionChannelError,
 	UpdateConnectionChannelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Activate, pause or resume a channel. Its messages stay

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { selectFigmaFiles } from "../../sdk/selectFigmaFiles.gen.js";
+import type { Options } from "../../sdk.gen";
+import { selectFigmaFiles } from "../../sdk/selectFigmaFiles.gen";
 import type {
 	SelectFigmaFilesData,
 	SelectFigmaFilesError,
 	SelectFigmaFilesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Include a Figma file or the files directly in a folder

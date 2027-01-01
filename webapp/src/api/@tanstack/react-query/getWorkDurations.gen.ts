@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getWorkDurations } from "../../sdk/getWorkDurations.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getWorkDurations } from "../../sdk/getWorkDurations.gen";
 import type {
 	GetWorkDurationsData,
 	GetWorkDurationsError,
 	GetWorkDurationsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getWorkDurationsQueryKey = (options: Options<GetWorkDurationsData>) =>
 	createQueryKey("getWorkDurations", options, false, ["work-item"]);

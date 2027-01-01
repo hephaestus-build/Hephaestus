@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { releaseConnectionProviderResourceCleanup } from "../../sdk/releaseConnectionProviderResourceCleanup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { releaseConnectionProviderResourceCleanup } from "../../sdk/releaseConnectionProviderResourceCleanup.gen";
 import type {
 	ReleaseConnectionProviderResourceCleanupData,
 	ReleaseConnectionProviderResourceCleanupError,
 	ReleaseConnectionProviderResourceCleanupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const releaseConnectionProviderResourceCleanupMutation = (
 	options?: Partial<Options<ReleaseConnectionProviderResourceCleanupData>>,

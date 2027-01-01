@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { editPracticeCaseNote } from "../../sdk/editPracticeCaseNote.gen.js";
+import type { Options } from "../../sdk.gen";
+import { editPracticeCaseNote } from "../../sdk/editPracticeCaseNote.gen";
 import type {
 	EditPracticeCaseNoteData,
 	EditPracticeCaseNoteError,
 	EditPracticeCaseNoteResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Change your note on a saved case

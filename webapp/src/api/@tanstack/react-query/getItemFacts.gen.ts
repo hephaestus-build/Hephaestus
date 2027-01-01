@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getItemFacts } from "../../sdk/getItemFacts.gen.js";
-import type { GetItemFactsData, GetItemFactsError, GetItemFactsResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getItemFacts } from "../../sdk/getItemFacts.gen";
+import type { GetItemFactsData, GetItemFactsError, GetItemFactsResponse } from "../../types.gen";
 
 export const getItemFactsQueryKey = (options: Options<GetItemFactsData>) =>
 	createQueryKey("getItemFacts", options, false, ["item"]);

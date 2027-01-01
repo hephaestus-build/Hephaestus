@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listActionSettings } from "../../sdk/listActionSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listActionSettings } from "../../sdk/listActionSettings.gen";
 import type {
 	ListActionSettingsData,
 	ListActionSettingsError,
 	ListActionSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listActionSettingsQueryKey = (options: Options<ListActionSettingsData>) =>
 	createQueryKey("listActionSettings", options, false, ["Action settings"]);
