@@ -205,9 +205,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(group)).containsKey(31L);
 
         fakeGitLab();
-        OrganizationJobs.workspace(connection.getWorkspaceId())
-                .run(() -> removals.on(new ConnectionCredentialsReplacedEvent(
-                        connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null)));
+        replaceToken(connection);
 
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
@@ -229,9 +227,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 .untilAsserted(() -> assertThat(operationStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
         long attempts = attempts(connection);
 
-        OrganizationJobs.workspace(connection.getWorkspaceId())
-                .run(() -> removals.on(new ConnectionCredentialsReplacedEvent(
-                        connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null)));
+        replaceToken(connection);
 
         await().atMost(PATIENCE).untilAsserted(() -> {
             assertThat(attempts(connection)).isGreaterThan(attempts);
@@ -336,6 +332,16 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 .bind()
                 .call(() -> connections.findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId()))
                 .orElseThrow();
+    }
+
+    /** The event reaches its listener in the organization and the workspace of its publisher. */
+    private void replaceToken(Connection connection) {
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(connection.getWorkspaceId())
+                        .run(() -> removals.on(new ConnectionCredentialsReplacedEvent(
+                                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null))));
     }
 
     private long attempts(Connection connection) {
