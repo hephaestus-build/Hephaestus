@@ -183,6 +183,24 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(relations.follow(review.reader(), follow).items())
                 .extracting(item -> item.address().item())
                 .containsExactly(target.item());
+
+        var other = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, other);
+        listed(workspace, other, reader);
+        var privateChange = merged(other, user("other-merger"));
+        StoredWorkFixtures.change(fixtureRows, privateChange, Map.of("node_id", "PR_other"));
+        var otherRoot = StoredWorkFixtures.selectPlace(space, source, id(other));
+        var privateItem = StoredWorkFixtures.selectWork(space, otherRoot.itemId(), privateChange.id());
+        var privateText = new ItemParts.Address(
+                privateItem.kind().value(),
+                Long.toString(privateItem.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        assertThat(view.open(privateText)).isInstanceOf(ItemParts.Content.class);
+        assertThat(review.reader().open(privateText)).isEqualTo(ItemParts.Gap.REFUSED);
+        listed(workspace, other);
+
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.find(body).items()).isEmpty();
