@@ -4,7 +4,7 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";

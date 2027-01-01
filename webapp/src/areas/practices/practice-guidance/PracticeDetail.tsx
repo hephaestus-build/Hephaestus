@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { PracticeGuidanceDto, ReviewedPractice } from "@/api/types.gen";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";

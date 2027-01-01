@@ -23,7 +23,7 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {

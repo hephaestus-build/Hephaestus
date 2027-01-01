@@ -5,7 +5,7 @@ import { type ReactElement, type ReactNode, useId } from "react";
 
 import { AiIcon } from "@/components/icons/concept-icons";
 import { DocLink } from "@/components/patterns/details/DocLink";
-import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { StickyBar } from "@/components/patterns/page/StickyBar";
 import { Button } from "@/components/ui/button";
 import {

@@ -13,7 +13,7 @@ import { defaultRemarkPlugins, Streamdown } from "streamdown";
 
 import { isSafeLegalHref, isSafeLegalImageSrc } from "@/areas/site/lib/legal";
 import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
-import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { hasText } from "@/lib/text";
 

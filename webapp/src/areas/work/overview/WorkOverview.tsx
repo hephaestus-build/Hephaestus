@@ -5,7 +5,8 @@ import {
 	type ActivityCalendarProps,
 } from "@/components/patterns/metrics/ActivityCalendar";
 import { WaitingLanes } from "@/components/patterns/metrics/WaitingLanes";
-import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
+import { Section } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";

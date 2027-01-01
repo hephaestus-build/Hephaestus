@@ -4,7 +4,7 @@ import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import * as concepts from "@/components/icons/concept-icons";
-import { sectionTitleVariants } from "@/components/patterns/page/Section";
+import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
