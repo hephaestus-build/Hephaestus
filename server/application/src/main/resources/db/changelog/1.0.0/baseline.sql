@@ -4537,7 +4537,7 @@ CREATE FUNCTION public.workspace_slug_assignable(label text) RETURNS boolean
             'activity', 'about', 'imprint', 'audit', 'catalog', 'login-providers', 'models', 'person-data',
             'surveys', 'usage', 'users', 'onboarding', 'practice-profile', 'practices-across-the-workspace', 'workspace-activity', 'new',
             'github', 'gitlab', 'members', 'teams', 'outline', 'scm', 'slack', 'releases',
-            'review', 'reviews', 'user', 'observations', 'runs', 'work', 'practice-groups', 'assets',
+            'review', 'reviews', 'user', 'runs', 'work', 'practice-groups', 'assets',
             'static', 'cdn', 'traefik', 'grafana', 'prometheus', 'nats', 'postgres', 'registry',
             'agents', 'config-audit', 'connections', 'contributors', 'internal', 'llm', 'practice-catalog', 'product-feedback',
             'sync', 'team', 'user-view', 'notifications', 'providers'

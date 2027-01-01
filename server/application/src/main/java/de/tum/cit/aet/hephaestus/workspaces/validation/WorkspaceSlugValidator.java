@@ -91,7 +91,6 @@ public class WorkspaceSlugValidator implements ConstraintValidator<WorkspaceSlug
             "review",
             "reviews",
             "user",
-            "observations",
             "runs",
             "work",
             "practice-groups",
