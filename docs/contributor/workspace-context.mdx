@@ -64,6 +64,7 @@ If PostgreSQL reports that a query would be affected by a row security policy, c
 
 Bind the organization before you start the transaction.
 Only work on unassigned installations uses `InstallationWork`.
+
 The transaction manager enables row policies for the transaction and sets its scope in the same statement.
 Commit and rollback restore the pool settings.
 
@@ -77,13 +78,15 @@ Set `security_invoker` on each view over these rows.
 The host identifies an organization. People in two workspaces on the same host can have different permissions.
 After the membership check, `WorkspaceContextFilter` binds the workspace for a request to a
 `@WorkspaceScopedController`. For a job, use `OrganizationJobs.workspace` with the workspace from the stored job.
+
 The transaction manager sets both IDs before the first statement, also in a nested transaction with its own connection.
 An account and a workspace can be bound together. A transaction cannot switch either ID.
 A board or a person-data operation has its own scope.
 
 Use `workspace_id = public.required_workspace()` for both reads and writes of workspace content.
-This includes the documents and memberships in Outline, Figma files and grants, Slack rosters,
-repository access, review assignments, feedback plans, and the evidence that a session reads.
+This includes Outline documents and memberships, Figma files and grants, and Slack rosters.
+It also includes repository access, review assignments, feedback plans, and session evidence.
+
 If no workspace is bound, the policy raises `no workspace is bound` when PostgreSQL evaluates it.
 An empty table can skip the check. A verified person or a link removal can use its own policy.
 Neither gets the workspace's permissions.
