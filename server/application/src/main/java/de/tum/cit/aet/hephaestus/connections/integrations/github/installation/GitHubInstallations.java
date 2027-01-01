@@ -60,8 +60,8 @@ public class GitHubInstallations implements ProviderEventReceiver.InstallationOw
     @Transactional(propagation = Propagation.MANDATORY)
     public void pending(long id, @Nullable Long accountId, @Nullable String login, GitHubAccountType type) {
         requests.lock(id);
-        if (requests.organization(id).isPresent())
-            throw new IllegalStateException("The installation was adopted during delivery");
+        // The verified return can finish before the first webhook gets this lock.
+        if (requests.organization(id).isPresent()) return;
         // GitHub has not identified the organization whose personal-data rules would apply.
         boolean personal = type == GitHubAccountType.USER;
         requests.recordPending(id, personal ? null : accountId, personal ? null : login, type.name());
@@ -171,7 +171,8 @@ public class GitHubInstallations implements ProviderEventReceiver.InstallationOw
     /** Records the workspace of an installation, so that it is known after a disconnect. The caller holds both. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordBound(long installationId, @Nullable Long accountId, GitHubAccountType kind, long workspaceId) {
-        requests.recordBound(installationId, Objects.requireNonNull(accountId), kind.name(), workspaceId);
+        if (!requests.recordBound(installationId, Objects.requireNonNull(accountId), kind.name(), workspaceId))
+            throw new IllegalStateException("The GitHub installation does not match this workspace connection");
     }
 
     /**

@@ -195,21 +195,26 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     record NativeWork(long id, String kind, String nativeId) {}
 
-    @NativeQuery("SELECT w.id,w.kind,CAST(w.native_id AS text) FROM " + WORK + """
-             w WHERE w.repository_id=:repositoryId AND w.provider_id=:providerId AND w.id=:id
-              AND w.native_id IS NOT NULL AND w.kind IN (:kinds)
-            """)
-    Optional<NativeWork> nativeWork(long repositoryId, long providerId, long id, List<String> kinds);
+    String SELECTED_WORK = """
+            SELECT w.id,w.kind,CAST(w.native_id AS text)
+            """ + ROOTS + """
+            JOIN\s""";
+    String UNDER_ROOT = """
+             w ON w.repository_id=place.id AND w.provider_id=place.provider_id
+            WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId AND root.id=:rootId
+              AND w.native_id IS NOT NULL
+            """;
 
-    @NativeQuery("""
-            SELECT id,kind,CAST(native_id AS text) FROM (
-                SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
+    @NativeQuery(SELECTED_WORK + WORK + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
+    Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);
+
+    @NativeQuery(SELECTED_WORK + """
+            (SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
                 UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
                 UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item' FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request' FROM gitlab.merge_request WHERE deleted_at IS NULL
-            ) w WHERE repository_id=:repositoryId AND provider_id=:providerId AND native_id IS NOT NULL ORDER BY kind,native_id
-            """)
-    List<NativeWork> live(long repositoryId, long providerId);
+                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request' FROM gitlab.merge_request WHERE deleted_at IS NULL)
+            """ + UNDER_ROOT + " ORDER BY w.kind,w.native_id")
+    List<NativeWork> live(long workspaceId, long connectionId, long rootId);
 
     record Child(long itemId, long rowId) {}
 

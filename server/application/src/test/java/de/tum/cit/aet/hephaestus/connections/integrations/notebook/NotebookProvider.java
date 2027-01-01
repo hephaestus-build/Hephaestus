@@ -63,6 +63,7 @@ public record NotebookProvider(Map<String, Note> stored)
 
     public record Write(String key, Message message) {}
 
+    public static final Requests.Read<Location, Optional<String>> TEXT = new Requests.Read<>("text");
     public static final Requests.Read<String, Optional<Location>> FIND = new Requests.Read<>("find");
     public static final Requests.Change<Write, Location> COMMENT = new Requests.Change<>("comment");
     public static final Requests.Change<Write, Location> REPLY = new Requests.Change<>("reply");
@@ -83,6 +84,11 @@ public record NotebookProvider(Map<String, Note> stored)
                     .send(FIND, action.key())
                     .<FindResult>map(location -> new Performed(List.of(location)))
                     .orElse(FindResult.Missing.ABSENT);
+        }
+
+        @Override
+        public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+            return client.send(TEXT, location);
         }
 
         @Override
@@ -154,7 +160,7 @@ public record NotebookProvider(Map<String, Note> stored)
 
     @Override
     public Set<Requests.Read<?, ?>> reads() {
-        return Set.of(FIND, Notebook.SERVER, Notebook.LIST, Notebook.GET);
+        return Set.of(FIND, TEXT, Notebook.SERVER, Notebook.LIST, Notebook.GET);
     }
 
     @Override
