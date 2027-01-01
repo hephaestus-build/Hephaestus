@@ -5,9 +5,11 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Resolves a subject on exactly one connection. It grants no permission to read or post. */
 @Component
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class GitHubSubjects {
     private final JdbcClient jdbc;
