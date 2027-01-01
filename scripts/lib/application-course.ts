@@ -8,7 +8,7 @@ export async function configureCourse(
 	owner: Person,
 	place: string,
 	port: number,
-	example: { kind: "document" | "change"; event: string; sources: string[]; criteria: string },
+	example: { kind: `${string}.${string}`; event: string; sources: string[]; criteria: string },
 ) {
 	const model = await provisionLlmModel(
 		async (method, path, body) => owner.json(method, path, body),

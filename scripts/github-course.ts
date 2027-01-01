@@ -441,14 +441,14 @@ async function course() {
 		asArray(selection.repositories, "repositories").map((r) => asRecord(r, "repository").name),
 		[repository.full_name],
 	);
+	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
+	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await configureCourse(owner, place, port, {
-		kind: "change",
+		kind: "github.pull_request",
 		event: "opened",
 		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
 		criteria: "Explain why the code uses this fallback value.",
 	});
-	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
-	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await review(owner, place, String(connection.id));
 }
 
