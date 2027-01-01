@@ -62,22 +62,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
-    @Modifying
-    @Query(value = """
-            WITH locked AS MATERIALIZED (
-              SELECT id, kind IN (:kinds) AS known,
-                     CASE WHEN kind = 'SLACK_REMOVE' THEN true
-                          WHEN operation = 'RETRACT' THEN true ELSE false END AS repeats
-                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
-               ORDER BY id FOR UPDATE)
-            UPDATE agent_action SET restore_barrier_at = :heldSince,
-                   restore_outcome = CASE WHEN NOT locked.known THEN 'NOT_DECODED'
-                                          WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,
-                   check_after = CASE WHEN locked.known AND NOT locked.repeats THEN clock_timestamp() END,
-                   check_leased_until = NULL, check_token = NULL, checks = 0
-             FROM locked WHERE agent_action.id = locked.id
-            """, nativeQuery = true)
-    int mark(@Param("heldSince") Instant heldSince, @Param("kinds") Collection<String> kinds);
+    @Query(value = "SELECT public.mark_restored_actions(:heldSince, :kinds)", nativeQuery = true)
+    int mark(@Param("heldSince") Instant heldSince, @Param("kinds") String[] kinds);
 
     /**
      * Waits for a raise that is still marking actions. Lift's own statement then reads the marks: an UPDATE that waits
@@ -97,16 +83,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Writes the instance's one barrier row")
-    @Modifying
-    @Query(value = """
-            UPDATE restore_barrier b SET lifted_at = clock_timestamp(), lift_counts = COALESCE((
-                     SELECT jsonb_object_agg(o.restore_outcome, o.actions)
-                       FROM (SELECT restore_outcome, count(*) AS actions FROM agent_action
-                              WHERE restore_barrier_at = b.held_since GROUP BY restore_outcome) o), '{}'::jsonb)
-             WHERE b.id = 1 AND b.held_since IS NOT NULL AND b.lifted_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM agent_action WHERE restore_outcome = 'PENDING' AND kind IN (:kinds))
-            """, nativeQuery = true)
-    int lift(@Param("kinds") Collection<String> kinds);
+    @Query(value = "SELECT public.lift_restore_barrier()", nativeQuery = true)
+    int lift();
 
     /**
      * Up to {@code limit} live actions of a suppressed kind that wait for the barrier to end them. An action under a

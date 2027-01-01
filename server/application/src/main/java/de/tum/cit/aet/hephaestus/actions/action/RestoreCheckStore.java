@@ -52,7 +52,7 @@ public class RestoreCheckStore {
     @Transactional
     public boolean lift() {
         barrier.lockForLift();
-        return barrier.lift(registry.names()) == 1;
+        return barrier.lift() == 1;
     }
 
     @Transactional(readOnly = true)

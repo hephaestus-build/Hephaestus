@@ -2364,9 +2364,9 @@ BEGIN
  IF NEW.payload IS DISTINCT FROM OLD.payload AND NEW.payload IS NOT NULL AND NOT COALESCE((
     OLD.kind = 'EMAIL' AND OLD.payload ->> 'kind' = 'ROLE_CHANGED' AND (
       NEW.payload = jsonb_set(OLD.payload, '{event,change}',
-        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
+        public.redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
       NEW.payload = jsonb_set(OLD.payload, '{event,change}',
-        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
+        public.redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
   RAISE EXCEPTION 'an action payload changes only to erase role-notice identities' USING ERRCODE='55000';
  END IF;
  IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at AND NOT (
@@ -14350,6 +14350,46 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) TO hephaestus_app;
+
+-- A restore puts one hold on the installation. Mark and count actions across organizations
+-- without returning any organization, workspace, recipient or payload to the caller.
+CREATE FUNCTION public.mark_restored_actions(held timestamptz, kinds text[])
+    RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH locked AS MATERIALIZED (
+        SELECT id, kind = ANY(kinds) AS known,
+               kind = 'SLACK_REMOVE' OR operation IS NOT DISTINCT FROM 'RETRACT' AS repeats
+          FROM public.agent_action
+         WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
+           AND EXISTS (SELECT FROM public.restore_barrier WHERE id = 1 AND held_since = held AND lifted_at IS NULL)
+         ORDER BY id FOR UPDATE
+    ), marked AS (
+        UPDATE public.agent_action a SET restore_barrier_at = held,
+               restore_outcome = CASE WHEN NOT locked.known THEN 'NOT_DECODED'
+                                      WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,
+               check_after = CASE WHEN locked.known AND NOT locked.repeats THEN clock_timestamp() END,
+               check_leased_until = NULL, check_token = NULL, checks = 0
+          FROM locked WHERE a.id = locked.id RETURNING 1
+    )
+    SELECT count(*)::integer FROM marked
+$$;
+REVOKE ALL ON FUNCTION public.mark_restored_actions(timestamptz,text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mark_restored_actions(timestamptz,text[]) TO hephaestus_app;
+
+CREATE FUNCTION public.lift_restore_barrier()
+    RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH lifted AS (
+        UPDATE public.restore_barrier b SET lifted_at = clock_timestamp(), lift_counts = COALESCE((
+                 SELECT jsonb_object_agg(o.restore_outcome, o.actions)
+                   FROM (SELECT restore_outcome, count(*) AS actions FROM public.agent_action
+                          WHERE restore_barrier_at = b.held_since GROUP BY restore_outcome) o), '{}'::jsonb)
+         WHERE b.id = 1 AND b.held_since IS NOT NULL AND b.lifted_at IS NULL
+           AND NOT EXISTS (SELECT FROM public.agent_action WHERE restore_outcome = 'PENDING')
+        RETURNING 1
+    )
+    SELECT count(*)::integer FROM lifted
+$$;
+REVOKE ALL ON FUNCTION public.lift_restore_barrier() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lift_restore_barrier() TO hephaestus_app;
 
 -- Route a known installation without exposing the workspace directory to the delivery worker.
 CREATE FUNCTION public.github_installation_organization(p_installation bigint) RETURNS bigint

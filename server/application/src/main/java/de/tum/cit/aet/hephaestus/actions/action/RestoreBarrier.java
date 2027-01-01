@@ -86,6 +86,6 @@ public class RestoreBarrier implements RestoreBarrierHistory {
 
     private Raised raiseAndMark(@Nullable Instant raisedForRestorePoint) {
         Instant heldSince = barrier.raise(raisedForRestorePoint);
-        return new Raised(heldSince, barrier.mark(heldSince, kinds.names()));
+        return new Raised(heldSince, barrier.mark(heldSince, kinds.names().toArray(String[]::new)));
     }
 }

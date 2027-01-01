@@ -35,6 +35,8 @@ class DefinerFunctionAllowlistDatabaseTest {
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
             "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
+            "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
+            "public.lift_restore_barrier()",
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
             // Only a matching active connection in this organization can adopt a pending installation.
             "public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)",
@@ -116,6 +118,8 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> INSTALLATION = Set.of(
             "public.maintain_auth_event_partitions", // Schema maintenance across the partition tree.
             "public.connection_webhook_recorded", // One bit prevents changing the installation's registered address.
+            "public.mark_restored_actions", // One barrier covers all sends after a restore.
+            "public.lift_restore_barrier", // Every organization must finish its checks before the lift.
             "public.silence_organizations"); // An installation stop or a restore silences every organization.
 
     @Test

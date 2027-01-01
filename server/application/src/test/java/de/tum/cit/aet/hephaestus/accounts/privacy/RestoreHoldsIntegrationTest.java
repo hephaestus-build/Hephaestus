@@ -133,14 +133,16 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT revision FROM emergency_stop WHERE id = 1", UUID.class))
                 .as("a page from before the restore cannot release the stop")
                 .isNotEqualTo(inBackup);
-        assertThat(silentMode.isSilentModeEngaged()).isTrue();
+        assertThat(fixtureSql.first().bind().call(silentMode::isSilentModeEngaged))
+                .isTrue();
 
         jdbc.update("UPDATE emergency_stop SET engaged = FALSE WHERE id = 1");
         recover();
         assertThat(stop.isOn())
                 .as("the same hold leaves the release of the admin")
                 .isFalse();
-        assertThat(silentMode.isSilentModeEngaged()).isTrue();
+        assertThat(fixtureSql.first().bind().call(silentMode::isSilentModeEngaged))
+                .isTrue();
 
         liftAfterAbsentCheck();
         recover();
@@ -224,7 +226,8 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         recover();
 
         assertThat(restoredAt()).isEqualTo(restoredAt);
-        assertThat(silentMode.isSilentModeEngaged()).isTrue();
+        assertThat(fixtureSql.first().bind().call(silentMode::isSilentModeEngaged))
+                .isTrue();
         assertThat(barrier.isUp()).isTrue();
         assertThat(heldSince()).isAfter(held);
         assertPending(first, heldSince());
@@ -235,7 +238,10 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     void shouldReplaceAnAdminHoldWhenRecoveryRestarts() throws IOException {
         recover();
         liftAfterAbsentCheck();
-        var lifted = server.getBean(RestoreBarrierReport.class).read(null, 1);
+        var lifted = fixtureSql
+                .first()
+                .bind()
+                .call(() -> server.getBean(RestoreBarrierReport.class).read(null, 1));
         var admin = server.getBean(RestoreChecks.class)
                 .hold(Objects.requireNonNull(lifted.heldSince()), lifted.liftedAt(), raised -> {})
                 .orElseThrow();
@@ -476,8 +482,9 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldTheFirstClaimWhenTheContextRefreshes() throws IOException {
         // This delete repeats safely, so only the instance hold can prevent its claim.
-        var workspace =
-                server.getBean(WorkspaceRepository.class).save(WorkspaceTestFixtures.activeWorkspace("claim-order"));
+        var owner = fixtureSql.first().bind();
+        var workspace = owner.call(() ->
+                server.getBean(WorkspaceRepository.class).save(WorkspaceTestFixtures.activeWorkspace("claim-order")));
         jdbc.update("""
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                     max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
@@ -491,8 +498,8 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
                 if (event instanceof ContextRefreshedEvent) {
                     assertThat(barrier.isUp()).isTrue();
                     executor.runDue();
-                    assertThat(executor.runNow(first)).isEmpty();
-                    assertThat(executor.runNow(second)).isEmpty();
+                    assertThat(owner.call(() -> executor.runNow(first))).isEmpty();
+                    assertThat(owner.call(() -> executor.runNow(second))).isEmpty();
                     tried.set(true);
                 }
             });
@@ -513,7 +520,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
 
         liftAfterAbsentCheck();
 
-        assertThat(executor.runNow(second)).isPresent();
+        assertThat(owner.call(() -> executor.runNow(second))).isPresent();
         assertThat(action(second)).containsEntry("attempts", 1);
     }
 

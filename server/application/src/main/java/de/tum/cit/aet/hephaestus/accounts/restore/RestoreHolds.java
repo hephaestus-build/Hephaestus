@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.restore;
 
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold.Duty;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.context.SmartLifecycle;
@@ -45,12 +47,17 @@ public final class RestoreHolds implements SmartLifecycle {
 
     @Override
     public void start() {
+        if (OrganizationContext.current().isPresent()) engage();
+        else InstallationWork.bind().run(this::engage);
+        running = true;
+    }
+
+    private void engage() {
         transactions.executeWithoutResult(status -> {
             var restore = restores.findLast()
                     .orElseThrow(() -> new IllegalStateException("Recovery did not record the restore point"));
             holds.forEach(hold -> hold.holdAfterRestore(restore.restorePoint()));
         });
-        running = true;
     }
 
     @Override

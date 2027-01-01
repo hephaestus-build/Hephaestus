@@ -3,22 +3,28 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHolds;
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -26,7 +32,8 @@ import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,7 +41,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Starts the whole server with the profiles that the restore guide sets. The production profile brings its startup
  * guards, and its required settings carry the names that the chart sets.
  */
-@ActiveProfiles({"prod", "erasure-recovery"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Tag("integration")
+@ActiveProfiles({"test", "prod", "erasure-recovery"})
 @TestPropertySource(
         properties = {
             RuntimeRole.SERVER_PROPERTY + "=true",
@@ -45,13 +54,16 @@ import org.springframework.transaction.support.TransactionTemplate;
             "HEPHAESTUS_AUTH_ISSUER=https://hephaestus.example.org",
             "HEPHAESTUS_AUTH_STATE_COOKIE_KEY=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
             "HEPHAESTUS_TRUSTED_PROXIES=127\\.0\\.0\\.1",
-            // The test container has no TLS, and the first test context migrates its database.
+            // The test container has no TLS, and the restored database already has the production schema.
             "hephaestus.database.allow-insecure-remote=true",
             "spring.liquibase.enabled=true",
             "spring.liquibase.contexts=dev"
         })
 @Import(PersonDataRecoveryStartupIntegrationTest.Ordering.class)
-class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
+class PersonDataRecoveryStartupIntegrationTest {
+    private static final UUID FIRST = UUID.randomUUID();
+    private static final UUID SECOND = UUID.randomUUID();
+
     @Autowired
     private PersonDataRecovery recovery;
 
@@ -61,7 +73,20 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private Environment environment;
 
-    private static DynamicPropertyRegistrar restoredDatabase() throws Exception {
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ActionExecutor executor;
+
+    @Autowired
+    private ApplicationContext server;
+
+    @DynamicPropertySource
+    static void restoredDatabase(DynamicPropertyRegistry registry) throws Exception {
         var source = PostgreSQLTestContainer.createApplicationDatabase("before_erasure");
         var rows = PostgreSQLTestContainer.ownerJdbc(source);
         rows.update("""
@@ -75,6 +100,15 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
                     (1, 'Remove', 'same@example.org'), (2, 'Keep', 'keep@example.org')
                 ) AS people(number, name, email) WHERE organization.id IN (501, 502)
                 """);
+        for (long owner : new long[] {501, 502}) {
+            UUID id = owner == 501 ? FIRST : SECOND;
+            rows.update("""
+                    INSERT INTO agent_action (organization_id, id, kind, lane_key, idempotency_key, delivery_key,
+                        state, payload, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
+                    VALUES (?, ?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{"wish":"FILE"}'::jsonb,
+                        3, now(), now(), now(), 'PRESENT', 'NOTHING')
+                    """, owner, id, "lane:" + id, "key:" + id, "delivery:" + id);
+        }
         var postgres = PostgreSQLTestContainer.getInstance();
         String file = "/tmp/recovery-" + UUID.randomUUID() + ".dump";
         var point = Objects.requireNonNull(rows.queryForObject("SELECT clock_timestamp()", Timestamp.class))
@@ -117,18 +151,18 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
         directory.toFile().deleteOnExit();
         var manifest = Files.writeString(directory.resolve("manifest.json"), content);
         manifest.toFile().deleteOnExit();
-        return registry -> {
-            registry.add("spring.datasource.url", target::jdbcUrl);
-            registry.add("hephaestus.privacy.recovery-manifest", manifest::toString);
-        };
+        var application = PostgreSQLTestContainer.asApplication(target);
+        var owner = PostgreSQLTestContainer.asOwner(target);
+        registry.add("spring.datasource.url", application::jdbcUrl);
+        registry.add("spring.datasource.username", application::username);
+        registry.add("spring.datasource.password", application::password);
+        registry.add("spring.liquibase.user", owner::username);
+        registry.add("spring.liquibase.password", owner::password);
+        registry.add("hephaestus.privacy.recovery-manifest", manifest::toString);
     }
 
     @Test
-    @UnboundEntryPoint
-    void shouldRecoverBothErasuresWithoutRemovingOtherAccounts(
-            @Autowired OrganizationJobs jobs,
-            @Autowired TransactionTemplate transactions,
-            @Autowired JdbcTemplate jdbc) {
+    void shouldRecoverBothErasuresWithoutRemovingOtherAccounts(@Autowired OrganizationJobs jobs) {
         assertThat(jobs.all()).extracting(OrganizationContext::id).containsExactly(501L, 502L);
         for (var organization : jobs.all()) {
             organization
@@ -150,6 +184,53 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepBothOrganizationsOnHoldUntilTheLastCheckEvenAfterARestart(
+            @Autowired OrganizationJobs jobs,
+            @Autowired RestoreCheckStore checks,
+            @Autowired RestoreBarrier barrier,
+            @Autowired RestoreHolds holds) {
+        var hosts = jobs.all();
+        var first = hosts.getFirst().bind();
+        var second = hosts.getLast().bind();
+        var raised = barrier.lastHeldSince().orElseThrow();
+        first.run(() -> finishCheck(FIRST));
+        assertThat(first.call(checks::lift)).isFalse();
+
+        holds.stop();
+        recovery.stop();
+        recovery.start();
+        holds.start();
+
+        assertThat(barrier.lastHeldSince()).contains(raised);
+        InstallationWork.bind()
+                .run(() -> transactions.executeWithoutResult(status ->
+                        assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM auth_event
+                    WHERE organization_id IS NULL AND event_type = 'EMERGENCY_STOP_CHANGED'
+                    """, Long.class)).isOne()));
+        assertThat(first.call(checks::lift)).isFalse();
+        first.run(() ->
+                assertThat(ActionTestSupport.claim(server, executor, FIRST)).isEmpty());
+        second.run(() -> {
+            assertThat(ActionTestSupport.claim(server, executor, SECOND)).isEmpty();
+            finishCheck(SECOND);
+            assertThat(checks.lift()).isTrue();
+        });
+        first.run(() ->
+                assertThat(ActionTestSupport.claim(server, executor, FIRST)).isPresent());
+        second.run(() ->
+                assertThat(ActionTestSupport.claim(server, executor, SECOND)).isPresent());
+    }
+
+    private void finishCheck(UUID action) {
+        transactions.executeWithoutResult(
+                status -> assertThat(jdbc.update("""
+                UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL
+                WHERE workspace_id IS NULL AND id = ? AND restore_outcome = 'PENDING' AND attempts = 0
+                """, action)).isOne());
+    }
+
+    @Test
     void shouldBindTheRecoveryProfileAndCompleteBeforeSchedulersAndConsumersStart() {
         assertThat(environment.matchesProfiles("prod & erasure-recovery")).isTrue();
         assertThat(recovery.isRunning()).isTrue();
@@ -163,12 +244,6 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Ordering {
-        // Register the restored database after the shared test context has registered its default database.
-        @Bean
-        static DynamicPropertyRegistrar recoveryDatabase() throws Exception {
-            return restoredDatabase();
-        }
-
         @Bean
         Observed observed() {
             return new Observed(new AtomicBoolean(), new AtomicBoolean(), new AtomicBoolean());

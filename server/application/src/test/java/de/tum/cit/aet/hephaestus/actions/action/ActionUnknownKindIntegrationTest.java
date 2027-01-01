@@ -92,12 +92,12 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         inRolledBackTransaction(outbox -> {
             UUID unknown = outbox.admitted(FUTURE_KIND, "{}", "lane:" + UUID.randomUUID(), "-1 minute", "1 day");
             var heldSince = outbox.barrier().raise(null);
-            outbox.barrier().mark(heldSince, kinds.names());
+            outbox.barrier().mark(heldSince, kinds.names().toArray(String[]::new));
             outbox.sql().update("""
                     UPDATE agent_action SET restore_outcome='REPEATS', check_after=NULL
                     WHERE restore_outcome='PENDING' AND workspace_id IS DISTINCT FROM ?
                     """, WORKSPACE_ID);
-            assertThat(outbox.barrier().lift(kinds.names())).isOne();
+            assertThat(outbox.barrier().lift()).isOne();
             assertThat(outbox.sql().queryForMap("SELECT state, restore_outcome FROM agent_action WHERE id=?", unknown))
                     .containsEntry("state", "ADMITTED")
                     .containsEntry("restore_outcome", "NOT_DECODED");
