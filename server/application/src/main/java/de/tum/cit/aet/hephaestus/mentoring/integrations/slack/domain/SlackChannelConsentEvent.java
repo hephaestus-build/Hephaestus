@@ -59,7 +59,7 @@ public class SlackChannelConsentEvent {
     @Column(name = "actor_account_id")
     private @Nullable Long actorAccountId;
 
-    @Column(name = "reason")
+    @Column(name = "reason", columnDefinition = "text")
     private @Nullable String reason;
 
     @CreationTimestamp
