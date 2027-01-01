@@ -292,6 +292,39 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldExposeTheGrantOnlyToItsWorkspaceOrItsAccount() {
+        directMessage.grant(
+                workspace.getId(),
+                account,
+                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+        assertThat(workspaceGrants()).isOne();
+        assertThat(grantedAt(account)).isNotNull();
+
+        String scope = " FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?";
+        for (Runnable bind : List.<Runnable>of(
+                () -> {}, () -> owners.ofWorkspaceJob(workspace.getId() + 1), () -> owners.ofJob(account + 1))) {
+            transactions.executeWithoutResult(status -> {
+                bind.run();
+                assertThat(jdbc.queryForObject("SELECT count(*)" + scope, Long.class, workspace.getId(), account))
+                        .isZero();
+                assertThat(jdbc.update("DELETE" + scope, workspace.getId(), account))
+                        .isZero();
+            });
+        }
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(account);
+            assertThat(jdbc.update(
+                            "UPDATE slack.direct_message_grant SET granted_at=now() WHERE workspace_id=? AND account_id=?",
+                            workspace.getId(),
+                            account))
+                    .isZero();
+            assertThat(jdbc.update("DELETE" + scope, workspace.getId(), account))
+                    .isOne();
+        });
+        assertThat(workspaceGrants()).isZero();
+    }
+
+    @Test
     void shouldNotCarryAGrantToAnotherSlackUserOrConnection() {
         put().expectStatus().isOk();
         assertThat(hold("UOTHER")).isFalse();
@@ -400,12 +433,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
                 .filteredOn(entry -> entry.slackTeamId().equals(team))
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.directMessagesAllowed()).isFalse());
-        assertThat(jdbc.queryForObject(
-                        "SELECT true FROM slack.direct_message_grant WHERE account_id = ? AND" + " workspace_id = ?",
-                        Boolean.class,
-                        otherAccount,
-                        workspace.getId()))
-                .isTrue();
+        assertThat(grantedAt(otherAccount)).isNotNull();
     }
 
     @Test
@@ -521,8 +549,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEqualTo(notFound(nonMember, "PUT", Map.of("bindingRevision", "0".repeat(64))));
         assertThat(notFound(admin, "DELETE", null)).isEqualTo(notFound(nonMember, "DELETE", null));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.direct_message_grant", Long.class))
-                .isZero();
+        assertThat(workspaceGrants()).isZero();
     }
 
     @Test
@@ -537,8 +564,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.direct_message_grant", Long.class))
-                .isZero();
+        assertThat(workspaceGrants()).isZero();
     }
 
     /** The turn-off of a person without a grant is a no-op, also when another member of the workspace holds one. */
@@ -555,20 +581,12 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
                 preferences
                         .forWorkspace(otherAccount, workspace.getWorkspaceSlug())
                         .bindingRevision());
-        var before = jdbc.queryForMap(
-                "SELECT granted_at FROM slack.direct_message_grant" + " WHERE account_id = ? AND workspace_id = ?",
-                otherAccount,
-                workspace.getId());
+        var before = grantedAt(otherAccount);
 
         delete().expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(rows()).isZero();
-        assertThat(jdbc.queryForMap(
-                        "SELECT granted_at FROM slack.direct_message_grant"
-                                + " WHERE account_id = ? AND workspace_id = ?",
-                        otherAccount,
-                        workspace.getId()))
-                .isEqualTo(before);
+        assertThat(grantedAt(otherAccount)).isEqualTo(before);
         assertThat(grants.hold(workspace.getId(), otherAccount, connection, "UOTHERMEMBER"))
                 .isTrue();
         var listed = Objects.requireNonNull(http.get()
@@ -712,6 +730,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void revokeNow() {
+        owners.ofWorkspaceJob(workspace.getId());
         jdbc.update(
                 "DELETE FROM slack.direct_message_grant WHERE account_id = ? AND workspace_id = ?",
                 account,
@@ -719,7 +738,31 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private long rows() {
-        return count("SELECT count(*) FROM slack.direct_message_grant WHERE account_id = ? AND workspace_id = ?");
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            return count("SELECT count(*) FROM slack.direct_message_grant WHERE account_id = ? AND workspace_id = ?");
+        }));
+    }
+
+    private long workspaceGrants() {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            return jdbc.queryForObject(
+                    "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=?",
+                    Long.class,
+                    workspace.getId());
+        }));
+    }
+
+    private Instant grantedAt(long member) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(member);
+            return jdbc.queryForObject(
+                    "SELECT granted_at FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                    (row, index) -> row.getTimestamp(1).toInstant(),
+                    workspace.getId(),
+                    member);
+        }));
     }
 
     private long count(String sql) {

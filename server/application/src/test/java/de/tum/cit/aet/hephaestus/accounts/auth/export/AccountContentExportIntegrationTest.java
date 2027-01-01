@@ -94,11 +94,15 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)
                 VALUES (?,?,'Write tests first','PERSON','ACTIVE',1,now())
                 """, UUID.randomUUID(), account);
-        owner.update("""
+        WorkspaceTestFixtures.inWorkspace(
+                jdbcTemplate,
+                workspace,
+                rows -> assertThat(rows.update("""
                 INSERT INTO slack.direct_message_grant
                     (workspace_id,account_id,connection_id,slack_user_id,granted_at)
                 VALUES (?,?,?,'UUNLINKED',now())
-                """, workspace, account, connection);
+                """, workspace, account, connection))
+                        .isOne());
         owner.update("""
                 INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
                 VALUES (?,?,'{}',1,'NAMED_PEOPLE',now(),now())
