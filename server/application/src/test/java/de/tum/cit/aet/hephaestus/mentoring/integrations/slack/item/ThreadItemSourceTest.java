@@ -100,7 +100,9 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private SlackThreadRepository.SettledCandidateRow readableThread() {
         allowCapture();
-        lenient().when(connections.findUse(7L, 21L)).thenReturn(messageUse(connection("T1", 21L)));
+        var use = messageUse(connection("T1", 21L));
+        lenient().when(connections.findActive(7L)).thenReturn(use.allowed());
+        lenient().when(connections.findUse(7L, 21L)).thenReturn(use);
         var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
         lenient().when(candidate.getSlackChannelId()).thenReturn("C1");
         lenient().when(candidate.getConnectionId()).thenReturn(21L);

@@ -167,6 +167,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         User owner = persistUser("grant-owner-" + System.nanoTime());
         workspace = createWorkspace("grant-" + System.nanoTime(), "Grant", "grant-org", AccountType.ORG, owner);
         User member = persistUser("personal");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, member);
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
         team = "TGRANT" + TEAMS.incrementAndGet();

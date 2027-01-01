@@ -407,7 +407,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvUnlisted", "CUNLISTED", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(deliveries("EvUnlisted")).isZero();
         // The channel can have consent in another Slack team only.
-        fixtureRows.update("UPDATE slack.channel SET slack_team_id = 'TOTHER' WHERE slack_channel_id = 'CACTIVE'");
+        fixtureRows.update(
+                "UPDATE slack.channel SET slack_team_id = 'TOTHER' WHERE workspace_id = ? AND slack_channel_id = 'CACTIVE'",
+                workspaceId);
         accept(channelDelivery("EvOtherTeam", "CACTIVE", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(deliveries("EvOtherTeam")).isZero();
     }
@@ -415,7 +417,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     void shouldStoreNoChannelMessageAndNoEditWhenItsAuthorOptedOut() throws Exception {
         seedChannel("CSHARED", ConsentState.ACTIVE);
-        fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE slack_channel_id = 'CSHARED'");
+        fixtureRows.update(
+                "UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ? AND slack_channel_id = 'CSHARED'",
+                workspaceId);
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
         decisions.decide(workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30));
         String after = SlackTs.ofInstant(Instant.now());
@@ -590,7 +594,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 transactions,
                 fixtureRows,
                 () -> fixtureRows.update(
-                        "UPDATE slack.channel SET consent_state = 'PAUSED'" + " WHERE slack_channel_id = 'CPAUSING'"));
+                        "UPDATE slack.channel SET consent_state = 'PAUSED'"
+                                + " WHERE workspace_id = ? AND slack_channel_id = 'CPAUSING'",
+                        workspaceId));
 
         // The webhook answers 503 for a database failure, and Slack sends the delivery again.
         var refused = CompletableFuture.runAsync(OrganizationJobs.capture(() -> accept(event)));
@@ -622,7 +628,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldKeepOnlyWhichMessageWasDeletedInAChannelThatOnceHadConsent() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
         seedChannel("CONCE", ConsentState.PAUSED);
-        fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE slack_channel_id = 'CONCE'");
+        fixtureRows.update(
+                "UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ? AND slack_channel_id = 'CONCE'",
+                workspaceId);
         seedChannel("CNEVER", ConsentState.PENDING);
 
         accept(channelDelivery("EvOnceDelete", "CONCE", deletion(ts)));
@@ -686,7 +694,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                         workspaceId))
                 .isEmpty();
         assertThat(fixtureRows.queryForObject(
-                        "SELECT consent_state FROM slack.channel WHERE slack_channel_id = 'CGONE'", String.class))
+                        "SELECT consent_state FROM slack.channel WHERE workspace_id = ? AND slack_channel_id = 'CGONE'",
+                        String.class,
+                        workspaceId))
                 .isEqualTo("REVOKED");
     }
 
@@ -724,8 +734,12 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isPresent();
         accept(channelEvent("EvDeleted", "channel_deleted", "CJOINING"));
         var listing = HeldTransaction.holdIn(transactions, fixtureRows, () -> {
-            fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", connectionId);
-            fixtureRows.queryForList("SELECT id FROM provider_event WHERE id = ? FOR KEY SHARE", rowId("EvJoined"));
+            fixtureRows.queryForList(
+                    "SELECT id FROM connection WHERE workspace_id=? AND id = ? FOR UPDATE", workspaceId, connectionId);
+            fixtureRows.queryForList(
+                    "SELECT id FROM provider_event WHERE workspace_id=? AND id = ? FOR KEY SHARE",
+                    workspaceId,
+                    rowId("EvJoined"));
             seedChannel("CJOINING", ConsentState.PENDING);
         });
 
@@ -735,7 +749,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(deliveries("EvJoined")).isZero();
         assertThat(fixtureRows.queryForObject(
-                        "SELECT consent_state FROM slack.channel WHERE slack_channel_id = 'CJOINING'", String.class))
+                        "SELECT consent_state FROM slack.channel WHERE workspace_id = ? AND slack_channel_id = 'CJOINING'",
+                        String.class,
+                        workspaceId))
                 .isEqualTo("REVOKED");
     }
 

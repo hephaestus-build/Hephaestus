@@ -592,6 +592,7 @@ public class SlackMessageService {
     }
 
     /** Return a complete directory of active people, keeping only the Slack ID and guest flag. */
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote the private directory.
     public Map<String, Boolean> teamMembers(MessageGrant grant, BooleanSupplier cancelled) {
         var users = new TreeMap<String, Boolean>();
         var cursors = new HashSet<String>();

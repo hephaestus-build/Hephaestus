@@ -109,6 +109,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         User owner = persistUser("prefs-owner-" + System.nanoTime());
         workspace = createWorkspace("prefs-" + System.nanoTime(), "Prefs", "prefs-org", AccountType.ORG, owner);
         User member = persistUser("personal");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, member);
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
         User other = persistUser("prefs-other-" + System.nanoTime());

@@ -77,7 +77,8 @@ class SlackProviderTransport implements ProviderTransport {
             SlackCalls calls)
             implements Transport {
         @Override
-        @SuppressWarnings("unchecked")
+        // The SDK exception can include private message content or a response from the provider.
+        @SuppressWarnings({"unchecked", "PMD.PreserveStackTrace"})
         public <Q, R> R read(Read<Q, R> request, Q input) {
             try {
                 if (request == SlackRequests.AUTH && receiver.equals(input)) {
@@ -119,7 +120,8 @@ class SlackProviderTransport implements ProviderTransport {
         }
 
         @Override
-        @SuppressWarnings("unchecked")
+        // The SDK exception can include private message content or a response from the provider.
+        @SuppressWarnings({"unchecked", "PMD.PreserveStackTrace"})
         public <Q, R> R change(Change<Q, R> request, Q input) {
             if (!(input instanceof Write write)) throw new IllegalArgumentException("Invalid Slack request");
             var operation = request == SlackRequests.POST || request == SlackRequests.DELETE

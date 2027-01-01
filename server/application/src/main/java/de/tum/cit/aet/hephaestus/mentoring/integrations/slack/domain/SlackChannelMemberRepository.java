@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -92,8 +93,15 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
             @Param("guest") boolean guest);
 
     @Modifying
-    @NativeQuery("DELETE FROM slack.team_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
-    void deleteTeamMembers(@Param("workspaceId") long workspaceId);
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("""
+            DELETE FROM slack.team_member
+            WHERE workspace_id=:workspaceId AND slack_team_id=:team AND slack_user_id IN (:users)
+            """)
+    void deleteTeamMembers(
+            @Param("workspaceId") long workspaceId,
+            @Param("team") String team,
+            @Param("users") Collection<String> users);
 
     @WorkspaceAgnostic("A person who unlinks Slack leaves every stored team")
     @Modifying
@@ -101,8 +109,15 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
     void deleteTeamMembersEverywhere();
 
     @Modifying
-    @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
-    void deleteBoundPeople(@Param("workspaceId") long workspaceId);
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("""
+            DELETE FROM slack.channel_member
+            WHERE workspace_id=:workspaceId AND slack_team_id=:team AND slack_user_id IN (:users)
+            """)
+    void deleteMembers(
+            @Param("workspaceId") long workspaceId,
+            @Param("team") String team,
+            @Param("users") Collection<String> users);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A person who unlinks Slack leaves the lists of every workspace")
