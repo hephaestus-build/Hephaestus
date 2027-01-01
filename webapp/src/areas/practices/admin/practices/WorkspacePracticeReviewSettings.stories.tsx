@@ -146,6 +146,24 @@ export const SelectedModelTurnedOff = meta.story({
 	},
 });
 
+/**
+ * The organization turned Reviews off. The switch keeps the value of the workspace and says which
+ * level is off.
+ */
+export const OffForTheOrganization = meta.story({
+	args: { workspace: { ...workspace, offForOrganization: true } },
+	play: async ({ canvas, args }) => {
+		const startReviews = canvas.getByRole("switch", { name: "Start practice reviews" });
+		await expect(startReviews).toBeChecked();
+		await expect(startReviews).toHaveAccessibleDescription(
+			/^Off for the organization An organization admin turned Reviews off, so no review starts in this workspace\. This switch keeps its value\./u,
+		);
+		await expect(canvas.getAllByText("Off for the organization")).toHaveLength(1);
+		await userEvent.click(startReviews);
+		await expect(args.workspace.onUpdate).toHaveBeenCalledWith({ practicesEnabled: false });
+	},
+});
+
 export const SelectedScope = meta.story({
 	args: { policy: { ...policy, settings: selectedSettings } },
 	play: async ({ canvas }) => {

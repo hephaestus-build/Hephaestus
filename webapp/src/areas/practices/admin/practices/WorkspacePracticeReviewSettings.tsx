@@ -6,12 +6,11 @@ import type {
 	UpdateReviewSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 } from "@/api/types.gen";
+import { SettingSwitch } from "@/components/patterns/forms/SettingField";
 import { reviewModelRunnable } from "@/components/practice-vocabulary/review-readiness";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
-import { Switch } from "@/components/ui/switch";
 import { guidanceFor, reviewComments } from "@/integrations/guidance";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 import {
@@ -34,6 +33,8 @@ export interface WorkspacePracticeReviewSettingsProps {
 		enabled: boolean;
 		startsFromActivity: boolean;
 		startsOnRequest: boolean;
+		/** The organization turned Reviews off. The switch keeps the value of the workspace. */
+		offForOrganization?: boolean;
 		pending: boolean;
 		onUpdate: (settings: PracticeReviewWorkspaceUpdate) => void;
 	};
@@ -91,26 +92,23 @@ function ReviewStatusSection({
 					controls where members receive feedback.
 				</p>
 			</div>
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Start practice reviews</FieldLabel>
-					<FieldDescription>
+			<SettingSwitch
+				label="Start practice reviews"
+				description={
+					<>
+						{workspace.offForOrganization === true &&
+							"An organization admin turned Reviews off, so no review starts in this workspace. This switch keeps its value. "}
 						Turn this off to stop new reviews and end reviews in progress. While Post on the work is
 						on, feedback also appears as comments on the work. Everyone who can see the work can
 						read them.
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					checked={workspace.enabled}
-					disabled={workspace.pending}
-					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(checked, details) => {
-						details.cancel();
-						workspace.onUpdate({ practicesEnabled: checked });
-					}}
-				/>
-			</Field>
+					</>
+				}
+				offAbove={workspace.offForOrganization === true ? "Off for the organization" : undefined}
+				checked={workspace.enabled}
+				pending={workspace.pending}
+				onChange={(checked) => workspace.onUpdate({ practicesEnabled: checked })}
+				data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
+			/>
 			<ModelReadiness workspaceSlug={workspaceSlug} model={model} runnable={modelRunnable} />
 		</section>
 	);
@@ -191,46 +189,29 @@ function ReviewTimingSection({
 					</AlertDescription>
 				</Alert>
 			) : null}
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Start from work activity</FieldLabel>
-					<FieldDescription>
-						A review starts when connected work reaches an event a practice reviews on, such as
-						opened, merged, or published.
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					checked={workspace.startsFromActivity}
-					disabled={workspace.pending}
-					data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(checked, details) => {
-						details.cancel();
-						workspace.onUpdate({ practiceReviewEventEnabled: checked });
-					}}
-				/>
-			</Field>
-			<Field orientation="horizontal">
-				<FieldContent>
-					<FieldLabel>Start requested reviews</FieldLabel>
-					<FieldDescription>
+			<SettingSwitch
+				label="Start from work activity"
+				description="A review starts when connected work reaches an event a practice reviews on, such as opened, merged, or published."
+				checked={workspace.startsFromActivity}
+				pending={workspace.pending}
+				onChange={(checked) => workspace.onUpdate({ practiceReviewEventEnabled: checked })}
+				data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
+			/>
+			<SettingSwitch
+				label="Start requested reviews"
+				description={
+					<>
 						Turn this off to stop requests from the <strong>Request review</strong> button, reviews
 						of past work and recurring checks. This also stops requests from{" "}
 						<code>/hephaestus review</code> in a comment on {reviewComments}.{" "}
 						{guidanceFor("reviewRequest")}
-					</FieldDescription>
-				</FieldContent>
-				<Switch
-					checked={workspace.startsOnRequest}
-					disabled={workspace.pending}
-					data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
-					// The switch shows the saved value, so it refuses the change and asks for it instead.
-					onCheckedChange={(checked, details) => {
-						details.cancel();
-						workspace.onUpdate({ practiceReviewRequestEnabled: checked });
-					}}
-				/>
-			</Field>
+					</>
+				}
+				checked={workspace.startsOnRequest}
+				pending={workspace.pending}
+				onChange={(checked) => workspace.onUpdate({ practiceReviewRequestEnabled: checked })}
+				data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
+			/>
 		</section>
 	);
 }
