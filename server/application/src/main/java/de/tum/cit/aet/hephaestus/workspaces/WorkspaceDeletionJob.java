@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,7 @@ class WorkspaceDeletionJob {
     private final WorkspaceRepository workspaces;
     private final WorkspaceLifecycleService lifecycle;
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
     @SchedulerLock(name = "workspace-deletion", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void finishStopped() {

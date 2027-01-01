@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,6 +22,7 @@ public class QuietClock {
         this.clock = clock;
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     @SchedulerLock(name = "person-quiet-clock", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     public void endWhatIsOver() {

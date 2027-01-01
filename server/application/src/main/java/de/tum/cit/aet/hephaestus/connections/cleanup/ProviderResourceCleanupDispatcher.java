@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapte
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -311,6 +312,7 @@ public class ProviderResourceCleanupDispatcher {
                 outcome);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     @SchedulerLock(name = "provider-resource-cleanup", lockAtMostFor = "PT30M", lockAtLeastFor = "PT10S")
     public void reconcile() {

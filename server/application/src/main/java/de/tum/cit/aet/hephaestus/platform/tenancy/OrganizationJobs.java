@@ -2,7 +2,11 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.task.TaskDecorator;
+import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -43,5 +47,31 @@ public class OrganizationJobs {
     /** A privacy sweep must also visit suspended organizations and those awaiting erasure. */
     public List<OrganizationContext> all() {
         return jdbc.sql(DIRECTORY + " ORDER BY id").query(CONTEXT).list();
+    }
+
+    /** Delivery cannot infer the publisher from the default host or a worker's previous task. */
+    public static OrganizationContext requireCurrent() {
+        return OrganizationContext.current()
+                .orElseThrow(() -> new IllegalStateException("Missing organization for background work"));
+    }
+
+    public static TaskDecorator taskDecorator() {
+        var tracing = new ContextPropagatingTaskDecorator();
+        return task -> capture(tracing.decorate(task));
+    }
+
+    public static Runnable capture(Runnable task) {
+        var organization = OrganizationContext.current().orElse(null);
+        return organization == null ? task : () -> organization.bind().run(task);
+    }
+
+    public static <T> Callable<T> captureCall(Callable<T> task) {
+        var organization = OrganizationContext.current().orElse(null);
+        return organization == null ? task : () -> organization.bind().call(task::call);
+    }
+
+    public static <T> Supplier<T> captureSupplier(Supplier<T> task) {
+        var organization = OrganizationContext.current().orElse(null);
+        return organization == null ? task : () -> organization.bind().call(task::get);
     }
 }

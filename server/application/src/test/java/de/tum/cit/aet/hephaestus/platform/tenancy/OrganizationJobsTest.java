@@ -1,0 +1,80 @@
+package de.tum.cit.aet.hephaestus.platform.tenancy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.modulith.events.ApplicationModuleListener;
+
+@Tag("unit")
+class OrganizationJobsTest {
+    private static final OrganizationContext FIRST = new OrganizationContext(11, "first.example", true);
+    private static final OrganizationContext SECOND = new OrganizationContext(22, "second.example", false);
+
+    @Test
+    void shouldRunEveryOrganizationEvenAfterFailureAndNeverLeaveItOnTheThread() {
+        var calls = new ArrayList<Long>();
+        var worker = worker(calls);
+        assertThatThrownBy(worker::tick)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("first failed");
+        assertThat(calls).containsExactly(11L, 22L);
+        assertThat(OrganizationContext.current()).isEmpty();
+        SECOND.bind().run(worker::tick);
+        assertThat(calls).containsExactly(11L, 22L, 22L);
+    }
+
+    @Test
+    void shouldBindThePublisherBeforeTheHandlerReadsAndClearTheWorkerOnReturn() throws Exception {
+        var calls = new ArrayList<Long>();
+        var worker = worker(calls);
+        var tasks = OrganizationJobs.taskDecorator();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            for (var organization : List.of(FIRST, SECOND)) {
+                Runnable delivery = organization.bind().call(() -> tasks.decorate(() -> worker.on(1L)));
+                pool.submit(delivery).get();
+                assertThat(pool.submit(OrganizationContext::current).get()).isEmpty();
+            }
+        }
+        assertThatThrownBy(() -> worker.on(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(calls).containsExactly(11L, 22L);
+    }
+
+    private static Worker worker(List<Long> calls) {
+        var jobs = mock(OrganizationJobs.class);
+        when(jobs.active()).thenReturn(List.of(FIRST, SECOND));
+        var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("jobs", jobs);
+        var proxy = new AspectJProxyFactory(new Worker(calls));
+        proxy.addAspect(new OrganizationJobAspect(beans.getBeanProvider(OrganizationJobs.class)));
+        return proxy.getProxy();
+    }
+
+    static class Worker {
+        private final List<Long> calls;
+
+        Worker(List<Long> calls) {
+            this.calls = calls;
+        }
+
+        @OrganizationJob
+        public void tick() {
+            var organization = OrganizationJobs.requireCurrent();
+            calls.add(organization.id());
+            if (organization.first()) throw new IllegalStateException("first failed");
+        }
+
+        @ApplicationModuleListener
+        public void on(Long id) {
+            calls.add(OrganizationContext.current().orElseThrow().id());
+        }
+    }
+}

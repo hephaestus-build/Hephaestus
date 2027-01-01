@@ -59,10 +59,10 @@ class EventRouterTest {
     }
 
     @Test
-    void shouldKeepDirectQuestionsInTheirOwnConversation() {
+    void shouldSendDirectQuestionsToTheLinkedPersonalConversation() {
         var routes = EventRouter.decide(event(Actor.PERSON, Address.DIRECT), facts(false, Set.of()));
         assertThat(routes).singleElement().satisfies(route -> {
-            assertThat(route.to()).isEqualTo(Destination.DIRECT);
+            assertThat(route.to()).isEqualTo(Destination.PERSONAL);
             assertThat(route.account()).contains(5L);
         });
     }

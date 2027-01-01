@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
@@ -125,6 +126,7 @@ public class ConnectionUpkeep {
      * because the first webhook that a provider reports decides the address ({@link InstanceWebhooks}). The first run
      * comes after the first wait that {@link #checkAll} can have started.
      */
+    @OrganizationJob
     @Scheduled(initialDelayString = "PT6M", fixedDelayString = "PT5M")
     @SchedulerLock(name = "connection-upkeep-missing", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void checkMissing() {
@@ -153,6 +155,7 @@ public class ConnectionUpkeep {
      * of the version before refuses the new ones for as long as it still receives. The short wait makes that time shorter,
      * but it does not wait for the end of that server. The next scheduled sync reads what was refused.
      */
+    @OrganizationJob
     @Scheduled(initialDelayString = "PT30S", fixedDelayString = "PT6H")
     @SchedulerLock(name = "connection-upkeep-all", lockAtMostFor = "PT2H", lockAtLeastFor = "PT5M")
     public void checkAll() {

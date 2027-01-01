@@ -432,20 +432,23 @@ async function course() {
 		"connection",
 	);
 	const endpoint = `${place}/connections/${String(connection.id)}`;
-	const selection = asRecord(await owner.json("GET", `${endpoint}/repositories`), "selection");
+	const selection = await eventually("GitHub repository selection", async () => {
+		const current = asRecord(await owner.json("GET", `${endpoint}/repositories`), "selection");
+		return asArray(current.repositories, "repositories").length > 0 ? current : undefined;
+	});
 	assert.equal(selection.chosenInGitHub, true);
 	assert.deepEqual(
 		asArray(selection.repositories, "repositories").map((r) => asRecord(r, "repository").name),
 		[repository.full_name],
 	);
+	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
+	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await configureCourse(owner, place, port, {
 		kind: "change",
 		event: "opened",
 		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
 		criteria: "Explain why the code uses this fallback value.",
 	});
-	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
-	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await review(owner, place, String(connection.id));
 }
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
@@ -51,6 +52,7 @@ class ClosedWorkspaceOwnersMeter {
                 .register(meterRegistry);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
     public void measure() {
         try {
