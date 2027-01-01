@@ -33,6 +33,7 @@ Use the same five parts of an integration as for the other tools. This replaces 
 5. **Act.** When the admin permits comments, Hephaestus can comment at a frame, reply or react on shared files. A correction is a reply to the original comment.
 
 Keep the identity rules of ADR 0186. Only a login provider signs a person in. Use the Figma user ID for identity, require explicit linking and keep account creation under operator control.
+
 Replace the combined consent in rules 2 and 5. Signing in or linking an account grants no workspace or file access.
 A member authorizes the workspace app separately to confirm access to restricted files. Unlinking removes the member's grants.
 
