@@ -580,7 +580,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         sentAMinuteAgo();
         UUID second = send(null, false);
         var scope = new PersonScope(author, List.of(), List.of());
-        var ledger = beans.getBean(AgentPersonDataCatalog.class).contributors().stream()
+        var ledger = personDataSteps.of(beans.getBean(AgentPersonDataCatalog.class)).stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
                 .findFirst()
                 .orElseThrow();
@@ -589,7 +589,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(detached).containsEntry("call_state", "SETTLED").doesNotContainEntry("source_id", first);
 
         UUID other = draftCall(second).open();
-        var stores = beans.getBean(ProductfeedbackPersonDataCatalog.class).contributors();
+        var stores = personDataSteps.of(beans.getBean(ProductfeedbackPersonDataCatalog.class));
         var filings = stores.stream()
                 .filter(store -> store.store().equals("product_feedback_filing"))
                 .findFirst()
@@ -628,7 +628,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         UUID report = send(null, false);
         UUID call = draftCall(report).open();
         var scope = new PersonScope(author, List.of(), List.of());
-        var stores = beans.getBean(ProductfeedbackPersonDataCatalog.class).contributors();
+        var stores = personDataSteps.of(beans.getBean(ProductfeedbackPersonDataCatalog.class));
         var frozen = stores.stream()
                 .filter(store -> store.store().equals("product_feedback"))
                 .findFirst()

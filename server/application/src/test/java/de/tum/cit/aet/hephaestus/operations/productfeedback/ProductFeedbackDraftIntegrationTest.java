@@ -431,7 +431,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 .when(runtime)
                 .startText(anyString(), anyString(), anyString(), any());
 
-        AopTestUtils.<ReportDraftRuns>getTargetObject(runs).start(new ReportDraftRuns.Start(subject(report)));
+        listeners().start(new ReportDraftRuns.Start(subject(report)));
 
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.DRAFT_QUEUED);
     }
@@ -446,11 +446,13 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         doReturn(SharedTestDoubles.runtimeState("running")).when(runtime).eraseText(anyString());
 
         // The listeners run on another thread; their own object throws to the caller.
-        ReportDraftRuns listeners = AopTestUtils.getTargetObject(runs);
+        ReportDraftRuns listeners = listeners();
         assertThatThrownBy(() -> listeners.start(new ReportDraftRuns.Start(subject(report))))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The runtime refused a request for a report draft.");
         assertThatThrownBy(() -> listeners.erase(new ReportDraftRuns.Erase(subject(report))))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The runtime has not confirmed the erase of a report draft.");
     }
 
     @Test
@@ -490,6 +492,10 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(filings.findById(report)).isEmpty();
         assertThat(calls(report)).isZero();
         verify(runtime, atLeastOnce()).eraseText(subject(report).key());
+    }
+
+    private ReportDraftRuns listeners() {
+        return fixtureSql.asCaller(AopTestUtils.<ReportDraftRuns>getUltimateTargetObject(runs));
     }
 
     private static Subject subject(UUID report) {
