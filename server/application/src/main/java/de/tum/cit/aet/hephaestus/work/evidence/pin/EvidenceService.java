@@ -91,13 +91,15 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 || itemId <= 0
                 || revision.isBlank()
                 || revision.length() > 1024) throw new SecurityException();
-        return capture(
+        var pin = capture(
                 access,
                 EvidenceKeys.request(id, itemId),
                 Long.toString(itemId),
                 EvidenceKeys.authority(access, id),
                 revision,
                 true);
+        tools.saveCase(access, id, itemId, new ItemVersion(revision, null));
+        return pin;
     }
 
     @Override

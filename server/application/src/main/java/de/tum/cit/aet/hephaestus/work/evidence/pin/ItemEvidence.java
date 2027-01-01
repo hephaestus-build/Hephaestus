@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -44,6 +43,7 @@ class ItemEvidence implements WorkReads {
     private final PersonDataCopyFence fence;
     private final @Nullable SharedParts parts;
     private final @Nullable ChangeInventory changesIndex;
+    private final @Nullable CaseParts cases;
 
     ItemEvidence(
             ItemReaders readers,
@@ -57,6 +57,9 @@ class ItemEvidence implements WorkReads {
         this.index = index;
         this.fence = fence;
         parts = objects == null ? null : new SharedParts(index, objects, clock);
+        cases = objects == null
+                ? null
+                : new CaseParts(this, readers, new SharedParts(index, objects, clock, "receipt"));
         changesIndex =
                 objects == null ? null : new ChangeInventory(this, new SharedParts(index, objects, clock, "inventory"));
     }
@@ -85,7 +88,18 @@ class ItemEvidence implements WorkReads {
     }
 
     @Override
+    public void saveCase(Read read, String kind, String item, String revision) {
+        if (cases == null
+                || read.owner() != Owner.CASE
+                || !read.reader().purpose().equals("CASE")) throw new SecurityException();
+        try (var _ = fence.capture()) {
+            cases.save(new Read(read.reader(), read.cause(), Owner.CASE, true), kind, item, revision);
+        }
+    }
+
+    @Override
     public ItemParts.Candidates search(Read read, Search query) {
+        if (read.saved()) return cases == null ? ChangeInventory.gap(Gap.UNAVAILABLE) : cases.search(read, query);
         var root = query.root();
         var kind = read.reader().kinds().get(root.kind());
         if (!root.part().equals("change") || kind == null || !kind.common().equals("change"))
@@ -153,6 +167,10 @@ class ItemEvidence implements WorkReads {
 
     @Override
     public Result open(Read read, Address address) {
+        if (read.saved())
+            return previous(read, address)
+                    .map(reference -> open(read, reference))
+                    .orElse(new Unread(Gap.UNAVAILABLE));
         if (parts == null) return new Unread(Gap.UNAVAILABLE);
         var reader = read.reader();
         try (var _ = fence.capture()) {
@@ -287,11 +305,16 @@ class ItemEvidence implements WorkReads {
         var kind = reader.kinds().get(query.root().kind());
         if (kind == null)
             return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
-        if (kind.localRelations().contains(query.relation())) return Matches.local(reader, reader.follow(query));
+
         if (query.relation().equals("links"))
             query = new Follow(query.root(), "mentions", query.incoming(), query.page());
         if (!query.relation().equals("mentions") && !kind.relations().containsKey(query.relation()))
             return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        if (read.saved()) {
+            if (cases == null) throw new SecurityException();
+            return cases.follow(read, query);
+        }
+        if (kind.localRelations().contains(query.relation())) return Matches.local(reader, reader.follow(query));
         return relations.follow(reader, query);
     }
 }

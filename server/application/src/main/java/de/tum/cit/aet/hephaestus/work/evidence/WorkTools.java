@@ -23,11 +23,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
 import java.net.URI;
@@ -120,6 +120,13 @@ public class WorkTools {
         } catch (SecurityException denied) {
             return new Answer(gap(Gap.REFUSED), List.of());
         }
+    }
+
+    public void saveCase(PinnedSources.Access access, UUID cause, long item, ItemVersion revision) {
+        var root = bind(access, cause, item, revision);
+        work.saveCase(
+                root.read(), root.kind(), Long.toString(item), root.revision().value());
+        root.check().run();
     }
 
     /** Rebind the original destination. A link can have lost access since the root was admitted. */
@@ -256,6 +263,30 @@ public class WorkTools {
             var parsed = Page.from(cursor);
             if (parsed.isEmpty()) return gap(Gap.UNSUPPORTED);
             var page = parsed.get();
+            if (operation.equals("find") && read.saved()) {
+                var wanted = input.required("kind").asString();
+                if (!input.required("filter").asString().isEmpty()) return gap(Gap.UNAVAILABLE);
+                var held = new ArrayList<ItemParts.Located>();
+                for (var reader : connections.values()) {
+                    var bound = new Read(reader, read.cause(), read.owner());
+                    for (var ref : work.references(bound)) {
+                        var address = ref.address();
+                        if (address.kind().equals(wanted) && address.member().isEmpty())
+                            held.add(new ItemParts.Located(reader.connectionId(), address, Optional.empty()));
+                    }
+                }
+                int end = page.offset() + page.limit();
+                return list(
+                        connections,
+                        new Matches(
+                                held.stream()
+                                        .skip(page.offset())
+                                        .limit(page.limit())
+                                        .toList(),
+                                Optional.of(Gap.INCOMPLETE),
+                                held.size() > end ? Optional.of(new Page(end, page.limit())) : Optional.empty(),
+                                Optional.empty()));
+            }
             if (operation.equals("find")) return find(connections, input, page);
 
             String token = input.required("item").asString();
@@ -469,6 +500,7 @@ public class WorkTools {
 
     /** Look up model-safe labels in batches scoped to the connection whose reader admitted the address. */
     private void names(Authorized source, Map<Address, List<ObjectNode>> batch) {
+        if (source.purpose().equals("CASE")) return;
         var refs = new HashMap<Address, ItemRef>();
         for (var address : batch.keySet()) {
             descriptors.all().stream()
