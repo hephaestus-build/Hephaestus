@@ -131,11 +131,23 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("subject") String subject,
             @Param("teamId") @Nullable String teamId);
 
-    record ActiveOwner(String subject, long accountId) {}
+    /** Unlink sets disabled_at. A foreign key alone would not block that update. */
+    @Query(value = """
+            SELECT i.provider_user_key, i.account_id, i.id FROM identity i JOIN account a ON a.id=i.account_id
+            WHERE i.provider_id=:providerId AND i.provider_team_id=:teamId AND i.provider_user_key IN (:subjects)
+              AND i.disabled_at IS NULL AND a.status='ACTIVE'
+            ORDER BY i.id FOR SHARE OF i
+            """, nativeQuery = true)
+    List<ActiveOwner> holdActiveLinks(
+            @Param("providerId") long providerId,
+            @Param("subjects") Collection<String> subjects,
+            @Param("teamId") String teamId);
+
+    record ActiveOwner(String subject, long accountId, long identityId) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository$ActiveOwner(
-            i.providerUserKey, i.account.id)
+            i.providerUserKey, i.account.id, i.id)
         FROM Identity i
         WHERE i.providerId = :providerId AND i.providerUserKey IN :subjects
           AND COALESCE(i.providerTeamId, '') = COALESCE(:teamId, '')
