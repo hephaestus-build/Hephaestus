@@ -435,25 +435,27 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 ROUNDS,
-                hold -> transactions.executeWithoutResult(status -> {
-                    assertThat(collections.eraseAgain(
-                                    workspace,
-                                    connection.getId(),
-                                    marked.get().document().getCollectionId()))
-                            .isTrue();
-                    hold.run();
-                }),
+                hold -> OrganizationJobs.workspace(workspace)
+                        .run(() -> transactions.executeWithoutResult(status -> {
+                            assertThat(collections.eraseAgain(
+                                            workspace,
+                                            connection.getId(),
+                                            marked.get().document().getCollectionId()))
+                                    .isTrue();
+                            hold.run();
+                        })),
                 hold -> {
                     try {
-                        transactions.executeWithoutResult(status -> {
-                            marks.create(
-                                    workspace,
-                                    marked.get().check().getId(),
-                                    CheckMarkKind.INCORRECT,
-                                    reader,
-                                    "The document says otherwise.");
-                            hold.run();
-                        });
+                        OrganizationJobs.workspace(workspace)
+                                .run(() -> transactions.executeWithoutResult(status -> {
+                                    marks.create(
+                                            workspace,
+                                            marked.get().check().getId(),
+                                            CheckMarkKind.INCORRECT,
+                                            reader,
+                                            "The document says otherwise.");
+                                    hold.run();
+                                }));
                     } catch (EntityNotFoundException gone) {
                         refused.set(gone);
                     }

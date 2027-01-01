@@ -690,7 +690,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     private WebhookRegistrar.Outcome check(long workspaceId) {
         WebhookSetup setup = GitLabWebhookSetupFixture.setup(client, RECEIVER);
-        return registrar.check(workspaceId, setup, false, Duration.ZERO);
+        return OrganizationJobs.workspace(workspaceId)
+                .call(() -> registrar.check(workspaceId, setup, false, Duration.ZERO));
     }
 
     @Test

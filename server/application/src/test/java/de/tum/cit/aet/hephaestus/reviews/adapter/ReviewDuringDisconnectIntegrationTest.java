@@ -276,7 +276,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
                 switch (kind.family()) {
                     case MESSAGING -> "slack.thread";
                     case DOCUMENTATION -> "outline.document";
-                    default -> "github.pull_request";
+                    default -> kind.equals(IntegrationKind.GITLAB) ? "gitlab.merge_request" : "github.pull_request";
                 });
     }
 
