@@ -162,7 +162,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     }
 
     private long connect(long workspace, IntegrationKind kind, ConnectionConfig config) {
-        var connection = new Connection(workspace, kind, config);
+        // The scenario already has the GitHub connection, and a workspace has one.
+        var connection = connections.findByWorkspaceId(workspace).stream()
+                .filter(stored -> stored.getKind().equals(kind))
+                .findFirst()
+                .orElseGet(() -> new Connection(workspace, kind, config));
         connection.setCredentials(new BearerToken("test-review-command-" + workspace, null), credentials);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection).getId();

@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -88,6 +89,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
 
     private Scenario base;
     private long workspace;
+    private IntegrationKind connected = IntegrationKind.GITHUB;
 
     @BeforeEach
     void setUp() {
@@ -223,12 +225,13 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
     }
 
     private void connect(IntegrationKind kind) {
+        connected = kind;
         String name = UUID.randomUUID().toString();
         switch (kind.name()) {
             case "GITHUB" -> WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
             case "GITLAB" ->
                 WorkspaceTestFixtures.connectGitLab(connections, base.workspace(), "https://" + name + ".example.test");
-            case "SLACK" -> active(new Connection(workspace, kind, new SlackConfig(name, name, null)));
+            case "SLACK" -> active(ConnectionFixtures.slack(workspace, new SlackConfig(name, name, null)));
             case "OUTLINE" ->
                 active(new Connection(workspace, kind, new OutlineConfig("https://" + name + ".example.test", name)));
             default -> throw new IllegalArgumentException("No review reads work of " + kind);
@@ -251,8 +254,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
         connections.saveAndFlush(connection);
     }
 
+    /** The one that the test connected. The scenario has its own GitHub connection before it. */
     private Connection connection() {
-        return connections.findByWorkspaceId(workspace).getFirst();
+        return connections.findByWorkspaceId(workspace).stream()
+                .filter(connection -> connection.getKind().equals(connected))
+                .max(Comparator.comparing(Connection::getId))
+                .orElseThrow();
     }
 
     private static Cause byAnAdmin() {

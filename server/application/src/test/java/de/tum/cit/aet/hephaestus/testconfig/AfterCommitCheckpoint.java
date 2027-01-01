@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -18,7 +19,7 @@ public final class AfterCommitCheckpoint {
         var committed = new CompletableFuture<Boolean>();
         var release = new CountDownLatch(1);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var result = executor.submit(() -> {
+            var result = executor.submit(OrganizationJobs.capture(() -> {
                 try {
                     new TransactionTemplate(transactions).executeWithoutResult(status -> {
                         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -41,7 +42,7 @@ public final class AfterCommitCheckpoint {
                     committed.completeExceptionally(failure);
                     throw failure;
                 }
-            });
+            }));
             try {
                 committed.get(30, TimeUnit.SECONDS);
                 assertions.run();

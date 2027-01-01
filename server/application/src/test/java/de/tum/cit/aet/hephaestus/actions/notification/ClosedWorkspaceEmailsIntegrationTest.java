@@ -85,6 +85,10 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @BeforeEach
     void releaseSilentMode() {
         SilentModeRows.turnOff(fixtureSql);
+        // A request and a worker do these in their organization. Only the daily job starts without one.
+        workspaceMembershipService = fixtureSql.asCaller(workspaceMembershipService);
+        accountRepository = fixtureSql.asCaller(accountRepository);
+        executor = fixtureSql.asCaller(executor);
     }
 
     @UnboundEntryPoint
@@ -99,7 +103,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         workspaceMembershipService.createMembership(workspace, accountId(admin), WorkspaceRole.ADMIN);
         verified(accountId(owner));
         verified(accountId(admin));
-        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
+        close(workspace);
 
         pass();
         pass();
@@ -147,7 +151,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         Workspace workspace =
                 createWorkspace("decided-notice", "Decided notice", "decided-notice", AccountType.ORG, owner);
         verified(accountId(owner));
-        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
+        close(workspace);
         jdbc.update("UPDATE workspace SET erase_after = now() + interval '30 days' WHERE id = ?", workspace.getId());
 
         pass();
@@ -162,7 +166,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         Workspace workspace =
                 createWorkspace("deleted-notice", "Deleted notice", "deleted-notice", AccountType.ORG, owner);
         verified(accountId(owner));
-        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
+        close(workspace);
         jdbc.update(
                 "UPDATE workspace SET status = 'SUSPENDED', deletion_requested_at = now() WHERE id = ?",
                 workspace.getId());
@@ -209,6 +213,14 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
+    }
+
+    private void close(Workspace workspace) {
+        fixtureSql
+                .first()
+                .bind()
+                .run(() ->
+                        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId())));
     }
 
     /** Gives the account an active status and a verified address, as a person who signed in has. */

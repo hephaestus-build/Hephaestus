@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -69,11 +70,13 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         report(suspended, false);
         assertThat(refused()).isEqualTo(before + 2);
 
-        Connection current = connections
-                .findByIdAndWorkspaceId(disconnected.getId(), disconnected.getWorkspaceId())
-                .orElseThrow();
-        ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
-        connections.save(current);
+        inWorkspaceOf(disconnected, () -> {
+            Connection current = connections
+                    .findByIdAndWorkspaceId(disconnected.getId(), disconnected.getWorkspaceId())
+                    .orElseThrow();
+            ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
+            connections.save(current);
+        });
         assertThat(refused()).isEqualTo(before + 1);
 
         fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
@@ -120,8 +123,21 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void report(Connection connection, boolean recovered) {
-        problem.report(
-                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, recovered);
+        inWorkspaceOf(
+                connection,
+                () -> problem.report(
+                        connection.getId(),
+                        connection.getWorkspaceId(),
+                        ConnectionProblemType.CREDENTIAL_REFUSED,
+                        recovered));
+    }
+
+    private void inWorkspaceOf(Connection connection, Runnable action) {
+        fixtureSql
+                .first()
+                .bind()
+                .run(() ->
+                        OrganizationJobs.workspace(connection.getWorkspaceId()).run(action));
     }
 
     private double refused() {

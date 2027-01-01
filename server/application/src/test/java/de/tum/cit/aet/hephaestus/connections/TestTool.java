@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Bean;
 public final class TestTool {
     public static final IntegrationKind KIND = new IntegrationKind("SIXTH", IntegrationFamily.DOCUMENTATION, "Sixth");
 
-    /** Where the tool lives. It has one server, so no setting names it. */
+    /** Where the tool lives. An active connection names its exact server. */
     public static final String SERVER = "https://sixth.example.test";
 
     private TestTool() {}
@@ -63,7 +63,16 @@ public final class TestTool {
                         .toList());
     }
 
-    public record Settings(@Nullable String teamId) implements ConnectionConfig {
+    public record Settings(String serverUrl, @Nullable String teamId) implements ConnectionConfig {
+        public Settings(@Nullable String teamId) {
+            this(SERVER, teamId);
+        }
+
+        @Override
+        public String configuredUrl() {
+            return serverUrl;
+        }
+
         @Override
         public IntegrationKind kind() {
             return KIND;
@@ -83,12 +92,6 @@ public final class TestTool {
         @Override
         public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
             return Optional.of(new PersonSourceNamespace("OUTLINE", SERVER));
-        }
-
-        /** The database admits no address for a tool whose settings name no server. */
-        @Override
-        public Optional<String> sourceOrigin(IntegrationKind kind) {
-            return Optional.empty();
         }
     }
 

@@ -137,7 +137,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(() -> restored.disconnectAgain(workspaceId, id, Instant.now()))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("owner of its DERIVED rows");
+                .hasMessageContaining("needs exactly one owner of its SOURCE rows");
         assertThat(state(stored)).isEqualTo(ConnectionState.ACTIVE);
     }
 

@@ -102,8 +102,11 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldExpireAtMostOneBatchInATransactionAndTheRestInTheNextRun() {
-        long accountId = Objects.requireNonNull(
-                accountRepository.save(new Account("Export Retention Batch")).getId());
+        long accountId = Objects.requireNonNull(fixtureSql
+                .first()
+                .bind()
+                .call(() -> accountRepository.save(new Account("Export Retention Batch")))
+                .getId());
         List<Long> ids = PostgreSQLTestContainer.ownerJdbc()
                 .query(
                         ReadyExportFence.CTE + """

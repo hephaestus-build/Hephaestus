@@ -272,10 +272,15 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        connectionLifecycle.disconnect(
-                current(connection),
-                Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
-                mock(ConnectionStrategy.class));
+        var ending = current(connection);
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> connectionLifecycle.disconnect(
+                        ending,
+                        Cause.byAccount(
+                                "DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
+                        mock(ConnectionStrategy.class)));
     }
 
     private Connection connected(long group, long hook, CredentialBundleConverter writer) {
@@ -283,6 +288,10 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connected(GitLabConfig config, long hook, CredentialBundleConverter writer) {
+        return fixtureSql.first().bind().call(() -> connect(config, hook, writer));
+    }
+
+    private Connection connect(GitLabConfig config, long hook, CredentialBundleConverter writer) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
@@ -301,7 +310,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> stored(Connection connection) {
-        return ConnectionWebhookFixtures.nativeIds(webhooks.find(connection.getWorkspaceId(), connection.getId()));
+        return ConnectionWebhookFixtures.nativeIds(
+                fixtureSql.first().bind().call(() -> webhooks.find(connection.getWorkspaceId(), connection.getId())));
     }
 
     /** A webhook at the address of this server: Hephaestus removes no other. */
@@ -318,8 +328,10 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection current(Connection connection) {
-        return connections
-                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> connections.findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId()))
                 .orElseThrow();
     }
 

@@ -36,7 +36,7 @@ class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
                 "first", new PersonDataStoreReceipt(12, time, 42L),
                 "second", new PersonDataStoreReceipt(7, time, 84L))));
         requests.saveAndFlush(request);
-        var contributor = new PersonDataStoreAdministrationContributor(jdbc, mapper);
+        var contributor = personDataSteps.of(new PersonDataStoreAdministrationContributor(jdbc, mapper));
         var selectedScope = new PersonScope(42L, List.of(), List.of());
         var selected = contributor.select(selectedScope);
         assertThat(selected.rows()).hasSize(1);

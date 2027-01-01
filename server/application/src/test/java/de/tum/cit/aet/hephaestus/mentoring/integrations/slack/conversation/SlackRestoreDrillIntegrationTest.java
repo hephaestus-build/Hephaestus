@@ -123,6 +123,9 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void connect() {
         // The baseline engages Silent Mode, and the egress guard refuses a post under it even after the lift.
         silentBefore = SilentModeRows.isOn(fixtureSql);
+        // A delivery and a worker do these for their workspace. Only the check of the restore starts without one.
+        notices = fixtureSql.asCaller(fixtureSql.asWorkspaceCaller(notices));
+        outbox = fixtureSql.asCaller(outbox);
         SilentModeRows.turnOff(fixtureSql);
         var admin = persistUser("slack-restore-admin");
         var space = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, admin);
@@ -271,7 +274,8 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldStopAnUnreadableCheckAfterTheLiftOnlyUnderANewHold() {
         ActionTestSupport.raiseBarrier(context);
         checks.runDue();
-        var lifted = context.getBean(RestoreBarrierReport.class).read(null, 1);
+        var lifted =
+                fixtureSql.asCaller(context.getBean(RestoreBarrierReport.class)).read(null, 1);
         assertThat(lifted.state()).isEqualTo(RestoreBarrierReport.State.LIFTED);
         var previous = Objects.requireNonNull(lifted.heldSince());
 

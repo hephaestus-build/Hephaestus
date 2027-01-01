@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -232,13 +232,17 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     private String traceAfterAnEvent(Given given) {
-        var written = thread(Given.NOTHING_CHOSEN, true);
+        var written = fixtureSql.first().bind().call(() -> thread(Given.NOTHING_CHOSEN, true));
         long workspace = workspace(written);
-        String version = productItems
-                .pin(productItems.require(workspace, written.itemId()), null)
-                .version()
-                .value();
-        arrange(given, written);
+        String version = fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace)
+                        .call(() -> productItems
+                                .pin(productItems.require(workspace, written.itemId()), null)
+                                .version()
+                                .value()));
+        fixtureSql.first().bind().run(() -> arrange(given, written));
         var event = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
@@ -367,10 +371,12 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     private Written thread(Given given, boolean words) {
         var scenario = scenario(ThreadEvents.THREAD);
         long workspace = scenario.workspace().getId();
-        String team = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, null, null));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        // The scenario connected Slack for its own thread, and a workspace has one Slack connection.
+        var connection = connections.findByWorkspaceId(workspace).stream()
+                .filter(stored -> stored.getKind().equals(IntegrationKind.SLACK))
+                .findFirst()
+                .orElseThrow();
+        String team = Objects.requireNonNull(connection.getProviderAccountId());
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace);
         channel.setServerId(WorkFixtures.slackServer(workspace));

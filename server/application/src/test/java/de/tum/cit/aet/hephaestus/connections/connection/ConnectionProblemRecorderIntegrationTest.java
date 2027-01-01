@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -308,14 +309,14 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = active(kind);
         long workspace = connection.getWorkspaceId();
 
-        recorder.observeCredential(kind, workspace, "earlier", true);
+        observe(kind, workspace, "earlier", true);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
 
-        recorder.observeCredential(kind, workspace, "stored", true);
+        observe(kind, workspace, "stored", true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
 
-        recorder.observeCredential(kind, workspace, "stored", false);
+        observe(kind, workspace, "stored", false);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
     }
 
@@ -330,10 +331,10 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         ConnectionFencingToken second = connections.save(stored).fencingToken();
         assertThat(second).isNotEqualTo(first);
 
-        recorder.observeCredential(workspace, first, Instant.now(), true);
+        observe(workspace, first, Instant.now(), true);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
 
-        recorder.observeCredential(workspace, second, Instant.now(), true);
+        observe(workspace, second, Instant.now(), true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
     }
@@ -344,13 +345,13 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long workspace = connection.getWorkspaceId();
         ConnectionFencingToken fencingToken = connection.fencingToken();
         Instant beforeTheRefusal = Instant.now().minusSeconds(1);
-        recorder.observeCredential(workspace, fencingToken, Instant.now(), true);
+        observe(workspace, fencingToken, Instant.now(), true);
 
-        recorder.observeCredential(workspace, fencingToken, beforeTheRefusal, false);
+        observe(workspace, fencingToken, beforeTheRefusal, false);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
 
-        recorder.observeCredential(workspace, fencingToken, Instant.now().plusSeconds(1), false);
+        observe(workspace, fencingToken, Instant.now().plusSeconds(1), false);
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
     }
 
@@ -359,7 +360,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = active(IntegrationKind.SLACK);
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
-        recorder.observeCredential(IntegrationKind.SLACK, workspace, "stored", true);
+        observe(IntegrationKind.SLACK, workspace, "stored", true);
 
         recorder.reportEnded(id, workspace);
 
@@ -367,6 +368,15 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(changes).hasSize(2).noneMatch(ConnectionProblemChangedEvent::recovered);
         assertThat(problems.isCurrent(changes.getFirst())).isFalse();
         assertThat(problems.isCurrent(changes.getLast())).isTrue();
+    }
+
+    /** As the call of a workspace's job or request tells it. */
+    private void observe(long workspace, ConnectionFencingToken token, Instant began, boolean refused) {
+        OrganizationJobs.workspace(workspace).run(() -> recorder.observeCredential(workspace, token, began, refused));
+    }
+
+    private void observe(IntegrationKind kind, long workspace, String token, boolean refused) {
+        OrganizationJobs.workspace(workspace).run(() -> recorder.observeCredential(kind, workspace, token, refused));
     }
 
     private Connection active(IntegrationKind kind) {

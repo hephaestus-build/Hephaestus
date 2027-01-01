@@ -1149,10 +1149,13 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(followed(other)).extracting(Project::getId).containsExactly(theirs.getId());
         GitLabIssue ownWork = issue(mine);
         GitLabIssue foreignWork = issue(theirs);
-        assertWorkFacts(item(own, ownWork, ownMonitor.getConnectionId()));
-        assertWorkFacts(item(other, foreignWork, otherMonitor.getConnectionId()));
-        assertNoWorkFacts(item(own, foreignWork, ownMonitor.getConnectionId()));
-        assertNoWorkFacts(item(other, ownWork, otherMonitor.getConnectionId()));
+        ItemRef ownItem = item(own, ownWork, ownMonitor.getConnectionId());
+        ItemRef foreignItem = item(other, foreignWork, otherMonitor.getConnectionId());
+        assertWorkFacts(ownItem);
+        assertWorkFacts(foreignItem);
+        assertNoWorkFacts(
+                new ItemRef(own.getId(), foreignItem.itemId(), foreignItem.kind(), ownMonitor.getConnectionId()));
+        assertNoWorkFacts(new ItemRef(other.getId(), ownItem.itemId(), ownItem.kind(), otherMonitor.getConnectionId()));
     }
 
     @Test
@@ -1162,10 +1165,11 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         IdentityProvider source = provider("https://unconnected.example.test");
         Project repository = repository(source, NATIVE_ID, NAME);
         var ended = connect(workspace, source);
-        monitor(workspace, NATIVE_ID);
+        var grant = monitor(workspace, NATIVE_ID);
+        var work = item(workspace, issue(repository), grant.getConnectionId());
         ConnectionFixtures.end(connectionLifecycle, ended);
         assertThat(followed(workspace)).isEmpty();
-        assertNoWorkFacts(item(workspace, issue(repository), null));
+        assertNoWorkFacts(work);
     }
 
     @Test
@@ -1301,15 +1305,21 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         var previousMonitor =
                 connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), oldRepository));
         assertThat(followed(workspace)).isEmpty();
-        assertNoWorkFacts(item(workspace, issue(oldRepository), previousMonitor.getConnectionId()));
+        GitLabIssue oldWork = issue(oldRepository);
+        assertThatThrownBy(() -> item(workspace, oldWork, previousMonitor.getConnectionId()))
+                .as("a pending connection selects no work")
+                .hasMessage("Connection changed");
 
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
+        ItemRef retired = item(workspace, oldWork, active.getId());
+        assertWorkFacts(retired);
         fixtureSql.asWorkspaceCaller(eraser).eraseWorkspaceScmMirror(workspace.getId());
         ConnectionFixtures.end(connectionLifecycle, active);
         connect(workspace, current);
         var currentMonitor = monitor(workspace, NATIVE_ID);
         assertThat(followed(workspace)).extracting(Project::getId).containsExactly(currentRepository.getId());
         assertWorkFacts(item(workspace, issue(currentRepository), currentMonitor.getConnectionId()));
+        assertNoWorkFacts(retired);
     }
 
     @Test
@@ -1668,12 +1678,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isFalse();
     }
 
-    private ItemRef item(Workspace workspace, GitLabIssue issue, @Nullable Long connectionId) {
+    private ItemRef item(Workspace workspace, GitLabIssue issue, long connectionId) {
         var sourceRepository = Objects.requireNonNull(issue.getProject());
-        var repository = StoredWorkFixtures.selectPlace(
-                workspace.getId(),
-                connectionId == null ? WorkspaceTestFixtures.sourceId(workspace.getId()) : connectionId,
-                sourceRepository.getId());
+        var repository = StoredWorkFixtures.selectPlace(workspace.getId(), connectionId, sourceRepository.getId());
         return StoredWorkFixtures.selectWork(workspace.getId(), repository.itemId(), issue.getId());
     }
 

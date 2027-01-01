@@ -456,9 +456,11 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace workspace(String slug) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        ensureAdminMembership(workspace);
-        return workspace;
+        return fixtureSql.first().bind().call(() -> {
+            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
+            ensureAdminMembership(workspace);
+            return workspace;
+        });
     }
 
     /** As an admin does it: the request has only the token, and the tool says which team it belongs to. */
@@ -497,7 +499,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Connection connection(long id) {
-        return connections.findById(id).orElseThrow();
+        return fixtureSql.first().bind().call(() -> connections.findById(id).orElseThrow());
     }
 
     /** What the adapter was asked to do, and what the tool says to its next requests if it does not do them. */

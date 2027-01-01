@@ -179,8 +179,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldFetchEachCloneWithTheAccessOfItsOwnWorkspaceWhenTwoWorkspacesReceiveOnePush() throws Exception {
-        var installed = appWorkspace();
-        var personal = tokenWorkspace(new BearerToken("personal-token", null));
+        var installed = fixtureSql.first().bind().call(this::appWorkspace);
+        var personal = fixtureSql.first().bind().call(() -> tokenWorkspace(new BearerToken("personal-token", null)));
 
         receivePush();
 
@@ -198,8 +198,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldStoreThePayloadWithoutAFetchWhenTheReceivingWorkspaceHasNoToken() throws Exception {
-        var installed = appWorkspace();
-        var personal = tokenWorkspace(null);
+        var installed = fixtureSql.first().bind().call(this::appWorkspace);
+        var personal = fixtureSql.first().bind().call(() -> tokenWorkspace(null));
 
         receivePush();
 
@@ -207,7 +207,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         verify(git, never()).ensureRepository(eq(clone(personal)), any(), any());
         verify(git).ensureRepository(any(), any(), any());
         // The replaced Git stores nothing, so the commit is the one of the payload.
-        assertThat(commits.findByShaAndRepositoryId(SHA, repositoryId)).isPresent();
+        assertThat(fixtureSql.first().bind().call(() -> commits.findByShaAndRepositoryId(SHA, repositoryId)))
+                .isPresent();
         assertThat(events.inRepository(ScmDomainEvent.CommitCreated.class, repositoryId))
                 .singleElement()
                 .satisfies(event -> assertThat(event.context().scopeId()).isEqualTo(personal.getId()));

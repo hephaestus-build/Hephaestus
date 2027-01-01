@@ -209,6 +209,14 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
                         });
             }
             case RECONNECT -> {
+                // The app of the fixture has no readable secret. An admin stores one first.
+                if (connection.getConfig() instanceof SlackConfig slack)
+                    send(
+                                    HttpMethod.PATCH,
+                                    "/integration-apps/" + slack.oauthAppId(),
+                                    Map.of("version", 1, "clientSecret", "secret"))
+                            .isOk()
+                            .expectBody(Void.class);
                 send(HttpMethod.POST, "/connections", Map.of("kind", connection.getKind()))
                         .isOk()
                         .expectBody()
