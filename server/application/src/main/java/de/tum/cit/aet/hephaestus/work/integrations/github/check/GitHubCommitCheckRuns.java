@@ -153,15 +153,17 @@ public class GitHubCommitCheckRuns {
             String after = contexts.getPageInfo() == null
                     ? null
                     : contexts.getPageInfo().getEndCursor();
-            if (after == null || !seen.add(after)) break;
+            if (after == null || after.isBlank() || !seen.add(after)) break;
             var response = page(grant, name, sha, after);
             if (response == null
                     || !response.isValid()
                     || !response.getErrors().isEmpty()
                     || !sha.equals(response.field("repository.object.oid").getValue())) break;
             var next = response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
-            if (next == null || next.getContexts() == null || next.getContexts().getNodes() == null) break;
-            nodes.addAll(next.getContexts().getNodes());
+            if (next == null || next.getState() != rollup.getState() || next.getContexts() == null) break;
+            var page = next.getContexts().getNodes();
+            if (page == null || page.isEmpty()) break;
+            nodes.addAll(page);
             contexts.setPageInfo(next.getContexts().getPageInfo());
         }
         contexts.setNodes(nodes);
@@ -188,18 +190,20 @@ public class GitHubCommitCheckRuns {
         var contexts = rollup == null ? null : rollup.getContexts();
         if (rollup == null || contexts == null) return Optional.empty();
         List<HeadCheckRuns.Run> runs = new ArrayList<>();
+        // An overlapping page can hide an omitted run. Do not publish a completion from it.
+        var ids = new HashSet<String>();
         boolean identified = contexts.getNodes() != null;
         for (GHStatusCheckRollupContext context :
                 Objects.requireNonNullElse(contexts.getNodes(), List.<GHStatusCheckRollupContext>of())) {
             if (context instanceof GHCheckRun run) {
-                if (!validId(run.getId())) {
+                if (!validId(run.getId()) || !ids.add(run.getId())) {
                     identified = false;
                     continue;
                 }
                 if (!ownApp(
                         run.getCheckSuite() == null ? null : run.getCheckSuite().getApp(), ownAppId))
                     runs.add(checkRun(run));
-            } else if (context instanceof GHStatusContext status && validId(status.getId())) {
+            } else if (context instanceof GHStatusContext status && validId(status.getId()) && ids.add(status.getId())) {
                 runs.add(commitStatus(status));
             } else {
                 identified = false;

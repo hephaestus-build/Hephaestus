@@ -17,7 +17,7 @@ public class GitHubSubjects {
     public record Subject(long itemId, String nodeId, String nameWithOwner, int number, ItemKind kind) {}
 
     static final String SUBJECTS = """
-            SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,
+            SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,i.workspace_id,
                    w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
                    w.state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
                    a.native_id AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting

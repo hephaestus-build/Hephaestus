@@ -438,6 +438,17 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("numbers") Collection<Integer> numbers,
             @Param("deletedAt") Instant deletedAt);
 
+    @Query(value = """
+            SELECT p.* FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            JOIN active_connection a ON a.workspace_id=c.workspace_id AND a.connection_id=c.connection_id
+                AND a.server_id=i.server_id AND a.kind='GITHUB'
+            JOIN github.pull_request p ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
+                AND i.kind='github.pull_request' AND i.removed_at IS NULL
+                AND p.id=:rowId AND p.head_sha=:head AND p.deleted_at IS NULL AND NOT p.authored_text_erased
+            """, nativeQuery = true)
+    Optional<PullRequest> findForChecks(long workspaceId, long connectionId, long itemId, long rowId, String head);
+
     /** As {@link IssueRepository#showIssues}, for pull requests. */
     @WorkspaceAgnostic("The deletion sweep shows the shared mirror rows of one repository again")
     @Modifying(flushAutomatically = true, clearAutomatically = true)

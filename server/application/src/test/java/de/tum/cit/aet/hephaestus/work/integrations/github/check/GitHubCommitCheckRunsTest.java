@@ -87,7 +87,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                                 null,
                                 null,
                                 new HeadCheckRuns.Occurrence(
-                                        HeadCheckRuns.Kind.CHECK_RUN, "run2", null, "in_progress", null)),
+                                        HeadCheckRuns.Kind.CHECK_RUN, "run1-lint", null, "in_progress", null)),
                         new HeadCheckRuns.Run(
                                 "ci/jenkins",
                                 null,
@@ -207,7 +207,9 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
             return Mono.just(answer(page));
         });
         when(second.execute())
-                .thenAnswer(_ -> Mono.just(laterPage(rollup(false, "SUCCESS", LINT_PASSED, "run9", "later report"))))
+                .thenAnswer(_ -> Mono.just(laterPage(rollup(false, "SUCCESS", LINT_PASSED, "run9", "report9"))))
+                .thenAnswer(_ -> Mono.just(laterPage(rollup(false, "SUCCESS", LINT_PASSED, "run1", "report9"))))
+                .thenAnswer(_ -> Mono.just(laterPage(rollup(false, "FAILURE", LINT_PASSED, "run9", "report9"))))
                 .thenReturn(Mono.error(new GraphQlTransportException(
                         "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
         List<HeadCheckRuns> stored = new ArrayList<>();
@@ -217,8 +219,15 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
 
         assertThat(stored.getFirst().runs()).hasSize(6);
         assertThat(stored.getFirst().complete()).isTrue();
-        // A failed page leaves the runs that the last whole read stored.
-        assertThat(stored).hasSize(1);
+        assertThat(stored.get(1).runs()).hasSize(4);
+        assertThat(stored.get(1).finished()).as("overlapping pages").isFalse();
+
+        reader().read(1L, "acme/web", SHA, stored::add);
+        assertThat(stored.get(2).runs()).hasSize(3);
+        assertThat(stored.get(2).finished()).as("rollup changed between pages").isFalse();
+
+        reader().read(1L, "acme/web", SHA, stored::add);
+        assertThat(stored).as("transport failure stores nothing").hasSize(3);
     }
 
     private static ClientGraphQlResponse answer(GHStatusCheckRollup page) {
@@ -421,7 +430,10 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
                     ]
                   }
                 }
-                """.formatted(state, hasNextPage, lint).replace("run1", runId).replace("report", statusId);
+                """.formatted(state, hasNextPage, lint)
+                        .replace("run1", runId)
+                        .replace("run2", runId + "-lint")
+                        .replace("report", statusId);
         return GitHubGraphQlTestMapper.create().readValue(json, GHStatusCheckRollup.class);
     }
 }

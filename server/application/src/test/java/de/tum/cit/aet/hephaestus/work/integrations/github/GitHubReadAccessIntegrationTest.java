@@ -182,6 +182,17 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
                 status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
         assertThat(view.find(body).items()).containsExactly(description);
         assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
+        var checks = new ItemParts.Address(
+                description.kind(), description.item(), "checks", Optional.empty(), Optional.empty());
+        var previousHead = (ItemParts.Content) view.open(checks);
+        assertThat(previousHead.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(previousHead.value().parts()).extracting(part -> part.content()).doesNotContain("SUCCESS");
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("checks_sha", HEAD, "checks_state", "FAILURE"));
+        assertThat(view.open(checks.at(previousHead.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        var failure = view.search(new ItemParts.Search(checks, "FAILURE", page));
+        assertThat(failure.items()).hasSize(1);
+        assertThat(failure.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(view.open(failure.items().getFirst())).isInstanceOf(ItemParts.Content.class);
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
         assertThat(view.search(search).items()).containsExactly(description);
@@ -234,6 +245,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.find(body).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(view.open(checks)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
         assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("authored_text_erased", true));
@@ -245,6 +257,65 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
                         source,
                         change.itemId()))
                 .isTrue();
+    }
+
+    @Test
+    void aReviewBelongsToTheSelectedPullAndOnlyItsSubmittedWordsAreReadable() {
+        var repository = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repository);
+        var pull = merged(repository, user("merger"));
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("node_id", "PR_node"));
+        long space = id(workspace);
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
+        var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
+        long decision = review(pull, "PENDING");
+        var review = StoredWorkFixtures.selectReview(space, change.itemId(), decision);
+        fixtureRows.update("UPDATE github.review SET body=?,commit_id=? WHERE id=?", "Add coverage", HEAD, decision);
+        listed(workspace, repository, reader);
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        var page = new ItemParts.Page(0, 10);
+        var find = new ItemParts.Find(review.kind().value(), "coverage", page);
+        assertThat(view.find(find).items()).isEmpty();
+        var decisions = new ItemParts.Address(
+                change.kind().value(), Long.toString(change.itemId()), "reviews", Optional.empty(), Optional.empty());
+        var inPull = new ItemParts.Search(decisions, "coverage", page);
+        fixtureRows.update("UPDATE github.review SET state=? WHERE id=?", "CHANGES_REQUESTED", decision);
+        assertThat(view.search(inPull).items()).isEmpty();
+        assertThat(view.find(find).items()).isEmpty();
+        fixtureRows.update("UPDATE github.review SET submitted_at=? WHERE id=?", Timestamp.from(MERGED), decision);
+        assertThat(view.search(inPull).items()).hasSize(1);
+        var matches = view.find(find).items();
+        assertThat(matches).hasSize(1);
+        var address = matches.getFirst();
+        assertThat(address.item()).isEqualTo(Long.toString(review.itemId()));
+        var target = new ItemContent.Target(address, Optional.empty());
+        var link = view.link(target).orElseThrow();
+        assertThat(link.getFragment()).startsWith("pullrequestreview-");
+        assertThat(view.match(link)).contains(target);
+        var opened = (ItemParts.Content) view.open(address);
+        assertThat(opened.value().parts()).extracting(part -> part.content())
+                .contains("Add coverage", "CHANGES_REQUESTED", HEAD, MERGED.toString());
+        assertThat(opened.value().parts()).anySatisfy(part -> {
+            assertThat(part.place()).isEqualTo("byAuthor");
+            assertThat(part.content()).isEqualTo("true");
+        });
+        var search = new ItemParts.Search(address, "coverage", page);
+        assertThat(view.search(search).items()).containsExactly(address);
+        fixtureRows.update("UPDATE github.review SET is_dismissed=? WHERE id=?", true, decision);
+        assertThat(view.open(address)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        var dismissed = view.find(find).items().getFirst();
+        assertThat(view.open(dismissed)).isInstanceOf(ItemParts.Content.class);
+        listed(workspace, repository);
+        assertThat(view.open(dismissed)).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(view.match(link)).isEmpty();
+        assertThat(view.find(find).items()).isEmpty();
+        listed(workspace, repository, reader);
+        fixtureRows.update("UPDATE github.review SET authored_text_erased=?,body=? WHERE id=?", true, null, decision);
+        assertThat(view.open(dismissed)).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(view.match(link)).isEmpty();
+        assertThat(view.find(find).items()).isEmpty();
+        assertThat(view.search(inPull).items()).isEmpty();
     }
 
     @Test

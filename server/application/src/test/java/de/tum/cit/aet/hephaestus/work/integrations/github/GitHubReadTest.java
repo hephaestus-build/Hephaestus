@@ -20,6 +20,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.net.URI;
@@ -46,6 +49,47 @@ class GitHubReadTest extends BaseUnitTest {
         when(subjects.find(1, 2, 44))
                 .thenReturn(Optional.of(new GitHubSubjects.Subject(
                         44, "node", PULL.repository(), PULL.number(), new ItemKind(ItemKind.GITHUB_PULL_REQUEST))));
+    }
+
+    @Test
+    void checksKeepSameNamedProducersSeparateAndDropTheOldHeadOnAPush() {
+        var pull = new PullRequest();
+        String head = "b".repeat(40);
+        pull.setHeadRefOid(head);
+        var root = new ItemParts.Address(
+                ItemKind.GITHUB_PULL_REQUEST, "44", "checks", Optional.empty(), Optional.empty());
+        var first = check("run1", 1L, "success");
+        var second = check("run2", 2L, "failure");
+        pull.setHeadCheckRuns(new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
+        var runs = GitHubSelection.checks(pull);
+        var hits = runs.search(new ItemParts.Search(root, "Build", new ItemParts.Page(0, 10)));
+        assertThat(hits.items()).extracting(address -> address.member().orElseThrow())
+                .containsExactly("run1", "run2");
+        assertThat(hits.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        var failure = hits.items().getLast();
+        var report = (ItemParts.Content) runs.open(failure);
+        assertThat(report.value().parts()).extracting(part -> part.content()).contains("failure", "2", head);
+
+        var retry = check("run3", 2L, "success");
+        pull.setHeadCheckRuns(new HeadCheckRuns(head, List.of(first, retry), true, Instant.EPOCH, null));
+        pull.setHeadCheckSha(head);
+        pull.setHeadCheckState(CheckState.SUCCESS);
+        var passing = GitHubSelection.checks(pull);
+        assertThat(passing.open(failure)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        var passed = (ItemParts.Content) passing.open(root);
+        assertThat(passed.gap()).isEmpty();
+        assertThat(passed.value().parts()).extracting(part -> part.content()).contains("SUCCESS");
+        pull.setHeadRefOid("c".repeat(40));
+        var changed = GitHubSelection.checks(pull);
+        assertThat(changed.open(root.at(passed.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        var pending = (ItemParts.Content) changed.open(root);
+        assertThat(pending.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(pending.value().parts()).extracting(part -> part.content()).doesNotContain("SUCCESS", "Build");
+    }
+
+    private static HeadCheckRuns.Run check(String id, long app, String conclusion) {
+        return new HeadCheckRuns.Run("Build", "CI", conclusion, true, null, null, Instant.EPOCH,
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, id, app, "completed", conclusion));
     }
 
     private Optional<Integration.State> current(Optional<String> thread) {
