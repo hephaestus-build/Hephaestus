@@ -68,18 +68,20 @@ class FigmaFiles {
         }
     }
 
-    private static final String FROM = """
+    static final String SHARED_FROM = """
              FROM figma.file f
              JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
              JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file' AND i.removed_at IS NULL
              JOIN connection c ON c.workspace_id=f.workspace_id AND c.id=f.connection_id AND c.kind='FIGMA' AND c.state='ACTIVE'
-             WHERE f.workspace_id=? AND f.connection_id=?
+             WHERE f.workspace_id=?
             """;
 
-    private static final String COLUMNS =
+    private static final String FROM = SHARED_FROM + " AND f.connection_id=? ";
+
+    static final String COLUMNS =
             "SELECT f.item_id,i.native_id,f.name,f.editor_type,f.version,s.id,s.workspace_visible,s.scope ";
 
-    private static Selected read(ResultSet row, int index) throws SQLException {
+    static Selected read(ResultSet row, int index) throws SQLException {
         return new Selected(
                 row.getString(1),
                 row.getString(2),

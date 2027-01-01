@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
@@ -44,6 +45,9 @@ class FigmaFile {
 
     @Column(nullable = false)
     private String version;
+
+    @Column(name = "version_author")
+    private @Nullable String versionAuthor;
 
     @Column(name = "comments_checked_at", nullable = false)
     private Instant commentsCheckedAt;

@@ -171,7 +171,13 @@ public class IntegrationActions implements ActionAdapter {
                 || source.undo()
                 || receipt.parts().size() != 1) return Optional.empty();
         var actions = dispatcher(source);
-        if (!(actions.declaration(editName).binding() instanceof ActionHandler.Edit<?> edit)
+        var correction = actions.declaration(editName);
+        if (correction.operation() == Operation.REPLY) {
+            // Only a root comment starts its own thread. Never substitute a reply for a disabled edit.
+            if (source.thread().isPresent()
+                    || provider(owner).actions().stream().anyMatch(a -> a.operation() == Operation.EDIT)
+                    || actions.declaration(source.action()).operation() != Operation.COMMENT) return Optional.empty();
+        } else if (!(correction.binding() instanceof ActionHandler.Edit<?> edit)
                 || edit.coveredBy().stream().noneMatch(a -> a.name().equals(source.action()))) return Optional.empty();
         var part = receipt.parts().getFirst();
         return Optional.of(new Original(source, part.location(), part.findings()));
@@ -187,6 +193,8 @@ public class IntegrationActions implements ActionAdapter {
 
     public List<Own> own(ConnectionClient client, String item, String editName, Integration.State seen) {
         var owner = client.principal();
+        boolean reply = provider(owner).actions().stream()
+                .anyMatch(a -> a.operation() == Operation.REPLY && a.binding().name().equals(editName));
         return rows.own(owner.workspace(), owner.connection(), item).stream()
                 .flatMap(value -> original(owner, item, editName, value).stream())
                 .flatMap(o -> liveText(client, o, seen)
@@ -194,7 +202,7 @@ public class IntegrationActions implements ActionAdapter {
                                 o.source().key(),
                                 o.source().action(),
                                 o.source().cause().at(),
-                                o.source().thread(),
+                                reply ? Optional.of(o.location().object()) : o.source().thread(),
                                 excerpt(text)))
                         .stream())
                 .toList();

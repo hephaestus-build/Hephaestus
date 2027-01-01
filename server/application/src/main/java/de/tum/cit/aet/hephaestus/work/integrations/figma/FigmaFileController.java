@@ -126,7 +126,7 @@ public class FigmaFileController {
         long numericId;
         try {
             numericId = Long.parseLong(itemId);
-        } catch (NumberFormatException _) {
+        } catch (NumberFormatException invalid) {
             throw new EntityNotFoundException("Figma file", itemId);
         }
         var address =

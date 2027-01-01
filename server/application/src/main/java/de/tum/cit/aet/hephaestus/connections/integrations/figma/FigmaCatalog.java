@@ -50,7 +50,7 @@ public final class FigmaCatalog {
                     required(file, "editorType"),
                     FigmaApi.key(required(file, "version")),
                     Instant.parse(required(file, "last_touched_at")));
-        } catch (IllegalArgumentException | DateTimeParseException _) {
+        } catch (IllegalArgumentException | DateTimeParseException invalid) {
             throw new Failure(Reason.UNAVAILABLE);
         }
     }
