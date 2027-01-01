@@ -245,7 +245,7 @@ export class Checking {
 	}
 
 	/**
-	 * The required sources that no read reached to the end, and the members of each part that were. A question about a
+	 * The required sources that no read reached to the end, and the parts of each type that were. A question about a
 	 * part needs the whole list of the parts and its own one, so a file that cannot be read closes no other file. The
 	 * server refuses a result by the same rules.
 	 */
