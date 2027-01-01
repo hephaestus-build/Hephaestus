@@ -37,7 +37,9 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 @TestPropertySource(
         properties = {
             "hephaestus.webapp.url=https://hephaestus.build",
-            "hephaestus.auth.issuer=https://hephaestus.build"
+            "hephaestus.auth.issuer=https://hephaestus.build",
+            "hephaestus.auth.passkeys.rp-id=hephaestus.build",
+            "hephaestus.auth.passkeys.allowed-origins=https://hephaestus.build"
         })
 // A hang guard, not a latency budget: the 5s default failed whole suites whenever one request
 // crossed it under CI load, reported as "Timeout on blocking read" with no failing assertion.
