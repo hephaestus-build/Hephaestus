@@ -31,6 +31,7 @@ class OrganizationIsolationDatabaseTest {
         assertThat(a.account()).isNotEqualTo(b.account());
         assertThat(a.workspace()).isNotEqualTo(b.workspace());
         assertThat(a.server()).isNotEqualTo(b.server());
+        assertThat(a.repository()).isNotEqualTo(b.repository());
 
         // Use the schema owner so row policies cannot hide a missing foreign key.
         refuse(owner, "UPDATE membership SET account_id = ? WHERE workspace_id = ?", b.account(), a.workspace());
@@ -54,6 +55,17 @@ class OrganizationIsolationDatabaseTest {
                     bind(jdbc, "hephaestus.organization_id", customer.id());
                     bind(jdbc, "hephaestus.owner_account", customer.account());
                     bind(jdbc, "hephaestus.owner_workspace", customer.workspace());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM github.repository WHERE native_id = 123 AND name_with_owner = 'course/editor'",
+                                    Long.class))
+                            .containsExactly(customer.repository());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM git_repository WHERE native_id = 123", Long.class))
+                            .containsExactly(customer.repository());
+                    checks.assertThat(jdbc.update(
+                                    "UPDATE github.repository SET description = 'Renamed' WHERE id = ?",
+                                    other.repository()))
+                            .isZero();
                     checks.assertThat(jdbc.queryForList(
                                     "SELECT id FROM account WHERE display_name ILIKE '%sam%'", Long.class))
                             .containsExactly(customer.account());
@@ -129,26 +141,10 @@ class OrganizationIsolationDatabaseTest {
 
     private static Customer organization(JdbcTemplate owner, String host) {
         long id = insert(owner, "INSERT INTO organization(name, host) VALUES ('Course', ?) RETURNING id", host);
-        long account = insert(owner, """
-                INSERT INTO account(organization_id, display_name, primary_email, primary_email_verified_at)
-                VALUES (?, 'Sam', 'sam@example.test', now()) RETURNING id
-                """, id);
-        long workspace = insert(owner, """
-                INSERT INTO workspace(organization_id, display_name, slug, status, created_at)
-                VALUES (?, 'Project', 'project', 'ACTIVE', now()) RETURNING id
-                """, id);
-        long server = insert(owner, """
-                INSERT INTO integration_server(organization_id, type, server_url, created_at)
-                VALUES (?, 'GITHUB', 'https://github.com', now()) RETURNING id
-                """, id);
-        owner.update("""
-                INSERT INTO membership(organization_id, workspace_id, account_id, joined_at)
-                VALUES (?, ?, ?, now())
-                """, id, workspace, account);
-        owner.update("""
-                INSERT INTO identity(organization_id, account_id, provider_id, provider_user_key, linked_via, linked_at)
-                VALUES (?, ?, ?, '321', 'SIGN_IN', now())
-                """, id, account, server);
+        var project = OrganizationProject.create(owner, id);
+        long account = project.account();
+        long workspace = project.workspace();
+        long server = project.server();
         var app = UUID.randomUUID();
         owner.update("""
                 INSERT INTO integration_app(id,organization_id,server_id,client_id,client_secret,scopes,version)
@@ -185,12 +181,12 @@ class OrganizationIsolationDatabaseTest {
                     workspace,
                     connection);
         });
-        return new Customer(id, account, workspace, server, app);
+        return new Customer(id, account, workspace, server, app, project.repository());
     }
 
     private static long insert(JdbcTemplate owner, String statement, Object value) {
         return Objects.requireNonNull(owner.queryForObject(statement, Long.class, value));
     }
 
-    private record Customer(long id, long account, long workspace, long server, UUID app) {}
+    private record Customer(long id, long account, long workspace, long server, UUID app, long repository) {}
 }
