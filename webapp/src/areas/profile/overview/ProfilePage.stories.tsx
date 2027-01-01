@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { competencies, storyLink } from "@/domain/learning/competency-examples";
@@ -6,7 +6,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { noProfileFeedback, ProfileFeedback } from "@/stories/profile-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { focusChoices, focusItems, goalsLink } from "./profile-examples";
+import { everyChoice, focusChoices, focusItems, goalsLink } from "./profile-examples";
 import { ProfilePage } from "./ProfilePage";
 
 const focus = {
@@ -22,6 +22,8 @@ const focus = {
 };
 
 const areas = { competencies, competencyLink: storyLink, state: { status: "ready" as const } };
+
+const statuses = (row: HTMLElement) => within(row).getByRole("list", { name: /by status$/u });
 
 const meta = preview.meta({
 	decorators: [withStandardPage],
@@ -44,6 +46,24 @@ export const Default = meta.story({
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toStrictEqual(["From Hephaestus", "In focus", "Development areas"]);
 		await expect(canvas.queryByText(/recent reviews|latest review/iu)).toBeNull();
+		// In focus and Development areas count the questions of a competency from one read.
+		const inFocus = canvas.getByRole("link", { name: "Packaging work for review" });
+		const inAreas = canvas.getByRole("link", { name: /^Packaging work for review.+/u });
+		await expect(statuses(inFocus.closest("li") ?? inFocus).textContent).toBe(
+			statuses(inAreas).textContent,
+		);
+	},
+});
+
+/** The tabs of the first section work on the page as they do alone. */
+export const TheOtherTab = meta.story({
+	play: async ({ canvas }) => {
+		const tab = canvas.getByRole("tab", { name: /^Resolved and closed/u });
+		await userEvent.click(tab);
+		await expect(tab).toHaveAttribute("aria-selected", "true");
+		await expect(
+			await canvas.findByRole("list", { name: "Resolved and closed feedback" }),
+		).toBeVisible();
 	},
 });
 
@@ -51,7 +71,8 @@ export const Default = meta.story({
 export const FirstVisit = meta.story({
 	args: {
 		feedback: noProfileFeedback,
-		focus: { ...focus, items: [] },
+		// Nothing is in focus, so every competency is a choice.
+		focus: { ...focus, items: [], choices: everyChoice },
 		areas: {
 			...areas,
 			competencies: competencies.map((competency) => ({ ...competency, questions: [] })),
@@ -59,7 +80,7 @@ export const FirstVisit = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No open feedback")).toBeVisible();
-		await expect(canvas.getByText("Nothing in focus yet")).toBeVisible();
+		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
 		await expect(
 			canvas.getByText(/No review has asked a question about your work yet/u),
 		).toBeVisible();
@@ -80,7 +101,12 @@ export const OneSectionFailed = meta.story({
 		await expect(
 			within(canvas.getByRole("list", { name: "Open feedback" })).getAllByRole("article"),
 		).toHaveLength(2);
-		await expect(canvas.getByRole("list", { name: "In focus" })).toBeVisible();
+		// The counts of In focus come from the read that failed. Its goals stay in view and in use.
+		const inFocus = canvas.getByRole("list", { name: "In focus" });
+		await expect(within(inFocus).queryByRole("list", { name: /by status$/u })).toBeNull();
+		await expect(
+			within(inFocus).getByRole("button", { name: "Actions for Packaging work for review" }),
+		).toBeEnabled();
 	},
 });
 

@@ -744,6 +744,16 @@ One failure gets one alert only where the parts depend on one read.
 The Profile has three sections, and each reads another part of the product.
 There, each section loads and fails alone, and a failed section leaves the other two in use.
 After Retry loads a section, focus goes to the heading of that section.
+Give each alert its `retrySubject`, so that two Retry buttons on one page have different names.
+
+A number that two sections show comes from one read, and the page gives it to both.
+The section that does not own the read shows no number while that read loads or after it failed. Its own content stays in use.
+
+### Tabs inside a section
+
+`Tabs` removes a panel that is not selected, with the state of each part in it.
+Set `keepMounted` on a panel that holds a form or a list that the reader can unfold.
+Thus, an answer in writing is still there after a look at the other tab.
 
 ### A list that reads again
 

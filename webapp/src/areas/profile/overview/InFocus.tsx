@@ -7,7 +7,7 @@ import {
 	PlusIcon,
 	TargetIcon,
 } from "lucide-react";
-import { type ReactElement, useRef } from "react";
+import { type ReactElement, type RefObject, useRef } from "react";
 
 import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -59,7 +59,7 @@ export type FocusItem = {
 	startedBy: "PERSON" | "HEPHAESTUS";
 } & (
 	| {
-			competency: FocusCompetency & { questions: readonly OwnQuestion[] };
+			competency: FocusCompetency;
 			/** The goal for this competency, if the reader set one. */
 			words?: string;
 	  }
@@ -75,8 +75,14 @@ export interface InFocusProps {
 	competencyLink: (key: string) => ReactElement;
 	/** The link to every goal, also one that is reached or no longer in use, without its text. */
 	goalsLink: ReactElement;
-	/** The ID of the item with a change in flight. */
-	pendingId?: string;
+	/**
+	 * The questions of each competency by its key, from the read of all competencies. Development
+	 * areas counts from the same read, so the two sections cannot show different counts. Absent while
+	 * that read loads or after it failed: a row then shows no counts, and the goals stay in use.
+	 */
+	questions?: ReadonlyMap<string, readonly OwnQuestion[]>;
+	/** The change in flight: a new entry, or a change to the item with this ID. No other change starts. */
+	pending?: "adding" | { id: string };
 	onChoose: (competencyKey: string) => void;
 	/** Opens the form for the goal of an item. Without an item, for a new goal without a competency. */
 	onWriteGoal: (item?: FocusItem) => void;
@@ -87,12 +93,23 @@ export interface InFocusProps {
 
 function AddToFocus({
 	choices,
+	pending,
 	onChoose,
 	onWriteGoal,
-}: Pick<InFocusProps, "choices" | "onChoose" | "onWriteGoal">) {
+}: Pick<InFocusProps, "choices" | "pending" | "onChoose" | "onWriteGoal">) {
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						variant="outline"
+						size="sm"
+						pending={pending === "adding"}
+						disabled={pending !== undefined}
+						focusableWhenDisabled
+					/>
+				}
+			>
 				<PlusIcon data-icon="inline-start" aria-hidden />
 				Add to focus
 			</DropdownMenuTrigger>
@@ -181,25 +198,30 @@ function ItemMenu({
 	);
 }
 
-const WRITTEN_BY_HEPHAESTUS = "Hephaestus wrote this after you agreed.";
+// The reader can replace every word later, so the line says who started the goal, not who wrote it.
+const STARTED_BY_HEPHAESTUS = "Hephaestus started this goal after you agreed.";
 
 function FocusRow({
 	item,
+	heading,
 	competencyLink,
-	pendingId,
+	questions,
+	pending,
 	onWriteGoal,
 	onReached,
 	onRemove,
-}: { item: FocusItem } & Pick<
+}: { item: FocusItem; heading: RefObject<HTMLElement | null> } & Pick<
 	InFocusProps,
-	"competencyLink" | "pendingId" | "onWriteGoal" | "onReached" | "onRemove"
+	"competencyLink" | "questions" | "pending" | "onWriteGoal" | "onReached" | "onRemove"
 >) {
+	// A goal that is reached or removed leaves the list with the button that had focus.
+	const leaveRef = useFocusOnLeave(heading);
 	const menu = (
 		<ItemActions>
 			<ItemMenu
 				item={item}
-				pending={pendingId === item.id}
-				disabled={pendingId !== undefined}
+				pending={typeof pending === "object" && pending.id === item.id}
+				disabled={pending !== undefined}
 				onWriteGoal={onWriteGoal}
 				onReached={onReached}
 				onRemove={onRemove}
@@ -209,22 +231,23 @@ function FocusRow({
 	const written = item.startedBy === "HEPHAESTUS" && item.words !== undefined;
 	if (item.competency === undefined) {
 		return (
-			<Item render={<li />} variant="row">
+			<Item ref={leaveRef} render={<li />} variant="row">
 				<ItemMedia variant="icon">
 					<TargetIcon aria-hidden />
 				</ItemMedia>
 				<ItemContent>
 					<ItemTitle className="wrap-anywhere">{item.words}</ItemTitle>
-					{written && <ItemDescription>{WRITTEN_BY_HEPHAESTUS}</ItemDescription>}
+					{written && <ItemDescription>{STARTED_BY_HEPHAESTUS}</ItemDescription>}
 				</ItemContent>
 				{menu}
 			</Item>
 		);
 	}
-	const { key, name, icon, color, questions } = item.competency;
+	const { key, name, icon, color } = item.competency;
 	const { Icon, pill } = getGroupVisual(icon, color);
+	const asked = questions?.get(key) ?? [];
 	return (
-		<Item render={<li />} variant="row">
+		<Item ref={leaveRef} render={<li />} variant="row">
 			<ItemMedia variant="icon">
 				<Icon aria-hidden className={groupInk(pill)} />
 			</ItemMedia>
@@ -240,7 +263,8 @@ function FocusRow({
 						<Button
 							variant="link"
 							size="inline"
-							disabled={pendingId !== undefined}
+							disabled={pending !== undefined}
+							aria-label={`Add a goal for ${name}`}
 							onClick={() => onWriteGoal(item)}
 						>
 							Add a goal
@@ -250,14 +274,14 @@ function FocusRow({
 					<ItemDescription className="wrap-anywhere text-foreground">
 						{item.words}
 						{written && (
-							<span className="block text-muted-foreground">{WRITTEN_BY_HEPHAESTUS}</span>
+							<span className="block text-muted-foreground">{STARTED_BY_HEPHAESTUS}</span>
 						)}
 					</ItemDescription>
 				)}
 			</ItemContent>
-			{questions.length > 0 && (
+			{asked.length > 0 && (
 				<QuestionStatusCountList
-					counts={countQuestionStatuses(questions)}
+					counts={countQuestionStatuses(asked)}
 					size="sm"
 					aria-label={`Questions of ${name} by status`}
 					className="max-sm:order-last max-sm:basis-full max-sm:ps-7"
@@ -277,7 +301,8 @@ export function InFocus({
 	choices,
 	competencyLink,
 	goalsLink,
-	pendingId,
+	questions,
+	pending,
 	onChoose,
 	onWriteGoal,
 	onReached,
@@ -286,8 +311,20 @@ export function InFocus({
 }: InFocusProps) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	const retryRef = useFocusOnLeave(heading);
-	const add = <AddToFocus choices={choices} onChoose={onChoose} onWriteGoal={onWriteGoal} />;
+	// The first entry replaces the empty state, with the button that had focus.
+	const emptyRef = useFocusOnLeave(heading);
+	const add = (
+		<AddToFocus choices={choices} pending={pending} onChoose={onChoose} onWriteGoal={onWriteGoal} />
+	);
 	const ready = state.status === "ready";
+	// The reader finds a goal that is reached or no longer in use there, also with nothing in focus.
+	const allGoals = (
+		<p className="text-sm">
+			<InlineLink render={goalsLink} tone="muted">
+				All goals and preferences
+			</InlineLink>
+		</p>
+	);
 	return (
 		<Section
 			size="lg"
@@ -301,6 +338,7 @@ export function InFocus({
 				<QueryErrorAlert
 					{...state}
 					title="We could not load what you have in focus"
+					retrySubject="what you have in focus"
 					retryRef={retryRef}
 					className="max-w-xl"
 				/>
@@ -321,12 +359,19 @@ export function InFocus({
 				</LoadingRegion>
 			)}
 			{ready && items.length === 0 && (
-				<EmptyState
-					icon={<TargetIcon />}
-					title="Nothing in focus yet"
-					description="Choose a competency that you want to get better at, or write a goal in your own words."
-					action={add}
-				/>
+				<div ref={emptyRef} className="flex flex-col gap-3">
+					<EmptyState
+						icon={<TargetIcon />}
+						title="Nothing in focus"
+						description={
+							choices.length > 0
+								? "Choose a competency that you want to get better at, or write a goal in your own words."
+								: "Write a goal in your own words."
+						}
+						action={add}
+					/>
+					{allGoals}
+				</div>
 			)}
 			{ready && items.length > 0 && (
 				<div className="flex flex-col gap-3">
@@ -335,19 +380,17 @@ export function InFocus({
 							<FocusRow
 								key={item.id}
 								item={item}
+								heading={heading}
 								competencyLink={competencyLink}
-								pendingId={pendingId}
+								questions={questions}
+								pending={pending}
 								onWriteGoal={onWriteGoal}
 								onReached={onReached}
 								onRemove={onRemove}
 							/>
 						))}
 					</ItemGroup>
-					<p className="text-sm">
-						<InlineLink render={goalsLink} tone="muted">
-							All goals and preferences
-						</InlineLink>
-					</p>
+					{allGoals}
 				</div>
 			)}
 		</Section>

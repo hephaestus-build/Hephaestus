@@ -12,8 +12,8 @@ export interface ProfilePageProps {
 	 * cards, so the route gives the section.
 	 */
 	feedback: ReactNode;
-	/** What the reader chose to work on. */
-	focus: InFocusProps;
+	/** What the reader chose to work on. The page gives it the questions of `areas`. */
+	focus: Omit<InFocusProps, "questions">;
 	/** Every competency with what reviews say about the reader's work. */
 	areas: DevelopmentAreasProps;
 }
@@ -21,8 +21,13 @@ export interface ProfilePageProps {
 /**
  * The reader's own page about their learning. Each section loads and fails alone, because each
  * reads another part of the product: a failed read of the competencies leaves the feedback in view.
+ * The counts of a competency come from one read for both sections that show them.
  */
 export function ProfilePage({ feedback, focus, areas }: ProfilePageProps) {
+	const questions =
+		areas.state.status === "ready"
+			? new Map(areas.competencies.map((competency) => [competency.key, competency.questions]))
+			: undefined;
 	return (
 		<PageLayout>
 			<PageHeader
@@ -30,7 +35,7 @@ export function ProfilePage({ feedback, focus, areas }: ProfilePageProps) {
 				description="Feedback from Hephaestus, what you chose to work on, and what reviews say about your work in each competency."
 			/>
 			{feedback}
-			<InFocus {...focus} />
+			<InFocus {...focus} questions={questions} />
 			<DevelopmentAreas {...areas} />
 		</PageLayout>
 	);

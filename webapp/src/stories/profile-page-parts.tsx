@@ -1,8 +1,11 @@
 import { fn } from "storybook/test";
 
+import { Stateful } from "@/stories/stateful";
+
 import {
 	FeedbackFromHephaestus,
 	type FeedbackFromHephaestusProps,
+	type ProfileFeedbackTab,
 } from "@/areas/profile/overview/FeedbackFromHephaestus";
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
 
@@ -18,7 +21,14 @@ const section = {
  * cards belong to Mentoring and the page does not.
  */
 export function ProfileFeedback() {
-	return <FeedbackFromHephaestus {...section} cards={useExampleCards()} />;
+	const cards = useExampleCards();
+	return (
+		<Stateful<ProfileFeedbackTab> initial="open">
+			{(tab, setTab) => (
+				<FeedbackFromHephaestus {...section} cards={cards} tab={tab} onTabChange={setTab} />
+			)}
+		</Stateful>
+	);
 }
 
 /** The same section before the first card. */
