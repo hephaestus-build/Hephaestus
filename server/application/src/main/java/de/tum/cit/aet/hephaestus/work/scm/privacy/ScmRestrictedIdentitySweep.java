@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -97,6 +98,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private final JdbcTemplate jdbc;
     private final List<ToolPersonRows> tools;
     private final Map<String, PersonDataContributor> stores = new LinkedHashMap<>();
+    private final PersonDataRows rows;
     private final ErasureRequestRows requests;
     private final TransactionTemplate transactions;
     private final RetryTemplate retries = new RetryTemplate(CONFLICTS);
@@ -113,12 +115,14 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             ScmPersonDataCatalog scmCatalog,
             ItemEventPersonDataCatalog itemEventCatalog,
             List<ToolPersonRows> tools,
+            PersonDataRows rows,
             ErasureRequestRows requests,
             PlatformTransactionManager transactions,
             MeterRegistry meters,
             Clock clock) {
         this.jdbc = jdbc;
         this.tools = tools;
+        this.rows = rows;
         this.requests = requests;
         this.transactions = new TransactionTemplate(transactions);
         this.clock = clock;
@@ -298,10 +302,10 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         var store = PersonDataCatalog.Store.class.cast(Objects.requireNonNull(stores.get(ACTOR)));
         try {
             var scope = new PersonScope(null, List.of(), userIds);
-            var selection = store.select(scope);
+            var selection = rows.select(store, scope);
             if (selection.rows().isEmpty()) return Set.of();
             // The export reads the selected rows by key: a row whose actor was cleared since then names nobody.
-            return store.export(selection, scope).stream()
+            return rows.export(store, selection, scope).stream()
                     .map(row -> row.path("actor_user_id"))
                     .filter(JsonNode::isIntegralNumber)
                     .map(JsonNode::longValue)
@@ -355,11 +359,11 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                     held = request.frozen().getOrDefault(storeName, Set.of());
                 }
                 Set<PersonDataSelection.RowKey> frozenHere = held;
-                var outside = new PersonDataSelection(store.select(scope).rows().stream()
+                var outside = new PersonDataSelection(rows.select(store, scope).rows().stream()
                         .filter(row -> !frozenHere.contains(row))
                         .toList());
                 // Selected by person, erased by row key: the row must still name the person when it is erased.
-                return StillMatchingErasure.class.cast(store).eraseStillMatching(outside, scope);
+                return rows.eraseStillMatching(StillMatchingErasure.class.cast(store), outside, scope);
             })));
             return erased > 0;
         } catch (RuntimeException failure) {

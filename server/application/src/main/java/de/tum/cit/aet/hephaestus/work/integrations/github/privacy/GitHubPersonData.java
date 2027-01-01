@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import java.util.Collection;
 import java.util.List;
@@ -589,6 +590,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
     }
 
     @Override
+    @WorkspaceAgnostic("The sweep of erased people looks for their rows in every workspace")
     public Set<Long> named(Collection<Long> userIds) {
         return Set.copyOf(jdbc.getJdbcOperations()
                 .query("""

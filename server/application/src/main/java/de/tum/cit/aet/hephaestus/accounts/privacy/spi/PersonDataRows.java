@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 public class PersonDataRows {
     @WorkspaceAgnostic("An access request selects the verified person's rows in every workspace")
-    PersonDataSelection select(PersonDataContributor store, PersonScope person) {
+    public PersonDataSelection select(PersonDataContributor store, PersonScope person) {
         return store.select(person);
     }
 
@@ -26,7 +26,7 @@ public class PersonDataRows {
     }
 
     @WorkspaceAgnostic("The approved export names this person's selected rows across workspaces")
-    List<JsonNode> export(PersonDataCatalog.Store store, PersonDataSelection selection, PersonScope person) {
+    public List<JsonNode> export(PersonDataCatalog.Store store, PersonDataSelection selection, PersonScope person) {
         return store.export(selection, person);
     }
 
@@ -37,5 +37,10 @@ public class PersonDataRows {
         if (store instanceof StillMatchingErasure matching && matching.reapplyOnRetry())
             return matching.eraseStillMatching(selection, person);
         return store.erase(selection, person);
+    }
+
+    @WorkspaceAgnostic("A repair removes what a write stored again for an erased person in any workspace")
+    public long eraseStillMatching(StillMatchingErasure store, PersonDataSelection selection, PersonScope person) {
+        return store.eraseStillMatching(selection, person);
     }
 }

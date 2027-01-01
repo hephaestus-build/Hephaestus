@@ -46,6 +46,7 @@ class ScmRestrictedIdentitySweepTest extends BaseUnitTest {
                 new ScmPersonDataCatalog(mock(), mapper, mock(), mock()),
                 new ItemEventPersonDataCatalog(mock(), mapper),
                 List.of(),
+                mock(),
                 requests,
                 new DataSourceTransactionManager(source),
                 new SimpleMeterRegistry(),

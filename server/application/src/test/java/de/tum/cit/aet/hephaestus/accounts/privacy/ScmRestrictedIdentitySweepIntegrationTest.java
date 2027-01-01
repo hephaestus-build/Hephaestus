@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -83,6 +84,9 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate fixtureRows;
 
     @Autowired
+    private PersonDataRows personRows;
+
+    @Autowired
     private ObjectMapper mapper;
 
     private long provider;
@@ -115,7 +119,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.startErasure(null);
         if (state == PersonDataRequest.State.FAILED) request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
-        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
+        ErasureFixtures.pastTheOpenWrites(fixtureRows, request.getId());
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
@@ -160,7 +164,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .as("the request must find and count the late membership")
                 .isEqualTo(1L);
 
-        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
+        ErasureFixtures.pastTheOpenWrites(fixtureRows, request.getId());
         sweep.repairAll();
 
         assertThat(memberships(lateOrganization, userId))
@@ -194,7 +198,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.setCompletedJson(mapper.writeValueAsString(
                 Map.of("github.organization_member", new PersonDataStoreReceipt(1, Instant.now(), null))));
         requests.saveAndFlush(request);
-        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
+        ErasureFixtures.pastTheOpenWrites(fixtureRows, request.getId());
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
@@ -220,7 +224,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     private long team() {
         long id = nativeId();
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "github.team",
                         Map.of(
@@ -254,7 +258,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
         UUID requestId = Objects.requireNonNull(request.getId());
-        ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
+        ErasureFixtures.pastTheOpenWrites(fixtureRows, requestId);
         restrict(nativeId, requestId);
         String frozen = mapper.writeValueAsString(Map.of(
                 "github.organization_member",
@@ -347,7 +351,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, tools, requestRows, transactions, meters, clock);
+                jdbc, catalog, itemEventCatalog, tools, personRows, requestRows, transactions, meters, clock);
         assertThat(age(meters)).isZero();
         clock.advance(Duration.ofMinutes(20));
         assertThat(age(meters)).isEqualTo(1200.0);
@@ -369,7 +373,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, tools, requestRows, transactions, meters, clock);
+                jdbc, catalog, itemEventCatalog, tools, personRows, requestRows, transactions, meters, clock);
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long organization = organization();

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
@@ -142,6 +143,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ErasureRequestRows requestRows;
+
+    @Autowired
+    private PersonDataRows personRows;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -287,7 +291,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long pullRequestId = itemId(12);
         long erasedUser = userId(ERASED_ID);
         long threadId = 961_880_100L;
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "github.review_thread",
                         Map.of(
@@ -387,7 +391,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long pullRequestId = itemId(12);
         long erasedUser = userId(ERASED_ID);
         long threadId = 961_880_101L;
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "github.review_thread",
                         Map.of(
@@ -470,7 +474,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 "UPDATE github.issue SET state = 'CLOSED', closed_at = ? WHERE id = ?",
                 Timestamp.from(CREATED),
                 issueId);
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "github.team",
                         Map.of(
@@ -818,6 +822,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 catalog,
                 new ItemEventPersonDataCatalog(itemEventReads, mapper),
                 tools,
+                personRows,
                 requestRows,
                 transactionManager,
                 new SimpleMeterRegistry(),
@@ -841,7 +846,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private void seedTombstonedActors(List<Long> people) {
         transactions.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
-            var rows = new SchemaRowSeeder(jdbc);
+            var rows = new SchemaRowSeeder(fixtureRows);
             for (long person : people) {
                 fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", person);
                 rows.insert(
@@ -931,7 +936,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long source = Objects.requireNonNull(repository.getId());
         transactions.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
-            var rows = new SchemaRowSeeder(jdbc);
+            var rows = new SchemaRowSeeder(fixtureRows);
             rows.insert(
                     "github.pull_request",
                     Map.ofEntries(
@@ -967,7 +972,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private void seedLinks(long item, List<Long> people) {
         transactions.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
-            var rows = new SchemaRowSeeder(jdbc);
+            var rows = new SchemaRowSeeder(fixtureRows);
             for (long person : people) {
                 rows.insert("github.issue_assignee", Map.of("issue_id", item, "user_id", person));
                 rows.insert("github.pull_request_assignee", Map.of("pull_request_id", item, "user_id", person));

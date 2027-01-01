@@ -68,10 +68,7 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .filter(type -> !type.isAssignableTo(PersonDataCatalog.Store.class))
                         .map(JavaClass::getName)
                         .distinct())
-                // Restricted identity repair re-reads actors by the keys of its own Work store.
-                .containsExactlyInAnyOrder(
-                        PersonDataRows.class.getName(),
-                        ArchitectureTestConstants.BASE_PACKAGE + ".work.scm.privacy.ScmRestrictedIdentitySweep");
+                .containsExactly(PersonDataRows.class.getName());
     }
 
     /** Accounts runs an erasure through each module's one class, so only a store or its owner may name the stores' types. */
