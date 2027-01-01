@@ -25,6 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
  * still had to use as {@code "Disabled": true}. A filtered scan that stays disabled has no index that serves its
  * predicate, for example a query that omits the predicate of a partial index. {@code EXPLAIN (GENERIC_PLAN)} plans the
  * statement with its parameters unbound, so the statements that a test captured can be planned as they are.
+ *
+ * <p>The owner of the tables plans the statements. For the application, a row policy adds its own condition on the
+ * organization. An index on that condition then hides a read of every row of the organization.
  */
 public class QueryPlans {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -78,8 +81,8 @@ public class QueryPlans {
         // pgjdbc sends even a plain statement through the extended protocol, where the server reads $1 as a protocol
         // parameter that has no value. The simple query protocol passes the placeholders to EXPLAIN as text.
         Properties settings = new Properties();
-        settings.setProperty("user", environment.getRequiredProperty("spring.datasource.username"));
-        settings.setProperty("password", environment.getRequiredProperty("spring.datasource.password"));
+        settings.setProperty("user", environment.getRequiredProperty("spring.liquibase.user"));
+        settings.setProperty("password", environment.getRequiredProperty("spring.liquibase.password"));
         settings.setProperty("preferQueryMode", "simple");
         try (Connection connection = DriverManager.getConnection(
                         environment.getRequiredProperty("spring.datasource.url"), settings);
