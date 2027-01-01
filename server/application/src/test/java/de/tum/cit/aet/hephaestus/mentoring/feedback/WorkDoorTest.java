@@ -168,7 +168,7 @@ class WorkDoorTest extends BaseUnitTest {
 
     /** Silent mode can have held back the text of the older result, and a newer result must not carry it along. */
     @Test
-    void shouldNameTheOldestResultThatTheTextTellsAsTheCause() {
+    void shouldNameTheOldestCheckThatTheTextTellsAsTheCause() {
         var other = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         allowed(Map.of(
                 entry,
@@ -569,6 +569,7 @@ class WorkDoorTest extends BaseUnitTest {
 
     private static Said said(UUID review, Instant at) {
         return new Said(
+                UUID.randomUUID(),
                 UUID.randomUUID(),
                 review,
                 at,

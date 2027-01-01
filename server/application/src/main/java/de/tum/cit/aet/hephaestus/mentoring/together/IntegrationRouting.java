@@ -110,19 +110,18 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         var receiver = cause.receiver();
         long ws = receiver.workspaceId();
         switch (route.to()) {
-            case DIRECT -> {
-                var session = new Observation.DirectSession(
-                        ws,
-                        receiver.connectionId(),
-                        route.account().orElseThrow(),
-                        source.event().thread().orElseThrow());
-                events.publishEvent(new Observation.DirectMessage(
-                        session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
-            }
             case PERSONAL -> {
-                if (route.effect() == Effect.TURN)
-                    events.publishEvent(SessionWoken.from(
-                            ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id(), cause.at(), false));
+                long account = route.account().orElseThrow();
+                if (source.event().address() == Observation.Address.DIRECT) {
+                    var kind = source.event().kind();
+                    if (route.effect() == Effect.TURN
+                            || kind == Observation.Kind.MESSAGE_EDITED
+                            || kind == Observation.Kind.MESSAGE_REMOVED)
+                        events.publishEvent(new Observation.DirectMessage(account, source));
+                } else if (route.effect() == Effect.TURN) {
+                    events.publishEvent(
+                            SessionWoken.from(ws, Sessions.personal(ws, account), cause.id(), cause.at(), false));
+                }
             }
             case REVIEW -> {
                 long item = itemId(route);

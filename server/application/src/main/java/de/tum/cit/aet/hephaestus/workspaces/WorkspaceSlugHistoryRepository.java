@@ -19,6 +19,7 @@ public interface WorkspaceSlugHistoryRepository extends JpaRepository<WorkspaceS
      * @param oldSlug the slug to look up
      * @return the most recent history entry, if any
      */
+    @Transactional(readOnly = true)
     Optional<WorkspaceSlugHistory> findFirstByOldSlugOrderByChangedAtDesc(String oldSlug);
 
     boolean existsByOldSlug(String slug);

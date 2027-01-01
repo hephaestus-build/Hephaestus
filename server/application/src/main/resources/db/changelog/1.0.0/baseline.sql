@@ -10,6 +10,8 @@ CREATE SCHEMA lifecycle_private;
 
 ALTER SCHEMA lifecycle_private OWNER TO hephaestus_owner;
 
+CREATE SCHEMA figma;
+
 CREATE SCHEMA outline;
 
 CREATE SCHEMA partman;
@@ -4218,7 +4220,7 @@ CREATE TABLE public.session (
     copies_gone_items bigint[],
     CONSTRAINT ck_session_address CHECK (
 CASE
-    WHEN (account_id IS NULL) THEN (address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'::text)
+    WHEN (account_id IS NULL) THEN (address ~ '^shared:[1-9][0-9]*$'::text)
     ELSE (address = ((('personal:'::text || (workspace_id)::text) || '/'::text) || (account_id)::text))
 END),
     CONSTRAINT ck_session_copies_gone CHECK (
@@ -5676,7 +5678,7 @@ CREATE TABLE public.auth_event (
     user_agent character varying(512),
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6052,6 +6054,8 @@ CREATE TABLE public.connection_public_address (
 );
 
 CREATE TABLE public.connection_webhook (
+    subscription varchar(255),
+    CONSTRAINT ck_webhook_subscription CHECK (subscription IS NULL OR target='SUBSCRIPTION'),
     id uuid NOT NULL,
     registration_id uuid NOT NULL,
     workspace_id bigint NOT NULL,
@@ -7004,7 +7008,7 @@ CREATE TABLE public.oauth_state_nonce (
     actor_account_id bigint,
     connection_id bigint,
     lifecycle_generation bigint NOT NULL,
-    CONSTRAINT ck_oauth_state_nonce_kind CHECK (((kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'SLACK'::character varying])::text[])))
+    CONSTRAINT ck_oauth_state_nonce_kind CHECK (((kind)::text = ANY ((ARRAY['FIGMA'::character varying, 'GITHUB'::character varying, 'SLACK'::character varying])::text[])))
 );
 
 CREATE TABLE public.operator_statement (
@@ -9666,7 +9670,7 @@ ALTER TABLE ONLY public.commit_contributor
     ADD CONSTRAINT uq_commit_contributor_commit_email_role UNIQUE (commit_id, email, role);
 
 ALTER TABLE ONLY public.connection_webhook
-    ADD CONSTRAINT uq_connection_webhook_project UNIQUE NULLS NOT DISTINCT (registration_id, workspace_id, target, project_id);
+    ADD CONSTRAINT uq_connection_webhook_project UNIQUE NULLS NOT DISTINCT (registration_id, workspace_id, target, project_id, subscription);
 
 ALTER TABLE ONLY public.connection_webhook_registration
     ADD CONSTRAINT uq_connection_webhook_registration_connection UNIQUE (connection_id, workspace_id);
@@ -13682,6 +13686,90 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 SELECT public.install_tool_person_policies('outline','OUTLINE');
 
+CREATE TABLE figma.selection (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    scope varchar(255) NOT NULL,
+    workspace_visible boolean NOT NULL,
+    CONSTRAINT uk_figma_selection UNIQUE (workspace_id,connection_id,scope),
+    CONSTRAINT uk_figma_selection_id UNIQUE (workspace_id,connection_id,id),
+    FOREIGN KEY (workspace_id,connection_id) REFERENCES public.connection(workspace_id,id) ON DELETE CASCADE
+);
+
+CREATE TABLE figma.file (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    selection_id uuid NOT NULL,
+    name text NOT NULL,
+    editor_type varchar(255) NOT NULL,
+    version varchar(255) NOT NULL,
+    reported_version varchar(255) NOT NULL,
+    comments_checked_at timestamptz NOT NULL,
+    last_touched_at timestamptz NOT NULL,
+    revision bigint NOT NULL,
+    CONSTRAINT uk_figma_file UNIQUE (workspace_id,connection_id,item_id),
+    FOREIGN KEY (workspace_id,connection_id,item_id)
+        REFERENCES public.item_connection(workspace_id,connection_id,item_id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id,connection_id,selection_id)
+        REFERENCES figma.selection(workspace_id,connection_id,id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_figma_file_selection ON figma.file(workspace_id,connection_id,selection_id);
+
+CREATE TABLE figma.member_grant (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
+    app_id uuid NOT NULL REFERENCES public.integration_app(id),
+    lifecycle bigint NOT NULL,
+    revision bigint NOT NULL,
+    state_hash varchar(64),
+    state_expires_at timestamptz,
+    credentials_encrypted bytea,
+    key_version integer,
+    renewing_until timestamptz,
+    CONSTRAINT uk_figma_member_grant UNIQUE (workspace_id,connection_id,identity_id),
+    FOREIGN KEY (workspace_id,connection_id) REFERENCES public.connection(workspace_id,id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_figma_member_identity ON figma.member_grant(identity_id);
+CREATE INDEX idx_figma_member_app ON figma.member_grant(app_id);
+
+CREATE TABLE figma.file_access (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    identity_id bigint NOT NULL,
+    reader_subject varchar(255) NOT NULL,
+    expires_at timestamptz NOT NULL,
+    CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,reader_subject),
+    FOREIGN KEY (workspace_id,connection_id,item_id)
+        REFERENCES figma.file(workspace_id,connection_id,item_id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id,connection_id,identity_id)
+        REFERENCES figma.member_grant(workspace_id,connection_id,identity_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_figma_file_access_identity ON figma.file_access(identity_id,workspace_id,connection_id);
+
+GRANT USAGE ON SCHEMA figma TO hephaestus_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA figma TO hephaestus_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA figma TO hephaestus_app;
+
+DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['selection','file','member_grant','file_access'] LOOP
+        EXECUTE format('ALTER TABLE figma.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY %1$s_owner ON figma.%1$I TO hephaestus_app
+            USING (workspace_id = public.current_owner_workspace())
+            WITH CHECK (workspace_id = public.current_owner_workspace())', t);
+    END LOOP;
+END $$;
+SELECT public.install_tool_person_policies('figma','FIGMA');
+
 ALTER TABLE public.consent_decision ADD CONSTRAINT fk_consent_decision_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.person_data_request ADD CONSTRAINT fk_person_data_request_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
@@ -14107,3 +14195,10 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) TO hephaestus_app;
+
+ALTER TABLE public.finding ADD CONSTRAINT uk_finding_workspace UNIQUE (id,workspace_id);
+ALTER TABLE public.feedback_plan
+    ADD COLUMN finding_id uuid,
+    ADD CONSTRAINT sfk_feedback_plan_finding FOREIGN KEY (finding_id,workspace_id)
+        REFERENCES public.finding(id,workspace_id) ON DELETE SET NULL (finding_id);
+CREATE INDEX idx_feedback_plan_finding ON public.feedback_plan(finding_id,workspace_id) WHERE finding_id IS NOT NULL;

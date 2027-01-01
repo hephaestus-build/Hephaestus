@@ -126,21 +126,47 @@ export class Person {
 		return new Person(this.name, asString(session.accessToken, "access token"));
 	}
 
+	async connect(place: string, kind: string) {
+		const response = await fetch(`${SERVER_URL}/api${place}/connections`, {
+			method: "POST",
+			redirect: "manual",
+			headers: { authorization: `Bearer ${this.#token}`, "content-type": "application/json" },
+			body: JSON.stringify({ kind }),
+		});
+		const text = await response.text();
+		assert.equal(response.status, 200, `Connect ${kind} answered ${response.status}: ${text}`);
+		const result = asRecord(parseJson(text), "connection");
+		const action = asRecord(result.nextAction, "next step");
+		return {
+			url: new URL(asString(action.url, "provider setup")),
+			redirect: this.redirects(response),
+		};
+	}
+
 	/** Follow the server's redirects with this person's session and the cookies that bind the OAuth flow. */
-	redirects() {
+	redirects(start?: Response) {
 		const cookies = new Map([["HEPHAESTUS_AT", this.#token]]);
-		return async (url: URL) => {
-			assert.equal(url.origin, new URL(SERVER_URL).origin);
-			const response = await fetch(url, {
-				redirect: "manual",
-				headers: { cookie: Array.from(cookies, ([key, value]) => `${key}=${value}`).join("; ") },
-			});
-			assert.equal(response.status, 302, url.pathname);
+		const remember = (response: Response) => {
 			for (const cookie of response.headers.getSetCookie()) {
 				const pair = cookie.slice(0, cookie.indexOf(";"));
 				const index = pair.indexOf("=");
 				cookies.set(pair.slice(0, index), pair.slice(index + 1));
 			}
+		};
+		if (start) {
+			remember(start);
+		}
+		return async (url: URL) => {
+			assert.equal(url.origin, new URL(SERVER_URL).origin);
+			const response = await fetch(url, {
+				redirect: "manual",
+				headers: {
+					accept: "text/html",
+					cookie: Array.from(cookies, ([key, value]) => `${key}=${value}`).join("; "),
+				},
+			});
+			assert.equal(response.status, 302, url.pathname);
+			remember(response);
 			return new URL(asString(response.headers.get("location"), "redirect"), url);
 		};
 	}
