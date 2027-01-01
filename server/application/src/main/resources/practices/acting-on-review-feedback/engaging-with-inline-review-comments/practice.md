@@ -33,7 +33,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A reviewer spent real attention pointing at a specific line. When the thread just sits there, they cannot tell whether you agreed, fixed it, or missed it, and they will hesitate before putting in that effort again.
   whatGoodLooksLike: Every reviewer comment gets a visible response, either a follow-up commit that addresses it or a short reply like 'Good catch, switched to the shared client in a2b1c3', so no thread sits unanswered.

@@ -75,7 +75,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSayThatOnlyWorkOnTheCodeHostAboutItsAuthorCarriesFeedbackOnTheWork() {
+    void offersCommentsAboutTheAuthorWhenTheIntegrationDeclaresThem() {
         var items = mock(ItemDescriptorRegistry.class);
         when(items.all())
                 .thenReturn(List.of(
@@ -84,6 +84,8 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                         new ThreadItemDescriptor(),
                         new DocumentItemDescriptor()));
         var registry = mock(WorkDeclarations.class);
+        when(registry.commentsOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST))).thenReturn(true);
+        when(registry.commentsOn(new ItemKind(ItemKind.DOCUMENT))).thenReturn(true);
         var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)
@@ -92,6 +94,6 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                         // A review is about its reviewer, and feedback about reviewing stays private.
                         tuple("review", false),
                         tuple("conversation", false),
-                        tuple("document", false));
+                        tuple("document", true));
     }
 }

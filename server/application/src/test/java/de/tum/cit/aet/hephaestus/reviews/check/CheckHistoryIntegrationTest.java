@@ -363,7 +363,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 original.reviewedBy(),
                 "Use the newly revised standard.",
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.append(scenario.practice(), changed, scenarioAccountId);
         var entry = history.find(
@@ -562,7 +562,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 definition.reviewedBy(),
                 "A different review standard.",
                 definition.script(),
-                definition.lineNotes(),
+                definition.commentAtPlace(),
                 definition.guidance());
         var appended = versions.append(scenario.practice(), changed, scenarioAccountId);
         var foreign = data.scenario();

@@ -19,7 +19,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Gluing raw user input straight into a query, a shell command, or a page is how injection bugs are born, the kind that leak a database or run an attacker's code. Parameterizing or escaping it first is what blocks that access path.
   whatGoodLooksLike: User-supplied values reach the database through bound parameters and the page through proper escaping, never concatenated into a SQL string or dropped into HTML as-is.

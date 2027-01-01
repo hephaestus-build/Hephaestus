@@ -2046,7 +2046,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.lineNotes(),
+                base.commentAtPlace(),
                 base.guidance());
     }
 
