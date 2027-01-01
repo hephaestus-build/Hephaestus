@@ -7,6 +7,6 @@ Storybook for tests, oxlint and oxfmt for lint and format, Vite for the build.
 gotchas — the rules a look at the tree does not tell you, several of which fail the build if you
 guess: never hand-write a `queryKey`, never call `fetch` under `src/**`, never read the clock during
 render, never edit `src/components/ui/` in passing, and never import the query layer from a
-component.
+view.
 
 The root [`AGENTS.md`](../AGENTS.md) § Verifying says which checks to run and when.
