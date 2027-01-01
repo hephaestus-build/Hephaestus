@@ -36,11 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -64,8 +61,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private ItemIndexService itemIndex;
 
     protected final long mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
         var provider = providerKind == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
@@ -77,15 +72,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         var work = StoredWorkFixtures.work(jdbc, place, pullRequest, 23, "Work restored from the mirror", null);
         jdbc.update(
                 "UPDATE " + work.table() + " SET created_at = ? WHERE id = ?", AT.atOffset(ZoneOffset.UTC), work.id());
-        var holder = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, place.id(), null), connectionId);
-        return itemIndex
-                .upsert(new ItemRegistration(
-                        workspace.getId(),
-                        pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
-                        work.id(),
-                        holder.itemId()))
-                .itemId();
+        return work.select(workspace.getId(), connectionId).itemId();
     }
 
     @MockitoSpyBean

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
@@ -33,7 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -57,6 +59,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class PracticeModelTestFixtures {
     private final PracticeVersionService versions;
+    private final ItemIndexService index;
     private final StoredChecks stored;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -68,14 +71,14 @@ public class PracticeModelTestFixtures {
     public record Work(Practice practice, Item item, Review review, UUID job) {}
 
     @Transactional
-    public Work work(Workspace workspace, String slug, String kind, long sourceId) {
-        return work(workspace, slug, kind, sourceId, ReviewAudience.PERSONAL);
+    public Work work(Workspace workspace, String slug, String kind, long nativeId) {
+        return work(workspace, slug, kind, nativeId, ReviewAudience.PERSONAL);
     }
 
     /** As above, reviewed for {@code audience}. */
     @Transactional
-    public Work work(Workspace workspace, String slug, String kind, long sourceId, ReviewAudience audience) {
-        return work(workspace, slug, kind, sourceId, audience, null);
+    public Work work(Workspace workspace, String slug, String kind, long nativeId, ReviewAudience audience) {
+        return work(workspace, slug, kind, nativeId, audience, null);
     }
 
     /** Persist the importing connection with the item when the source has one. */
@@ -84,11 +87,35 @@ public class PracticeModelTestFixtures {
             Workspace workspace,
             String slug,
             String kind,
-            long sourceId,
+            long nativeId,
             ReviewAudience audience,
             @Nullable Long connectionId) {
-        var manager = Objects.requireNonNull(entities);
         var itemKind = new ItemKind(kind);
+        ItemRef selected;
+        if (itemKind.isCapturedWork()) {
+            index.submit(workspace.getId(), itemKind, nativeId);
+            selected = index.findSubmission(workspace.getId(), kind, nativeId).orElseThrow();
+        } else {
+            long owner = connectionId == null ? WorkFixtures.active(workspace.getId(), itemKind) : connectionId;
+            selected = WorkFixtures.supply(workspace.getId(), owner, itemKind, Long.toString(nativeId), null);
+        }
+        return work(workspace, slug, selected, audience);
+    }
+
+    @Transactional
+    public Work work(Workspace workspace, String slug, ItemRef selected) {
+        return work(workspace, slug, selected, ReviewAudience.PERSONAL);
+    }
+
+    @Transactional
+    public Work work(Workspace workspace, String slug, ItemRef selected, ReviewAudience audience) {
+        var manager = Objects.requireNonNull(entities);
+        var itemKind = selected.kind();
+        if (workspace.getId() != selected.workspaceId())
+            throw new IllegalArgumentException("The selected work belongs to another workspace.");
+        var item = Objects.requireNonNull(manager.find(Item.class, selected.itemId()));
+        if (item.getWorkspaceId() != selected.workspaceId() || !itemKind.equals(item.getKind()))
+            throw new IllegalArgumentException("The selected work does not match the stored item.");
         var definition = DefinitionTestFixtures.withLineNotes(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(itemKind, slug, "Check the retained fixture work.", null),
@@ -96,27 +123,6 @@ public class PracticeModelTestFixtures {
                 false);
         var practice = versions.create(
                 new PracticeVersionService.NewPractice(workspace.getId(), slug, itemKind, definition, null, 0, null));
-        var item = new Item();
-        item.setWorkspaceId(workspace.getId());
-        item.setKind(itemKind);
-        item.setSourceId(sourceId);
-        item.setConnectionId(connectionId);
-        if (connectionId == null) {
-            item.setSourceTool(WorkspaceTestFixtures.toolOf(kind));
-        } else {
-            item.setSourceTool(jdbc.queryForObject(
-                    "SELECT kind FROM connection WHERE workspace_id = ? AND id = ?",
-                    String.class,
-                    workspace.getId(),
-                    connectionId));
-        }
-        item.setCreatedAt(Instant.now());
-        manager.persist(item);
-        manager.flush();
-        if (connectionId != null) {
-            jdbc.queryForObject(
-                    "SELECT item_connect(?, ?, ?)", Boolean.class, workspace.getId(), item.getId(), connectionId);
-        }
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())
