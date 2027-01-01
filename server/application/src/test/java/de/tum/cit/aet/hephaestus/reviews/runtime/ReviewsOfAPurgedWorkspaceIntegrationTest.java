@@ -14,12 +14,12 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -54,9 +54,9 @@ import tools.jackson.databind.ObjectMapper;
  * or sent afterwards, also while the engine has not confirmed yet that it erased their runs. The reviews of another
  * workspace go on.
  */
-class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     /** What follows from a review and names no review of its own. */
-    private static final List<String> FOLLOWS = List.of("result", "problem", "feedback", "agent_action");
+    private static final List<String> FOLLOWS = List.of("review_check", "problem", "feedback", "agent_action");
 
     /** How the first erase command of a run ends. */
     enum FirstCommand {
@@ -118,7 +118,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIn
     @EnumSource
     void shouldEndARunningReviewAndTakeNothingOfItAfterThePurge(FirstCommand first) {
         var running = running(scenario);
-        admissions.admit(running, admissions.candidate(running, ResultOutcome.NOT_MET));
+        admissions.admit(running, admissions.candidate(running, CheckOutcome.NOT_MET));
         var run = runOf(running.review());
         data.openCall(running.review());
         var binding = RuntimeBinding.of(running.review(), run);
@@ -164,7 +164,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIn
                     return true;
                 },
                 "SELECT id FROM review WHERE workspace_id=");
-        var store = Tx.stopping(() -> stored(running), "insert into result (");
+        var store = Tx.stopping(() -> stored(running), "insert into review_check (");
 
         boolean stored;
         if (purgeFirst) {
@@ -182,10 +182,10 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIn
         assertElsewhereGoesOn();
     }
 
-    /** Whether the review took the result. */
+    /** Whether the review took the check. */
     private boolean stored(ReviewAdmissionData.Pending review) {
         try {
-            admissions.admit(review, admissions.candidate(review, ResultOutcome.NOT_MET));
+            admissions.admit(review, admissions.candidate(review, CheckOutcome.NOT_MET));
             return true;
         } catch (NoSuchElementException gone) {
             return false;
@@ -263,8 +263,8 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIn
                     .as(late.getKey())
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("denied");
-        assertThatThrownBy(() -> admissions.admit(review, admissions.candidate(review, ResultOutcome.NOT_MET)))
-                .as("the result itself")
+        assertThatThrownBy(() -> admissions.admit(review, admissions.candidate(review, CheckOutcome.NOT_MET)))
+                .as("the check itself")
                 .isInstanceOf(NoSuchElementException.class);
         assertNothingIsLeft();
         // The call that was open counts once, at the most that it can cost.
@@ -291,7 +291,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIn
                   JOIN information_schema.columns w USING (table_schema, table_name)
                   JOIN information_schema.tables t USING (table_schema, table_name)
                  WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND w.column_name='workspace_id'
-                   AND c.column_name IN ('review_id','run_id','result_id')
+                   AND c.column_name IN ('review_id','run_id','check_id')
                    AND c.table_name NOT IN ('llm_usage_event','artifact')
                 """, String.class));
         assertThat(tables)

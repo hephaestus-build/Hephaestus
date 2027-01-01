@@ -21,12 +21,12 @@ public record ReviewCaptureDecision(
     /**
      * The fact that holds the limitation codes of each source that the capture read only in part, by source kind. A
      * source with an empty list was read in part, and its collector named no cause. The job's manifest, which has the
-     * same codes, is deleted long before the results are.
+     * same codes, is deleted long before the checks are.
      */
     public static final String LEFT_OUT = "leftOut";
 
     /**
-     * The fact that lists the sources of the reviewed work itself that the practice reads. A result speaks for them also
+     * The fact that lists the sources of the reviewed work itself that the practice reads. A check speaks for them also
      * when it names none of them, such as a Not met on something that the work lacks.
      */
     public static final String OWN_SOURCES = "ownSources";
@@ -45,11 +45,11 @@ public record ReviewCaptureDecision(
     }
 
     /**
-     * What a capture left out, in one line for the result's reader. It covers the practice's {@link #OWN_SOURCES} and the
-     * sources that the result names.
+     * What a capture left out, in one line for the check's reader. It covers the practice's {@link #OWN_SOURCES} and the
+     * sources that the check names.
      *
      * @param facts the recorded facts of the capture
-     * @param sourceKinds the sources that the result cites or consulted
+     * @param sourceKinds the sources that the check cites or consulted
      * @return null when nothing is known to be left out of them
      */
     public static @Nullable String notRead(@Nullable JsonNode facts, Collection<String> sourceKinds) {

@@ -34,9 +34,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -65,7 +65,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
@@ -167,7 +167,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     void shouldTellTheWorkSessionThatACommentWaitsWhenAReviewFoundNothingToSay(IntegrationKind kind) {
         var target = command(kind);
 
-        end(commandedReview(target, ResultOutcome.MET));
+        end(commandedReview(target, CheckOutcome.MET));
         ActionTestSupport.drain(executor, jdbc);
 
         assertAsked(target, "the review that a person asked for in a comment ended, and the comment has no answer");
@@ -177,17 +177,17 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldTellTheWorkSessionThatACommentWaitsWhenWorkCopiesAreOff(IntegrationKind kind) {
         var target = command(kind);
-        var result = commandedReview(target, ResultOutcome.NOT_MET);
-        PracticeSettingsFixtures.workCopyOff(result.getWorkspaceId());
+        var check = commandedReview(target, CheckOutcome.NOT_MET);
+        PracticeSettingsFixtures.workCopyOff(check.getWorkspaceId());
         jdbc.update(
                 "UPDATE review SET feedback_producer = 'LEGACY' WHERE workspace_id = ? AND id = ?",
-                result.getWorkspaceId(),
-                result.getReviewId());
+                check.getWorkspaceId(),
+                check.getReviewId());
         var now = Instant.now();
 
         transactions.executeWithoutResult(transaction -> termination.complete(
-                result.getWorkspaceId(),
-                result.getReviewId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
                 new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.COMPOSITION_UNCONFIRMED, now, now)));
         ActionTestSupport.drain(executor, jdbc);
 
@@ -198,13 +198,13 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldTellTheWorkSessionThatACommentWaitsWhenTheReviewWasCancelled(IntegrationKind kind) {
         var target = command(kind);
-        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        var check = commandedReview(target, CheckOutcome.NOT_MET);
         transactions.executeWithoutResult(
-                transaction -> termination.cancel(result.getWorkspaceId(), result.getReviewId()));
+                transaction -> termination.cancel(check.getWorkspaceId(), check.getReviewId()));
         ActionTestSupport.drain(executor, jdbc);
         assertAsked(
                 target,
-                "the review that a person asked for in a comment ended without a result, and the comment has no answer");
+                "the review that a person asked for in a comment ended without a check, and the comment has no answer");
     }
 
     /** The server writes no answer of its own: the shared session learns that one is due, and decides. */
@@ -234,9 +234,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .toList();
     }
 
-    /** A running review that the command requested, with one recorded observation. */
-    private Result commandedReview(ReplyTarget target, ResultOutcome outcome) {
-        var result = data.result(target.scenario(), outcome, Instant.now(), ReviewStatus.RUNNING);
+    /** A running review that the command requested, with one recorded check. */
+    private ReviewCheck commandedReview(ReplyTarget target, CheckOutcome outcome) {
+        var check = data.check(target.scenario(), outcome, Instant.now(), ReviewStatus.RUNNING);
         var event = target.event();
         jdbc.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('commentAnswer', jsonb_build_object("
@@ -245,15 +245,15 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 event.commentId(),
                 event.replyAddress(),
                 event.workspaceId(),
-                result.getReviewId());
-        return result;
+                check.getReviewId());
+        return check;
     }
 
-    private void end(Result result) {
+    private void end(ReviewCheck check) {
         var now = Instant.now();
         transactions.executeWithoutResult(transaction -> termination.complete(
-                result.getWorkspaceId(),
-                result.getReviewId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
                 new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now)));
     }
 
@@ -302,7 +302,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var scenario = work.pullRequest(seed, provider, null, connectionId);
         String connected = isGitHub ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",
                 workspace.getId(),

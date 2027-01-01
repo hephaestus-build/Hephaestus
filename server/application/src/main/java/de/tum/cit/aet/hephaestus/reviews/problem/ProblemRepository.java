@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.problem;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
 
-@RawObservationAccess
+@RawCheckAccess
 @NamedInterface(name = "problem", propagate = false)
 public interface ProblemRepository extends JpaRepository<Problem, UUID> {
     Optional<Problem> findByIdAndWorkspaceId(UUID id, long workspaceId);
@@ -35,16 +35,16 @@ public interface ProblemRepository extends JpaRepository<Problem, UUID> {
             @Param("aboutAccountId") @Nullable Long aboutAccountId,
             @Param("aboutRole") @Nullable String aboutRole);
 
-    /** The ids of the problems that these results sighted, seen or not: read before the results are deleted. */
+    /** The ids of the problems that these checks sighted, seen or not: read before the checks are deleted. */
     @Query(value = """
         SELECT DISTINCT s.problem_id FROM\s""" + ProblemHistory.ROWS + """
         s
-        WHERE s.workspace_id = :workspaceId AND s.result_id = ANY(CAST(:resultIds AS uuid[]))
+        WHERE s.workspace_id = :workspaceId AND s.check_id = ANY(CAST(:checkIds AS uuid[]))
         """, nativeQuery = true)
-    List<UUID> findSightedIds(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
+    List<UUID> findSightedIds(@Param("workspaceId") long workspaceId, @Param("checkIds") UUID[] checkIds);
 
     /**
-     * Deletes the ones among {@code problems} that no result sights any more: a problem goes with the last result that
+     * Deletes the ones among {@code problems} that no check sights any more: a problem goes with the last check that
      * says something about it. The caller holds the lock of each problem's item, so no admission adds a finding.
      */
     @Modifying

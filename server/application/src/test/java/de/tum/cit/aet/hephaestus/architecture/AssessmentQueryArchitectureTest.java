@@ -14,7 +14,7 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -70,19 +70,19 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     private static final Map<JavaClass, List<String>> LITERAL_QUERIES = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> ANNOTATED_TEXTS = new ConcurrentHashMap<>();
 
-    private static final Map<String, ObservationColumns> OBSERVATION_RELATIONS = classes.stream()
-            .filter(type -> type.isAnnotatedWith(RawObservationAccess.class) && type.isAnnotatedWith(Entity.class))
-            .flatMap(type -> relationNames(type).map(name -> Map.entry(name, observationColumns(type))))
-            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, ObservationColumns::merge));
+    private static final Map<String, CheckColumns> CHECK_RELATIONS = classes.stream()
+            .filter(type -> type.isAnnotatedWith(RawCheckAccess.class) && type.isAnnotatedWith(Entity.class))
+            .flatMap(type -> relationNames(type).map(name -> Map.entry(name, checkColumns(type))))
+            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, CheckColumns::merge));
 
-    private record ObservationColumns(Set<String> fields, Set<String> metadata) {
-        private static final ObservationColumns NONE = new ObservationColumns(Set.of(), Set.of());
+    private record CheckColumns(Set<String> fields, Set<String> metadata) {
+        private static final CheckColumns NONE = new CheckColumns(Set.of(), Set.of());
 
-        ObservationColumns merge(ObservationColumns other) {
+        CheckColumns merge(CheckColumns other) {
             var combined =
                     Stream.concat(fields.stream(), other.fields.stream()).collect(Collectors.toUnmodifiableSet());
             var shared = metadata.stream().filter(other.metadata()::contains).collect(Collectors.toUnmodifiableSet());
-            return new ObservationColumns(combined, shared);
+            return new CheckColumns(combined, shared);
         }
 
         boolean isRestricted(String name) {
@@ -91,9 +91,9 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private record QueryBlock(
-            int projection, int depth, @Nullable QueryBlock parent, Map<String, ObservationColumns> bindings) {
+            int projection, int depth, @Nullable QueryBlock parent, Map<String, CheckColumns> bindings) {
         @Nullable
-        ObservationColumns columnsOf(String alias) {
+        CheckColumns columnsOf(String alias) {
             var own = bindings.get(alias);
             return own != null || parent == null ? own : parent.columnsOf(alias);
         }
@@ -115,17 +115,17 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .map(name -> name.replace("\"", "").toLowerCase(Locale.ROOT));
     }
 
-    private static ObservationColumns observationColumns(JavaClass type) {
+    private static CheckColumns checkColumns(JavaClass type) {
         var fields = type.getFields().stream()
                 .filter(field -> !field.getModifiers().contains(JavaModifier.STATIC))
                 .filter(field -> !field.isAnnotatedWith(Transient.class))
                 .toList();
-        return new ObservationColumns(
+        return new CheckColumns(
                 fields.stream()
                         .flatMap(AssessmentQueryArchitectureTest::columnNames)
                         .collect(Collectors.toUnmodifiableSet()),
                 fields.stream()
-                        .filter(field -> field.isAnnotatedWith(RawObservationAccess.Metadata.class))
+                        .filter(field -> field.isAnnotatedWith(RawCheckAccess.Metadata.class))
                         .flatMap(AssessmentQueryArchitectureTest::columnNames)
                         .collect(Collectors.toUnmodifiableSet()));
     }
@@ -141,19 +141,19 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldReadNoObservationTableFromAMentoringQuery() {
+    void shouldReadNoCheckTableFromAMentoringQuery() {
         assertThat(queriesFrom(classes.stream())).isEmpty();
     }
 
     @ParameterizedTest
     @CsvSource({
         "problem,workspace_id",
-        "result,explanation",
-        "result,warrants",
-        "result,example_note",
+        "review_check,explanation",
+        "review_check,warrants",
+        "review_check,example_note",
         "finding,severity",
         "evidence,quote",
-        "result,coverage",
+        "review_check,coverage",
         "calibration_capture,note",
         "calibration_capture,dependencies",
         "calibration_capture,runtime_case",
@@ -165,12 +165,12 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "review_item,detail"
     })
     void shouldRejectRawFieldsAndRelations(String table, String field) {
-        assertThat(readsObservations("SELECT t." + field + " FROM " + table + " t"))
+        assertThat(readsChecks("SELECT t." + field + " FROM " + table + " t"))
                 .isTrue();
     }
 
     @Test
-    void shouldRejectAConversationQueryThatReadsObservationTextDirectly() {
+    void shouldRejectAConversationQueryThatReadsCheckTextDirectly() {
         var fixture = new ClassFileImporter()
                 .importClasses(
                         AssessmentSqlFixture.class,
@@ -196,10 +196,10 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .anySatisfy(query -> assertThat(query).contains("groupedJoinReport("))
                 .anySatisfy(query -> assertThat(query).contains("distinctWholeReview("))
                 .anySatisfy(query -> assertThat(query).contains("mixedWholeReview("))
-                .anySatisfy(query -> assertThat(query).contains("countObservations("))
-                .anySatisfy(query -> assertThat(query).contains("countNestedObservations("))
-                .anySatisfy(query -> assertThat(query).contains("observationExists("))
-                .anySatisfy(query -> assertThat(query).contains("observationPractice("))
+                .anySatisfy(query -> assertThat(query).contains("countChecks("))
+                .anySatisfy(query -> assertThat(query).contains("countNestedChecks("))
+                .anySatisfy(query -> assertThat(query).contains("checkExists("))
+                .anySatisfy(query -> assertThat(query).contains("checkPractice("))
                 .anySatisfy(query -> assertThat(query).contains("reviewStatus("))
                 .anySatisfy(query -> assertThat(query).contains("aggregatedReview("))
                 .anySatisfy(query -> assertThat(query).contains("runtimePinText("))
@@ -211,7 +211,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .anySatisfy(query -> assertThat(query).contains("schemaQualifiedReport("))
                 .anySatisfy(query -> assertThat(query).contains("reportProperty("))
                 .anySatisfy(query -> assertThat(query).contains("correlatedReport("))
-                .anySatisfy(query -> assertThat(query).contains("resultIds("))
+                .anySatisfy(query -> assertThat(query).contains("checkIds("))
                 .anySatisfy(query -> assertThat(query).contains("markReasons("))
                 .anySatisfy(query -> assertThat(query).contains("INSERT INTO", "j.report"))
                 .anySatisfy(query -> assertThat(query).contains("HistoryRow.summary"))
@@ -241,35 +241,35 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
 
     private static Stream<String> annotatedQueriesFrom(JavaClass type) {
         var types = Stream.of(type)
-                .filter(AssessmentQueryArchitectureTest::readsObservationQuery)
+                .filter(AssessmentQueryArchitectureTest::readsCheckQuery)
                 .map(JavaClass::getName);
         var members = type.getMembers().stream()
-                .filter(AssessmentQueryArchitectureTest::readsObservationQuery)
+                .filter(AssessmentQueryArchitectureTest::readsCheckQuery)
                 .map(JavaMember::getFullName);
         return Stream.concat(types, members);
     }
 
-    static boolean readsObservationQuery(HasAnnotations<?> declaration) {
-        return declaration.getAnnotations().stream().anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
+    static boolean readsCheckQuery(HasAnnotations<?> declaration) {
+        return declaration.getAnnotations().stream().anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
     }
 
-    private static boolean includesObservationSql(Object value) {
+    private static boolean includesCheckSql(Object value) {
         return switch (value) {
-            case String sql -> ANNOTATED_TEXTS.computeIfAbsent(sql, AssessmentQueryArchitectureTest::readsObservations);
+            case String sql -> ANNOTATED_TEXTS.computeIfAbsent(sql, AssessmentQueryArchitectureTest::readsChecks);
             case JavaAnnotation<?> nested ->
                 nested.getProperties().values().stream()
-                        .anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
+                        .anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
             case Object[] values ->
-                Arrays.stream(values).anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
+                Arrays.stream(values).anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
             default -> false;
         };
     }
 
-    static boolean containsObservationSql(JavaClass type) {
+    static boolean containsCheckSql(JavaClass type) {
         return type.getPackageName().startsWith(BASE_PACKAGE + ".")
                 && (!literals(type).isEmpty()
-                        || readsObservationQuery(type)
-                        || type.getFields().stream().anyMatch(AssessmentQueryArchitectureTest::readsObservationQuery));
+                        || readsCheckQuery(type)
+                        || type.getFields().stream().anyMatch(AssessmentQueryArchitectureTest::readsCheckQuery));
     }
 
     private static List<String> literals(JavaClass type) {
@@ -291,11 +291,11 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         return literals.stream()
                 .map(SourceSql::normalized)
                 .filter(value -> QUERY_START.matcher(value).find())
-                .filter(AssessmentQueryArchitectureTest::readsObservations)
+                .filter(AssessmentQueryArchitectureTest::readsChecks)
                 .toList();
     }
 
-    private static boolean readsObservations(String query) {
+    private static boolean readsChecks(String query) {
         query = SourceSql.normalized(query);
         var matches = SQL_TOKEN.matcher(query).results().toList();
         var tokens = matches.stream()
@@ -348,7 +348,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 if (qualified == null) qualified = relation.group("table");
                 String name = sqlName(qualified.substring(qualified.lastIndexOf('.') + 1));
                 String alias = relation.group("alias");
-                var columns = OBSERVATION_RELATIONS.get(name);
+                var columns = CHECK_RELATIONS.get(name);
                 if (columns != null) {
                     protectedRelation = true;
                     int select = block.projection();
@@ -360,7 +360,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 block.bindings()
                         .put(
                                 alias == null ? name : sqlName(alias),
-                                columns == null ? ObservationColumns.NONE : columns);
+                                columns == null ? CheckColumns.NONE : columns);
                 int end = relation.group("comma") == null ? relation.end() : relation.start("comma");
                 Arrays.fill(expressions, start, end, ' ');
                 if (relation.group("comma") == null) break;

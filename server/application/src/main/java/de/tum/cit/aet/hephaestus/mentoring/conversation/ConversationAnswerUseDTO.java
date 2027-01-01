@@ -25,7 +25,7 @@ public record ConversationAnswerUseDTO(
         List<ConversationUsedSourceDTO> couldNotCheck,
 
         @Schema(
-                description = "Whether a message of the answer links an observation, a problem or feedback",
+                description = "Whether a message of the answer links a check, a problem or feedback",
                 requiredMode = RequiredMode.REQUIRED)
         boolean cited,
 

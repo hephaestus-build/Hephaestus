@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -86,22 +86,22 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     }
 
     @Nested
-    class Results implements IdempotentListenerIntegrationTest<ErasureMarks, ResultsErased> {
+    class Results implements IdempotentListenerIntegrationTest<ErasureMarks, ChecksErased> {
         @Override
-        public Events<ResultsErased> newEvents() {
+        public Events<ChecksErased> newEvents() {
             subject++;
             return new Events<>(
-                    new ResultsErased(UUID.randomUUID(), subject, Set.of(4L), FIRST),
-                    new ResultsErased(UUID.randomUUID(), subject, Set.of(5L), SECOND));
+                    new ChecksErased(UUID.randomUUID(), subject, Set.of(4L), FIRST),
+                    new ChecksErased(UUID.randomUUID(), subject, Set.of(5L), SECOND));
         }
 
         @Override
-        public void deliver(ResultsErased event) {
+        public void deliver(ChecksErased event) {
             marks(event.workspaceId()).mark(event);
         }
 
         @Override
-        public Object stateAfter(Events<ResultsErased> events) {
+        public Object stateAfter(Events<ChecksErased> events) {
             return stateOf(events.first().workspaceId());
         }
     }

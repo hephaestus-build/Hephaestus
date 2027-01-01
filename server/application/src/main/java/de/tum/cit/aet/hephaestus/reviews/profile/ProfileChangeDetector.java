@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.StandingScale;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
+import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeGroupStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeDirection;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
@@ -39,7 +39,7 @@ final class ProfileChangeDetector {
      * @param groupsBefore the group standings as of the lower edge
      * @param groupsAfter the group standings as of the upper edge
      * @param windowWorkByPractice the work reviewed inside the window, per practice slug, newest first
-     * @param firstObservedAt when each practice first recorded a result about the developer
+     * @param firstObservedAt when each practice first recorded a check about the developer
      * @param targets the runs behind the window's work, for naming it
      */
     static List<ProfileChangeDTO> detect(

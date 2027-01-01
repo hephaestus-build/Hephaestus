@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -186,24 +186,24 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
     /** The results of one item are erased twice. */
     @Nested
-    class Results implements IdempotentListenerIntegrationTest<ToolDisconnects, ResultsErased> {
-        private ResultsErased event(String since) {
-            return new ResultsErased(UUID.randomUUID(), subject, Set.of(4L), Instant.parse(since));
+    class Results implements IdempotentListenerIntegrationTest<ToolDisconnects, ChecksErased> {
+        private ChecksErased event(String since) {
+            return new ChecksErased(UUID.randomUUID(), subject, Set.of(4L), Instant.parse(since));
         }
 
         @Override
-        public Events<ResultsErased> newEvents() {
+        public Events<ChecksErased> newEvents() {
             subject++;
             return new Events<>(event("2026-01-01T00:00:00Z"), event("2026-01-02T00:00:00Z"));
         }
 
         @Override
-        public void deliver(ResultsErased event) {
+        public void deliver(ChecksErased event) {
             disconnects(event.workspaceId()).forget(event);
         }
 
         @Override
-        public Object stateAfter(Events<ResultsErased> events) {
+        public Object stateAfter(Events<ChecksErased> events) {
             return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
         }
     }

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -37,7 +37,7 @@ class McpTrialCodesTest extends BaseUnitTest {
     @Test
     void shouldListTheJavaValuesOfStatusOutcomeAndNextStepAndLeaveTheReasonsOpen() {
         assertThat(values("status")).containsExactlyElementsOf(names(ReviewStatus.values()));
-        assertThat(values("outcome")).containsExactlyElementsOf(withNull(names(ResultOutcome.values())));
+        assertThat(values("outcome")).containsExactlyElementsOf(withNull(names(CheckOutcome.values())));
         assertThat(values("nextStep")).containsExactlyElementsOf(withNull(names(McpTrialCodes.Step.values())));
         assertThat(PROPERTIES.path("stopReason").has("enum")).isFalse();
         assertThat(PROPERTIES.path("withheldReason").has("enum")).isFalse();
@@ -45,7 +45,7 @@ class McpTrialCodesTest extends BaseUnitTest {
 
     @Test
     void shouldDescribeEachOutcomeAndEachStepOnceByItsExactCode() {
-        assertThat(describedCodes("outcome")).containsExactlyElementsOf(names(ResultOutcome.values()));
+        assertThat(describedCodes("outcome")).containsExactlyElementsOf(names(CheckOutcome.values()));
         assertThat(describedCodes("nextStep")).containsExactlyElementsOf(names(McpTrialCodes.Step.values()));
     }
 
@@ -62,7 +62,7 @@ class McpTrialCodesTest extends BaseUnitTest {
             assertThat(steps).contains(step.name() + ": " + sentence);
         }
         String outcomes = PROPERTIES.path("outcome").path("description").asString();
-        for (var outcome : ResultOutcome.values()) {
+        for (var outcome : CheckOutcome.values()) {
             String sentence = Objects.requireNonNull(McpTrialCodes.outcomeSentence(outcome));
             assertThat(sentence).as(outcome.name()).isNotBlank().endsWith(".");
             assertThat(outcomes).contains(outcome.name() + ": " + McpTrialCodes.meaning(outcome) + ".");

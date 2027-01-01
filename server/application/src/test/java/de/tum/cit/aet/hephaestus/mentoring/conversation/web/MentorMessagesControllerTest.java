@@ -115,7 +115,7 @@ class MentorMessagesControllerTest {
                 {"item":"42","part":{"kind":"comment","id":"9"},"revision":"r1"}
                 """));
         var shown = Objects.requireNonNull(response.getBody()).question();
-        // The reader cannot read this observation, so the stored sentence stays on the server.
+        // The reader cannot read this check, so the stored sentence stays on the server.
         assertThat(shown.links())
                 .containsExactly(new ConversationLinkDTO(
                         ConversationLinkDTO.Kind.CHECK,

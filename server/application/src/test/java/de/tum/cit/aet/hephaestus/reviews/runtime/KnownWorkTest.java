@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
 import java.time.Instant;
@@ -66,7 +66,7 @@ class KnownWorkTest {
         when(findings.findPlaced(eq(WORKSPACE), any())).thenReturn(placed);
         when(findings.findSeen(anyLong(), any()))
                 .thenReturn(List.of(seen(told, "The change has no test."), seen(erased, null)));
-        when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(anyLong(), any()))
+        when(evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(anyLong(), any()))
                 .thenReturn(
                         List.of(quote(ITEM, "return 1;"), quote(ITEM + 1, "words of other work"), quote(ITEM, null)));
         when(targets.answered(WORKSPACE, earlierRun)).thenReturn(List.of());
@@ -89,7 +89,7 @@ class KnownWorkTest {
     void shouldNameTheWritersOfEveryQuoteThatTheProblemRestsOn() {
         var ended = quote(ITEM, null, "writer of the ended quote", null);
         var elsewhere = quote(ITEM + 1, "words of other work", null, 21L);
-        when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(anyLong(), any()))
+        when(evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(anyLong(), any()))
                 .thenReturn(List.of(quote(ITEM, "return 1;"), ended, elsewhere));
 
         assertThat(known.tell(run, List.of(target), ignored -> wire))
@@ -118,16 +118,16 @@ class KnownWorkTest {
                 .build();
     }
 
-    private static FindingRepository.Placed placed(UUID problem, UUID result, String revision, long at) {
+    private static FindingRepository.Placed placed(UUID problem, UUID check, String revision, long at) {
         var row = mock(FindingRepository.Placed.class);
         when(row.getProblemId()).thenReturn(problem);
-        when(row.getResultId()).thenReturn(result);
+        when(row.getCheckId()).thenReturn(check);
         when(row.getSeen()).thenReturn(true);
         when(row.getRevision()).thenReturn(revision);
         when(row.getWorkflowKey()).thenReturn("default");
         when(row.getOrderedAt()).thenReturn(Instant.ofEpochSecond(at));
         when(row.getRecordedAt()).thenReturn(Instant.ofEpochSecond(at));
-        when(row.getReviewId()).thenReturn(result);
+        when(row.getReviewId()).thenReturn(check);
         return row;
     }
 
@@ -135,7 +135,7 @@ class KnownWorkTest {
         return Finding.builder()
                 .workspaceId(WORKSPACE)
                 .problemId(problem)
-                .resultId(last)
+                .checkId(last)
                 .severity(Severity.MAJOR)
                 .statement(statement)
                 .build();
@@ -149,7 +149,7 @@ class KnownWorkTest {
         return Evidence.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(WORKSPACE)
-                .resultId(last)
+                .checkId(last)
                 .problemId(told)
                 .use(EvidenceUse.CLAIM)
                 .itemId(item)

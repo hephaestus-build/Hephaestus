@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -64,7 +64,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void traceIsRootedInTheItemLedger() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         get("/practices/items/" + r.getItemId() + "/trace")
                 .expectStatus()
                 .isOk()
@@ -141,12 +141,12 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveADonePracticeTheRefusalOfItsObservationUntilTheMembershipIsErased(@Autowired JdbcTemplate jdbc) {
-        var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
-        long workspace = result.getWorkspaceId();
-        UUID review = result.getReviewId();
-        refuseObservationOfASecondPractice(result, jdbc);
-        String path = "/practices/items/" + result.getItemId() + "/trace";
+    void shouldGiveADonePracticeTheRefusalOfItsCheckUntilTheMembershipIsErased(@Autowired JdbcTemplate jdbc) {
+        var check = data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
+        long workspace = check.getWorkspaceId();
+        UUID review = check.getReviewId();
+        refuseCheckOfASecondPractice(check, jdbc);
+        String path = "/practices/items/" + check.getItemId() + "/trace";
         String kept = "$.practices[?(@.practiceSlug=='" + scenario.practice().getSlug() + "')].withheldReasons[*]";
 
         get(path)
@@ -173,11 +173,11 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTellAnAdminTheReasonOfAPersonalRefusalAndKeepTheMembersTrace(@Autowired JdbcTemplate jdbc) {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        String item = "/practices/items/" + result.getItemId();
-        String own = item + "/own-trace?reviewId=" + result.getReviewId();
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
+        String item = "/practices/items/" + check.getItemId();
+        String own = item + "/own-trace?reviewId=" + check.getReviewId();
         String before = body(own);
-        refuseObservationOfASecondPractice(result, jdbc);
+        refuseCheckOfASecondPractice(check, jdbc);
 
         assertThat(body(own)).isEqualTo(before);
         get(item + "/trace")
@@ -188,9 +188,9 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2)
                 .jsonPath("$.practices[*].withheldReasons[*].reason")
                 .isEqualTo("quote_unverified")
-                .jsonPath("$.practices[?(@.results != null)]")
+                .jsonPath("$.practices[?(@.checks != null)]")
                 .isEmpty();
-        get("/practices/reviews/" + result.getReviewId())
+        get("/practices/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -200,11 +200,11 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .isNotEmpty();
     }
 
-    /** Adds a done practice to the review of {@code result}, whose observation Hephaestus refused. */
-    private void refuseObservationOfASecondPractice(Result result, JdbcTemplate jdbc) {
-        data.withheldAtCreation(scenario, result);
-        long workspace = result.getWorkspaceId();
-        UUID review = result.getReviewId();
+    /** Adds a done practice to the review of {@code check}, whose check Hephaestus refused. */
+    private void refuseCheckOfASecondPractice(ReviewCheck check, JdbcTemplate jdbc) {
+        data.withheldAtCreation(scenario, check);
+        long workspace = check.getWorkspaceId();
+        UUID review = check.getReviewId();
         jdbc.update("UPDATE review_practice SET status='DONE' WHERE workspace_id=? AND review_id=?", workspace, review);
         assertThat(jdbc.update(
                         "UPDATE review_item SET reason='quote_unverified'"
@@ -225,7 +225,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void ownTraceNeedsAReviewFromTheSelectedItem() {
-        var r = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
+        var r = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
         get("/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + r.getReviewId())
                 .expectStatus()
                 .isNotFound()
@@ -234,15 +234,15 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldFindTheReviewThatAMemberRequestedOnAnItemButNoBoardReview(
-            @Autowired ResultRepository results, @Autowired BoardStorageData boards) {
+            @Autowired CheckRepository checks, @Autowired BoardStorageData boards) {
         long workspace = Objects.requireNonNull(scenario.workspace().getId());
-        // The member is in no result, so only the request can lead to a review.
+        // The member is in no check, so only the request can lead to a review.
         long member = Objects.requireNonNull(data.member(workspace).getId());
         var requested = data.requestedReview(scenario, ReviewStatus.COMPLETE, member);
         var board = boards.review(data.onOtherWork(scenario), member, "A board", Instant.now());
 
-        assertThat(results.latestOwnTraceId(workspace, scenario.item().getId(), member))
+        assertThat(checks.latestOwnTraceId(workspace, scenario.item().getId(), member))
                 .contains(requested.getId());
-        assertThat(results.latestOwnTraceId(workspace, board.itemId(), member)).isEmpty();
+        assertThat(checks.latestOwnTraceId(workspace, board.itemId(), member)).isEmpty();
     }
 }

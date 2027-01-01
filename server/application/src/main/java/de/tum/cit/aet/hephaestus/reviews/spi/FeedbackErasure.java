@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The mentor's part when Reviews delete results: the feedback that cites a result goes before it. Each call that writes
+ * The mentor's part when Reviews delete checks: the feedback that cites a check goes before it. Each call that writes
  * runs in the caller's transaction, so it commits or rolls back with the caller's own deletes. Only {@link
  * #deleteExpired} runs in transactions of its own.
  */
@@ -33,23 +33,23 @@ public interface FeedbackErasure {
     void deleteExpired(long workspaceId, Instant cutoff);
 
     /**
-     * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, each with its
+     * Erases the feedback that cites any of {@code checkIds}, which the caller has locked in id order, each with its
      * whole quiet-edit lineage (ADR 0184), and returns the rows deleted. It locks and checks their copies as {@link
      * #requireAcknowledged} does and keeps where they are outside Hephaestus (#5584). Unless {@code cause} is {@link
-     * ResultErasureCause#RETENTION}, it redacts the answers that showed the feedback in a conversation. It also does
-     * {@link #forgetWords} for what the results sighted, even when no feedback cites them. It refuses to run without a
+     * CheckErasureCause#RETENTION}, it redacts the answers that showed the feedback in a conversation. It also does
+     * {@link #forgetWords} for what the checks sighted, even when no feedback cites them. It refuses to run without a
      * transaction.
      */
-    int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, Sighted sighted, ResultErasureCause cause);
+    int eraseBasedOn(long workspaceId, Collection<UUID> checkIds, Sighted sighted, CheckErasureCause cause);
 
     /**
      * Clears the places and the names that the feedback plans copied out of the statements about these problems. The
-     * plans keep who was told and where. The caller holds the locks of the results. It refuses to run without a
+     * plans keep who was told and where. The caller holds the locks of the checks. It refuses to run without a
      * transaction.
      */
     void forgetWords(long workspaceId, Sighted sighted);
 
-    /** The items that some results are about, and the problems that they say something about. */
+    /** The items that some checks are about, and the problems that they say something about. */
     record Sighted(Collection<Long> items, Collection<UUID> problems) {}
 
     /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */

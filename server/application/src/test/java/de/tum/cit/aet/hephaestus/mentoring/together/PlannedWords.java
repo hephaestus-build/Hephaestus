@@ -10,20 +10,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * A problem in the feedback plan of an item, with the place and the names that the plan copied out of the statement of a
- * result, and one entry that says who was told. A test reads it after the result is gone.
+ * check, and one entry that says who was told. A test reads it after the check is gone.
  */
 public record PlannedWords(long itemId, UUID problemId) {
     private static JdbcTemplate owner() {
         return PostgreSQLTestContainer.ownerJdbc();
     }
 
-    /** Plans the first problem that the result says something about. */
-    public static PlannedWords of(UUID resultId) {
+    /** Plans the first problem that the check says something about. */
+    public static PlannedWords of(UUID checkId) {
         var owner = owner();
         var seen = owner.queryForMap("""
-                SELECT r.workspace_id, r.item_id, s.problem_id FROM result r JOIN finding s ON s.result_id = r.id
+                SELECT r.workspace_id, r.item_id, s.problem_id FROM review_check r JOIN finding s ON s.check_id = r.id
                 WHERE r.id = ? ORDER BY s.position LIMIT 1
-                """, resultId);
+                """, checkId);
         long workspace = ((Number) Objects.requireNonNull(seen.get("workspace_id"))).longValue();
         long item = ((Number) Objects.requireNonNull(seen.get("item_id"))).longValue();
         UUID problem = (UUID) Objects.requireNonNull(seen.get("problem_id"));

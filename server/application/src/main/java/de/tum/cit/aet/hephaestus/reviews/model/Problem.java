@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -18,12 +18,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * One problem of one item, over all its revisions. Each result that looked for it adds a {@link Finding}. The row holds
+ * One problem of one item, over all its revisions. Each check that looked for it adds a {@link Finding}. The row holds
  * no words, no severity and no state: those belong to a finding, or are computed from the findings.
  */
 @Entity
 @Immutable
-@RawObservationAccess
+@RawCheckAccess
 @Table(
         name = "problem",
         uniqueConstraints = {

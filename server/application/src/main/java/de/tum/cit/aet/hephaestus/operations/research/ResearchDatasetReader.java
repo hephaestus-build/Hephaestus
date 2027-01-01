@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -38,15 +38,15 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ResearchDatasetReader {
-    /** The most results, and the most feedback, that one export holds. */
-    static final int RESULT_LIMIT = 200_000;
+    /** The most checks, and the most feedback, that one export holds. */
+    static final int CHECK_LIMIT = 200_000;
 
     static final int FEEDBACK_LIMIT = 100_000;
 
     private final ResearchDatasetRepository rows;
     private final MembershipPageQuery members;
     private final ResearchParticipationQuery consent;
-    private final ResearchResults results;
+    private final ResearchChecks checks;
     private final MentorFigures mentor;
     private final Reviews reviews;
     private final FeedbackPractices practices;
@@ -65,7 +65,7 @@ class ResearchDatasetReader {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The window cannot end after today.");
         }
         Map<Long, Long> grants = consent.currentGrants(members.accountIdsEverJoined(workspaceId));
-        var found = results.read(workspaceId, grants.keySet(), from, to, RESULT_LIMIT)
+        var found = checks.read(workspaceId, grants.keySet(), from, to, CHECK_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
         var feedback = mentor.forResearch(workspaceId, grants.keySet(), from, to, FEEDBACK_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
@@ -73,11 +73,11 @@ class ResearchDatasetReader {
         var reviewed = reviews.forResearch(
                 workspaceId,
                 Stream.concat(
-                                found.results().stream().map(ResultRow::reviewId),
+                                found.checks().stream().map(CheckRow::reviewId),
                                 feedback.feedback().stream().map(FeedbackRow::reviewId))
                         .collect(Collectors.toSet()));
         var read = ResearchRows.NONE
-                .withResults(found.results())
+                .withChecks(found.checks())
                 .withProblems(found.problems())
                 .withFeedback(feedback.feedback())
                 .withBasis(feedback.basis())
@@ -87,7 +87,7 @@ class ResearchDatasetReader {
                 .withReviewPractices(reviewed.practices());
         read = withPractices(workspaceId, read);
         var itemIds = Stream.concat(
-                        read.results().stream().map(ResultRow::itemId),
+                        read.checks().stream().map(CheckRow::itemId),
                         read.feedback().stream().map(FeedbackRow::itemId).filter(Objects::nonNull))
                 .collect(Collectors.toSet());
         var kinds = workItems.kinds(workspaceId, itemIds);
@@ -105,14 +105,14 @@ class ResearchDatasetReader {
                 HttpStatus.UNPROCESSABLE_CONTENT, "The window holds too many records. Choose a shorter window.");
     }
 
-    /** Adds the practices and versions that the results and the reviews name, and what this release ships. */
+    /** Adds the practices and versions that the checks and the reviews name, and what this release ships. */
     private ResearchRows withPractices(long workspaceId, ResearchRows read) {
         var practiceIds = Stream.concat(
-                        read.results().stream().map(ResultRow::practiceId),
+                        read.checks().stream().map(CheckRow::practiceId),
                         read.reviewPractices().stream().map(ReviewPracticeRow::practiceId))
                 .collect(Collectors.toSet());
         var versionIds = Stream.concat(
-                        read.results().stream().map(ResultRow::practiceVersionId),
+                        read.checks().stream().map(CheckRow::practiceVersionId),
                         read.reviewPractices().stream().map(ReviewPracticeRow::practiceVersionId))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());

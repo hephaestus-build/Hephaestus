@@ -23,13 +23,13 @@ import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -79,8 +79,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     private static final ResearchProperties ANY_FLOOR = new ResearchProperties(1);
 
     private static final List<String> SENTINELS = List.of(
-            "SENTINEL_RESULT_SUMMARY",
-            "SENTINEL_RESULT_EXPLANATION",
+            "SENTINEL_CHECK_SUMMARY",
+            "SENTINEL_CHECK_EXPLANATION",
             "SENTINEL_EVIDENCE_QUOTE",
             "ghp_SENTINELSECRETTOKEN",
             "SENTINEL_PROBLEM_SUMMARY",
@@ -92,8 +92,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             "SENTINEL_MARK_REASON",
             "SENTINEL_NONCONSENTING_SUMMARY",
             "https://sentinel.example",
-            "Recorded result",
-            "The captured change supports this result.",
+            "Recorded check",
+            "The captured change supports this check.",
             "A recorded problem",
             "The captured change introduces the problem.",
             "Adjust the changed branch.",
@@ -115,7 +115,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     MembershipPageQuery members;
 
     @Autowired
-    ResearchResults results;
+    ResearchChecks checks;
 
     @Autowired
     MentorFigures mentor;
@@ -169,7 +169,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
         source = new ResearchDatasetReader(
-                datasetRows, members, consent, results, mentor, reviews, practices, workItems);
+                datasetRows, members, consent, checks, mentor, reviews, practices, workItems);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
@@ -269,43 +269,43 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 "SELECT max(id) FROM consent_decision WHERE account_id = ?", Long.class, accountId));
     }
 
-    private void legacy(Result result) {
+    private void legacy(ReviewCheck check) {
         // Only migration creates version-0 rows; the write guard must keep refusing them.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             // The practice version stays as migration retained it; only capture-contract fields go.
             jdbc.update(
-                    "UPDATE result SET evidence_version=0,revision=NULL,facts=NULL WHERE workspace_id=? AND id=?",
-                    result.getWorkspaceId(),
-                    result.getId());
+                    "UPDATE review_check SET evidence_version=0,revision=NULL,facts=NULL WHERE workspace_id=? AND id=?",
+                    check.getWorkspaceId(),
+                    check.getId());
             assertThat(jdbc.update(
                             "UPDATE evidence SET quote='SENTINEL_EVIDENCE_QUOTE ghp_SENTINELSECRETTOKEN',"
-                                    + "path='https://sentinel.example/pr/1' WHERE workspace_id=? AND result_id=?",
-                            result.getWorkspaceId(),
-                            result.getId()))
+                                    + "path='https://sentinel.example/pr/1' WHERE workspace_id=? AND check_id=?",
+                            check.getWorkspaceId(),
+                            check.getId()))
                     .isPositive();
         });
     }
 
-    private UUID feedback(Result result, String body) {
+    private UUID feedback(ReviewCheck check, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,created_at)"
                         + " VALUES (?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
                 id,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getAboutAccountId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getAboutAccountId(),
                 body,
                 Timestamp.from(at));
         jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 id,
-                result.getId(),
-                result.getAboutAccountId());
+                check.getId(),
+                check.getAboutAccountId());
         return id;
     }
 
@@ -331,9 +331,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        Result migrated = data.result(course, ResultOutcome.NOT_MET, at.minusSeconds(60));
+        ReviewCheck migrated = data.check(course, CheckOutcome.NOT_MET, at.minusSeconds(60));
         legacy(migrated);
-        Result current = data.result(course, ResultOutcome.NOT_MET, at);
+        ReviewCheck current = data.check(course, CheckOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
         // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the
         // rating. The rows go in newest first, so only the read's order exports them as answered.
@@ -353,20 +353,20 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 piece,
                 participant);
-        data.mark(current, ResultMarkKind.INCORRECT, participant);
-        jdbc.update("UPDATE result_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
+        data.mark(current, CheckMarkKind.INCORRECT, participant);
+        jdbc.update("UPDATE check_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
         // A member who never agreed, in the same workspace and review.
         var outsider = data.member(workspace);
-        data.result(
+        data.check(
                 forPractice(outsider),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 at.plusSeconds(120),
                 at.plusSeconds(120),
                 Objects.requireNonNull(current.getRevision()));
         // A consenting person in another workspace.
         Scenario other = data.scenario();
         decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
-        data.result(other, ResultOutcome.NOT_MET, at);
+        data.check(other, CheckOutcome.NOT_MET, at);
 
         Released released = release(workspace, Instant.now().plus(365, ChronoUnit.DAYS));
         String json = new String(released.bytes(), StandardCharsets.UTF_8);
@@ -379,19 +379,19 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
         var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
         long owned = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM result WHERE workspace_id=? AND about_account_id=?",
+                "SELECT count(*) FROM review_check WHERE workspace_id=? AND about_account_id=?",
                 Long.class,
                 workspace,
                 participant));
         long ownedProblems = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM finding s JOIN result r ON r.id=s.result_id AND r.workspace_id=s.workspace_id"
+                "SELECT count(*) FROM finding s JOIN review_check r ON r.id=s.check_id AND r.workspace_id=s.workspace_id"
                         + " WHERE s.seen AND r.workspace_id=? AND r.about_account_id=?",
                 Long.class,
                 workspace,
                 participant));
-        assertThat(dataset.results()).as("no row loss, legacy included").hasSize((int) owned);
+        assertThat(dataset.checks()).as("no row loss, legacy included").hasSize((int) owned);
         assertThat(dataset.problems()).hasSize((int) ownedProblems);
-        assertThat(dataset.results())
+        assertThat(dataset.checks())
                 .filteredOn(r -> r.evidenceVersion() == 0)
                 .singleElement()
                 .satisfies(r -> {
@@ -424,7 +424,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         var header = disclosures.findById(released.disclosure().getId()).orElseThrow();
         assertThat(header.getContentSha256()).isEqualTo(ResearchDisclosureService.sha256(released.bytes()));
-        assertThat(header.getResultCount()).isEqualTo((int) owned);
+        assertThat(header.getCheckCount()).isEqualTo((int) owned);
         assertThat(subjects.findForDisclosure(workspace, header.getId()))
                 .singleElement()
                 .satisfies(s -> {
@@ -445,13 +445,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     /** The row names no participant, so a refusal could concern a person who gave no consent, or outlive a removal. */
     @Test
-    void shouldExportAPracticeWithARefusedObservationWithoutTheRefusal() {
+    void shouldExportAPracticeWithARefusedCheckWithoutTheRefusal() {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
-        var result = data.result(course, ResultOutcome.MET, at);
-        // The first practice's result puts this review in the export. Only the second practice had a refusal.
-        data.withheldAtCreation(course, result);
-        var review = result.getReviewId();
+        var check = data.check(course, CheckOutcome.MET, at);
+        // The first practice's check puts this review in the export. Only the second practice had a refusal.
+        data.withheldAtCreation(course, check);
+        var review = check.getReviewId();
         assertThat(jdbc.update("""
                         UPDATE review_practice SET status = 'DONE'
                         WHERE workspace_id = ? AND review_id = ? AND status = 'QUEUED'
@@ -471,11 +471,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        Result own = data.result(course, ResultOutcome.NOT_MET, at);
+        ReviewCheck own = data.check(course, CheckOutcome.NOT_MET, at);
         var outsider = data.member(workspace);
-        data.result(
+        data.check(
                 forPractice(outsider),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
                 Objects.requireNonNull(own.getRevision()));
@@ -489,7 +489,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(mapper.readTree(released.bytes()).path("reviews").get(0).propertyNames())
                 .containsExactlyInAnyOrder(
                         "key", "kind", "origin", "status", "orderedDate", "completedDate", "practices");
-        assertThat(dataset.results()).hasSize(1);
+        assertThat(dataset.checks()).hasSize(1);
     }
 
     @Test
@@ -500,10 +500,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long other = Objects.requireNonNull(second.getId());
         decide(first, true, at.minus(10, ChronoUnit.DAYS));
         decide(other, true, at.minus(10, ChronoUnit.DAYS));
-        Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        data.result(
+        ReviewCheck own = data.check(course, CheckOutcome.NOT_MET, at);
+        data.check(
                 forPractice(second),
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
                 Objects.requireNonNull(own.getRevision()));
@@ -511,7 +511,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         var file = mapper.readTree(released.bytes());
         assertThat(released.keys()).containsOnlyKeys(first, other);
-        assertThat(file.path("results").size()).isEqualTo(2);
+        assertThat(file.path("checks").size()).isEqualTo(2);
         assertThat(file.path("reviews").size()).isPositive();
         for (var review : file.path("reviews")) {
             assertThat(review.propertyNames()).doesNotContain("subjectScope", "subjectParticipants", "usage");
@@ -525,7 +525,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseOverlappingWindowsEvenAfterClosureButAllowAdjacentAndOtherWorkspaceReleases() {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
         var released = release(workspace, useUntil);
         var id = released.disclosure().getId();
@@ -543,17 +543,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         var other = data.scenario();
         decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
-        data.result(other, ResultOutcome.MET, at);
+        data.check(other, CheckOutcome.MET, at);
         release(Objects.requireNonNull(other.workspace().getId()), useUntil);
 
         Instant original = at;
         at = original.minus(1, ChronoUnit.DAYS);
-        data.result(forPractice(course.account()), ResultOutcome.MET, at);
+        data.check(forPractice(course.account()), CheckOutcome.MET, at);
         assertThatThrownBy(() -> release(workspace, useUntil))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
         at = original.minus(2, ChronoUnit.DAYS);
-        data.result(forPractice(course.account()), ResultOutcome.MET, at);
+        data.check(forPractice(course.account()), CheckOutcome.MET, at);
         var adjacent = release(workspace, useUntil);
         assertThat(adjacent.disclosure().getWindowTo())
                 .isEqualTo(released.disclosure().getWindowFrom());
@@ -563,7 +563,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     void shouldCommitOnlyOneOfTwoConcurrentReleasesOfTheSameWindow() throws Exception {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var snapshot = snapshot(workspace);
         Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
         var first = HeldTransaction.holdIn(
@@ -583,7 +583,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long administrator = Objects.requireNonNull(course.account().getId());
         decide(administrator, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var snapshot = snapshot(workspace);
         LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
         var reservation = HeldTransaction.holdIn(
@@ -608,7 +608,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long administrator = Objects.requireNonNull(course.account().getId());
         decide(administrator, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var snapshot = snapshot(workspace);
         LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
         Days reserved = new Days(day, day);
@@ -661,7 +661,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         ResearchSnapshot snapshot = snapshot(workspace);
 
         Released rolledBack = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
@@ -708,10 +708,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long b = Objects.requireNonNull(second.getId());
         decide(a, true, at.minus(10, ChronoUnit.DAYS));
         decide(b, true, at.minus(10, ChronoUnit.DAYS));
-        Result own = data.result(course, ResultOutcome.NOT_MET, at);
-        data.result(
+        ReviewCheck own = data.check(course, CheckOutcome.NOT_MET, at);
+        data.check(
                 forPractice(second),
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 at.minus(30, ChronoUnit.DAYS),
                 at.minus(30, ChronoUnit.DAYS),
                 Objects.requireNonNull(own.getRevision()));
@@ -732,7 +732,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0125 decision 14 (#6211): one participant's only result and one left-out piece of feedback would be figures
+     * ADR 0125 decision 14 (#6211): one participant's only check and one left-out piece of feedback would be figures
      * about one person. The file carries no totals for the whole dataset, only the consented rows.
      */
     @Test
@@ -740,9 +740,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        Result current = data.result(course, ResultOutcome.NOT_MET, at);
-        Result outside =
-                data.result(forPractice(course.account()), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        ReviewCheck current = data.check(course, CheckOutcome.NOT_MET, at);
+        ReviewCheck outside =
+                data.check(forPractice(course.account()), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
         feedback(current, "kept");
         feedback(outside, "left out");
 
@@ -759,7 +759,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         recorder = new ResearchDisclosureRecorder(
                 disclosures, subjects, consent, audit, journal, new ResearchProperties(2), periods);
 
@@ -782,11 +782,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var second = data.member(workspace);
         long secondId = Objects.requireNonNull(second.getId());
         decide(secondId, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(forPractice(second), ResultOutcome.NOT_MET, at);
+        data.check(forPractice(second), CheckOutcome.NOT_MET, at);
         recorder = new ResearchDisclosureRecorder(
                 disclosures, subjects, consent, audit, journal, new ResearchProperties(2), periods);
         ResearchSnapshot snapshot = snapshot(workspace);
@@ -816,12 +816,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var excludedOnly = data.member(workspace);
         long excludedOnlyId = Objects.requireNonNull(excludedOnly.getId());
         decide(excludedOnlyId, true, at.minus(10, ChronoUnit.DAYS));
         // The support lies outside the window, so the feedback in the window is excluded, not exported.
-        Result outside = data.result(forPractice(excludedOnly), ResultOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
+        ReviewCheck outside = data.check(forPractice(excludedOnly), CheckOutcome.NOT_MET, at.minus(5, ChronoUnit.DAYS));
         feedback(outside, "excluded");
         ResearchSnapshot snapshot = snapshot(workspace);
 
@@ -838,7 +838,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         ResearchSnapshot snapshot = snapshot(workspace);
 
         decide(participant, false, Instant.now());
@@ -863,7 +863,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long participant = Objects.requireNonNull(course.account().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.MET, at);
+        data.check(course, CheckOutcome.MET, at);
         var dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();
@@ -902,13 +902,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long withdrawing = Objects.requireNonNull(course.account().getId());
         decide(withdrawing, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var erasedAccount = data.member(workspace);
         long erased = Objects.requireNonNull(erasedAccount.getId());
         decide(erased, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(
+        data.check(
                 new Scenario(course.workspace(), erasedAccount, course.practice(), course.item()),
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 at);
         Released released = release(workspace, Instant.now().plus(365, ChronoUnit.DAYS));
         UUID dataset = released.disclosure().getId();
@@ -1019,10 +1019,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var oldest = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         at = at.plus(2, ChronoUnit.DAYS);
-        data.result(forPractice(course.account()), ResultOutcome.MET, at.minusSeconds(60));
+        data.check(forPractice(course.account()), CheckOutcome.MET, at.minusSeconds(60));
         var newest = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         UUID firstDataset = oldest.disclosure().getId();
         UUID secondDataset = newest.disclosure().getId();
@@ -1078,7 +1078,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         Released released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         UUID dataset = released.disclosure().getId();
         String key = Objects.requireNonNull(released.keys().get(participant));
@@ -1119,7 +1119,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         Released released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         UUID dataset = released.disclosure().getId();
         String key = Objects.requireNonNull(released.keys().get(participant));
@@ -1236,7 +1236,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         Instant useUntil = Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(30, ChronoUnit.DAYS);
         UUID dataset = release(workspace, useUntil).disclosure().getId();
 
@@ -1261,7 +1261,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         Instant useUntil = Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(30, ChronoUnit.DAYS);
         UUID dataset = release(workspace, useUntil).disclosure().getId();
 
@@ -1296,7 +1296,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         UUID dataset = released.disclosure().getId();
         String key = Objects.requireNonNull(released.keys().get(participant));
@@ -1333,7 +1333,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         long grant = decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        data.result(course, ResultOutcome.NOT_MET, at);
+        data.check(course, CheckOutcome.NOT_MET, at);
         UUID dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();

@@ -56,7 +56,7 @@ class RepositoryReviewRemovalMigrationTest {
             FROM review_job WHERE workspace_id=974450;
             INSERT INTO account (id, display_name, status) VALUES (974450, 'Reader', 'ACTIVE');
             INSERT INTO membership(workspace_id,account_id,role) VALUES(974450,974450,'MEMBER');
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
+            INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
                                person_account_id,outcome,summary,explanation,facts,recorded_at)
             SELECT '00000000-0000-4000-8000-000000974469',workspace_id,id,974453,974454,item_id,item_kind,item_version,
                    974450,'MET','The purpose is clear','The description gives the reason.','{}',now()
@@ -87,18 +87,18 @@ class RepositoryReviewRemovalMigrationTest {
             INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
             SELECT '00000000-0000-4000-8000-000000974471',workspace_id,id,974450,'PRACTICE_PAGE','DELIVERED','Note',now()
             FROM review WHERE workspace_id=974450 AND kind='SCAN';
-            INSERT INTO result_mark(id,workspace_id,result_id,reason)
+            INSERT INTO check_mark(id,workspace_id,check_id,reason)
             VALUES('00000000-0000-4000-8000-000000974472',974450,'00000000-0000-4000-8000-000000974467','Not a problem');
             UPDATE calibration_capture SET note='Read this first',note_edited_at=now() WHERE item_id=974451;
             """);
         try (var logs = new LogCapture(RepositoryPracticeRemovalCounts.class)) {
             assertStops(
                     owner,
-                    "other data needs them (calibration_capture: 1, feedback: 1, result_mark: 1). The upgrade stopped before it removed the earlier engine.");
+                    "other data needs them (calibration_capture: 1, feedback: 1, check_mark: 1). The upgrade stopped before it removed the earlier engine.");
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             execute(owner, """
                 DELETE FROM feedback WHERE id='00000000-0000-4000-8000-000000974471';
-                DELETE FROM result_mark WHERE id='00000000-0000-4000-8000-000000974472';
+                DELETE FROM check_mark WHERE id='00000000-0000-4000-8000-000000974472';
                 UPDATE calibration_capture SET note=NULL,note_edited_at=NULL WHERE item_id=974451;
                 INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,stop_reason,ended_at)
                 VALUES('00000000-0000-4000-8000-000000974473',974450,'REVIEW','BATCH','review:974450','ENDED','COMPLETED',now());
@@ -155,7 +155,7 @@ class RepositoryReviewRemovalMigrationTest {
             JOIN practice_version v ON p.current_version_id=v.id
             WHERE p.catalog_base=c.definition AND c.base=c.definition AND c.definition->'definition'=v.definition
             """)).containsExactly("explain-why");
-        assertThat(column(owner, "SELECT summary FROM result WHERE workspace_id=974450 AND outcome='MET'"))
+        assertThat(column(owner, "SELECT summary FROM review_check WHERE workspace_id=974450 AND outcome='MET'"))
                 .containsExactly("The purpose is clear");
         assertThat(column(owner, "SELECT slug FROM catalog_entry WHERE slug='explain-repository'"))
                 .isEmpty();
@@ -190,7 +190,7 @@ class RepositoryReviewRemovalMigrationTest {
         // The replica role leaves out the foreign keys, so a row needs only the columns that the check reads.
         execute(database, """
             SET session_replication_role = replica;
-            INSERT INTO text_source(workspace_id,source_kind,feedback_id,result_id,person_account_id,ordinal,practice_id,review_id,review_audience)
+            INSERT INTO text_source(workspace_id,source_kind,feedback_id,check_id,person_account_id,ordinal,practice_id,review_id,review_audience)
             VALUES(974450,'RESULT',gen_random_uuid(),'00000000-0000-4000-8000-000000974467',974450,0,974453,
                    '00000000-0000-4000-8000-000000974464','OPERATIONAL');
             INSERT INTO board_feedback(id,workspace_id,board_id,review_id,request_id,body,created_at)
@@ -211,10 +211,10 @@ class RepositoryReviewRemovalMigrationTest {
             VALUES('00000000-0000-4000-8000-000000974481',974450,974455,'DONE','ITEM');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state)
             VALUES('00000000-0000-4000-8000-000000974481',974450,974455,974452,'scm.pull_request','v2','JUDGED');
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,outcome,summary,facts,recorded_at)
+            INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,outcome,summary,facts,recorded_at)
             VALUES('00000000-0000-4000-8000-000000974482',974450,'00000000-0000-4000-8000-000000974481',974455,974456,974452,
                    'scm.pull_request','v2','MET','Invented','{}',now());
-            INSERT INTO problem_lineage(id,prior_result_id,recorded_at,result_id,comparison,workspace_id,problem_id)
+            INSERT INTO problem_lineage(id,prior_check_id,recorded_at,check_id,comparison,workspace_id,problem_id)
             VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000974467',now(),'00000000-0000-4000-8000-000000974482','NEW',
                    974450,gen_random_uuid());
             RESET session_replication_role;

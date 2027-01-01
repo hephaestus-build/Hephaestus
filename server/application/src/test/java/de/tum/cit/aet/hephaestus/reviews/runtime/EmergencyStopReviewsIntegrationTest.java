@@ -5,14 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -25,7 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** What an emergency stop ends, what it keeps, and what a release does not bring back. */
-class EmergencyStopReviewsIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
@@ -61,23 +61,23 @@ class EmergencyStopReviewsIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Test
     void shouldEndTheRunningReviewsOfEveryWorkspaceAndKeepTheirResultsAndTheQueue() {
-        var withResult = running(scenario);
-        admissions.admit(withResult, admissions.candidate(withResult, ResultOutcome.NOT_MET));
+        var withCheck = running(scenario);
+        admissions.admit(withCheck, admissions.candidate(withCheck, CheckOutcome.NOT_MET));
         var elsewhere = running(data.inAnotherWorkspace(scenario));
         var queued = queued();
         set(true, Instant.now());
 
         emergency.endRunning();
 
-        assertThat(state(withResult.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
+        assertThat(state(withCheck.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
         assertThat(state(elsewhere.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
         assertThat(state(queued)).isEqualTo(tuple("QUEUED", null));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM result WHERE review_id = ?",
+                        "SELECT count(*) FROM review_check WHERE review_id = ?",
                         Integer.class,
-                        withResult.review().getId()))
+                        withCheck.review().getId()))
                 .isOne();
-        assertThatThrownBy(() -> admissions.admit(elsewhere, admissions.candidate(elsewhere, ResultOutcome.NOT_MET)))
+        assertThatThrownBy(() -> admissions.admit(elsewhere, admissions.candidate(elsewhere, CheckOutcome.NOT_MET)))
                 .as("a late answer")
                 .isInstanceOf(IllegalArgumentException.class);
     }

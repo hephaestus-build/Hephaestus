@@ -32,20 +32,20 @@ final class NativePracticeFixture {
                 "native_" + UUID.randomUUID().toString().replace("-", ""), template);
     }
 
-    static TestDatabase resultParent(String context) {
+    static TestDatabase checkParent(String context) {
         var database = database(context);
         seedParent(database);
         return database;
     }
 
-    static TestDatabase resultParentAfterUpgrade(String context) throws Exception {
+    static TestDatabase checkParentAfterUpgrade(String context) throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase(context);
         seedParent(database);
         return database;
     }
 
     static TestDatabase feedbackParent(String context) {
-        var database = resultParent(context);
+        var database = checkParent(context);
         seedFeedback(database);
         return database;
     }
@@ -131,12 +131,12 @@ final class NativePracticeFixture {
         var result = "'00000000-0000-0000-0000-000000978021'";
         var problem = "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
                 + " VALUES('" + id + "',978001,978006,978004,978003,'AUTHOR','" + id + "');"
-                + "INSERT INTO finding(id,result_id,problem_id,workspace_id,position,severity,statement,explanation,basis)"
+                + "INSERT INTO finding(id,check_id,problem_id,workspace_id,position,severity,statement,explanation,basis)"
                 + " VALUES(gen_random_uuid()," + result + ",'" + id + "',978001," + position + ",'" + severity
                 + "','Missing purpose','Describe the purpose.','" + basis + "');";
         return quote == null
                 ? problem
-                : problem + "INSERT INTO evidence(id,workspace_id,result_id,problem_id,ordinal,use,source,quote,digest)"
+                : problem + "INSERT INTO evidence(id,workspace_id,check_id,problem_id,ordinal,use,source,quote,digest)"
                         + " VALUES(gen_random_uuid(),978001," + result + ",'" + id + "'," + position
                         + ",'CLAIM','scm.pull-request.core','" + quote + "',encode(sha256(convert_to('" + quote
                         + "','UTF8')),'hex'));";

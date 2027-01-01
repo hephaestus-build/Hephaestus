@@ -49,7 +49,7 @@ class MentorFiguresAdapter implements MentorFigures {
                         .toList(),
                 rows.basis(workspaceId, ids).stream()
                         .map(row -> new BasisRow(
-                                row.getFeedbackId(), row.getResultId(), row.getProblemId(), row.getOrdinal()))
+                                row.getFeedbackId(), row.getCheckId(), row.getProblemId(), row.getOrdinal()))
                         .toList(),
                 rows.decisions(workspaceId, ids).stream()
                         .map(row -> new DecisionRow(row.getFeedbackId(), row.getAction(), row.getDecidedAt()))

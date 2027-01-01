@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.SettleFeedbackSendReques
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
@@ -59,7 +59,7 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_observation_at = statement_timestamp(), %s
+                    public_check_at = statement_timestamp(), %s
                 WHERE workspace_id = ?
                 """.formatted(WITH_CURRENT_ACCESS), ws)).isOne();
         String author = People.person(Objects.requireNonNull(scenario.account().getId()));
@@ -69,7 +69,7 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
                 item,
                 "review-1",
                 "A",
-                List.of(new Result(entry.problem(), List.of(author), true, false, false, null, List.of("nightly"))));
+                List.of(new ProblemUpdate(entry.problem(), List.of(author), true, false, false, null, List.of("nightly"))));
         sends.send(
                 ws,
                 item,

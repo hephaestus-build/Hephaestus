@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewProblemDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID resultId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID checkId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID reviewId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceSlug,
@@ -48,14 +48,14 @@ public record ReviewProblemDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Why an unverifiable observation cannot be checked against the work; null unless"
+                description = "Why an unverifiable check cannot be checked against the work; null unless"
                         + " currentness is UNVERIFIABLE.")
         @Nullable
         UnverifiableReason unverifiableReason,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "When the observation's capture read the work: the work as of that time. A later check"
+                description = "When the check's capture read the work: the work as of that time. A later check"
                         + " that found the work unchanged is not recorded. Null when the capture record is missing.")
         @Nullable
         Instant capturedAt,
@@ -68,4 +68,4 @@ public record ReviewProblemDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant recordedAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ProblemDTO problem,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewBoundResultDTO result) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewBoundCheckDTO check) {}

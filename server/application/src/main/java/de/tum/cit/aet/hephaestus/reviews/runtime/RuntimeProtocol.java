@@ -37,8 +37,8 @@ final class RuntimeProtocol {
             "UNCERTAIN",
             "RESOURCE_LIMIT",
             "WORKFLOW_FAILED",
-            "NO_RESULT",
-            "DUPLICATE_RESULT",
+            "NO_CHECK",
+            "DUPLICATE_CHECK",
             "BAD_TARGET",
             "BAD_QUOTE",
             "UNPROVEN_ABSENCE",
@@ -125,7 +125,7 @@ final class RuntimeProtocol {
 
     static String gap(String state, String reason) {
         String fallback = switch (state) {
-            case "finished" -> "NO_RESULT";
+            case "finished" -> "NO_CHECK";
             case "failed" -> "WORKFLOW_FAILED";
             case "canceled" -> "STOPPED";
             default -> throw new IllegalArgumentException("invalid");
@@ -248,12 +248,12 @@ final class RuntimeProtocol {
 
     static void closure(JsonNode body) {
         for (var coverage : some(body, "coverage")) {
-            fields(coverage, "step receipts read presented omitted observations");
+            fields(coverage, "step receipts read presented omitted checks");
             text(coverage, "step");
             for (var array : new String[] {"receipts", "read", "presented", "omitted"})
                 require(coverage.path(array).isArray(), "invalid");
-            if (coverage.has("observations"))
-                require(coverage.path("observations").isArray(), "invalid");
+            if (coverage.has("checks"))
+                require(coverage.path("checks").isArray(), "invalid");
             for (var omission : coverage.path("omitted")) {
                 fields(omission, "reason source");
                 require(REASONS.contains(text(omission, "reason")), "invalid");

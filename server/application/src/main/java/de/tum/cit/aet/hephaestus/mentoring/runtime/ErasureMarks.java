@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +24,7 @@ class ErasureMarks {
     }
 
     @EventListener
-    void mark(ResultsErased event) {
+    void mark(ChecksErased event) {
         copies.mark(event.workspaceId(), event.since(), event.items());
     }
 

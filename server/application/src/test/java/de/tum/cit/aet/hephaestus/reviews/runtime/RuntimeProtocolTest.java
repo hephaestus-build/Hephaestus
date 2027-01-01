@@ -22,7 +22,7 @@ class RuntimeProtocolTest {
 
     @Test
     void shouldDistinguishForgottenTargetsFromFailuresAndCancellations() {
-        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_RESULT");
+        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_CHECK");
         assertThat(RuntimeProtocol.gap("failed", "")).isEqualTo("WORKFLOW_FAILED");
         assertThat(RuntimeProtocol.gap("canceled", "")).isEqualTo("STOPPED");
         assertThat(RuntimeProtocol.gap("failed", "WITHHELD")).isEqualTo("WITHHELD");

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * One quote that a result rests on. It names the quoted work by item, revision and part, so a reader is asked whether
+ * One quote that a check rests on. It names the quoted work by item, revision and part, so a reader is asked whether
  * they may open that work now, and an erasure finds each quote of a person.
  *
  * <p>The quote's text has an end of its own. It goes when the quoted item or passage is deleted in the tool, when the
@@ -29,7 +29,7 @@ import org.springframework.modulith.NamedInterface;
  */
 @Entity
 @Immutable
-@RawObservationAccess
+@RawCheckAccess
 @Table(
         name = "evidence",
         uniqueConstraints = {
@@ -38,11 +38,11 @@ import org.springframework.modulith.NamedInterface;
                     columnNames = {"id", "workspace_id"}),
             @UniqueConstraint(
                     name = "uk_evidence_ordinal",
-                    columnNames = {"result_id", "workspace_id", "ordinal"})
+                    columnNames = {"check_id", "workspace_id", "ordinal"})
         },
         indexes = {
             @Index(name = "idx_evidence_item", columnList = "workspace_id,item_id,revision"),
-            @Index(name = "idx_evidence_problem", columnList = "workspace_id,problem_id,result_id")
+            @Index(name = "idx_evidence_problem", columnList = "workspace_id,problem_id,check_id")
         })
 @Getter
 @Builder
@@ -58,14 +58,14 @@ public class Evidence {
     @Column(name = "workspace_id", nullable = false, updatable = false)
     private long workspaceId;
 
-    @Column(name = "result_id", nullable = false, updatable = false)
-    private UUID resultId;
+    @Column(name = "check_id", nullable = false, updatable = false)
+    private UUID checkId;
 
-    /** The problem whose finding in this result the quote proves. */
+    /** The problem whose finding in this check the quote proves. */
     @Column(name = "problem_id", updatable = false)
     private @Nullable UUID problemId;
 
-    /** The quote's place among the quotes of its result. */
+    /** The quote's place among the quotes of its check. */
     @Column(name = "ordinal", nullable = false, updatable = false)
     private int ordinal;
 
@@ -74,7 +74,7 @@ public class Evidence {
     private EvidenceUse use;
 
     /**
-     * The quoted work, which can be another item than the result's. Null when that item is gone, and on a quote of an
+     * The quoted work, which can be another item than the check's. Null when that item is gone, and on a quote of an
      * earlier release whose item nobody can name: such a quote is shown to nobody.
      */
     @Column(name = "item_id")
@@ -148,7 +148,7 @@ public class Evidence {
 
     /**
      * The call of the review that read the quoted source, when the workflow named one. The workflow chooses the value,
-     * so a reader matches it against the calls of the result's own review before it uses it.
+     * so a reader matches it against the calls of the check's own review before it uses it.
      */
     @Column(name = "call", columnDefinition = "TEXT", updatable = false)
     private @Nullable String call;

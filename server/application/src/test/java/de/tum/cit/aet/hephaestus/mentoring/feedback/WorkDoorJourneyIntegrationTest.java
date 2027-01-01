@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.News;
@@ -193,7 +193,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-1",
                 "A",
-                List.of(new Result(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
+                List.of(new ProblemUpdate(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
     }
 
     @Test
@@ -331,7 +331,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLetOneOfTheSessionAndTheAuthorRemoveTheComment(boolean authorFirst) {
         say("w1");
         run();
-        plans.resultChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
+        plans.checkChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
         long n = plans.picture(ws, item).n();
         Supplier<Boolean> session = () -> sends.send(
                         ws,
@@ -554,7 +554,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-2",
                 "A",
-                List.of(new Result(theirs.problem(), List.of(theirs.person()), true, false, false, null, null)));
+                List.of(new ProblemUpdate(theirs.problem(), List.of(theirs.person()), true, false, false, null, null)));
         assertThat(say("w1", entry, theirs)).isInstanceOf(Answer.Done.class);
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");

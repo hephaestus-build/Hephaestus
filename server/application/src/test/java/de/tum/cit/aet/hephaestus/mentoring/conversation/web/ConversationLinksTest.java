@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Observation;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
@@ -54,11 +54,11 @@ class ConversationLinksTest extends BaseUnitTest {
         SecurityContextHolder.clearContext();
     }
 
-    private static Observation observation(long item) {
-        var observation = mock(Observation.class);
-        when(observation.practiceSlug()).thenReturn("tests");
-        when(observation.itemId()).thenReturn(item);
-        return observation;
+    private static Check check(long item) {
+        var check = mock(Check.class);
+        when(check.practiceSlug()).thenReturn("tests");
+        when(check.itemId()).thenReturn(item);
+        return check;
     }
 
     private JsonNode stored(UUID... ids) {
@@ -69,12 +69,12 @@ class ConversationLinksTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldShowTheWordsOnlyWhileTheReaderMayReadTheObservationAndTheItemOnlyWhileTheyMayOpenIt() {
-        var open = observation(42L);
-        var closed = observation(43L);
-        when(assessments.observation(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
-        when(assessments.observation(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
-        when(assessments.observation(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
+    void shouldShowTheWordsOnlyWhileTheReaderMayReadTheCheckAndTheItemOnlyWhileTheyMayOpenIt() {
+        var open = check(42L);
+        var closed = check(43L);
+        when(assessments.check(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
+        when(assessments.check(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
+        when(assessments.check(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
         var reference = mock(ProviderReference.Visible.class);
         var item = mock(AdmittedWorkItemDTO.class);
         when(item.reference()).thenReturn(reference);

@@ -54,7 +54,7 @@ class PracticeHistoryDatabaseTest {
         var database = migratedDatabase(context);
         assertThat(column(database, """
             SELECT r.id::text || '|' || r.outcome || '|' || coalesce(s.severity,'NONE') || '|' || r.practice_version_id
-            FROM result r LEFT JOIN finding s ON s.result_id=r.id AND s.workspace_id=r.workspace_id
+            FROM review_check r LEFT JOIN finding s ON s.check_id=r.id AND s.workspace_id=r.workspace_id
             WHERE r.id BETWEEN '00000000-0000-0000-0000-000000992521'::uuid
                 AND '00000000-0000-0000-0000-000000992526'::uuid ORDER BY r.id
             """))
@@ -95,7 +95,7 @@ class PracticeHistoryDatabaseTest {
             ORDER BY id
             """))
                 .containsExactly(
-                        "992111|-", "992113|{\"observationAdmissionDigest\": \"" + "d".repeat(64) + "\"}", "992602|-");
+                        "992111|-", "992113|{\"checkAdmissionDigest\": \"" + "d".repeat(64) + "\"}", "992602|-");
         // A send that released projection retired keeps its approved text and posted reference. The approval is
         // deleted.
         assertThat(column(database, """
@@ -242,14 +242,14 @@ class PracticeHistoryDatabaseTest {
                                 + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,evidence_version,recorded_at)"
                                 + " SELECT"
                                 + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,0,recorded_at"
-                                + " FROM result WHERE id='"
+                                + " FROM review_check WHERE id='"
                                 + RESULT + "'"))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("evidence version 1");
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " evidence(id,workspace_id,result_id,ordinal,use,source,quote,digest)"
+                                + " evidence(id,workspace_id,check_id,ordinal,use,source,quote,digest)"
                                 + " VALUES(gen_random_uuid(),992201,'"
                                 + RESULT + "',90,'CLAIM','scm.pull-request.core','x','x')"))
                 .rootCause()

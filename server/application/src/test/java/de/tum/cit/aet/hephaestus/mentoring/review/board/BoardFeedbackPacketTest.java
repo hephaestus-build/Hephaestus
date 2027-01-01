@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.mentoring.review.board;
 
 import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.citing;
 import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.named;
-import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.result;
+import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.check;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardPost;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousBoardReview;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardCheck;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -27,10 +27,10 @@ class BoardFeedbackPacketTest {
     private final ObjectMapper json = new ObjectMapper();
     private final UUID review = UUID.randomUUID();
     private final UUID version = UUID.randomUUID();
-    private final SealedBoardResult current =
-            result(3, ResultOutcome.NOT_MET, "The route has no fallback", version, AT);
+    private final SealedBoardCheck current =
+            check(3, CheckOutcome.NOT_MET, "The route has no fallback", version, AT);
 
-    private BoardFeedbackPacket packet(List<SealedBoardResult> rows, @Nullable PreviousBoardReview previous) {
+    private BoardFeedbackPacket packet(List<SealedBoardCheck> rows, @Nullable PreviousBoardReview previous) {
         return BoardFeedbackPacket.of(json, review, rows, previous).orElseThrow();
     }
 
@@ -41,7 +41,7 @@ class BoardFeedbackPacketTest {
     /** The feedback goes with each row that the model read, also with one that the feedback does not cite. */
     @Test
     void shouldRestOnEachRowThatTheModelReadAndCiteOnlyWhatTheAnswerCites() {
-        var earlier = result(3, ResultOutcome.NOT_MET, "The route is unclear", UUID.randomUUID(), AT);
+        var earlier = check(3, CheckOutcome.NOT_MET, "The route is unclear", UUID.randomUUID(), AT);
         var previous = new PreviousBoardReview(UUID.randomUUID(), List.of(earlier));
         var packet = packet(List.of(current), previous);
 
@@ -57,20 +57,20 @@ class BoardFeedbackPacketTest {
                 review,
                 request,
                 new BoardFeedbackReply.Accepted(
-                        "Add a route", Set.of(current.result().id())));
+                        "Add a route", Set.of(current.check().id())));
         assertThat(post.reviews()).containsExactlyInAnyOrder(review, previous.reviewId());
         assertThat(post.sources())
                 .containsExactlyInAnyOrder(
                         new BoardPost.Source(BoardPost.Kind.VERSION, version, false),
                         new BoardPost.Source(BoardPost.Kind.VERSION, earlier.versionId(), false),
                         new BoardPost.Source(
-                                BoardPost.Kind.RESULT, current.result().id(), true),
+                                BoardPost.Kind.CHECK, current.check().id(), true),
                         new BoardPost.Source(
-                                BoardPost.Kind.RESULT, earlier.result().id(), false));
+                                BoardPost.Kind.CHECK, earlier.check().id(), false));
     }
 
     @Test
-    void shouldNameTheObservationsThatDoNotFitAndRestOnThem() {
+    void shouldNameTheChecksThatDoNotFitAndRestOnThem() {
         var rows = LongStream.rangeClosed(1, 40)
                 .mapToObj(practice -> named(BoardPacketFixtures.wordy(practice, version, AT), "n".repeat(128)))
                 .toList();
@@ -81,7 +81,7 @@ class BoardFeedbackPacketTest {
 
         assertThat(shown).isPositive().isLessThan(rows.size() - BoardFeedbackPacket.NOT_SHOWN);
         assertThat(packet.citable()).hasSize(shown);
-        assertThat(packet.results()).hasSize(rows.size());
+        assertThat(packet.checks()).hasSize(rows.size());
         assertThat(cause.path("notShown")).hasSize(BoardFeedbackPacket.NOT_SHOWN);
         assertThat(cause.at("/notShown/0/practiceName").asString()).hasSize(BoardFeedbackPacket.NOT_SHOWN_NAME);
         assertThat(cause.path("moreNotShown").asInt()).isEqualTo(rows.size() - shown - BoardFeedbackPacket.NOT_SHOWN);
@@ -90,7 +90,7 @@ class BoardFeedbackPacketTest {
     }
 
     @Test
-    void shouldGiveNothingWhenNotOneObservationOfTheReviewFits() {
+    void shouldGiveNothingWhenNotOneCheckOfTheReviewFits() {
         var huge = BoardPacketFixtures.wordy(3, version, AT, "e".repeat(20_000));
         assertThat(BoardFeedbackPacket.of(
                         json, review, List.of(huge), new PreviousBoardReview(UUID.randomUUID(), List.of(current))))
@@ -110,7 +110,7 @@ class BoardFeedbackPacketTest {
                 "a",
                 "b",
                 "c");
-        var met = citing(result(4, ResultOutcome.MET, "The cost is named", version, AT), "q".repeat(500));
+        var met = citing(check(4, CheckOutcome.MET, "The cost is named", version, AT), "q".repeat(500));
         var evidence = text(packet(List.of(problem, met), null)).path("EVIDENCE");
 
         assertThat(evidence.at("/0/problems/0/places").valueStream().map(JsonNode::asString))

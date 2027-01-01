@@ -38,17 +38,17 @@ class ReviewFeedbackCountQuery {
     }
 
     /** The distinct available feedback that rests on each result, per state. */
-    List<StateCount> ofResults(long workspaceId, Collection<UUID> resultIds) {
+    List<StateCount> ofResults(long workspaceId, Collection<UUID> checkIds) {
         return entities.createQuery("""
                         SELECT new de.tum.cit.aet.hephaestus.mentoring.feedback.ReviewFeedbackCountQuery$StateCount(
-                            s.resultId, f.state, COUNT(DISTINCT f))
+                            s.checkId, f.state, COUNT(DISTINCT f))
                         FROM Feedback f JOIN TextSource s ON s.feedbackId = f.id AND s.workspaceId = f.workspaceId
-                        WHERE f.workspaceId = :workspaceId AND s.resultId IN (:ids)
+                        WHERE f.workspaceId = :workspaceId AND s.checkId IN (:ids)
                           AND f.destination IN (:destinations)
-                        GROUP BY s.resultId, f.state
+                        GROUP BY s.checkId, f.state
                         """, StateCount.class)
                 .setParameter("workspaceId", workspaceId)
-                .setParameter("ids", resultIds)
+                .setParameter("ids", checkIds)
                 .setParameter("destinations", SHARED)
                 .getResultList();
     }

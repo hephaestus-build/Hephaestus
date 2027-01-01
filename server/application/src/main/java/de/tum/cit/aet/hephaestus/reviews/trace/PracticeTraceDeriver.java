@@ -13,14 +13,14 @@ final class PracticeTraceDeriver {
     static PracticeTraceEntryDTO derive(TraceInputs input) {
         var assignment = input.assignment();
         var reason = assignment == null ? null : assignment.shownReason(input.candidateRefusal());
-        var results = input.results();
+        var checks = input.checks();
         return new PracticeTraceEntryDTO(
                 input.practiceSlug(),
                 input.feedbackMode(),
                 input.reviewOn(),
                 input.about(),
                 input.review(),
-                results == null ? null : ReviewSummaryQueryService.counts(results),
+                checks == null ? null : ReviewSummaryQueryService.counts(checks),
                 reasons(input, reason));
     }
 

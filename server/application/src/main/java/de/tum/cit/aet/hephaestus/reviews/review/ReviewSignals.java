@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -41,7 +41,7 @@ public class ReviewSignals {
 
     public enum Signal {
         ATTEMPT,
-        NO_RESULT,
+        NO_CHECK,
         INCORRECT,
         MET,
         NOT_MET,
@@ -71,7 +71,7 @@ public class ReviewSignals {
             @Nullable Long versionId,
             String practiceStatus,
             @Nullable String itemState,
-            @Nullable UUID resultId,
+            @Nullable UUID checkId,
             @Nullable String outcome) {}
 
     public record Match(
@@ -83,7 +83,7 @@ public class ReviewSignals {
             @Nullable String practiceVersionId,
             String practiceStatus,
             @Nullable String itemState,
-            @Nullable UUID resultId,
+            @Nullable UUID checkId,
             @Nullable String outcome,
             @Nullable UUID feedbackId) {}
 
@@ -92,7 +92,7 @@ public class ReviewSignals {
             Signal signal,
             @Nullable Long practiceVersionId) {}
 
-    public record Day(LocalDate day, long reviews, long attempts, long results, long feedback) {}
+    public record Day(LocalDate day, long reviews, long attempts, long checks, long feedback) {}
 
     public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore) {}
 
@@ -114,7 +114,7 @@ public class ReviewSignals {
                     .toList();
             if (signal.answer()) links.putAll(answers(ws, account, visible, signal));
             for (var attempt : visible) {
-                var feedback = links.get(attempt.resultId());
+                var feedback = links.get(attempt.checkId());
                 if (signal.answer() && feedback == null) continue;
                 matches.add(attempt);
                 rowsMatched += feedback == null ? 1 : feedback.size();
@@ -141,7 +141,7 @@ public class ReviewSignals {
         for (var attempt : matches) {
             var practice = names.get(attempt.practiceId());
             var feedback =
-                    attempt.resultId() == null ? List.<UUID>of() : links.getOrDefault(attempt.resultId(), List.of());
+                    attempt.checkId() == null ? List.<UUID>of() : links.getOrDefault(attempt.checkId(), List.of());
             for (int i = 0; i < Math.max(1, feedback.size()); i++) {
                 rows.add(new Match(
                         attempt.reviewId(),
@@ -152,7 +152,7 @@ public class ReviewSignals {
                         Objects.toString(attempt.versionId(), null),
                         attempt.practiceStatus(),
                         attempt.itemState(),
-                        attempt.resultId(),
+                        attempt.checkId(),
                         attempt.outcome(),
                         feedback.isEmpty() ? null : feedback.get(i)));
             }
@@ -170,24 +170,24 @@ public class ReviewSignals {
 
     private Map<UUID, List<UUID>> answers(long ws, long account, List<Attempt> attempts, Signal signal) {
         var ids = attempts.stream()
-                .map(Attempt::resultId)
+                .map(Attempt::checkId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
         var links = answers.matching(ws, account, ids, signal.name(), MAX_ROWS + 1);
         return links.stream()
                 .collect(Collectors.groupingBy(
-                        ReviewAnswers.Link::getResultId,
+                        ReviewAnswers.Link::getCheckId,
                         Collectors.mapping(ReviewAnswers.Link::getFeedbackId, Collectors.toList())));
     }
 
     private static Day count(LocalDate day, List<Attempt> attempts, Map<UUID, List<UUID>> links) {
-        var results = attempts.stream()
-                .map(Attempt::resultId)
+        var checks = attempts.stream()
+                .map(Attempt::checkId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         var feedback = new HashSet<UUID>();
-        results.forEach(id -> feedback.addAll(links.getOrDefault(id, List.of())));
+        checks.forEach(id -> feedback.addAll(links.getOrDefault(id, List.of())));
         return new Day(
                 day,
                 attempts.stream().map(Attempt::reviewId).distinct().count(),
@@ -195,7 +195,7 @@ public class ReviewSignals {
                         .map(a -> new ReviewAssignmentId(a.reviewId(), a.practiceId(), a.itemId()))
                         .distinct()
                         .count(),
-                results.size(),
+                checks.size(),
                 feedback.size());
     }
 

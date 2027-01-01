@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.report;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -42,7 +42,7 @@ public class ProblemComparison {
      * revision. The workflow's own key comes first, then the first quote. A problem without either is known by its
      * statement. Two problems with one quote or one statement differ by their order.
      */
-    public Map<Integer, String> keys(ResultCandidate answer) {
+    public Map<Integer, String> keys(CheckCandidate answer) {
         var ordinals = new HashMap<String, Integer>();
         var keys = new LinkedHashMap<Integer, String>();
         for (var problem : answer.problems().stream()

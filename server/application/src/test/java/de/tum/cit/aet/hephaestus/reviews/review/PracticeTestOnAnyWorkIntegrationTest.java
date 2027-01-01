@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -278,7 +278,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var key = new Expectations.Key(id, tried.practice().getId(), null, null);
         long version = Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
         var saved = expectations.write(tried.workspace(), tried.admin(), key,
-                new Expectations.Answer(version, ResultOutcome.MET, "The decision is clear.", 0));
+                new Expectations.Answer(version, CheckOutcome.MET, "The decision is clear.", 0));
         return new ChosenCase(id, Objects.requireNonNull(saved.current()).changedAt().toString());
     }
 
@@ -305,13 +305,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private record Refusal(HttpHeaders headers, ObjectNode body) {}
 
     private Refusal refusedAdoption(WebTestClient browser, Tried tried, ChosenCase saved) {
-        var result = adoptBy(browser, tried, saved)
+        var check = adoptBy(browser, tried, saved)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(ObjectNode.class)
                 .returnResult();
-        var body = Objects.requireNonNull(result.getResponseBody());
-        var headers = HttpHeaders.copyOf(result.getResponseHeaders());
+        var body = Objects.requireNonNull(check.getResponseBody());
+        var headers = HttpHeaders.copyOf(check.getResponseHeaders());
         String trace = body.path("requestId").asString("");
         assertThat(trace).isNotBlank();
         assertThat(headers.get("X-Request-Id")).containsExactly(trace);

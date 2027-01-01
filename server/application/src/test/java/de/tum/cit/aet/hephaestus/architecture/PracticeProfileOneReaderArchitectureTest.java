@@ -34,7 +34,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
             "/practice-profile",
             "/practices/standings",
             "/practice-groups/standings",
-            "/practices/results",
+            "/practices/checks",
             "/practices/feedback/practice-page");
 
     private static final Pattern NAMES_A_PERSON = Pattern.compile(
@@ -50,7 +50,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                         "PracticeProfileReviewController",
                         "PracticeStandingController",
                         "PracticeGroupStandingController",
-                        "ResultController",
+                        "CheckController",
                         "PracticePageFeedbackController");
 
         List<String> violations = controllers.stream()
@@ -94,7 +94,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .distinct()
                 .toList();
         assertThat(projectionQueries)
-                .containsExactlyInAnyOrder("ResultFeedbackRepository#ownFeedback", "ResultFeedbackRepository#summary");
+                .containsExactlyInAnyOrder("CheckFeedbackRepository#ownFeedback", "CheckFeedbackRepository#summary");
     }
 
     @Test

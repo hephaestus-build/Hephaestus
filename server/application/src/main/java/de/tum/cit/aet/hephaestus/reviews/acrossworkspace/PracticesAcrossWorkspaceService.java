@@ -11,13 +11,13 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplit
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceTileDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService.StandingSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.StandingScale;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService.StandingSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeGroupStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
@@ -52,7 +52,7 @@ public class PracticesAcrossWorkspaceService {
     private final PracticeStandingService standings;
     private final PracticeGroupStandingService groupStandings;
     private final ReviewPracticeQueries practices;
-    private final ResultRepository results;
+    private final CheckRepository checks;
     private final Removals removals;
     private final CurrentDeveloperLookup currentDeveloper;
     private final ProfileFeedbackFacts feedback;
@@ -172,7 +172,7 @@ public class PracticesAcrossWorkspaceService {
      * reviewed, so they are never counted.
      */
     private Members members(Long workspaceId, Instant since) {
-        List<Long> reviewed = results.developersSince(workspaceId, since);
+        List<Long> reviewed = checks.developersSince(workspaceId, since);
         Set<Long> suppressed = reviewed.isEmpty() ? Set.of() : removals.removedAccounts(reviewed);
         Set<Long> counted = reviewed.stream()
                 .filter(developer -> !suppressed.contains(developer))
@@ -264,7 +264,7 @@ public class PracticesAcrossWorkspaceService {
     private static int reviewedWork(StandingSnapshot snapshot) {
         return (int) snapshot.practices().values().stream()
                 .flatMap(practice -> practice.evidence().stream())
-                .map(view -> view.result().itemId())
+                .map(view -> view.check().itemId())
                 .distinct()
                 .count();
     }

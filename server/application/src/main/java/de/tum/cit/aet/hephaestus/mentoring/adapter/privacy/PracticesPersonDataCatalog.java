@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
@@ -49,13 +49,13 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 @Order(1) // The account step clears work copies and review feedback before personal goals.
-// The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS, and the result step also the
+// The stores delete the person's checks and feedback through CHECK_IDS and FEEDBACK_IDS, and the check step also the
 // feedback composed after the admission. A basis row names the developer of its feedback
 // (sfk_text_source_feedback_person).
 // The copied identities of a review item and of feedback are deleted by CopiedIdentityPersonDataStore, and with their
 // review item or feedback.
 @ErasesColumns({
-    "result.about_account_id",
+    "review_check.about_account_id",
     "problem.about_account_id",
     "feedback.person_account_id",
     "text_source.person_account_id",
@@ -80,14 +80,14 @@ import tools.jackson.databind.node.ObjectNode;
             "feedback_decision",
             "feedback",
             "feedback_copied_identity",
-            "result_mark",
+            "check_mark",
             "review_item_copied_identity",
             "review_item",
-            "result",
+            "review_check",
             "problem",
-            "migrated_result_text",
-            "result_mark_created_actor",
-            "result_mark_removed_actor",
+            "migrated_check_text",
+            "check_mark_created_actor",
+            "check_mark_removed_actor",
             "feedback_decision_actor",
             "trial",
             "review",
@@ -95,9 +95,9 @@ import tools.jackson.databind.node.ObjectNode;
             "review_schedule"
         },
         dependents = {
-            @PersonDataStores.Dependent(table = "finding", store = "result"),
-            @PersonDataStores.Dependent(table = "problem_absence", store = "result"),
-            @PersonDataStores.Dependent(table = "evidence", store = "result")
+            @PersonDataStores.Dependent(table = "finding", store = "review_check"),
+            @PersonDataStores.Dependent(table = "problem_absence", store = "review_check"),
+            @PersonDataStores.Dependent(table = "evidence", store = "review_check")
         })
 public class PracticesPersonDataCatalog
         implements PersonDataCatalog.MentorStores, PersonalConversations, MentorAccountErasure {
@@ -105,35 +105,35 @@ public class PracticesPersonDataCatalog
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";
 
-    /** Whether a finding {@code s} of the result {@code result} meets the condition, seen or not. */
-    private static String aFindingOf(String result, String condition) {
-        return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + result + ".workspace_id AND s.result_id="
-                + result + ".id AND " + condition + ")";
+    /** Whether a finding {@code s} of the check {@code check} meets the condition, seen or not. */
+    private static String aFindingOf(String check, String condition) {
+        return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + check + ".workspace_id AND s.check_id="
+                + check + ".id AND " + condition + ")";
     }
 
-    /** Whether a quote {@code e} of the result {@code result} meets the condition. */
-    private static String aQuoteOf(String result, String condition) {
-        return "EXISTS(SELECT 1 FROM evidence e WHERE e.workspace_id=" + result + ".workspace_id AND e.result_id="
-                + result + ".id AND " + condition + ")";
+    /** Whether a quote {@code e} of the check {@code check} meets the condition. */
+    private static String aQuoteOf(String check, String condition) {
+        return "EXISTS(SELECT 1 FROM evidence e WHERE e.workspace_id=" + check + ".workspace_id AND e.check_id="
+                + check + ".id AND " + condition + ")";
     }
 
     /**
-     * Whether the result {@code result} repeats one of {@code names}: in its own text, in a finding, in the key of a
+     * Whether the check {@code check} repeats one of {@code names}: in its own text, in a finding, in the key of a
      * problem that it says something about, or in a quote. OFFSET 0 keeps PostgreSQL from reading the text of every
      * finding or quote once instead.
      */
-    private static String resultHolds(String names) {
-        return "(" + SearchedText.RESULT.holds("result", names) + " OR "
+    private static String checkHolds(String names) {
+        return "(" + SearchedText.CHECK.holds("review_check", names) + " OR "
                 + aFindingOf(
-                        "result",
+                        "review_check",
                         "(" + SearchedText.FINDING.holds("s", names)
                                 + " OR EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=s.workspace_id"
                                 + " AND p.id=s.problem_id AND " + SearchedText.PROBLEM.holds("p", names)
                                 + ")) OFFSET 0")
                 + " OR EXISTS(SELECT 1 FROM problem_absence a JOIN problem p ON p.workspace_id=a.workspace_id"
-                + " AND p.id=a.problem_id WHERE a.workspace_id=result.workspace_id AND a.result_id=result.id AND "
+                + " AND p.id=a.problem_id WHERE a.workspace_id=review_check.workspace_id AND a.check_id=review_check.id AND "
                 + SearchedText.PROBLEM.holds("p", names) + ")"
-                + " OR " + aQuoteOf("result", SearchedText.EVIDENCE.holds("e", names) + " OFFSET 0") + ")";
+                + " OR " + aQuoteOf("review_check", SearchedText.EVIDENCE.holds("e", names) + " OFFSET 0") + ")";
     }
 
     /** Whether the capture of the review item {@code m} has a copied identity {@code copy} of the person. */
@@ -148,9 +148,9 @@ public class PracticesPersonDataCatalog
 
     /**
      * Whether the review item {@code m} copied the person's words: its own copied identities decide. A record of an
-     * earlier release also names the people of each earlier result that its capture copied. The job's receipt gains more
-     * people afterwards, when the feedback's composition reads the developer's earlier results, so it would name people
-     * whom this result never read. A record that is not complete names everyone whose words the item may hold. An item
+     * earlier release also names the people of each earlier check that its capture copied. The job's receipt gains more
+     * people afterwards, when the feedback's composition reads the developer's earlier checks, so it would name people
+     * whom this check never read. A record that is not complete names everyone whose words the item may hold. An item
      * can also have no record: see {@link #heldWithoutRecord}.
      */
     private static final String COPIED_THE_PERSON = hasCopiedIdentity(" WHERE NOT copy.only_named");
@@ -159,7 +159,7 @@ public class PracticesPersonDataCatalog
     private static final String RECORDED = "COALESCE(m.detail->'custody'->>'complete','false')='true'";
 
     /**
-     * Whether the text of {@code row}, a result or feedback without a complete record, names the person. The evidence of
+     * Whether the text of {@code row}, a check or feedback without a complete record, names the person. The evidence of
      * a run names only who wrote a text, and no record names a person whom a quote mentions, so the text itself decides.
      * On work where the person had a part, each of their names counts. On other work of a workspace where they were
      * active, a single word can be somebody else's or an ordinary word, so only {@code :mentions} count.
@@ -170,29 +170,29 @@ public class PracticesPersonDataCatalog
     }
 
     private static String resultsOfItems(String condition) {
-        return "id IN(SELECT r.id FROM review_item m JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id WHERE "
+        return "id IN(SELECT r.id FROM review_item m JOIN review_check r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id WHERE "
                 + condition + ")";
     }
 
     /**
-     * The board reviews that the person asked for (ADR 0165). Their results name no person. They rest on the
+     * The board reviews that the person asked for (ADR 0165). Their checks name no person. They rest on the
      * copy that the person sent, so they are the requester's.
      */
     private static final String OF_BOARD_REVIEW = "review_id=ANY(:boardReviews)";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
-    // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only for
-    // these results. The text of a result of the current model without a complete record is read too.
-    private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE about_account_id=:account OR id=ANY(:derivedResults) OR " + OF_BOARD_REVIEW
+    // A check whose capture only named the person goes when it repeats their name. Its text is read last, so only for
+    // these checks. The text of a check of the current model without a complete record is read too.
+    private static final String CHECK_IDS =
+            "SELECT id FROM review_check WHERE about_account_id=:account OR id=ANY(:derivedChecks) OR " + OF_BOARD_REVIEW
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
-                    + resultsOfItems(NAMED_THE_PERSON) + " AND " + resultHolds(":names") + ") OR (evidence_version<>"
+                    + resultsOfItems(NAMED_THE_PERSON) + " AND " + checkHolds(":names") + ") OR (evidence_version<>"
                     + EvidenceVersion.MIGRATED + " AND NOT " + resultsOfItems(RECORDED) + " AND "
-                    + heldWithoutRecord("result", PracticesPersonDataCatalog::resultHolds) + ")";
+                    + heldWithoutRecord("review_check", PracticesPersonDataCatalog::checkHolds) + ")";
 
-    /** As {@link #resultHolds}, for one feedback and its notes. */
+    /** As {@link #checkHolds}, for one feedback and its notes. */
     private static String feedbackHolds(String workspace, String id, String names) {
         return "(EXISTS(SELECT 1 FROM feedback held WHERE held.workspace_id=" + workspace + " AND held.id=" + id
                 + " AND " + SearchedText.FEEDBACK.holds("held", names)
@@ -221,16 +221,16 @@ public class PracticesPersonDataCatalog
     /**
      * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
      * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
-     * this module's tables: a result or feedback with them as its developer, a review item or migrated result of a job
-     * derived from their evidence, and a copy record that names them. The copy record of a result of migrated
+     * this module's tables: a check or feedback with them as its developer, a review item or migrated check of a job
+     * derived from their evidence, and a copy record that names them. The copy record of a check of migrated
      * history can be missing or incomplete, so an erasure clears it in each of these workspaces.
      */
     private static String activeWorkspace(String column) {
         return "(" + column + "=ANY(:activeWorkspaces) OR " + column + " IN("
-                + "SELECT workspace_id FROM result WHERE about_account_id=:account"
+                + "SELECT workspace_id FROM review_check WHERE about_account_id=:account"
                 + " UNION SELECT workspace_id FROM feedback WHERE person_account_id=:account"
                 + " UNION SELECT workspace_id FROM review_item WHERE job_id=ANY(:derivedJobs)"
-                + " UNION SELECT workspace_id FROM result WHERE review_id=ANY(:derivedJobs)"
+                + " UNION SELECT workspace_id FROM review_check WHERE review_id=ANY(:derivedJobs)"
                 + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
                 + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
                 + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
@@ -239,41 +239,41 @@ public class PracticesPersonDataCatalog
 
     /**
      * Feedback of migrated history in a workspace where the person was active. The 1.0 upgrade marked
-     * the review with {@code MIGRATION}, or the feedback rests on a migrated result and has no
-     * complete record of the people whose words it copied. A result can lose its evidence on
+     * the review with {@code MIGRATION}, or the feedback rests on a migrated check and has no
+     * complete record of the people whose words it copied. A check can lose its evidence on
      * upgrade while the feedback keeps its own record.
      */
     private static final String MIGRATED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
             + activeWorkspace("f.workspace_id")
             + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
-            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM text_source b JOIN result r ON"
-            + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
+            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM text_source b JOIN review_check r ON"
+            + " r.id=b.check_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
             + " b.feedback_id=f.id AND NOT f.copied_identities_recorded AND r.evidence_version="
             + EvidenceVersion.MIGRATED + "))";
 
-    /** Replaces the text of a migrated result and its marks; guard_result_facts admits it on a migrated result. */
+    /** Replaces the text of a migrated check and its marks; guard_check_facts admits it on a migrated check. */
     static final String ERASED_TEXT = EvidenceVersion.CLEARED_SUMMARY;
 
     private static final String ERASED = "'" + ERASED_TEXT + "'";
 
     /**
-     * The source kinds of a migrated result stay, in {@code source_kinds} and in the row of each quote. Erasure keeps
+     * The source kinds of a migrated check stay, in {@code source_kinds} and in the row of each quote. Erasure keeps
      * the item identity, including its kind, as Work keeps the item itself.
      */
-    private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
+    private static final String MIGRATED_CHECK_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
             + " END,explanation=NULL,example_note=NULL,facts=NULL,warrants=NULL";
 
-    /** What a result {@code t} says about each problem, and its quotes, without the persons who wrote a quote. */
-    private static final String PROOF_OF_RESULT = """
+    /** What a check {@code t} says about each problem, and its quotes, without the persons who wrote a quote. */
+    private static final String PROOF_OF_CHECK = """
             jsonb_build_object('id', t.id,
-                'findings', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'result_id' - 'workspace_id' ORDER BY s.position,
+                'findings', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'check_id' - 'workspace_id' ORDER BY s.position,
                         s.problem_id)
-                    FROM finding s WHERE s.workspace_id=t.workspace_id AND s.result_id=t.id), '[]'),
+                    FROM finding s WHERE s.workspace_id=t.workspace_id AND s.check_id=t.id), '[]'),
                 'absentProblems', COALESCE((SELECT jsonb_agg(a.problem_id ORDER BY a.problem_id)
-                    FROM problem_absence a WHERE a.workspace_id=t.workspace_id AND a.result_id=t.id), '[]'),
-                'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'result_id' - 'workspace_id' - 'writer_keys'
+                    FROM problem_absence a WHERE a.workspace_id=t.workspace_id AND a.check_id=t.id), '[]'),
+                'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'check_id' - 'workspace_id' - 'writer_keys'
                         - 'writer_account_ids' ORDER BY e.ordinal)
-                    FROM evidence e WHERE e.workspace_id=t.workspace_id AND e.result_id=t.id), '[]'))::text
+                    FROM evidence e WHERE e.workspace_id=t.workspace_id AND e.check_id=t.id), '[]'))::text
             """;
 
     /** The columns of a quote that can hold a person's words: the quote, and the names of the place it is from. */
@@ -283,7 +283,7 @@ public class PracticesPersonDataCatalog
     private static final String MIGRATED_MARK_TEXT =
             "reason=" + ERASED + ",removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE " + ERASED + " END";
 
-    /** A migrated result {@code t} that still holds text, in itself, a finding, a quote or a mark. */
+    /** A migrated check {@code t} that still holds text, in itself, a finding, a quote or a mark. */
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
             + " OR t.explanation IS NOT NULL OR t.example_note IS NOT NULL OR t.facts IS NOT NULL"
             + " OR t.warrants IS NOT NULL"
@@ -293,12 +293,12 @@ public class PracticesPersonDataCatalog
                     "(s.statement IS NOT NULL OR s.explanation IS NOT NULL OR s.basis IS NOT NULL"
                             + " OR s.next_step IS NOT NULL)")
             + " OR " + aQuoteOf("t", "num_nonnulls(e." + String.join(",e.", QUOTE_TEXT) + ")>0")
-            + " OR EXISTS(SELECT 1 FROM result_mark k WHERE k.workspace_id=t.workspace_id AND k.result_id=t.id AND"
+            + " OR EXISTS(SELECT 1 FROM check_mark k WHERE k.workspace_id=t.workspace_id AND k.check_id=t.id AND"
             + " (k.reason<>" + ERASED + " OR k.removal_reason<>" + ERASED + ")))";
 
     private static final String FEEDBACK_IDS =
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
-                    + " result_id IN(" + RESULT_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ") OR id IN("
+                    + " check_id IN(" + CHECK_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ") OR id IN("
                     + MIGRATED_FEEDBACK_IDS + ")";
 
     /** The person's feedback with every revision of its quiet-edit lineages, which an erasure takes together. */
@@ -309,7 +309,7 @@ public class PracticesPersonDataCatalog
     private final FeedbackCopyCleanupCustody custody;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
-    private final FeedbackResultErasure lateFeedback;
+    private final FeedbackCheckErasure lateFeedback;
     private final MigratedProofText migratedProof;
     private final RunningActions actions;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
@@ -462,7 +462,7 @@ public class PracticesPersonDataCatalog
                                 "text_source",
                                 "t.feedback_id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,person_account_id,result_id,problem_id,ordinal"),
+                                "id,workspace_id,feedback_id,person_account_id,check_id,problem_id,ordinal"),
                         // After the feedback: a withdrawal hides its feedback's text, also from a new account export,
                         // so it
                         // never goes in a commit before its feedback. The feedback step deletes these rows (ON DELETE
@@ -524,39 +524,39 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item",
                                 "review_item",
-                                "t." + OF_BOARD_REVIEW + " OR EXISTS(SELECT 1 FROM result r"
+                                "t." + OF_BOARD_REVIEW + " OR EXISTS(SELECT 1 FROM review_check r"
                                         + " WHERE (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id)"
-                                        + " GROUP BY r.review_id HAVING bool_and(r.id IN(" + RESULT_IDS + ")))"
+                                        + " GROUP BY r.review_id HAVING bool_and(r.id IN(" + CHECK_IDS + ")))"
                                         + " OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
-                                        + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM result r WHERE"
+                                        + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM review_check r WHERE"
                                         + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
                                         + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
                                 "workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,job_id,attempted_at,reason,detail",
                                 "workspace_id,review_id,practice_id,item_id",
                                 ""),
-                        // Deleting a result deletes its quotes and its findings (ON DELETE CASCADE) in the same
+                        // Deleting a check deletes its quotes and its findings (ON DELETE CASCADE) in the same
                         // commit.
-                        // This step runs after the review items, which name whose words a result copied. A history read
-                        // refuses each result that an active erasure froze here until the erasure completes, so a stop
-                        // between the two steps opens nothing (Removals.Held.RESULT, #5223).
+                        // This step runs after the review items, which name whose words a check copied. A history read
+                        // refuses each check that an active erasure froze here until the erasure completes, so a stop
+                        // between the two steps opens nothing (Removals.Held.CHECK, #5223).
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
-                                "result",
-                                "result",
-                                "t.id IN(" + RESULT_IDS + ")",
+                                "review_check",
+                                "review_check",
+                                "t.id IN(" + CHECK_IDS + ")",
                                 "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,evidence_version,recorded_at,replaced_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "") {
-                            // The problems and the quotes of a result belong to its record. They go with its row.
+                            // The problems and the quotes of a check belong to its record. They go with its row.
                             @Override
                             public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<String, JsonNode> proofs =
-                                        querySelected(PROOF_OF_RESULT, "result t", selection).stream()
+                                        querySelected(PROOF_OF_CHECK, "check t", selection).stream()
                                                 .collect(Collectors.toMap(
                                                         proof ->
                                                                 proof.path("id").asString(),
@@ -564,24 +564,24 @@ public class PracticesPersonDataCatalog
                                 var rows = super.export(selection, frozenScope);
                                 for (var row : rows) {
                                     var proof = proofs.get(row.path("id").asString());
-                                    if (proof != null && row instanceof ObjectNode result)
-                                        result.set("findings", proof.path("findings"))
+                                    if (proof != null && row instanceof ObjectNode check)
+                                        check.set("findings", proof.path("findings"))
                                                 .set("absentProblems", proof.path("absentProblems"))
                                                 .set("evidence", proof.path("evidence"));
                                 }
                                 return rows;
                             }
 
-                            // In this step's transaction, before the delete: feedback written from these results, also
+                            // In this step's transaction, before the delete: feedback written from these checks, also
                             // after the request was admitted, goes with them (#5350). Feedback that copied the person
-                            // goes too when its results stay. The step's count includes that feedback, because no
+                            // goes too when its checks stay. The step's count includes that feedback, because no
                             // feedback step selected it. The context fence of every workspace comes first, before the
-                            // first workspace's results.
+                            // first workspace's checks.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = byWorkspace(selection);
                                 // This read only names the workspaces to fence. The feedback is read after the
-                                // results are locked, so feedback that commits during the fence wait is seen.
+                                // checks are locked, so feedback that commits during the fence wait is seen.
                                 Set<Long> fenced = new TreeSet<>(deleted.keySet());
                                 fenced.addAll(jdbc.queryForList(
                                         "SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.id IN("
@@ -589,8 +589,8 @@ public class PracticesPersonDataCatalog
                                         bindings(frozenScope),
                                         Long.class));
                                 context.exclude(fenced);
-                                deleted.forEach(lateFeedback::lockResults);
-                                // A result that commits later has words of its own, and it is not erased here.
+                                deleted.forEach(lateFeedback::lockChecks);
+                                // A check that commits later has words of its own, and it is not erased here.
                                 deleted.forEach(this::forgetPlanWords);
                                 Map<Long, Set<UUID>> copying = new TreeMap<>();
                                 fenced.forEach(workspace -> ids(copying, workspace));
@@ -603,9 +603,9 @@ public class PracticesPersonDataCatalog
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
                                         });
                                 // Feedback in a workspace that only this read names committed during the wait. Its
-                                // fence comes after the result locks. Only one person erasure pass at a time holds
+                                // fence comes after the check locks. Only one person erasure pass at a time holds
                                 // the copy fence, and only these passes hold the fences of several workspaces. Any
-                                // other holder of this fence locks rows of its own workspace only, and no result
+                                // other holder of this fence locks rows of its own workspace only, and no check
                                 // locked above is in it, so this wait closes no cycle of waits.
                                 context.exclude(copying.keySet());
                                 long late = 0;
@@ -618,14 +618,14 @@ public class PracticesPersonDataCatalog
                                 return late + super.erase(selection, frozenScope);
                             }
 
-                            private void forgetPlanWords(long workspace, Set<UUID> results) {
+                            private void forgetPlanWords(long workspace, Set<UUID> checks) {
                                 Set<Long> items = new TreeSet<>();
                                 Set<UUID> problems = new TreeSet<>();
                                 jdbc.query(
                                         "SELECT p.item_id,p.id FROM problem p WHERE p.workspace_id=:workspace AND p.id IN("
                                                 + "SELECT s.problem_id FROM " + ProblemHistory.ROWS + " s WHERE s.workspace_id=:workspace"
-                                                + " AND s.result_id=ANY(:results))",
-                                        Map.of("workspace", workspace, "results", results.toArray(UUID[]::new)),
+                                                + " AND s.check_id=ANY(:checks))",
+                                        Map.of("workspace", workspace, "checks", checks.toArray(UUID[]::new)),
                                         row -> {
                                             items.add(row.getLong(1));
                                             problems.add(Objects.requireNonNull(row.getObject(2, UUID.class)));
@@ -633,9 +633,9 @@ public class PracticesPersonDataCatalog
                                 if (!problems.isEmpty()) planWords.forgetFirst(workspace, items, problems);
                             }
                         },
-                        // A problem belongs to its item and to no result, so the result step leaves it. This step
+                        // A problem belongs to its item and to no check, so the check step leaves it. This step
                         // selects each problem about the person, and each one whose findings, seen or not, are all of
-                        // results that the result step deletes. It deletes a problem when no result says something
+                        // checks that the check step deletes. It deletes a problem when no check says something
                         // about it any more, so a problem that got a finding since the selection stays.
                         new CopyingPersonDataStore(
                                 jdbc,
@@ -645,7 +645,7 @@ public class PracticesPersonDataCatalog
                                 "problem",
                                 "t.about_account_id=:account OR EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS + " x WHERE"
                                         + " x.workspace_id=t.workspace_id AND x.problem_id=t.id GROUP BY x.problem_id"
-                                        + " HAVING bool_and(x.result_id IN(" + RESULT_IDS + ")))",
+                                        + " HAVING bool_and(x.check_id IN(" + CHECK_IDS + ")))",
                                 "id,workspace_id,item_id,practice_id,about_account_id,about_role,key",
                                 "id,workspace_id",
                                 "") {
@@ -658,17 +658,17 @@ public class PracticesPersonDataCatalog
                                                 + " AND x.problem_id=t.id)");
                             }
                         },
-                        // Deleting a result deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
-                        // ran before the result step would commit on its own, and the result would stand without its
-                        // mark until the result step commits.
+                        // Deleting a check deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
+                        // ran before the check step would commit on its own, and the check would stand without its
+                        // mark until the check step commits.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
-                                "result_mark",
-                                "result_mark",
-                                "t.result_id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,result_id,kind,reason,created_by_id,created_at,removed_by_id,removed_at,removal_reason",
+                                "check_mark",
+                                "check_mark",
+                                "t.check_id IN(" + CHECK_IDS + ")",
+                                "id,workspace_id,check_id,kind,reason,created_by_id,created_at,removed_by_id,removed_at,removal_reason",
                                 "id,workspace_id",
                                 "") {
                             @Override
@@ -677,33 +677,33 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
-                        // The copy record of a result of migrated history can be missing or incomplete, so it cannot
-                        // tell whose words the result holds. In each workspace where the person was active, its text
+                        // The copy record of a check of migrated history can be missing or incomplete, so it cannot
+                        // tell whose words the check holds. In each workspace where the person was active, its text
                         // goes and its facts stay:
                         // practice and version, item with its kind and revision, who it is about, outcome, the
                         // severity of each problem, and the date.
                         // The text of its findings, quotes and marks goes in the same transaction. The rows that the
-                        // result step deletes are not selected. A person export lists these results by their keys
+                        // check step deletes are not selected. A person export lists these checks by their keys
                         // alone.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
-                                "migrated_result_text",
-                                "result",
+                                "migrated_check_text",
+                                "review_check",
                                 "t.evidence_version=" + EvidenceVersion.MIGRATED + " AND "
-                                        + activeWorkspace("t.workspace_id") + " AND t.id NOT IN(" + RESULT_IDS
+                                        + activeWorkspace("t.workspace_id") + " AND t.id NOT IN(" + CHECK_IDS
                                         + ") AND "
                                         + HOLDS_TEXT,
                                 "id,workspace_id",
                                 "id,workspace_id",
-                                MIGRATED_RESULT_TEXT) {
+                                MIGRATED_CHECK_TEXT) {
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 if (selection.rows().isEmpty()) return 0;
-                                // First the results, in id order: a mark's writer also locks the result first.
+                                // First the checks, in id order: a mark's writer also locks the check first.
                                 var selected = byWorkspace(selection);
-                                selected.forEach(lateFeedback::lockResults);
+                                selected.forEach(lateFeedback::lockChecks);
                                 selected.forEach(migratedProof::clear);
                                 var keys = Map.of(
                                         "keys",
@@ -712,29 +712,29 @@ public class PracticesPersonDataCatalog
                                                 .toList()));
                                 String ofSelected = " FROM jsonb_to_recordset(CAST(:keys AS jsonb))"
                                         + " s(id uuid,workspace_id bigint) WHERE t.workspace_id=s.workspace_id"
-                                        + " AND t.result_id=s.id";
-                                jdbc.update("UPDATE result_mark t SET " + MIGRATED_MARK_TEXT + ofSelected, keys);
+                                        + " AND t.check_id=s.id";
+                                jdbc.update("UPDATE check_mark t SET " + MIGRATED_MARK_TEXT + ofSelected, keys);
                                 return super.erase(selection, frozenScope);
                             }
                         },
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
-                                "result_mark_created_actor",
-                                "result_mark",
+                                "check_mark_created_actor",
+                                "check_mark",
                                 "t.created_by_id=:account",
-                                "id,workspace_id,result_id,created_by_id,created_at,reason",
+                                "id,workspace_id,check_id,created_by_id,created_at,reason",
                                 "id,workspace_id",
                                 "created_by_id=NULL,reason=" + REDACTED),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
-                                "result_mark_removed_actor",
-                                "result_mark",
+                                "check_mark_removed_actor",
+                                "check_mark",
                                 "t.removed_by_id=:account",
-                                "id,workspace_id,result_id,removed_by_id,removed_at,removal_reason",
+                                "id,workspace_id,check_id,removed_by_id,removed_at,removal_reason",
                                 "id,workspace_id",
-                                // ck_result_mark_removed keeps removed_at and removal_reason set together.
+                                // ck_check_mark_removed keeps removed_at and removal_reason set together.
                                 "removed_by_id=NULL,removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE "
                                         + REDACTED + " END"),
                         new JdbcPersonDataStore(

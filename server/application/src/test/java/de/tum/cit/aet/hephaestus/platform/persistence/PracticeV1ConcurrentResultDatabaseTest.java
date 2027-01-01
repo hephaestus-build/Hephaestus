@@ -19,7 +19,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
     @ParameterizedTest
     @ValueSource(ints = {Connection.TRANSACTION_READ_COMMITTED, Connection.TRANSACTION_REPEATABLE_READ})
     void shouldPreventConcurrentDeletionOfTheLastTwoProblems(int isolation) throws Exception {
-        var database = NativePracticeFixture.resultParent("prod");
+        var database = NativePracticeFixture.checkParent("prod");
         PracticeMigrationFixture.execute(
                 database,
                 "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
@@ -45,7 +45,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
                     try (var statement = connection.createStatement()) {
                         statement.execute("SET LOCAL statement_timeout='5s'");
                         try (var rows = statement.executeQuery("SELECT count(*) FROM finding WHERE"
-                                + " result_id='00000000-0000-0000-0000-000000978021'")) {
+                                + " check_id='00000000-0000-0000-0000-000000978021'")) {
                             assertThat(rows.next()).isTrue();
                             assertThat(rows.getInt(1)).isEqualTo(2);
                         }
@@ -67,7 +67,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
         }
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT count(*)::text FROM finding WHERE result_id='00000000-0000-0000-0000-000000978021'"))
+                        "SELECT count(*)::text FROM finding WHERE check_id='00000000-0000-0000-0000-000000978021'"))
                 .containsExactly("1");
     }
 

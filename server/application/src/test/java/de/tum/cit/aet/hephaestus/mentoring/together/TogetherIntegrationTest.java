@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.errorprone.annotations.FormatMethod;
 import com.google.errorprone.annotations.FormatString;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -88,7 +88,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-1",
                 "A",
-                List.of(new Result(P1, List.of(person), true, false, false, null, List.of("nightly"))));
+                List.of(new ProblemUpdate(P1, List.of(person), true, false, false, null, List.of("nightly"))));
     }
 
     @Test
@@ -221,7 +221,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-2",
                 "A",
-                List.of(new Result(P2, List.of(person), true, true, false, null, List.of("reviewTone"))));
+                List.of(new ProblemUpdate(P2, List.of(person), true, true, false, null, List.of("reviewTone"))));
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
         assertThat(call(other, "look", look, other, item).toString()).contains(P2.toString(), "reviewTone");
@@ -333,7 +333,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_observation_at = statement_timestamp(), %s
+                    public_check_at = statement_timestamp(), %s
                 WHERE workspace_id = ?
                 """.formatted(WITH_CURRENT_ACCESS), ws)).isOne();
     }
@@ -342,7 +342,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
                     proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,
-                    public_observation_at = NULL
+                    public_check_at = NULL
                 WHERE workspace_id = ?
                 """, ws)).isOne();
     }

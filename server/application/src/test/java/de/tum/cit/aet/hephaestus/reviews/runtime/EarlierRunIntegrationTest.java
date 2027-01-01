@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Duration;
@@ -67,14 +67,14 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldContinueNothingWhenNoEndedRunOfTheWorkflowGaveTheItemAResult() {
+    void shouldContinueNothingWhenNoEndedRunOfTheWorkflowGaveTheItemACheck() {
         run(reviewed(data.onOtherWork(scenario), NOON, NOON), "default", true);
         run(reviewed(scenario, NOON, NOON), "another", true);
         run(reviewed(scenario, NOON, NOON), "default", false);
-        var withoutResult = run(reviewed(scenario, NOON, NOON), "default", true);
+        var withoutCheck = run(reviewed(scenario, NOON, NOON), "default", true);
         transactions.writeOfWorkspace(
                 workspace,
-                () -> jdbc.update("UPDATE review_target SET result_id=NULL WHERE run_id=?", withoutResult.getRunId()));
+                () -> jdbc.update("UPDATE review_target SET check_id=NULL WHERE run_id=?", withoutCheck.getRunId()));
         var cancelled = run(reviewed(scenario, NOON, NOON), "default", true);
         // A review keeps its last status, so only the fixture can turn a complete one into a cancelled one.
         PostgreSQLTestContainer.ownerJdbc()
@@ -89,8 +89,8 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadTheResultsOfARunWithoutThoseMarkedIncorrect() {
-        var result = reviewed(scenario, NOON, NOON);
-        var run = run(result, "default", true);
+        var check = reviewed(scenario, NOON, NOON);
+        var run = run(check, "default", true);
 
         assertThat(answered(workspace, run))
                 .extracting(
@@ -102,16 +102,16 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(tuple(
                         scenario.practice().getId(),
                         scenario.account().getId(),
-                        result.getAboutRole(),
-                        result.getId(),
-                        result.getRevision()));
+                        check.getAboutRole(),
+                        check.getId(),
+                        check.getRevision()));
         assertThat(answered(data.scenario().workspace().getId(), run))
                 .as("another workspace")
                 .isEmpty();
 
         data.mark(
-                result,
-                ResultMarkKind.INCORRECT,
+                check,
+                CheckMarkKind.INCORRECT,
                 Objects.requireNonNull(scenario.account().getId()));
 
         assertThat(answered(workspace, run)).isEmpty();
@@ -151,26 +151,26 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
         return transactions.readOfWorkspace(of, () -> targets.answered(of, run.getRunId()));
     }
 
-    private Result reviewed(Scenario of, Instant orderedAt, Instant recordedAt) {
-        return data.result(of, ResultOutcome.NOT_MET, orderedAt, recordedAt);
+    private ReviewCheck reviewed(Scenario of, Instant orderedAt, Instant recordedAt) {
+        return data.check(of, CheckOutcome.NOT_MET, orderedAt, recordedAt);
     }
 
-    /** The run of the workflow that gave the result. */
-    private ReviewRun run(Result result, String workflow, boolean ended) {
-        return transactions.writeOfWorkspace(result.getWorkspaceId(), () -> {
+    /** The run of the workflow that gave the check. */
+    private ReviewRun run(ReviewCheck check, String workflow, boolean ended) {
+        return transactions.writeOfWorkspace(check.getWorkspaceId(), () -> {
             var version = RuntimeProtocol.object().put("workflow", workflow);
             var run = new ReviewRun(
-                    result.getWorkspaceId(), result.getReviewId(), version, version.arrayNode(), null, NOON);
+                    check.getWorkspaceId(), check.getReviewId(), version, version.arrayNode(), null, NOON);
             if (ended) run.record(1, true, NOON);
             runs.saveAndFlush(run);
             var target = new ReviewTarget(
                     run,
-                    result.getPracticeId(),
-                    Objects.requireNonNull(result.getPracticeVersionId()),
-                    result.getItemId(),
-                    result.getAboutAccountId(),
-                    result.getAboutRole());
-            target.close("digest", RuntimeProtocol.object(), result.getId(), null, NOON);
+                    check.getPracticeId(),
+                    Objects.requireNonNull(check.getPracticeVersionId()),
+                    check.getItemId(),
+                    check.getAboutAccountId(),
+                    check.getAboutRole());
+            target.close("digest", RuntimeProtocol.object(), check.getId(), null, NOON);
             targets.saveAndFlush(target);
             return run;
         });

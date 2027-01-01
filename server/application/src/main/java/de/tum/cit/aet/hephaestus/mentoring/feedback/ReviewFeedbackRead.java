@@ -87,7 +87,7 @@ class ReviewFeedbackRead {
             case REVIEW_NOT_FINISHED -> Outcome.REVIEW_NOT_FINISHED;
             case NEWER_REVIEW -> Outcome.NEWER_REVIEW;
             case WORK_CHANGED -> Outcome.WORK_CHANGED;
-            case OBSERVATIONS_ONLY -> Outcome.OBSERVATIONS_ONLY;
+            case CHECKS_ONLY -> Outcome.CHECKS_ONLY;
             case MODEL_UNAVAILABLE -> Outcome.MODEL_UNAVAILABLE;
             case WORK_ONLY -> Outcome.WORK_ONLY;
             case PERSON_ONLY -> Outcome.PERSON_ONLY;

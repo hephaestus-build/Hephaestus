@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimeSharesDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
@@ -395,7 +395,7 @@ class McpListToolSizeTest {
                 1,
                 status,
                 status == ReviewPracticeStage.WITHHELD ? "A_REASON_CODE_THAT_IS_RATHER_LONG" : null,
-                new ReviewResultCountsDTO(1, 0, 0, 0));
+                new ReviewCheckCountsDTO(1, 0, 0, 0));
     }
 
     private static ReviewSummaryDTO summary(List<ReviewPracticeDTO> practices) {

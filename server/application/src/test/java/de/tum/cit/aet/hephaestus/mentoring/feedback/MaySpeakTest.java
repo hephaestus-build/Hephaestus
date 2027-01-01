@@ -44,7 +44,7 @@ class MaySpeakTest {
         PRACTICE_OFF(FeedbackStopReason.FEEDBACK_OFF, LateFact.PRACTICE_OFF),
         PRACTICE_ON_REQUEST(FeedbackStopReason.FEEDBACK_ON_REQUEST, LateFact.PRACTICE_ON_REQUEST),
         WORK_COPY_OFF(FeedbackStopReason.WORK_COPY_OFF, LateFact.WORK_COPY_OFF),
-        MARKED_INCORRECT(FeedbackStopReason.RESULT_MARKED_INCORRECT),
+        MARKED_INCORRECT(FeedbackStopReason.CHECK_MARKED_INCORRECT),
         WORK_UNREADABLE(FeedbackStopReason.CONSENT_WITHHELD),
         WORK_CHANGED(FeedbackStopReason.WORK_CHANGED),
         UNVERIFIABLE(FeedbackStopReason.UNCORROBORATED),

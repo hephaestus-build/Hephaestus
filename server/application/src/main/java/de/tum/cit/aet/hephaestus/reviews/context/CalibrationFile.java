@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -12,7 +12,7 @@ import lombok.Getter;
 
 @Entity
 @PersonOwned
-@RawObservationAccess
+@RawCheckAccess
 @Getter
 @Table(
         name = "calibration_file",

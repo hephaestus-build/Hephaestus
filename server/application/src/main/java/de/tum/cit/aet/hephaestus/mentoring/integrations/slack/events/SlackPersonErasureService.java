@@ -67,7 +67,7 @@ public class SlackPersonErasureService {
      * identity names the person again when the listener runs, because an absorption can move the results to another
      * account before then. Person erasure matches this publication on the account and on the identity.
      */
-    public record OptOutResultErasure(
+    public record OptOutCheckErasure(
             long workspaceId,
             @Nullable Long accountId,
             @ContentFree @Nullable PersonIdentity subjectIdentity) {}
@@ -121,7 +121,7 @@ public class SlackPersonErasureService {
                         workspaceId, accountId, copied(subject));
             } else {
                 later = true;
-                events.publishEvent(new OptOutResultErasure(workspaceId, accountId, subject));
+                events.publishEvent(new OptOutCheckErasure(workspaceId, accountId, subject));
             }
         }
         // The durable actions addressed to this Slack user, after every row that they serve.
@@ -152,7 +152,7 @@ public class SlackPersonErasureService {
      * identity.
      */
     @ApplicationModuleListener
-    public void onOptOutResultErasure(OptOutResultErasure event) {
+    public void onOptOutCheckErasure(OptOutCheckErasure event) {
         long workspaceId = event.workspaceId();
         contextFence.exclude(List.of(workspaceId));
         PersonIdentity subject = event.subjectIdentity();

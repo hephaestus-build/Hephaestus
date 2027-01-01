@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
@@ -264,7 +264,7 @@ class ToolDisconnectsTest {
                     return TAKEN;
                 });
         var since = Instant.parse("2026-01-01T00:00:00Z");
-        disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, Set.of(4L, 3L), since));
+        disconnects.forget(new ChecksErased(UUID.randomUUID(), 11, Set.of(4L, 3L), since));
         disconnects.forgetItems(11, Set.of(9L), since);
         disconnects.forget((ForgetLooks) events.getFirst());
         disconnects.forget(new ItemsErased(UUID.randomUUID(), 11, Set.of(6L), since, null));
@@ -292,7 +292,7 @@ class ToolDisconnectsTest {
                     return TAKEN;
                 });
         var items = LongStream.rangeClosed(1, 2_001).boxed().collect(Collectors.toSet());
-        disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, items, Instant.EPOCH));
+        disconnects.forget(new ChecksErased(UUID.randomUUID(), 11, items, Instant.EPOCH));
         assertThat(keys).hasSize(3);
         assertThat(told).hasSize(2_001).doesNotHaveDuplicates();
     }
@@ -311,7 +311,7 @@ class ToolDisconnectsTest {
             told.add(call.<JsonNode>getArgument(5).required("body"));
             return TAKEN;
         });
-        disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, Set.of(4L), since));
+        disconnects.forget(new ChecksErased(UUID.randomUUID(), 11, Set.of(4L), since));
         assertThat(told)
                 .singleElement()
                 .satisfies(body -> assertThat(body.has("items")).isFalse());

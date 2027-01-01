@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("integration")
 class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    ResultRetentionService retentionService;
+    CheckRetentionService retentionService;
 
     @Autowired
     PracticesPersonDataCatalog personData;
@@ -70,8 +70,8 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
         owner.update("UPDATE comment_placement SET thread_ref='PRRT_1' WHERE copy_id=?", original.getId());
         var previous = feedbackId;
         createReviewOn(itemId);
-        var result = negativeResult();
-        var edit = EarlierEdits.store(context, previous, reviewId, "Earlier edit", result, result);
+        var check = negativeCheck();
+        var edit = EarlierEdits.store(context, previous, reviewId, "Earlier edit", check, check);
         var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), edit).stream()
                 .filter(copy -> copy.getKind() == FeedbackCopyKind.LINE_NOTE)
                 .findFirst()
@@ -132,8 +132,8 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
         var originalFeedback = feedbackId;
         String url = Objects.requireNonNull(original.getExternalUrl());
         createReviewOn(itemId);
-        var result = negativeResult();
-        UUID edit = EarlierEdits.store(context, originalFeedback, reviewId, "Earlier edit", result, result);
+        var check = negativeCheck();
+        UUID edit = EarlierEdits.store(context, originalFeedback, reviewId, "Earlier edit", check, check);
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         """

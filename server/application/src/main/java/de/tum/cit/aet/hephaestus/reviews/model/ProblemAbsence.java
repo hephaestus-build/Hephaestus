@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -19,18 +19,18 @@ import org.springframework.modulith.NamedInterface;
 @Entity
 @Immutable
 @IdClass(ProblemAbsence.Key.class)
-@RawObservationAccess
+@RawCheckAccess
 @Table(name = "problem_absence", indexes = @Index(name = "idx_absence_problem", columnList = "workspace_id,problem_id"))
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @NamedInterface(name = "model", propagate = false)
 public class ProblemAbsence {
-    public record Key(UUID resultId, UUID problemId) implements Serializable {}
+    public record Key(UUID checkId, UUID problemId) implements Serializable {}
 
     @Id
-    @Column(name = "result_id", nullable = false, updatable = false)
-    private UUID resultId;
+    @Column(name = "check_id", nullable = false, updatable = false)
+    private UUID checkId;
 
     @Id
     @Column(name = "problem_id", nullable = false, updatable = false)

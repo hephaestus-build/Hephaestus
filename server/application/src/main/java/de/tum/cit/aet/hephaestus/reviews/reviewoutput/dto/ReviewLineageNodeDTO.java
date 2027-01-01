@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -21,7 +21,7 @@ public record ReviewLineageNodeDTO(
         ReviewRefDTO review,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewBoundResultDTO result,
+        ReviewBoundCheckDTO check,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ProblemSummaryDTO problem,

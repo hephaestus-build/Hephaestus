@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
 import java.util.Collection;
@@ -83,14 +83,14 @@ class KnownWork {
             long workspace, ReviewTarget target, ArrayNode into, Set<String> keys, Set<Long> accounts) {
         var tracked = problems.ofSubject(
                 workspace, target.getItemId(), target.getPracticeId(), new About(target.getPerson(), target.getRole()));
-        var results = tracked.stream()
+        var checks = tracked.stream()
                 .flatMap(problem -> ProblemStates.lastSeen(problem.history()).stream())
-                .map(ProblemStates.Placed::resultId)
+                .map(ProblemStates.Placed::checkId)
                 .collect(Collectors.toSet());
         var told = new HashSet<UUID>();
-        if (results.isEmpty()) return told;
-        var words = findings.findSeen(workspace, results);
-        var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspace, results);
+        if (checks.isEmpty()) return told;
+        var words = findings.findSeen(workspace, checks);
+        var quotes = evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(workspace, checks);
         for (var problem : tracked) {
             var id = problem.problem().getId();
             var first = ProblemStates.firstSeen(problem.history()).orElse(null);
@@ -98,7 +98,7 @@ class KnownWork {
             if (first == null || last == null || !name(first.revision()) || !name(last.revision())) continue;
             var said = words.stream()
                     .filter(finding -> finding.requireProblemId().equals(id)
-                            && finding.getResultId().equals(last.resultId()))
+                            && finding.getCheckId().equals(last.checkId()))
                     .findFirst()
                     .orElseThrow();
             var statement = said.getStatement();
@@ -113,10 +113,10 @@ class KnownWork {
                     .put("severity", said.getSeverity().name())
                     .put("firstSeen", first.revision())
                     .put("lastSeen", last.revision());
-            quotes(target.getItemId(), id, last.resultId(), quotes, node.putArray("quotes"));
+            quotes(target.getItemId(), id, last.checkId(), quotes, node.putArray("quotes"));
             // The statement rests on every quote of the problem, also on one that is not passed on.
             for (var quote : quotes) {
-                if (!last.resultId().equals(quote.getResultId()) || !id.equals(quote.getProblemId())) continue;
+                if (!last.checkId().equals(quote.getCheckId()) || !id.equals(quote.getProblemId())) continue;
                 if (quote.getWriterKeys() != null) keys.addAll(List.of(quote.getWriterKeys()));
                 if (quote.getWriterAccountIds() != null) accounts.addAll(List.of(quote.getWriterAccountIds()));
             }
@@ -130,12 +130,12 @@ class KnownWork {
      * run may read that work. A quote whose text ended has nothing to tell. The source of an old quote is not pinned
      * now, so it is named by its path, and an answer cannot cite it.
      */
-    private static void quotes(long item, UUID problem, UUID result, Collection<Evidence> all, ArrayNode into) {
+    private static void quotes(long item, UUID problem, UUID check, Collection<Evidence> all, ArrayNode into) {
         for (var quote : all) {
             var from = quote.getFrom();
             var to = quote.getTo();
             var text = quote.getQuote();
-            if (!result.equals(quote.getResultId())
+            if (!check.equals(quote.getCheckId())
                     || !problem.equals(quote.getProblemId())
                     || !Objects.equals(quote.getItemId(), item)
                     || text == null

@@ -40,7 +40,7 @@ import org.jspecify.annotations.Nullable;
             @CheckConstraint(
                     name = "ck_research_disclosure_counts",
                     constraint =
-                            "participant_count >= 0 AND result_count >= 0 AND problem_count >= 0 AND feedback_count >= 0 AND feedback_excluded_count >= 0"),
+                            "participant_count >= 0 AND check_count >= 0 AND problem_count >= 0 AND feedback_count >= 0 AND feedback_excluded_count >= 0"),
             @CheckConstraint(name = "ck_research_disclosure_use", constraint = "use_until > created_at"),
             @CheckConstraint(
                     name = "ck_research_disclosure_closure",
@@ -104,8 +104,8 @@ public class ResearchDisclosure {
     @Column(name = "participant_count", nullable = false, updatable = false)
     private int participantCount;
 
-    @Column(name = "result_count", nullable = false, updatable = false)
-    private int resultCount;
+    @Column(name = "check_count", nullable = false, updatable = false)
+    private int checkCount;
 
     @Column(name = "problem_count", nullable = false, updatable = false)
     private int problemCount;

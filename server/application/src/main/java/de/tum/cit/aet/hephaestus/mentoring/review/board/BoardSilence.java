@@ -6,7 +6,7 @@ public enum BoardSilence {
     NOTHING_TO_SAY,
     /** No practice of the results may show its feedback on the work unasked. */
     NOT_ENABLED,
-    /** Not one observation fits in what the model reads. */
+    /** Not one check fits in what the model reads. */
     TOO_LARGE,
     /** The workspace, or the person who asked, no longer permits it. */
     NOT_ADMITTED,

@@ -25,7 +25,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Feedback for one person rests only on results that its readers may read, and a board review has none. The rule is the
+ * Feedback for one person rests only on checks that its readers may read, and a board review has none. The rule is the
  * database's, so it holds for every writer.
  */
 class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
@@ -66,52 +66,52 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLetFeedbackForOnePersonRestOnResultsThatTheyMayRead() {
-        UUID feedback = feedback(reviewOf(result(ReviewAudience.PERSONAL)));
+        UUID feedback = feedback(reviewOf(check(ReviewAudience.PERSONAL)));
 
-        assertThatCode(() -> basis(feedback, result(ReviewAudience.PERSONAL))).doesNotThrowAnyException();
+        assertThatCode(() -> basis(feedback, check(ReviewAudience.PERSONAL))).doesNotThrowAnyException();
     }
 
     @Test
     void shouldRefuseFeedbackForOnePersonAboutABoardReview() {
-        UUID review = reviewOf(result(ReviewAudience.BOARD));
+        UUID review = reviewOf(check(ReviewAudience.BOARD));
 
         assertCheckViolation(catchThrowable(() -> feedback(review)));
     }
 
     @Test
-    void shouldRefuseFeedbackForOnePersonOnABoardResult() {
-        UUID feedback = feedback(reviewOf(result(ReviewAudience.PERSONAL)));
+    void shouldRefuseFeedbackForOnePersonOnABoardCheck() {
+        UUID feedback = feedback(reviewOf(check(ReviewAudience.PERSONAL)));
 
-        assertRefused(feedback, result(ReviewAudience.BOARD));
+        assertRefused(feedback, check(ReviewAudience.BOARD));
     }
 
     @Test
-    void shouldRefuseMovingABasisOntoABoardResult() {
-        UUID feedback = feedback(reviewOf(result(ReviewAudience.PERSONAL)));
-        UUID moved = result(ReviewAudience.PERSONAL);
+    void shouldRefuseMovingABasisOntoABoardCheck() {
+        UUID feedback = feedback(reviewOf(check(ReviewAudience.PERSONAL)));
+        UUID moved = check(ReviewAudience.PERSONAL);
         basis(feedback, moved);
-        UUID ofBoard = result(ReviewAudience.BOARD);
+        UUID ofBoard = check(ReviewAudience.BOARD);
 
         assertCheckViolation(catchThrowable(() -> jdbc.update(
-                "UPDATE text_source SET result_id = ? WHERE feedback_id = ? AND result_id = ?",
+                "UPDATE text_source SET check_id = ? WHERE feedback_id = ? AND check_id = ?",
                 ofBoard,
                 feedback,
                 moved)));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM text_source WHERE feedback_id = ? AND result_id = ?",
+                        "SELECT count(*) FROM text_source WHERE feedback_id = ? AND check_id = ?",
                         Long.class,
                         feedback,
                         moved))
                 .isOne();
     }
 
-    private void assertRefused(UUID feedback, UUID observation) {
-        assertCheckViolation(catchThrowable(() -> basis(feedback, observation)));
+    private void assertRefused(UUID feedback, UUID check) {
+        assertCheckViolation(catchThrowable(() -> basis(feedback, check)));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM text_source WHERE feedback_id = ? AND result_id = ?",
+                        "SELECT count(*) FROM text_source WHERE feedback_id = ? AND check_id = ?",
                         Long.class,
                         feedback,
-                        observation))
+                        check))
                 .isZero();
     }
 
@@ -121,9 +121,9 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
                         SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
     }
 
-    /** A result about the person, from a review with this audience. */
-    private UUID result(ReviewAudience audience) {
-        return boards.result(
+    /** A check about the person, from a review with this audience. */
+    private UUID check(ReviewAudience audience) {
+        return boards.check(
                 scenario,
                 audience,
                 audience == ReviewAudience.BOARD ? "SUBMITTED_VERSION" : "ITEM_REVISION",
@@ -133,9 +133,9 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
                 AT);
     }
 
-    private UUID reviewOf(UUID result) {
+    private UUID reviewOf(UUID check) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
+                jdbc.queryForObject("SELECT review_id FROM review_check WHERE id = ?", UUID.class, check));
     }
 
     /** One piece of feedback from the review to the person. */
@@ -151,13 +151,13 @@ class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private void basis(UUID feedback, UUID result) {
+    private void basis(UUID feedback, UUID check) {
         jdbc.update(
-                "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                "INSERT INTO text_source(id, workspace_id, feedback_id, check_id, person_account_id, ordinal)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
                 Objects.requireNonNull(course.getId()),
                 feedback,
-                result,
+                check,
                 person);
     }
 }

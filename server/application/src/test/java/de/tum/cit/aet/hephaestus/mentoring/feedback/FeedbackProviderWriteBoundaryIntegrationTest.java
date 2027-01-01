@@ -20,22 +20,22 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
     @Autowired
     Removals removals;
 
-    private void assertUnlocked(WriteObservation observation) {
-        assertThat(observation.calls).isEqualTo(1);
-        assertThat(observation.identities).isPositive();
-        assertThat(observation.problems).isEmpty();
+    private void assertUnlocked(WriteCheck check) {
+        assertThat(check.calls).isEqualTo(1);
+        assertThat(check.identities).isPositive();
+        assertThat(check.problems).isEmpty();
     }
 
     /** The probe must see what it claims to: a fence that is held shows both locks. */
     @Test
     void shouldSeeTheRecipientLockedWhileAFenceHoldsIt() {
-        var observation = new WriteObservation();
+        var check = new WriteCheck();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             assertThat(removals.holdForAccount(developerId, Removals.AccountWrite.CONTENT))
                     .isTrue();
-            observation.observe();
+            check.observe();
         });
-        assertThat(observation.problems)
+        assertThat(check.problems)
                 .contains("a transaction is active", "the account row is locked", "an identity lock is held");
     }
 
@@ -44,9 +44,9 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
         withdraw();
-        var observation = observeNextWrite();
+        var check = observeNextWrite();
         newSender().send(workspace.getId(), feedbackId);
-        assertUnlocked(observation);
+        assertUnlocked(check);
         assertThat(provider.retracted).hasSize(1);
     }
 

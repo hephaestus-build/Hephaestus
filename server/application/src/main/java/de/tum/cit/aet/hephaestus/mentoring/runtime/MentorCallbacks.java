@@ -39,7 +39,7 @@ class MentorCallbacks implements SessionCallbacks {
     private final SessionProfile profiles;
     private final PinnedEvidence evidence;
     private final MentorSubjects subjects;
-    private final MentorResults results;
+    private final MentorChecks checks;
     private final ObjectProvider<SessionReplies> replies;
 
     @Override
@@ -74,7 +74,7 @@ class MentorCallbacks implements SessionCallbacks {
         return switch (op) {
             case "profile" -> profile(b, caller, body);
             case "resolve", "read" -> read(b, op, body);
-            case "checks" -> held(b, () -> results.read(b.workspace(), b.account(), body.path("request")));
+            case "checks" -> held(b, () -> checks.read(b.workspace(), b.account(), body.path("request")));
             case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
             case "reply" -> calls.held(caller, go -> reply(b, body));
             case "together" -> together(b, caller, body);

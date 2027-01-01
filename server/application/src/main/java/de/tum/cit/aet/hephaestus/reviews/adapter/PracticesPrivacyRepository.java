@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-interface PracticesPrivacyRepository extends Repository<Result, UUID> {
+interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     /** The function deletes only the captures of this workspace. */
     @Query(
             value = "SELECT public.erase_calibration_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))",
@@ -22,8 +22,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     long eraseWorkspaceCases(long workspaceId);
 
     /**
-     * Locks every review of the work, in the id order of every result deletion: a review of an item, one that lists an
-     * item, and one that a result about the person belongs to.
+     * Locks every review of the work, in the id order of every check deletion: a review of an item, one that lists an
+     * item, and one that a check about the person belongs to.
      */
     @Query(value = """
         SELECT v.id AS "id", v.status AS "status" FROM review v WHERE v.workspace_id=:ws AND v.id IN (
@@ -35,7 +35,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
                 OR EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=CAST(:person AS bigint)))
               AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
               AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
-             UNION SELECT r.review_id FROM result r
+             UNION SELECT r.review_id FROM review_check r
             WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.about_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
               AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT q.id FROM review q
@@ -63,36 +63,36 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     }
 
     @Query(
-            value = "SELECT r.id FROM result r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
+            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
                     + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
                     + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
-    List<UUID> resultIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
+    List<UUID> checkIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     /**
-     * Ends the text of each quote that the account wrote and that a result of this work still holds, also in a result
+     * Ends the text of each quote that the account wrote and that a check of this work still holds, also in a check
      * about somebody else. The row and its digest stay.
      */
     @Modifying
     @Query(value = """
         UPDATE evidence e SET quote=NULL
         WHERE e.workspace_id=:ws AND e.writer_account_ids @> ARRAY[:person] AND e.quote IS NOT NULL
-          AND EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=e.workspace_id AND r.id=e.result_id
+          AND EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=e.workspace_id AND r.id=e.check_id
             AND r.item_kind LIKE :kinds AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
         """, nativeQuery = true)
     int endQuotesBy(long ws, String kinds, boolean everySource, Long[] itemIds, long person);
 
-    /** The work whose results still hold a quote of these items, and when the first such result was recorded. */
+    /** The work whose checks still hold a quote of these items, and when the first such check was recorded. */
     @Query(value = """
         SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since
-        FROM evidence e JOIN result r ON r.workspace_id=e.workspace_id AND r.id=e.result_id
+        FROM evidence e JOIN review_check r ON r.workspace_id=e.workspace_id AND r.id=e.check_id
         WHERE e.workspace_id=:ws AND e.item_id=ANY(CAST(:itemIds AS bigint[])) AND e.quote IS NOT NULL
         GROUP BY r.item_id ORDER BY r.item_id
         """, nativeQuery = true)
     List<ErasedOfItem> quoting(long ws, Long[] itemIds);
 
     /**
-     * Ends the text of each quote of these items that a result of other work still holds. The row and its digest stay.
+     * Ends the text of each quote of these items that a check of other work still holds. The row and its digest stay.
      */
     @Modifying
     @Query(value = """
@@ -102,17 +102,17 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     int endQuotesOf(long ws, Long[] itemIds);
 
     @Modifying
-    @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
-    int deleteResults(long ws, UUID[] ids);
+    @Query(value = "DELETE FROM review_check WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
+    int deleteChecks(long ws, UUID[] ids);
 
     /**
-     * Forgets that a review judged a practice on an item once all of its results for them are in {@code ids}. The
+     * Forgets that a review judged a practice on an item once all of its checks for them are in {@code ids}. The
      * identities that this record copied go with it.
      */
     @Modifying
     @Query(value = """
         DELETE FROM review_item m WHERE m.workspace_id=:ws AND EXISTS(
-          SELECT 1 FROM result r WHERE r.workspace_id=m.workspace_id AND r.review_id=m.review_id
+          SELECT 1 FROM review_check r WHERE r.workspace_id=m.workspace_id AND r.review_id=m.review_id
             AND r.practice_id=m.practice_id AND r.item_id=m.item_id
           GROUP BY r.review_id HAVING bool_and(r.id=ANY(CAST(:ids AS uuid[]))))
         """, nativeQuery = true)
@@ -124,24 +124,24 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         Instant getSince();
     }
 
-    /** For each item of these results: when the first was recorded. */
+    /** For each item of these checks: when the first was recorded. */
     @Query(value = """
         SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since
-        FROM result r WHERE r.workspace_id=:ws AND r.id=ANY(CAST(:ids AS uuid[]))
+        FROM review_check r WHERE r.workspace_id=:ws AND r.id=ANY(CAST(:ids AS uuid[]))
         GROUP BY r.item_id ORDER BY r.item_id
         """, nativeQuery = true)
     List<ErasedOfItem> itemsOf(long ws, UUID[] ids);
 
-    /** Locks the problems that these results say something about, seen or not. */
+    /** Locks the problems that these checks say something about, seen or not. */
     @Query(value = """
         SELECT p.id FROM problem p WHERE p.workspace_id=:ws AND p.id IN(
           SELECT s.problem_id FROM\s""" + ProblemHistory.ROWS + """
-        s WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[])))
+        s WHERE s.workspace_id=:ws AND s.check_id=ANY(CAST(:ids AS uuid[])))
         ORDER BY p.id FOR UPDATE
         """, nativeQuery = true)
     List<UUID> lockSightedProblems(long ws, UUID[] ids);
 
-    /** A problem goes with the last result that says something about it. */
+    /** A problem goes with the last check that says something about it. */
     @Modifying
     @Query(value = """
         DELETE FROM problem p WHERE p.workspace_id=:ws AND p.id=ANY(CAST(:problems AS uuid[]))
@@ -150,23 +150,23 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     int deleteProblemsWithoutFinding(long ws, UUID[] problems);
 
-    /** Locks the workspace's reviews in id order, the order result retention takes them in. */
+    /** Locks the workspace's reviews in id order, the order check retention takes them in. */
     @Query(value = "SELECT id FROM review WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceReviews(long ws);
 
-    /** Locks the workspace's results in id order, the order every deletion of results takes them in. */
-    @Query(value = "SELECT id FROM result WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
-    List<UUID> lockWorkspaceResults(long ws);
+    /** Locks the workspace's checks in id order, the order every deletion of checks takes them in. */
+    @Query(value = "SELECT id FROM review_check WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
+    List<UUID> lockWorkspaceChecks(long ws);
 
     @Modifying
     @Query(value = "DELETE FROM review_item WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceMembers(long ws);
 
     @Modifying
-    @Query(value = "DELETE FROM result WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceResults(long ws);
+    @Query(value = "DELETE FROM review_check WHERE workspace_id=:ws", nativeQuery = true)
+    int deleteWorkspaceChecks(long ws);
 
-    /** A problem belongs to its item and to no result, so no deletion of a result takes it. */
+    /** A problem belongs to its item and to no check, so no deletion of a check takes it. */
     @Modifying
     @Query(value = "DELETE FROM problem WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceProblems(long ws);
@@ -186,18 +186,18 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @WorkspaceAgnostic("Locks attribution for two globally locked, verified accounts during absorption")
     @Query(
             value =
-                    "SELECT id FROM result WHERE about_account_id IN (:claimed,:unclaimed) ORDER BY id::text FOR UPDATE",
+                    "SELECT id FROM review_check WHERE about_account_id IN (:claimed,:unclaimed) ORDER BY id::text FOR UPDATE",
             nativeQuery = true)
-    List<UUID> lockAccountResults(long claimed, long unclaimed);
+    List<UUID> lockAccountChecks(long claimed, long unclaimed);
 
     /**
-     * Two results of the two accounts for one item, practice, role and workflow need no rule here, also when one
+     * Two checks of the two accounts for one item, practice, role and workflow need no rule here, also when one
      * review holds both: they stay, and one replaces the other as soon as both name the claimed account.
      */
-    @WorkspaceAgnostic("Moves immutable result attribution between two globally locked, verified accounts")
+    @WorkspaceAgnostic("Moves immutable check attribution between two globally locked, verified accounts")
     @Modifying
-    @Query(value = "UPDATE result SET about_account_id=:claimed WHERE about_account_id=:unclaimed", nativeQuery = true)
-    int reassignResults(long claimed, long unclaimed);
+    @Query(value = "UPDATE review_check SET about_account_id=:claimed WHERE about_account_id=:unclaimed", nativeQuery = true)
+    int reassignChecks(long claimed, long unclaimed);
 
     /**
      * Both accounts can hold a problem of one item, practice and role under one key. They were found as two problems
@@ -227,18 +227,18 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT public.reassign_review_people(:claimed,:unclaimed)", nativeQuery = true)
     int reassignMembers(long claimed, long unclaimed);
 
-    @WorkspaceAgnostic("Verifies that the absorbed global account no longer owns result attribution")
+    @WorkspaceAgnostic("Verifies that the absorbed global account no longer owns check attribution")
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM result WHERE about_account_id=:account)
+        SELECT EXISTS(SELECT 1 FROM review_check WHERE about_account_id=:account)
           OR EXISTS(SELECT 1 FROM problem WHERE about_account_id=:account)
           OR EXISTS(SELECT 1 FROM evidence WHERE writer_account_ids @> ARRAY[:account])
         """, nativeQuery = true)
-    boolean hasAccountResults(long account);
+    boolean hasAccountChecks(long account);
 
     @Query(value = """
-        SELECT id FROM result WHERE workspace_id=:ws AND review_id IN (:reviews) ORDER BY id
+        SELECT id FROM review_check WHERE workspace_id=:ws AND review_id IN (:reviews) ORDER BY id
         """, nativeQuery = true)
-    List<UUID> runtimeResults(long ws, List<UUID> reviews);
+    List<UUID> runtimeChecks(long ws, List<UUID> reviews);
 
     @Modifying
     @Query(value = """
@@ -255,7 +255,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     int deleteRuntimeEvents(long ws, List<UUID> reviews);
 
     @Query(value = """
-        SELECT id FROM result WHERE workspace_id=:ws AND review_id=:review AND evidence_copy_id=:copy ORDER BY id
+        SELECT id FROM review_check WHERE workspace_id=:ws AND review_id=:review AND evidence_copy_id=:copy ORDER BY id
         """, nativeQuery = true)
-    List<UUID> historicalResults(long ws, UUID review, UUID copy);
+    List<UUID> historicalChecks(long ws, UUID review, UUID copy);
 }

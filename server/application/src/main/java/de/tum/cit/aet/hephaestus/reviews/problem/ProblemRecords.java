@@ -53,12 +53,12 @@ public class ProblemRecords {
     }
 
     /** The severity of each result that saw a problem: that of the worst one. Nothing stores it. */
-    public Map<UUID, Severity> worstSeen(long workspaceId, Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return Map.of();
-        return findings.findSeen(workspaceId, resultIds).stream()
+    public Map<UUID, Severity> worstSeen(long workspaceId, Collection<UUID> checkIds) {
+        if (checkIds.isEmpty()) return Map.of();
+        return findings.findSeen(workspaceId, checkIds).stream()
                 .filter(finding -> finding.getSeverity() != null)
                 .collect(Collectors.toMap(
-                        Finding::getResultId,
+                        Finding::getCheckId,
                         Finding::getSeverity,
                         (left, right) -> left.rank() <= right.rank() ? left : right));
     }

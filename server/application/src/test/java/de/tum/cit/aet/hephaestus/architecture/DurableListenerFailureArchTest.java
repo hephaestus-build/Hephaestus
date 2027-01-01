@@ -99,7 +99,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
-                    "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutResultErasure)",
+                    "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutCheckErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutCheckErasure)",
                     new Escape(
                             Set.of(
                                     "accounts.privacy.spi.PersonDataCopyUnresolved",

@@ -160,9 +160,9 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
 
     @Query(value = """
         SELECT t.id,t.run_id,t.practice_id,t.practice_version_id,
-            coalesce(t.closure->>'kind',CASE WHEN r.id IS NOT NULL THEN 'result' ELSE 'open' END),
-            t.reason,t.result_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome')
-        FROM review_target t LEFT JOIN result r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.result_id
+            coalesce(t.closure->>'kind',CASE WHEN r.id IS NOT NULL THEN 'check' ELSE 'open' END),
+            t.reason,t.check_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome')
+        FROM review_target t LEFT JOIN review_check r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.check_id
         WHERE t.workspace_id=:workspaceId AND t.review_id=:review
           AND (cast(:person as bigint) IS NULL OR t.person_account_id=:person)
           AND (t.closed_at IS NULL OR t.closure IS NOT NULL OR r.id IS NOT NULL)
@@ -178,11 +178,11 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
             long practiceVersionId,
             String state,
             @Nullable String reason,
-            @Nullable UUID resultId,
+            @Nullable UUID checkId,
             @Nullable String verdict) {
         RunOutcomeDTO named(@Nullable String practiceName) {
             return new RunOutcomeDTO(
-                    target, run, practiceId, practiceVersionId, state, reason, resultId, verdict, practiceName);
+                    target, run, practiceId, practiceVersionId, state, reason, checkId, verdict, practiceName);
         }
     }
 
@@ -192,12 +192,12 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         """)
     List<RunEvent> events(long workspaceId, UUID run, long after, int size);
 
-    /** What a target closed with. The quotes of a result are its own rows, so only a target without one gives them here. */
-    record Closure(@Nullable UUID resultId, String content) {}
+    /** What a target closed with. The quotes of a check are its own rows, so only a target without one gives them here. */
+    record Closure(@Nullable UUID checkId, String content) {}
 
     @Query(value = """
-        SELECT t.result_id,cast(jsonb_build_object('coverage',t.closure->'coverage','missing',t.closure->'missing',
-          'evidence',CASE WHEN t.result_id IS NULL THEN coalesce(t.closure->'evidence',t.closure->'judgment'->'evidence') END) as text)
+        SELECT t.check_id,cast(jsonb_build_object('coverage',t.closure->'coverage','missing',t.closure->'missing',
+          'evidence',CASE WHEN t.check_id IS NULL THEN coalesce(t.closure->'evidence',t.closure->'judgment'->'evidence') END) as text)
         FROM review_target t WHERE t.workspace_id=:workspaceId AND t.run_id=:run AND t.id=:target AND t.closure IS NOT NULL
         """, nativeQuery = true)
     Optional<Closure> closure(long workspaceId, UUID run, UUID target);

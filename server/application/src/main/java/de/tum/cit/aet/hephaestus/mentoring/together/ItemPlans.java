@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The feedback plan of an item: its news, its results, its entries, and what a Mentor tells from it. Each step is one
+ * The feedback plan of an item: its news, its updates, its entries, and what a Mentor tells from it. Each step is one
  * transaction under the lock of the item's number ({@link PlanLock}). A caller that is already in a transaction joins
- * it, so results and their plan entries are written in one step. {@link ItemSends} has the sends to the work.
+ * it, so updates and their plan entries are written in one step. {@link ItemSends} has the sends to the work.
  *
  * <p>The session runtime holds the reference of each step: {@code runtime/src/together/protocol.ts}.
  */
@@ -37,13 +37,13 @@ public class ItemPlans {
     private final Clock clock;
 
     /**
-     * One result of a completed review. A problem that is not seen at this revision is repaired.
+     * One update of a completed review. A problem that is not seen at this revision is repaired.
      *
      * @param serious severity MAJOR or CRITICAL
      * @param where where the review saw it; null keeps what an earlier review said
      * @param names the names in the finding; null keeps what an earlier review said
      */
-    public record Result(
+    public record ProblemUpdate(
             UUID problem,
             List<String> people,
             boolean seen,
@@ -57,7 +57,7 @@ public class ItemPlans {
          * @param statement the words of the review; null when they are gone
          * @param quotes the places of its quotes from a file
          */
-        public static Result found(
+        public static ProblemUpdate found(
                 UUID problem,
                 String person,
                 boolean personal,
@@ -65,16 +65,16 @@ public class ItemPlans {
                 @Nullable String statement,
                 List<Where> quotes) {
             AboutText.Found found = AboutText.placeOf(statement == null ? "" : statement, quotes);
-            return new Result(problem, List.of(person), true, personal, serious, found.where(), found.names());
+            return new ProblemUpdate(problem, List.of(person), true, personal, serious, found.where(), found.names());
         }
 
         /** A problem that a review no longer saw. */
-        public static Result gone(UUID problem) {
-            return new Result(problem, List.of(), false, false, false, null, null);
+        public static ProblemUpdate gone(UUID problem) {
+            return new ProblemUpdate(problem, List.of(), false, false, false, null, null);
         }
     }
 
-    /** What another look at the same revision did to a result. */
+    /** What another look at the same revision did to a update. */
     public enum Look {
         CONFIRMED,
         CHANGED,
@@ -107,7 +107,7 @@ public class ItemPlans {
         return locks.lock(workspaceId, itemId).arrive(id, PlanLock.STARTED_REVIEW, List.of(), Stops.NEVER, null);
     }
 
-    /** A review ended. Its results are in the plan already, because each run gives them when it closes. */
+    /** A review ended. Its updates are in the plan already, because each run gives them when it closes. */
     @Transactional
     public long reviewEnded(long workspaceId, long itemId, String id) {
         return locks.lock(workspaceId, itemId).arrive(id, PlanLock.ENDED_REVIEW, List.of(), Stops.NEVER, null);
@@ -137,11 +137,11 @@ public class ItemPlans {
     }
 
     /**
-     * The results of a review. A new problem gets a planned entry for each person and place. A known problem keeps
+     * The updates of a review. A new problem gets a planned entry for each person and place. A known problem keeps
      * its entries: what was said is not said again.
      */
     @Transactional
-    public long reviewCompleted(long workspaceId, long itemId, String id, String revision, List<Result> results) {
+    public long reviewCompleted(long workspaceId, long itemId, String id, String revision, List<ProblemUpdate> updates) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         if (step.arrived(id) != null) {
             return step.n();
@@ -151,19 +151,19 @@ public class ItemPlans {
             step.head.revision(revision);
         }
         List<String> touches = new ArrayList<>();
-        for (Result result : results) {
-            PlanProblem known = step.problems.get(result.problem());
+        for (ProblemUpdate update : updates) {
+            PlanProblem known = step.problems.get(update.problem());
             if (known != null) {
-                known.located(result.where(), result.names());
+                known.located(update.where(), update.names());
             }
-            Problem.State state = result.seen() ? Problem.State.OPEN : Problem.State.REPAIRED;
+            Problem.State state = update.seen() ? Problem.State.OPEN : Problem.State.REPAIRED;
             if (known == null) {
-                if (result.seen()) {
+                if (update.seen()) {
                     PlanProblem problem = problemRows.save(new PlanProblem(
-                            workspaceId, itemId, result.problem(), revision, result.personal(), result.serious()));
-                    problem.located(result.where(), result.names());
-                    step.problems.put(result.problem(), problem);
-                    step.plan(problem, result.people());
+                            workspaceId, itemId, update.problem(), revision, update.personal(), update.serious()));
+                    problem.located(update.where(), update.names());
+                    step.problems.put(update.problem(), problem);
+                    step.plan(problem, update.people());
                 }
             } else if (known.getState() != state && known.getState() != Problem.State.WITHDRAWN) {
                 known.changed(state, revision);
@@ -175,21 +175,21 @@ public class ItemPlans {
                 id, PlanLock.COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
     }
 
-    /** Another look confirmed, changed or withdrew a result. Confirmed is known and stops nothing. */
+    /** Another look confirmed, changed or withdrew a update. Confirmed is known and stops nothing. */
     @Transactional
-    public long resultChanged(long workspaceId, long itemId, String id, UUID problemId, Look look) {
+    public long checkChanged(long workspaceId, long itemId, String id, UUID problemId, Look look) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         PlanProblem problem = step.problems.get(problemId);
         if (step.arrived(id) != null || problem == null || problem.getState() == Problem.State.WITHDRAWN) {
             return step.n();
         }
         if (look == Look.CONFIRMED) {
-            return step.arrive(id, "result confirmed", List.of(), Stops.NEVER, null);
+            return step.arrive(id, "update confirmed", List.of(), Stops.NEVER, null);
         }
         problem.changed(look == Look.WITHDRAWN ? Problem.State.WITHDRAWN : problem.getState());
         long n = step.arrive(
                 id,
-                "result " + look.name().toLowerCase(Locale.ROOT),
+                "update " + look.name().toLowerCase(Locale.ROOT),
                 List.of(Touch.problem(problemId)),
                 Stops.ALWAYS,
                 null);

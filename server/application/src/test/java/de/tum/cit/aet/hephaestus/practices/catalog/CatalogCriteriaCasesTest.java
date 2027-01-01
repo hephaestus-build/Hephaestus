@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -48,15 +48,15 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
                                 .isNotEmpty();
                         continue;
                     }
-                    assertThat(ResultOutcome.values())
-                            .extracting(ResultOutcome::name)
+                    assertThat(CheckOutcome.values())
+                            .extracting(CheckOutcome::name)
                             .contains(expected.getValue().asString());
                 }
                 // Severity is asserted only where the case names one, and only an expected NOT_MET carries one.
                 for (var severity : scenario.path("expectedSeverity").properties()) {
                     assertThat(scenario.path("expected").path(severity.getKey()).asString())
                             .as("%s expects a severity only for NOT_MET", scenario.path("id"))
-                            .isEqualTo(ResultOutcome.NOT_MET.name());
+                            .isEqualTo(CheckOutcome.NOT_MET.name());
                     assertThat(Severity.values())
                             .extracting(Severity::name)
                             .contains(severity.getValue().asString());

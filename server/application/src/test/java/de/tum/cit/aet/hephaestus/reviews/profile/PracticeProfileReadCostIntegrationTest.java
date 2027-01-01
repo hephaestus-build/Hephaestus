@@ -27,20 +27,20 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -88,7 +88,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The reads behind the Practice profile page cost a fixed number of statements, however many results and how
+ * The reads behind the Practice profile page cost a fixed number of statements, however many checks and how
  * much Practice page feedback the developer's work has. Every row passes custody and source checks, so the whole
  * authorization path runs with explicit provider fingerprints for the synthetic work.
  */
@@ -124,7 +124,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     PracticeProfileReviewService reviewList;
 
     @Autowired
-    ResultQueryService resultList;
+    CheckQueryService checkList;
 
     @Autowired
     FeedbackRepository feedback;
@@ -160,10 +160,10 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     List<Scenario> works;
 
-    Map<Long, Result> newestOnWork = new HashMap<>();
+    Map<Long, ReviewCheck> newestOnWork = new HashMap<>();
 
     @Nullable
-    Result newestProblem;
+    ReviewCheck newestProblem;
 
     int seeded;
 
@@ -210,7 +210,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                     scenario, Instant.now(), scenario.account().getId(), "trial-" + state, ReviewOrigin.TRIAL);
             jdbc.update("""
                 UPDATE review SET status=?, completed_at=CASE WHEN ?='QUEUED' THEN NULL ELSE now() END,
-                    stop_reason=CASE WHEN ?='PARTIAL' THEN 'RESULT_WITHHELD' END
+                    stop_reason=CASE WHEN ?='PARTIAL' THEN 'CHECK_WITHHELD' END
                 WHERE workspace_id=? AND id=?
                 """, state, state, state, workspace, trial.review().getId());
         }
@@ -221,7 +221,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(after.changes()).isEqualTo(page.changes());
         assertThat(after.reviewedItems()).isEqualTo(page.reviewedItems());
         assertThat(after.activeReview()).isEqualTo(page.activeReview());
-        assertThat(after.finishedWithoutObservations()).isEqualTo(page.finishedWithoutObservations());
+        assertThat(after.finishedWithoutChecks()).isEqualTo(page.finishedWithoutChecks());
     }
 
     @Test
@@ -239,9 +239,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Reading whether a result's sources are current reads the work behind it from the mirror. A standing quotes at
-     * most five problems and three strengths of a practice, so it reads the work behind those, not behind every result
-     * of its look-back. Each piece of work here holds one result, so a read of every result would ask about all 24.
+     * Reading whether a check's sources are current reads the work behind it from the mirror. A standing quotes at
+     * most five problems and three strengths of a practice, so it reads the work behind those, not behind every check
+     * of its look-back. Each piece of work here holds one check, so a read of every check would ask about all 24.
      */
     @Test
     void shouldReadTheWorkBehindOnlyTheResultsAStandingCouldQuote() {
@@ -249,18 +249,18 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         seed(works.size());
 
         var asked = workReads();
-        // A standing quotes at most eight results of the one practice.
+        // A standing quotes at most eight checks of the one practice.
         assertThat(asked.get("standings")).isPositive().isLessThanOrEqualTo(8);
         assertThat(asked.get("group standings")).isPositive().isLessThanOrEqualTo(8);
         // The overview reads two such snapshots. It also asks whether later work resolved each piece of feedback,
-        // which needs current proof of every later result of its practice, once for each edge of the window.
+        // which needs current proof of every later check of its practice, once for each edge of the window.
         assertThat(asked.get("overview")).isPositive().isLessThanOrEqualTo(2L * works.size() + 2 * 8);
     }
 
     /**
-     * The review list narrows and pages the developer's whole history, but shows whether a result's sources are current
-     * only for the reviews on the page. Each piece of work here holds one result of its own review, so a read of every
-     * result would ask about all 24.
+     * The review list narrows and pages the developer's whole history, but shows whether a check's sources are current
+     * only for the reviews on the page. Each piece of work here holds one check of its own review, so a read of every
+     * check would ask about all 24.
      */
     @Test
     void shouldReadTheWorkBehindOnlyTheReviewsOnTheListPage() {
@@ -272,7 +272,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Practices declare different sources, and a reader answers each source on its own. A standing that quotes the
-     * results of three practices on each piece of work therefore reads each piece once, for all their sources, rather
+     * checks of three practices on each piece of work therefore reads each piece once, for all their sources, rather
      * than once for each practice's set of them.
      */
     @Test
@@ -288,9 +288,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         for (int index = 0; index < sources.size(); index++) {
             var practice = practiceReading("reads-sources-" + index, sources.get(index));
             for (var work : works)
-                withCustody(data.resultWithDeclaredSources(
+                withCustody(data.checkWithDeclaredSources(
                         new Scenario(scenario.workspace(), scenario.account(), practice, work.item()),
-                        ResultOutcome.MET,
+                        CheckOutcome.MET,
                         at.plusSeconds(index)));
         }
 
@@ -335,8 +335,8 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A replaced result is out of date whatever its work holds now, so reading whether it is current reads no work
-     * for it. Oldest first, the list's page holds only results that a later review of their work replaced.
+     * A replaced check is out of date whatever its work holds now, so reading whether it is current reads no work
+     * for it. Oldest first, the list's page holds only checks that a later review of their work replaced.
      */
     @Test
     void shouldReadNoWorkForTheReplacedResultsOnTheReviewListPage() {
@@ -352,16 +352,16 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
         assertThat(page.getContent())
                 .hasSize(5)
-                .allSatisfy(review -> assertThat(review.results())
-                        .allSatisfy(result -> assertThat(result.currentness()).isEqualTo(Currentness.STALE)));
+                .allSatisfy(review -> assertThat(review.checks())
+                        .allSatisfy(check -> assertThat(check.currentness()).isEqualTo(Currentness.STALE)));
         assertThat(fingerprintReads()).isZero();
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
     }
 
     /**
      * The Practice page asks whether later work closed each card. Only work that the change itself occasioned can
-     * close one, never a review the developer asked for, so the page reads the work behind none of those. Every result
-     * here comes from a requested review on its own piece of work, so a read of each later result would ask about
+     * close one, never a review the developer asked for, so the page reads the work behind none of those. Every check
+     * here comes from a requested review on its own piece of work, so a read of each later check would ask about
      * nearly all 24.
      */
     @Test
@@ -377,7 +377,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
     }
 
-    /** The page reads the practices of its cards at once, so 50 results cost it no more statements than one. */
+    /** The page reads the practices of its cards at once, so 50 checks cost it no more statements than one. */
     @Test
     void shouldReadFiftyPracticePageCardsAtTheStatementCountOfOne() {
         problemOnNewWork();
@@ -405,7 +405,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 practice, DefinitionTestFixtures.withCriteria(definition, "A first other criterion."), null);
         var second = practiceVersions.append(
                 practice, DefinitionTestFixtures.withCriteria(definition, "A second other criterion."), null);
-        var twoResults = UUID.randomUUID();
+        var twoChecks = UUID.randomUUID();
         var onTheProposed = UUID.randomUUID();
         var onTheFirst = UUID.randomUUID();
         var onTheSecond = UUID.randomUUID();
@@ -414,7 +414,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
         assertThat(pageBasis.practiceChangedAt(Map.of(
                         card, List.of(checkedWith(asked)),
-                        twoResults, List.of(checkedWith(first), checkedWith(asked)),
+                        twoChecks, List.of(checkedWith(first), checkedWith(asked)),
                         onTheProposed, List.of(checkedWith(proposed)),
                         onTheFirst, List.of(checkedWith(first)),
                         onTheSecond, List.of(checkedWith(second)),
@@ -422,14 +422,14 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         partlyWithoutVersion, List.of(checkedWith(null), checkedWith(asked)))))
                 .containsOnly(
                         Map.entry(card, usedAt(first)),
-                        Map.entry(twoResults, usedAt(first)),
+                        Map.entry(twoChecks, usedAt(first)),
                         Map.entry(onTheProposed, usedAt(first)),
                         Map.entry(onTheFirst, usedAt(second)),
                         Map.entry(partlyWithoutVersion, usedAt(first)));
     }
 
     @Test
-    void shouldShowThePresentTitleAndGuidanceOfAPracticeThatChangedAfterTheResult() {
+    void shouldShowThePresentTitleAndGuidanceOfAPracticeThatChangedAfterTheCheck() {
         problemOnNewWork();
         var original = DefinitionTestFixtures.definition();
         practiceVersions.append(
@@ -473,7 +473,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             """, ws, scenario.item().getId(), scenario.item().getId(), ws);
         owner.execute("ANALYZE review");
 
-        var read = reads.measure(() -> attempts.withoutObservations(ws, reader, since));
+        var read = reads.measure(() -> attempts.withoutChecks(ws, reader, since));
 
         assertThat(read.value()).isEmpty();
         assertThat(plans.indexScans(read.sql())).anySatisfy(scan -> {
@@ -483,16 +483,16 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheDevelopersResultHistoryOnceForTheOverview() {
+    void shouldReadTheDevelopersCheckHistoryOnceForTheOverview() {
         seed(2 * works.size());
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         var measured = reads.measure(() -> overview.getOverview(context));
 
         assertThat(measured.value().latestReview()).isNotNull();
-        // The page, its changes and both standing snapshots filter one history; the newest result is its own read.
-        // The history is the one result read bounded by the look-back; the first-opportunity read spans all results.
+        // The page, its changes and both standing snapshots filter one history; the newest check is its own read.
+        // The history is the one check read bounded by the look-back; the first-opportunity read spans all checks.
         assertThat(measured.sql())
-                .filteredOn(sql -> sql.contains(" FROM result r ") && sql.contains("r.recorded_at>=?"))
+                .filteredOn(sql -> sql.contains(" FROM review_check r ") && sql.contains("r.recorded_at>=?"))
                 .hasSize(1);
     }
 
@@ -515,14 +515,14 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A card's clean work names the observations that the resolution selected, so the page reads no row per piece
+     * A card's clean work names the checks that the resolution selected, so the page reads no row per piece
      * of clean work: one piece and three cost the same.
      */
     @Test
     void shouldReadACardsCleanWorkAtAFixedStatementCount() {
         var start = Instant.now().minus(1, ChronoUnit.HOURS);
         var card = cardAbout(start);
-        List<Result> clean = new ArrayList<>(List.of(cleanWork(start.plusSeconds(60))));
+        List<ReviewCheck> clean = new ArrayList<>(List.of(cleanWork(start.plusSeconds(60))));
         long one = cleanWorkCost(card, clean);
         clean.add(cleanWork(start.plusSeconds(120)));
         clean.add(cleanWork(start.plusSeconds(180)));
@@ -544,38 +544,38 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object("
+                    "INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r) || jsonb_build_object("
                             + "'id',CAST(? AS text),'about_account_id',NULL,'about_role',NULL,'recorded_at',r.recorded_at+interval '1"
-                            + " minute'))).* FROM result r WHERE r.id=?",
+                            + " minute'))).* FROM review_check r WHERE r.id=?",
                     later.toString(),
                     counted.getId());
         });
 
         assertThat(cleanWorkOf(card)).singleElement().satisfies(work -> {
-            assertThat(work.resultId()).isEqualTo(counted.getId());
+            assertThat(work.checkId()).isEqualTo(counted.getId());
             assertThat(work.reviewId()).isEqualTo(counted.getReviewId());
         });
     }
 
     /** A delivered card about a problem recorded at {@code at}, whose later work can close it. */
     private UUID cardAbout(Instant at) {
-        var problem = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var problem = data.check(scenario, CheckOutcome.NOT_MET, at);
         withCustody(problem);
         return practicePageFeedback(problem, true);
     }
 
     /** A clean review of new work at {@code at}, occasioned by the work itself, as only such a review closes a card. */
-    private Result cleanWork(Instant at) {
-        var result = data.result(onNewWork(), ResultOutcome.MET, at);
+    private ReviewCheck cleanWork(Instant at) {
+        var check = data.check(onNewWork(), CheckOutcome.MET, at);
         jdbc.update(
                 "UPDATE review SET origin='EVENT',requested_by_id=NULL WHERE workspace_id=? AND id=?",
-                result.getWorkspaceId(),
-                result.getReviewId());
-        withCustody(result);
-        return result;
+                check.getWorkspaceId(),
+                check.getReviewId());
+        withCustody(check);
+        return check;
     }
 
-    private long cleanWorkCost(UUID card, List<Result> clean) {
+    private long cleanWorkCost(UUID card, List<ReviewCheck> clean) {
         return writingCost(
                 () -> practicePageFeedback.getOwnPracticePageFeedback(
                         scenario.workspace().getId()),
@@ -585,9 +585,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         .isInstanceOfSatisfying(
                                 PracticePageFeedbackDTO.class,
                                 each -> assertThat(each.cleanWork())
-                                        .extracting(PracticePageCleanWorkDTO::resultId)
+                                        .extracting(PracticePageCleanWorkDTO::checkId)
                                         .containsExactlyElementsOf(clean.stream()
-                                                .map(Result::getId)
+                                                .map(ReviewCheck::getId)
                                                 .toList())));
     }
 
@@ -656,11 +656,11 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                                 PageRequest.of(0, 10)),
                         read -> assertThat(read.getContent()).isNotEmpty()));
         costs.put(
-                "results",
+                "checks",
                 cost(
-                        () -> resultList.listOwnResults(
+                        () -> checkList.listOwnChecks(
                                 scenario.workspace().getId(),
-                                new ResultFeedQuery(null, null, null, null, null, null, false, ResultSort.NEWEST),
+                                new CheckFeedQuery(null, null, null, null, null, null, false, CheckSort.NEWEST),
                                 PageRequest.of(0, 10)),
                         read -> assertThat(read.getContent()).isNotEmpty()));
         // Pieces no one has read yet go through the egress gate on every read.
@@ -728,28 +728,28 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * {@code count} more results, recorded a minute apart across the works with complete custody. Each replaces the
-     * work's previous result, as a new review of the work does.
+     * {@code count} more checks, recorded a minute apart across the works with complete custody. Each replaces the
+     * work's previous check, as a new review of the work does.
      */
     private void seed(int count) {
         var start = Instant.now().minus(1, ChronoUnit.HOURS);
         for (int index = 0; index < count; index++) {
             var at = start.plusSeconds(60L * seeded);
             var work = works.get(seeded % works.size());
-            var result = data.result(work, seeded % 3 == 0 ? ResultOutcome.NOT_MET : ResultOutcome.MET, at);
-            newestOnWork.put(work.item().getId(), result);
-            if (result.getOutcome() == ResultOutcome.NOT_MET) {
-                practicePageFeedback(result, true);
-                newestProblem = result;
+            var check = data.check(work, seeded % 3 == 0 ? CheckOutcome.NOT_MET : CheckOutcome.MET, at);
+            newestOnWork.put(work.item().getId(), check);
+            if (check.getOutcome() == CheckOutcome.NOT_MET) {
+                practicePageFeedback(check, true);
+                newestProblem = check;
             }
             seeded++;
-            withCustody(result);
+            withCustody(check);
         }
     }
 
-    /** A result of the scenario's practice, checked with {@code version}; null as in history from before versions. */
-    private ResultFacts checkedWith(@Nullable PracticeVersion version) {
-        return Result.builder()
+    /** A check of the scenario's practice, checked with {@code version}; null as in history from before versions. */
+    private CheckFacts checkedWith(@Nullable PracticeVersion version) {
+        return ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(UUID.randomUUID())
@@ -759,7 +759,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .itemKind(scenario.item().getKind().value())
                 .aboutAccountId(scenario.account().getId())
                 .aboutRole("AUTHOR")
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .evidenceVersion((short) 1)
                 .recordedAt(Instant.now())
                 .build()
@@ -777,10 +777,10 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     /** A problem on work of its own, with delivered Practice page feedback about it. */
     private void problemOnNewWork() {
-        var result =
-                data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
-        practicePageFeedback(result, true);
-        withCustody(result);
+        var check =
+                data.check(onNewWork(), CheckOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
+        practicePageFeedback(check, true);
+        withCustody(check);
     }
 
     private long practicePageCost(int cards) {
@@ -790,15 +790,15 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 read -> assertThat(read).hasSize(cards));
     }
 
-    private void withCustody(Result result) {
+    private void withCustody(ReviewCheck check) {
         // Only capture writes custody receipts; the guard that refuses other writers stays on.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM review_check WHERE id=?)",
                     completeCustody(),
-                    result.getWorkspaceId(),
-                    result.getId());
+                    check.getWorkspaceId(),
+                    check.getId());
         });
     }
 
@@ -828,7 +828,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 scenario.account().getId()));
     }
 
-    private UUID practicePageFeedback(Result bound, boolean delivered) {
+    private UUID practicePageFeedback(ReviewCheck bound, boolean delivered) {
         var id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
@@ -844,7 +844,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(bound.getRecordedAt()),
                 delivered ? Timestamp.from(bound.getRecordedAt()) : null);
         jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 FeedbackIds.basis(id, bound.getId(), null),
                 bound.getWorkspaceId(),

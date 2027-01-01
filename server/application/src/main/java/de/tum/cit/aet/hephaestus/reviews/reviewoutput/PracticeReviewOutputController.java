@@ -7,18 +7,18 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CreateResultMarkRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.RemoveResultMarkRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CreateCheckMarkRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.RemoveCheckMarkRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CheckMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewCheckDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -55,29 +55,29 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiredArgsConstructor
 @Validated
 public class PracticeReviewOutputController {
-    private final ReviewResultQueryService query;
-    private final ReviewResultDetails details;
-    private final ResultMarkService marks;
-    private final ResultPresentation presentation;
+    private final ReviewCheckQueryService query;
+    private final ReviewCheckDetails details;
+    private final CheckMarkService marks;
+    private final CheckPresentation presentation;
     private final ReviewLineageService lineage;
 
     @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/results")
-    @Operation(operationId = "listReviewResults", summary = "List review results")
-    @ApiResponse(responseCode = "200", description = "A page of results")
+    @GetMapping("/checks")
+    @Operation(operationId = "listReviewChecks", summary = "List review checks")
+    @ApiResponse(responseCode = "200", description = "A page of checks")
     @PracticeSelectionLimitResponse
-    public OffsetPageDTO<ReviewResultDTO> list(
+    public OffsetPageDTO<ReviewCheckDTO> list(
             WorkspaceContext ws,
-            @Valid @ParameterObject ReviewResultFilterParams filter,
-            @RequestParam(defaultValue = "NEWEST") ResultSort sort,
+            @Valid @ParameterObject ReviewCheckFilterParams filter,
+            @RequestParam(defaultValue = "NEWEST") CheckSort sort,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
         return OffsetPageDTO.from(query.list(ws.id(), filter.toFilter(), sort, PageRequest.of(page, size)));
     }
 
     @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/results/{resultId}")
-    @ApiResponse(responseCode = "200", description = "The result")
+    @GetMapping("/checks/{checkId}")
+    @ApiResponse(responseCode = "200", description = "The check")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -85,10 +85,10 @@ public class PracticeReviewOutputController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "getReviewResult", summary = "Get a review result")
-    public ReviewResultDetailDTO result(WorkspaceContext ws, @PathVariable UUID resultId) {
-        return details.result(
-                ws.id(), resultId, SecurityUtils.getCurrentAccountId().orElseThrow());
+    @Operation(operationId = "getReviewCheck", summary = "Get a review check")
+    public ReviewCheckDetailDTO check(WorkspaceContext ws, @PathVariable UUID checkId) {
+        return details.check(
+                ws.id(), checkId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @RateLimited(RateLimit.WORK_READ)
@@ -96,7 +96,7 @@ public class PracticeReviewOutputController {
     @Operation(
             operationId = "listReviewProblems",
             summary = "List review problems",
-            description = "Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.")
+            description = "Problems are ordered by when their check was recorded, newest first unless sort is OLDEST.")
     @ApiResponse(responseCode = "200", description = "A page of problems")
     @PracticeSelectionLimitResponse
     public OffsetPageDTO<ReviewProblemDTO> problems(
@@ -105,7 +105,7 @@ public class PracticeReviewOutputController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
         return OffsetPageDTO.from(query.listProblems(
-                ws.id(), filter.toResultFilter(), filter.toProblemFilter(), PageRequest.of(page, size)));
+                ws.id(), filter.toCheckFilter(), filter.toProblemFilter(), PageRequest.of(page, size)));
     }
 
     @RateLimited(RateLimit.WORK_READ)
@@ -124,8 +124,8 @@ public class PracticeReviewOutputController {
                 ws.id(), problemId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @GetMapping("/results/{resultId}/marks")
-    @ApiResponse(responseCode = "200", description = "The result's marks")
+    @GetMapping("/checks/{checkId}/marks")
+    @ApiResponse(responseCode = "200", description = "The check's marks")
     @ApiResponse(
             responseCode = "410",
             description = "Evidence no longer available",
@@ -133,42 +133,42 @@ public class PracticeReviewOutputController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "listResultMarks", summary = "List the marks on a result")
-    public List<ResultMarkDTO> marks(WorkspaceContext ws, @PathVariable UUID resultId) {
-        return query.marks(ws.id(), resultId).stream()
+    @Operation(operationId = "listCheckMarks", summary = "List the marks on a check")
+    public List<CheckMarkDTO> marks(WorkspaceContext ws, @PathVariable UUID checkId) {
+        return query.marks(ws.id(), checkId).stream()
                 .map(m -> presentation.mark(ws.id(), m))
                 .toList();
     }
 
-    @PostMapping("/results/{resultId}/marks")
-    @AuditExempt(reason = "The result mark records the actor and reason")
-    @Operation(operationId = "createResultMark", summary = "Mark a result")
+    @PostMapping("/checks/{checkId}/marks")
+    @AuditExempt(reason = "The check mark records the actor and reason")
+    @Operation(operationId = "createCheckMark", summary = "Mark a check")
     @ApiResponse(responseCode = "201", description = "Created")
-    public ResponseEntity<ResultMarkDTO> createMark(
-            WorkspaceContext ws, @PathVariable UUID resultId, @Valid @RequestBody CreateResultMarkRequestDTO request) {
+    public ResponseEntity<CheckMarkDTO> createMark(
+            WorkspaceContext ws, @PathVariable UUID checkId, @Valid @RequestBody CreateCheckMarkRequestDTO request) {
         var m = marks.createAsStaff(
                 ws.id(),
-                resultId,
+                checkId,
                 request.kind(),
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 request.reason());
         return ResponseEntity.status(201).body(presentation.mark(ws.id(), m));
     }
 
-    @RecentSignInExempt(reason = "removes a mark and keeps its record; marking the result again reverses the effect")
-    @DeleteMapping("/results/{resultId}/marks/{markId}")
-    @AuditExempt(reason = "The result mark records removal, actor and reason")
-    @Operation(operationId = "removeResultMark", summary = "Remove a result mark")
-    public ResultMarkDTO removeMark(
+    @RecentSignInExempt(reason = "removes a mark and keeps its record; marking the check again reverses the effect")
+    @DeleteMapping("/checks/{checkId}/marks/{markId}")
+    @AuditExempt(reason = "The check mark records removal, actor and reason")
+    @Operation(operationId = "removeCheckMark", summary = "Remove a check mark")
+    public CheckMarkDTO removeMark(
             WorkspaceContext ws,
-            @PathVariable UUID resultId,
+            @PathVariable UUID checkId,
             @PathVariable UUID markId,
-            @Valid @RequestBody RemoveResultMarkRequestDTO request) {
+            @Valid @RequestBody RemoveCheckMarkRequestDTO request) {
         return presentation.mark(
                 ws.id(),
                 marks.remove(
                         ws.id(),
-                        resultId,
+                        checkId,
                         markId,
                         SecurityUtils.getCurrentAccountId().orElseThrow(),
                         request.reason()));
@@ -184,7 +184,7 @@ public class PracticeReviewOutputController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "getReviewLineage", summary = "Trace an item, review, result, problem or feedback")
+    @Operation(operationId = "getReviewLineage", summary = "Trace an item, review, check, problem or feedback")
     public ReviewLineageDTO lineage(WorkspaceContext ws, @Valid @ParameterObject ReviewLineageFilterParams filter) {
         return lineage.graph(
                 ws.id(), filter, SecurityUtils.getCurrentAccountId().orElseThrow());

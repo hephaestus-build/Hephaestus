@@ -117,28 +117,28 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
                jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') named
             WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
               AND named.value ->> 'kind' = c.kind AND (named.value ->> 'position')::int = c.position)
-         SELECT (based.value ->> 'resultId')::uuid AS result_id, (based.value ->> 'problemId')::uuid AS problem_id
+         SELECT (based.value ->> 'checkId')::uuid AS check_id, (based.value ->> 'problemId')::uuid AS problem_id
            FROM traced, jsonb_array_elements(traced.based_on) based
          UNION ALL
-         SELECT b.result_id, b.problem_id FROM text_source b
+         SELECT b.check_id, b.problem_id FROM text_source b
           WHERE b.workspace_id = c.workspace_id AND b.feedback_id = c.feedback_id
             AND NOT EXISTS (SELECT 1 FROM traced))
         """;
 
-    /** The results that copy {@code c} rests on. */
-    String RESULTS_OF_COPY = "(SELECT support.result_id FROM " + SUPPORT_OF_COPY + " support)";
+    /** The checks that copy {@code c} rests on. */
+    String CHECKS_OF_COPY = "(SELECT support.check_id FROM " + SUPPORT_OF_COPY + " support)";
 
-    /** Whether copy {@code c} rests on a result marked incorrect. */
-    String RESTS_ON_INCORRECT_RESULT = " " + """
-        EXISTS (SELECT 1 FROM result_mark m
+    /** Whether copy {@code c} rests on a check marked incorrect. */
+    String RESTS_ON_INCORRECT_CHECK = " " + """
+        EXISTS (SELECT 1 FROM check_mark m
          WHERE m.workspace_id = c.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL
-           AND m.result_id IN\s""" + RESULTS_OF_COPY + ")";
+           AND m.check_id IN\s""" + CHECKS_OF_COPY + ")";
 
-    /** The copies of these pieces of feedback that rest on a result marked incorrect. */
+    /** The copies of these pieces of feedback that rest on a check marked incorrect. */
     @Query(
             value = "SELECT c.id FROM feedback_copy c"
                     + " WHERE c.workspace_id = :workspaceId AND c.feedback_id IN (:feedbackIds) AND"
-                    + RESTS_ON_INCORRECT_RESULT,
+                    + RESTS_ON_INCORRECT_CHECK,
             nativeQuery = true)
     Set<UUID> incorrectCopyIdsOf(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
@@ -154,7 +154,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
 
     /**
      * The copies on the work of {@code itemIds} that rest on a problem of the {@code asked} feedback. A card on the
-     * practice page also rests on results of earlier work, whose comments it does not reach.
+     * practice page also rests on checks of earlier work, whose comments it does not reach.
      */
     String COPIES_ABOUT_A_CARD = """
             FROM feedback asked JOIN feedback own ON own.workspace_id = asked.workspace_id AND own.item_id IN (:itemIds)
@@ -162,10 +162,10 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
            WHERE asked.workspace_id = :workspaceId AND asked.id IN (:feedbackIds) AND own.person_account_id = :developerId
              AND own.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
              AND own.id IN (SELECT shared.feedback_id FROM text_source shared
-               JOIN text_source card ON card.workspace_id = shared.workspace_id AND card.result_id = shared.result_id
+               JOIN text_source card ON card.workspace_id = shared.workspace_id AND card.check_id = shared.check_id
               WHERE card.workspace_id = :workspaceId AND card.feedback_id = asked.id)
              AND EXISTS (SELECT 1 FROM text_source card JOIN\s""" + SUPPORT_OF_COPY + """
-                support ON support.result_id = card.result_id
+                support ON support.check_id = card.check_id
                   AND (support.problem_id IS NULL OR card.problem_id IS NULL OR support.problem_id = card.problem_id)
               WHERE card.workspace_id = c.workspace_id AND card.feedback_id = asked.id)
         """;
@@ -189,7 +189,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     /**
      * The copies that a removal asked from this one feedback is about: each comment that rests on one of its problems,
      * and each other copy of the same comment, such as a later edit. Before an edit starts, the copy that it replaces
-     * names the comment. A restore observation alone does not link the cards.
+     * names the comment. A restore check alone does not link the cards.
      */
     String CARD_COMMENTS =
             """
@@ -251,7 +251,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     @Query(value = """
  UPDATE feedback_copy SET removal_asked_at=clock_timestamp(),
  stop_reason=(SELECT CASE
-   WHEN cp.state='PLANNED' OR (cp.state='WITHHELD' AND feedback_copy.stop_reason='RESULT_MARKED_INCORRECT') THEN 'REACTED_DISAGREE'
+   WHEN cp.state='PLANNED' OR (cp.state='WITHHELD' AND feedback_copy.stop_reason='CHECK_MARKED_INCORRECT') THEN 'REACTED_DISAGREE'
    WHEN cp.state IN ('POSTED','RETRACTED') THEN NULL ELSE feedback_copy.stop_reason END
    FROM public.comment_receipts(:workspaceId,ARRAY[feedback_copy.id]) cp)
  WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id IN (:copyIds)
@@ -292,7 +292,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     @Query(value = """
  UPDATE feedback_copy SET chat_state='PLANNED',stop_reason=NULL,chat_last_error=NULL
  WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND chat_state='WITHHELD'
- AND stop_reason='RESULT_MARKED_INCORRECT' AND chat_write_started_at IS NULL
+ AND stop_reason='CHECK_MARKED_INCORRECT' AND chat_write_started_at IS NULL
  """, nativeQuery = true)
     int restoreChat(long workspaceId, UUID feedbackId);
 

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -34,7 +34,7 @@ import org.springframework.test.context.TestPropertySource;
     AuditedRequestCheck.class,
     StubClientMetadataSource.class,
     ReviewIntegrationData.class,
-    StoredResults.class,
+    StoredChecks.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
     BoardStorageData.class,

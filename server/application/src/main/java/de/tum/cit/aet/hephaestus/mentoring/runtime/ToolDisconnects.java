@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
@@ -236,7 +236,7 @@ public class ToolDisconnects {
      * erasure is told, so a look that was open at the commit counts too.
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void forget(ResultsErased event) {
+    public void forget(ChecksErased event) {
         endLooks(event.workspaceId(), event.since(), copies.until(), event.items());
     }
 

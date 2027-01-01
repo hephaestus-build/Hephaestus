@@ -44,10 +44,10 @@ class RemovePracticeComparabilityMigrationTest {
             INSERT INTO person_data_request (id, state, created_at, expires_at, version,
                 selections_json, counts_json, completed_json)
             VALUES ('00000000-0000-0000-0000-000000978080', 'ERASING', now(), now() + interval '1 day', 0,
-                '{"growth_point":{"rows":[]},"result_mark":{"rows":[]}}',
-                '{"growth_point":1,"result_mark":2}',
+                '{"growth_point":{"rows":[]},"check_mark":{"rows":[]}}',
+                '{"growth_point":1,"check_mark":2}',
                 '{"growth_point":{"count":1,"completedAt":"2026-12-28T00:00:00Z"},
-                  "result_mark":{"count":0,"completedAt":"2026-12-28T00:00:00Z"}}');
+                  "check_mark":{"count":0,"completedAt":"2026-12-28T00:00:00Z"}}');
             """);
         var seed = new ClassPathResource("db/cutover-seeds/growth-point-erasure.seed.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
@@ -105,7 +105,7 @@ class RemovePracticeComparabilityMigrationTest {
             SELECT jsonb_build_array(state, selections_json::jsonb, counts_json::jsonb, completed_json::jsonb)::text
             FROM person_data_request WHERE id='00000000-0000-0000-0000-000000978080'
             """)).containsExactly("""
-            ["ERASING", {"result_mark": {"rows": []}}, {"result_mark": 2}, {"result_mark": {"count": 0, "completedAt": "2026-12-28T00:00:00Z"}}]
+            ["ERASING", {"check_mark": {"rows": []}}, {"check_mark": 2}, {"check_mark": {"count": 0, "completedAt": "2026-12-28T00:00:00Z"}}]
             """.strip());
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, "UPDATE practice_version SET number=9 WHERE id=978005"))

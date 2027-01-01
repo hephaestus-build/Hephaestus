@@ -15,8 +15,8 @@ public final class PracticeMetrics {
 
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String TRIAL_ENDED = "practice.trial.ended";
-    public static final String RESULT_RECORDED = "practice.result.recorded";
-    public static final String RESULT_MARKED = "practice.result.marked";
+    public static final String CHECK_RECORDED = "practice.result.recorded";
+    public static final String CHECK_MARKED = "practice.result.marked";
 
     /** Reads behind {@code GET /user/work} that failed inside an answer that succeeded, by what could not be read. */
     public static final String WORK_LOOKUP_FAILURES = "practice.work.lookup.failures";

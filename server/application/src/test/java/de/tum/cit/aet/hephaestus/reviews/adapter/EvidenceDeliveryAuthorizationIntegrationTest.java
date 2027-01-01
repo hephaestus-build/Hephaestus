@@ -7,17 +7,17 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
@@ -41,10 +41,10 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultAdmission admission;
+    CheckAdmission admission;
 
     @Autowired
-    ResultRepository results;
+    CheckRepository checks;
 
     @Autowired
     EvidenceDeliveryAuthorization authorization;
@@ -53,7 +53,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     CitedSourceAccess access;
 
     @Autowired
-    ResultEvidenceQuery evidence;
+    CheckEvidenceQuery evidence;
 
     /** The authorization over the shipped catalog, whose decisions refuse only this use. */
     private EvidenceDeliveryAuthorization refusing(SourceKind source, SourceUsePurpose purpose) {
@@ -64,14 +64,14 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @Transactional
-    void shouldAuthorizeStoredProblemProofWithOrWithoutResultCitations(boolean ownCitations) {
+    void shouldAuthorizeStoredProblemProofWithOrWithoutCheckCitations(boolean ownCitations) {
         var scenario = data.scenario();
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-        var result = admit(
+        var candidate = admissions.candidate(pending, CheckOutcome.NOT_MET);
+        var check = admit(
                 pending,
-                new ResultCandidate(
+                new CheckCandidate(
                         candidate.practiceId(),
                         candidate.practiceVersionId(),
                         candidate.itemId(),
@@ -80,12 +80,12 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         candidate.outcome(),
                         candidate.summary(),
                         candidate.explanation(),
-                        new ResultEvidence(
+                        new CheckEvidence(
                                 ownCitations ? candidate.evidence().citations() : List.of(), null, null, List.of()),
                         candidate.example(),
                         candidate.facts(),
                         candidate.problems()));
-        var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
+        var stored = checks.findByIdAndWorkspaceId(check.getId(), check.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), eq(List.of(stored.facts())), any()))
                 .thenReturn(Set.of(stored.getId()));
@@ -105,21 +105,21 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        var candidate = admissions.candidate(pending, CheckOutcome.NOT_MET);
         var source = new SourceKind("scm.pull-request.diff");
         // The candidate that the host seals when no Applies when condition matched the changed paths.
-        var result = admit(
+        var check = admit(
                 pending,
-                new ResultCandidate(
+                new CheckCandidate(
                         candidate.practiceId(),
                         candidate.practiceVersionId(),
                         candidate.itemId(),
                         candidate.revision(),
                         candidate.about(),
-                        ResultOutcome.DOES_NOT_APPLY,
+                        CheckOutcome.DOES_NOT_APPLY,
                         "This practice does not apply",
                         "No changed path is under docs/.",
-                        new ResultEvidence(
+                        new CheckEvidence(
                                 List.of(),
                                 null,
                                 new InapplicabilityWarrant(
@@ -131,7 +131,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         null,
                         WorkflowFacts.empty(),
                         List.of()));
-        var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
+        var stored = checks.findByIdAndWorkspaceId(check.getId(), check.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
                 .thenReturn(Set.of(stored.getId()));
@@ -152,8 +152,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        var result = admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
-        var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
+        var check = admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
+        var stored = checks.findByIdAndWorkspaceId(check.getId(), check.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
                 .thenReturn(Set.of(stored.getId()));
@@ -166,13 +166,13 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    private Result admit(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
+    private ReviewCheck admit(ReviewAdmissionData.Pending pending, CheckCandidate candidate) {
         return admission
                 .admit(
                         pending.review().getWorkspaceId(),
                         pending.review(),
-                        new ResultAdmission.Closed(candidate, null, null, null, null, null, CapturedTextProbe.NONE),
+                        new CheckAdmission.Closed(candidate, null, null, null, null, null, CapturedTextProbe.NONE),
                         Instant.now())
-                .result();
+                .check();
     }
 }

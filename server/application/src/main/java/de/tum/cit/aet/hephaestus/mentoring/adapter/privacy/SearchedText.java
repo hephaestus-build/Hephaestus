@@ -13,7 +13,7 @@ import java.util.List;
  * not named here is searched.
  */
 enum SearchedText {
-    RESULT(
+    CHECK(
             "workflow_key",
             "item_kind",
             "revision",

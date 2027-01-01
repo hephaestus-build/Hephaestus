@@ -103,10 +103,10 @@ class FeedbackWorkflowMigrationTest {
                 """))
                 .containsExactly("Unread card|READY|unread", "Comment waiting for its send|READY|unread");
         assertThat(PracticeMigrationFixture.column(database, """
-                SELECT concat_ws('|',p.external_ref,f.state,s.result_id,m.kind)
+                SELECT concat_ws('|',p.external_ref,f.state,s.check_id,m.kind)
                 FROM comment_placement p JOIN feedback f ON (f.id,f.workspace_id)=(p.owner_id,p.workspace_id)
                 JOIN text_source s ON (s.feedback_id,s.workspace_id)=(f.id,f.workspace_id)
-                JOIN result_mark m ON (m.result_id,m.workspace_id)=(s.result_id,s.workspace_id)
+                JOIN check_mark m ON (m.check_id,m.workspace_id)=(s.check_id,s.workspace_id)
                 WHERE p.copy_id='00000000-0000-0000-0000-000000978042'
                 """))
                 .containsExactly("provider:native|DELIVERED|00000000-0000-0000-0000-000000978021|INCORRECT");
@@ -129,7 +129,7 @@ class FeedbackWorkflowMigrationTest {
                 UNION ALL SELECT proname::text FROM pg_proc WHERE proname IN ('review_composition_times','review_composition_basis_sizes')
                 """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT concat_ws('|', prior.body, source.result_id,
+                SELECT concat_ws('|', prior.body, source.check_id,
                     public.conversation_receipt_words(f.workspace_id, f.id, c.conversation_entry_id, c.conversation_turn_id))
                 FROM feedback f JOIN feedback prior ON (prior.id,prior.workspace_id)=(f.replaces_id,f.workspace_id)
                 JOIN text_source source ON (source.feedback_id,source.workspace_id)=(f.id,f.workspace_id)
@@ -155,7 +155,7 @@ class FeedbackWorkflowMigrationTest {
                 DELETE FROM comment_placement WHERE workspace_id=978001 AND copy_id='00000000-0000-0000-0000-000000978042';
                 DELETE FROM feedback f WHERE f.workspace_id=978001 AND f.id='00000000-0000-0000-0000-000000978041'
                   AND EXISTS (SELECT FROM text_source b WHERE (b.feedback_id,b.workspace_id)=(f.id,f.workspace_id)
-                    AND b.result_id='00000000-0000-0000-0000-000000978021');
+                    AND b.check_id='00000000-0000-0000-0000-000000978021');
                 COMMIT;
                 """);
         assertThat(PracticeMigrationFixture.column(database, """

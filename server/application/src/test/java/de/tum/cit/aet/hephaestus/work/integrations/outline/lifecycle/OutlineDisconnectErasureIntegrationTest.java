@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -183,8 +183,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldEraseTheDocumentsAndTheirResultsAndKeepTheResultsOfOtherWork() {
         long failed = StoredEventHandling.leased(inbox, jdbc, workspaceId, "outline.subscription.documents~update");
         assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
-        Result onDocument = resultOn(document("handbook"));
-        Result onPullRequest = data.result(pullRequest, ResultOutcome.NOT_MET, Instant.now());
+        ReviewCheck onDocument = checkOn(document("handbook"));
+        ReviewCheck onPullRequest = data.check(pullRequest, CheckOutcome.NOT_MET, Instant.now());
 
         disconnect();
 
@@ -207,8 +207,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var second = connect("https://docs.example.org", "team-10");
         long atFirst = document(first, "handbook", "same-document");
         long atSecond = document(second, "handbook", "same-document");
-        Result ofFirst = resultOn(first, atFirst);
-        Result ofSecond = resultOn(second, atSecond);
+        ReviewCheck ofFirst = checkOn(first, atFirst);
+        ReviewCheck ofSecond = checkOn(second, atSecond);
         connection = endsTheSecond ? second : first;
         var kept = endsTheSecond ? first : second;
 
@@ -236,7 +236,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseOnlyTheRowsOfTheEndedConnectionAfterAnotherServerWasConnected() {
         long former = document(connection, "former", "same-document");
-        Result ofFormer = resultOn(connection, former);
+        ReviewCheck ofFormer = checkOn(connection, former);
         feedbackOn(ofFormer);
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().minusSeconds(60));
         connection = connections.saveAndFlush(connection);
@@ -246,7 +246,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var current = ConnectionFixtures.connect(connectionLifecycle, connections.saveAndFlush(fresh));
         collection(current);
         long kept = document(current, "current", "same-document");
-        Result ofCurrent = resultOn(current, kept);
+        ReviewCheck ofCurrent = checkOn(current, kept);
         UUID feedback = feedbackOn(ofCurrent);
         assertThat(documents.existsById(former)).isTrue();
 
@@ -264,10 +264,10 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(access.access(workspaceId, current.getId())).isPresent();
     }
 
-    /** The result names the kind of its item, so it goes also when the document that it came from is gone. */
+    /** The check names the kind of its item, so it goes also when the document that it came from is gone. */
     @Test
     void shouldEraseAResultWhoseDocumentIsNoLongerMirrored() {
-        Result orphaned = resultOn(4711L);
+        ReviewCheck orphaned = checkOn(4711L);
 
         disconnect();
 
@@ -281,7 +281,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         collection.recordTeamAccess(collection.selection(), collections.databaseNow(), "read");
         collections.saveAndFlush(collection);
-        Result onDocument = resultOn(document("handbook"));
+        ReviewCheck onDocument = checkOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
         schemaOwner.execute("CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline.collection FOR EACH ROW"
@@ -411,36 +411,36 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         return documents.saveAndFlush(document).getId();
     }
 
-    private Result resultOn(long documentId) {
-        return resultOn(connection, documentId);
+    private ReviewCheck checkOn(long documentId) {
+        return checkOn(connection, documentId);
     }
 
-    private Result resultOn(Connection connection, long documentId) {
-        return data.result(
+    private ReviewCheck checkOn(Connection connection, long documentId) {
+        return data.check(
                 data.onOtherWork(pullRequest, new ItemKind("docs.document"), documentId, connection.getId()),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 Instant.now());
     }
 
-    private UUID feedbackOn(Result result) {
+    private UUID feedbackOn(ReviewCheck check) {
         var id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state,
                     body, created_at)
                 SELECT ?, r.workspace_id, r.review_id, r.item_id, i.kind, r.about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the owner of the runbook.', now()
-                FROM result r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id WHERE r.id = ?
-                """, id, result.getId());
+                FROM review_check r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id WHERE r.id = ?
+                """, id, check.getId());
         jdbc.update("""
-                INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
-                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM result WHERE id = ?
-                """, UUID.randomUUID(), id, result.getId());
+                INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
+                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM review_check WHERE id = ?
+                """, UUID.randomUUID(), id, check.getId());
         return id;
     }
 
-    private boolean exists(Result result) {
+    private boolean exists(ReviewCheck check) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM result WHERE id = ?)", Boolean.class, result.getId()));
+                "SELECT EXISTS (SELECT 1 FROM review_check WHERE id = ?)", Boolean.class, check.getId()));
     }
 
     private long rows(String table) {

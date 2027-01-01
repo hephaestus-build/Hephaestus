@@ -300,7 +300,7 @@ class Together implements TogetherCalls {
     }
 
     /**
-     * The words of each finding, as the person of the Mentor may read them now. The port gives only an observation
+     * The words of each finding, as the person of the Mentor may read them now. The port gives only a check
      * about this person whose sources a conversation may use. An entry without readable words is left out.
      */
     private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
@@ -310,8 +310,8 @@ class Together implements TogetherCalls {
                     .filter(one -> one.id().equals(key.problem()))
                     .findFirst()
                     .orElseThrow();
-            assessments.observationOfProblem(workspaceId, person, key.problem()).stream()
-                    .flatMap(observation -> observation.problems().stream())
+            assessments.checkOfProblem(workspaceId, person, key.problem()).stream()
+                    .flatMap(check -> check.problems().stream())
                     .filter(found -> found.problemId().equals(key.problem()))
                     .forEach(found -> {
                         ObjectNode one = evidence.addObject();

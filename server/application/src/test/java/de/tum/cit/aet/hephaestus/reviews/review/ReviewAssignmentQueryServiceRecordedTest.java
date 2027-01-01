@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
@@ -45,7 +45,7 @@ class ReviewAssignmentQueryServiceRecordedTest extends BaseUnitTest {
     private final JsonMapper json = new JsonMapper();
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
-    private final ResultSourceAuthorization sourceAccess = mock(ResultSourceAuthorization.class);
+    private final CheckSourceAuthorization sourceAccess = mock(CheckSourceAuthorization.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final ReviewAssignmentQueryService service = new ReviewAssignmentQueryService(
             reviews,

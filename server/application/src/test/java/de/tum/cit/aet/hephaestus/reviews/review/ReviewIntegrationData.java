@@ -9,16 +9,16 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
@@ -28,10 +28,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -86,8 +86,8 @@ public class ReviewIntegrationData {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository reviewItems;
-    private final StoredResults stored;
-    private final ResultMarkRepository marks;
+    private final StoredChecks stored;
+    private final CheckMarkRepository marks;
     private final JdbcClient jdbc;
     private final JdbcTemplate jdbcTemplate;
     private final JsonMapper json;
@@ -98,7 +98,7 @@ public class ReviewIntegrationData {
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
-    /** A personal request receipt before any observations exist. */
+    /** A personal request receipt before any checks exist. */
     @Transactional
     public Review requestedReview(Scenario target, ReviewStatus status, long requester) {
         var at = Instant.now();
@@ -119,7 +119,7 @@ public class ReviewIntegrationData {
                 .completedAt(status.isTerminal() ? at : null)
                 .stopReason(
                         switch (status) {
-                            case PARTIAL -> ReviewStopReason.RESULT_WITHHELD;
+                            case PARTIAL -> ReviewStopReason.CHECK_WITHHELD;
                             case FAILED -> ReviewStopReason.EXECUTION_FAILED;
                             case CANCELLED -> ReviewStopReason.CANCELLED_BY_ADMIN;
                             default -> null;
@@ -264,44 +264,44 @@ public class ReviewIntegrationData {
         return facts;
     }
 
-    /** {@code result} as its review admits it, without citations and problems. */
-    public static AdmittedResultSnapshot admitted(Result result) {
-        var candidate = new ResultCandidate(
-                result.getPracticeId(),
-                Objects.requireNonNull(result.getPracticeVersionId()),
-                result.getItemId(),
-                Objects.requireNonNull(result.getRevision()),
-                result.about(),
-                result.getOutcome(),
-                "Recorded result",
-                "The captured work supports this result.",
-                new ResultEvidence(List.of(), null, null, List.of()),
+    /** {@code check} as its review admits it, without citations and problems. */
+    public static AdmittedCheckSnapshot admitted(ReviewCheck check) {
+        var candidate = new CheckCandidate(
+                check.getPracticeId(),
+                Objects.requireNonNull(check.getPracticeVersionId()),
+                check.getItemId(),
+                Objects.requireNonNull(check.getRevision()),
+                check.about(),
+                check.getOutcome(),
+                "Recorded check",
+                "The captured work supports this check.",
+                new CheckEvidence(List.of(), null, null, List.of()),
                 null,
                 WorkflowFacts.empty(),
                 List.of());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+        return new AdmittedCheckSnapshot(check.getId(), candidate, List.of());
     }
 
     @Transactional
-    public Result result(Scenario s, ResultOutcome outcome, Instant at) {
-        return result(s, outcome, at, at);
+    public ReviewCheck check(Scenario s, CheckOutcome outcome, Instant at) {
+        return check(s, outcome, at, at);
     }
 
     /** A staff-visible control that can still name a person, as an operational review can. */
     @Transactional
-    public Result operationalResult(Scenario s, ResultOutcome outcome, Instant at) {
-        return operationalResult(s, outcome, at, at);
+    public ReviewCheck operationalCheck(Scenario s, CheckOutcome outcome, Instant at) {
+        return operationalCheck(s, outcome, at, at);
     }
 
     @Transactional
-    public Result operationalResult(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt) {
-        return operationalResult(s, outcome, orderedAt, recordedAt, null);
+    public ReviewCheck operationalCheck(Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt) {
+        return operationalCheck(s, outcome, orderedAt, recordedAt, null);
     }
 
     @Transactional
-    public Result operationalResult(
-            Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, @Nullable UUID copyId) {
-        return result(
+    public ReviewCheck operationalCheck(
+            Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt, @Nullable UUID copyId) {
+        return check(
                 s,
                 outcome,
                 orderedAt,
@@ -318,57 +318,57 @@ public class ReviewIntegrationData {
     }
 
     @Transactional
-    public Result result(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt) {
-        return result(s, outcome, orderedAt, recordedAt, "version-" + UUID.randomUUID());
+    public ReviewCheck check(Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt) {
+        return check(s, outcome, orderedAt, recordedAt, "version-" + UUID.randomUUID());
     }
 
     @Transactional
-    public Result result(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
-        return result(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty());
+    public ReviewCheck check(Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
+        return check(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty());
     }
 
     @Transactional
-    public Result result(Scenario s, ResultOutcome outcome, Instant at, ReviewStatus status) {
-        return result(s, outcome, at, status, stopReason(status));
+    public ReviewCheck check(Scenario s, CheckOutcome outcome, Instant at, ReviewStatus status) {
+        return check(s, outcome, at, status, stopReason(status));
     }
 
     @Transactional
-    public Result result(
-            Scenario s, ResultOutcome outcome, Instant at, ReviewStatus status, @Nullable ReviewStopReason reason) {
-        return result(s, outcome, at, at, "version-" + UUID.randomUUID(), WorkflowFacts.empty(), status, reason);
+    public ReviewCheck check(
+            Scenario s, CheckOutcome outcome, Instant at, ReviewStatus status, @Nullable ReviewStopReason reason) {
+        return check(s, outcome, at, at, "version-" + UUID.randomUUID(), WorkflowFacts.empty(), status, reason);
     }
 
     @Transactional
-    public Result result(
+    public ReviewCheck check(
             Scenario s,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
             WorkflowFacts coverage) {
-        return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, ReviewStatus.COMPLETE, null);
+        return check(s, outcome, orderedAt, recordedAt, itemVersion, coverage, ReviewStatus.COMPLETE, null);
     }
 
     @Transactional
-    public Result result(
+    public ReviewCheck check(
             Scenario s,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
             ReviewStatus status) {
-        return result(
+        return check(
                 s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty(), status, stopReason(status));
     }
 
     /** A review whose capture carries just the fingerprints its own practice asked for. */
     @Transactional
-    public Result resultWithDeclaredSources(Scenario s, ResultOutcome outcome, Instant at) {
+    public ReviewCheck checkWithDeclaredSources(Scenario s, CheckOutcome outcome, Instant at) {
         var definition = json.treeToValue(s.practice().getCurrentVersion().getDefinition(), PracticeDefinition.class);
         var kinds = definition.reads().sources().stream()
                 .map(source -> source.source())
                 .collect(Collectors.toSet());
-        return result(
+        return check(
                 s,
                 outcome,
                 at,
@@ -384,16 +384,16 @@ public class ReviewIntegrationData {
                 null);
     }
 
-    private Result result(
+    private ReviewCheck check(
             Scenario s,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
             WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
-        return result(
+        return check(
                 s,
                 outcome,
                 orderedAt,
@@ -411,14 +411,14 @@ public class ReviewIntegrationData {
 
     /** A completed personal review with its capture receipt retained on the judged item. */
     @Transactional
-    public Result resultWithCustody(
+    public ReviewCheck checkWithCustody(
             Scenario s,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
             HistoryCustody custody) {
-        return result(
+        return check(
                 s,
                 outcome,
                 orderedAt,
@@ -436,14 +436,14 @@ public class ReviewIntegrationData {
 
     /** A completed operational review with its capture receipt retained on the judged item. */
     @Transactional
-    public Result operationalResultWithCustody(
+    public ReviewCheck operationalResultWithCustody(
             Scenario s,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
             HistoryCustody custody) {
-        return result(
+        return check(
                 s,
                 outcome,
                 orderedAt,
@@ -459,16 +459,16 @@ public class ReviewIntegrationData {
                 custody);
     }
 
-    /** A result that names no person, such as a scan's result for a file. */
+    /** A check that names no person, such as a scan's check for a file. */
     @Transactional
-    public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at) {
-        return resultWithoutPerson(s, outcome, at, null);
+    public ReviewCheck checkWithoutPerson(Scenario s, CheckOutcome outcome, Instant at) {
+        return checkWithoutPerson(s, outcome, at, null);
     }
 
-    /** A result that names no person, with its capture receipt retained on the judged item. */
+    /** A check that names no person, with its capture receipt retained on the judged item. */
     @Transactional
-    public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at, @Nullable HistoryCustody custody) {
-        return result(
+    public ReviewCheck checkWithoutPerson(Scenario s, CheckOutcome outcome, Instant at, @Nullable HistoryCustody custody) {
+        return check(
                 s,
                 outcome,
                 at,
@@ -484,9 +484,9 @@ public class ReviewIntegrationData {
                 custody);
     }
 
-    private Result result(
+    private ReviewCheck check(
             Scenario s,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
@@ -538,7 +538,7 @@ public class ReviewIntegrationData {
                 .detail(custody == null ? null : json.createObjectNode().set("custody", json.valueToTree(custody)))
                 .build());
         freeze(review, person, s.practice());
-        var result = stored.store(
+        var check = stored.store(
                 s.workspace().getId(),
                 review.getId(),
                 s.item().getKind().value(),
@@ -548,12 +548,12 @@ public class ReviewIntegrationData {
         member.judge();
         member.setAttemptedAt(recordedAt);
         reviewItems.saveAndFlush(member);
-        return result;
+        return check;
     }
 
     /** What a workflow concluded about the scenario's work, with one quote, and with one problem when it is Not met. */
-    public static ResultCandidate answer(
-            Scenario s, String revision, ResultOutcome outcome, About about, @Nullable WorkflowFacts facts) {
+    public static CheckCandidate answer(
+            Scenario s, String revision, CheckOutcome outcome, About about, @Nullable WorkflowFacts facts) {
         var quote = quote("changed();");
         var problem = new ProblemCandidate(
                 0,
@@ -564,26 +564,26 @@ public class ReviewIntegrationData {
                 List.of(quote),
                 new IntroducedBasis(0, "The change introduces this problem."),
                 "Adjust the changed branch.");
-        return new ResultCandidate(
+        return new CheckCandidate(
                 s.practice().getId(),
                 Objects.requireNonNull(s.practice().getCurrentVersion().getId()),
                 s.item().getId(),
                 revision,
                 about,
                 outcome,
-                "Recorded result",
-                "The captured change supports this result.",
-                new ResultEvidence(
+                "Recorded check",
+                "The captured change supports this check.",
+                new CheckEvidence(
                         List.of(quote),
                         null,
-                        outcome == ResultOutcome.DOES_NOT_APPLY
+                        outcome == CheckOutcome.DOES_NOT_APPLY
                                 ? new InapplicabilityWarrant(
                                         List.of(quote.sourceKind()),
                                         "This practice requires a matching change.",
                                         "The captured work has no matching change.",
                                         null)
                                 : null,
-                        outcome == ResultOutcome.COULD_NOT_DETERMINE
+                        outcome == CheckOutcome.COULD_NOT_DETERMINE
                                 ? List.of(new OpenQuestion(
                                         "Does the changed branch cover this case?",
                                         "A focused execution would settle it.",
@@ -591,7 +591,7 @@ public class ReviewIntegrationData {
                                 : List.of()),
                 null,
                 facts,
-                outcome == ResultOutcome.NOT_MET ? List.of(problem) : List.of());
+                outcome == CheckOutcome.NOT_MET ? List.of(problem) : List.of());
     }
 
     /** A verified quote of the scenario's change. */
@@ -610,13 +610,13 @@ public class ReviewIntegrationData {
                 null);
     }
 
-    /** A result about {@code person}, in the role that the practice is about. */
+    /** A check about {@code person}, in the role that the practice is about. */
     public About about(long person, Practice practice) {
         return About.account(person, Objects.requireNonNullElse(role(practice), AboutRole.AUTHOR.name()));
     }
 
     /**
-     * A review of the scenario's work that is queued or running and has recorded no result: selection froze
+     * A review of the scenario's work that is queued or running and has recorded no check: selection froze
      * {@code subject} on its listed item, and {@code requester} ordered it, or nobody when activity started it.
      */
     @Transactional
@@ -734,12 +734,12 @@ public class ReviewIntegrationData {
         return continuingReview(s, developer, 0, 2);
     }
 
-    /** The same, on the review that recorded {@code result}. */
+    /** The same, on the review that recorded {@code check}. */
     @Transactional
-    public void withheldAtCreation(Scenario s, Result result) {
+    public void withheldAtCreation(Scenario s, ReviewCheck check) {
         withheldAtCreation(
                 s,
-                reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
+                reviews.findByIdAndWorkspaceId(check.getReviewId(), check.getWorkspaceId())
                         .orElseThrow());
     }
 
@@ -788,8 +788,8 @@ public class ReviewIntegrationData {
         return new ReviewMethod(1, digest, slots, ReviewEngineBuild.CURRENT.digest());
     }
 
-    /** Lets the result see another problem than {@code problemId}, at the next position, with the same quotes. */
-    public static UUID seeAnotherProblem(JdbcTemplate jdbc, UUID resultId, UUID problemId) {
+    /** Lets the check see another problem than {@code problemId}, at the next position, with the same quotes. */
+    public static UUID seeAnotherProblem(JdbcTemplate jdbc, UUID checkId, UUID problemId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
             WITH other AS (
               INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
@@ -798,34 +798,34 @@ public class ReviewIntegrationData {
             seen AS (
               INSERT INTO finding SELECT (jsonb_populate_record(NULL::finding, to_jsonb(s)
                 || jsonb_build_object('id', gen_random_uuid(), 'problem_id', other.id::text, 'position', 1))).*
-              FROM finding s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
+              FROM finding s, other WHERE s.check_id = ? AND s.problem_id = ? RETURNING problem_id, check_id)
             INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
               || jsonb_build_object('id', gen_random_uuid()::text, 'problem_id', seen.problem_id::text, 'ordinal',
-                (SELECT max(ordinal) + 1 FROM evidence last WHERE last.result_id = e.result_id)))).*
-            FROM evidence e JOIN seen ON seen.result_id = e.result_id
+                (SELECT max(ordinal) + 1 FROM evidence last WHERE last.check_id = e.check_id)))).*
+            FROM evidence e JOIN seen ON seen.check_id = e.check_id
             WHERE e.problem_id = ? RETURNING problem_id
-            """, UUID.class, problemId, resultId, problemId, problemId));
+            """, UUID.class, problemId, checkId, problemId, problemId));
     }
 
     @Transactional
-    public ResultMark mark(Result result, ResultMarkKind kind, long account) {
-        return marks.saveAndFlush(ResultMark.builder()
+    public CheckMark mark(ReviewCheck check, CheckMarkKind kind, long account) {
+        return marks.saveAndFlush(CheckMark.builder()
                 .id(UUID.randomUUID())
-                .workspaceId(result.getWorkspaceId())
-                .resultId(result.getId())
+                .workspaceId(check.getWorkspaceId())
+                .checkId(check.getId())
                 .kind(kind)
                 .reason("Recorded review decision")
                 .createdById(account)
-                .createdAt(result.getRecordedAt())
+                .createdAt(check.getRecordedAt())
                 .build());
     }
 
-    /** Stores on the review item of the result whose words its review copied. */
+    /** Stores on the review item of the check whose words its review copied. */
     @Transactional
-    public void recordCustody(Result result, HistoryCustody custody) {
+    public void recordCustody(ReviewCheck check, HistoryCustody custody) {
         var member = reviewItems
                 .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        result.getWorkspaceId(), result.getReviewId(), result.getPracticeId(), result.getItemId())
+                        check.getWorkspaceId(), check.getReviewId(), check.getPracticeId(), check.getItemId())
                 .orElseThrow();
         var detail = json.createObjectNode();
         custodies.record(member, detail, custody);

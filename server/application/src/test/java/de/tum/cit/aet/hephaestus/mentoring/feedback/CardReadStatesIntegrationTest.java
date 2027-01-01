@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -91,19 +91,19 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     SqlStatementCounter statements;
 
     @MockitoSpyBean
-    ResultVisibilityPolicy resultVisibility;
+    CheckVisibilityPolicy checkVisibility;
 
     /**
-     * Evidence authorization has its own tests. A fixture result has no capture custody and its item no repository, so
-     * the real policy shows none of it. Here the page shows each result it reads, so a card on evidence is a full card.
+     * Evidence authorization has its own tests. A fixture check has no capture custody and its item no repository, so
+     * the real policy shows none of it. Here the page shows each check it reads, so a card on evidence is a full card.
      * Every other check of the policy stays real.
      */
     @BeforeEach
     void showTheEvidence() {
-        doAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
-                        .map(ResultFacts::id)
+        doAnswer(call -> call.<Collection<CheckFacts>>getArgument(1).stream()
+                        .map(CheckFacts::id)
                         .collect(Collectors.toSet()))
-                .when(resultVisibility)
+                .when(checkVisibility)
                 .permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class));
     }
 
@@ -171,13 +171,13 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldReadStagedWithItsWordsProblemsAndTheSendsDeadline() {
-        var result = negativeResult();
+        var check = negativeCheck();
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.READY, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
         copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.PLANNED);
-        bind(onWork, result);
+        bind(onWork, check);
         Instant deadline = AT.plus(Duration.ofHours(2));
         queueWithDeadline(onWork, deadline);
 
@@ -187,7 +187,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
         assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
         assertWords(card.path("words"));
-        assertStatedProblem(card.path("problems"), result.getId());
+        assertStatedProblem(card.path("problems"), check.getId());
     }
 
     /** The item of these fixtures has no repository, so nobody may open it. */
@@ -197,7 +197,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var onWork = onWork(reviewId, FeedbackState.READY, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
-        bind(onWork, negativeResult());
+        bind(onWork, negativeCheck());
         String quoted = "Close the reader.\n\n```java\nopen(path);\n```";
         jdbc.update("UPDATE feedback SET body=? WHERE id=?", quoted, onWork.getId());
         jdbc.update("UPDATE feedback_copy SET body=? WHERE feedback_id=? AND kind='LINE_NOTE'", quoted, onWork.getId());
@@ -215,12 +215,12 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** The same staged copy as above, on a card whose evidence the page does not show: the card shows no words. */
     @Test
     void shouldReadStagedWithoutWordsOrProblemsOnACopyOnlyCard() {
-        var result = negativeResult();
+        var check = negativeCheck();
         var page = copyOnlyPage(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.READY, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
-        bind(onWork, result);
+        bind(onWork, check);
         Instant deadline = AT.plus(Duration.ofHours(2));
         queueWithDeadline(onWork, deadline);
 
@@ -254,11 +254,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldOfferRemovalOfALocatedFailedEdit() {
-        var result = negativeResult();
+        var check = negativeCheck();
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.FAILED, null, null);
-        bind(page, result);
-        bind(onWork, result);
+        bind(page, check);
+        bind(onWork, check);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WRITE_STARTED);
         PostgreSQLTestContainer.ownerJdbc().update("""
                 UPDATE comment_placement SET state='FAILED', edited_ref='provider:earlier', readback='UNKNOWN'
@@ -298,16 +298,16 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldReadPostedWithItsCopiesAndProblems() {
-        var result = negativeResult();
+        var check = negativeCheck();
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
-        bind(onWork, result);
+        bind(onWork, check);
 
         var card = read(page);
 
         assertPosted(card, AT, summary);
-        assertStatedProblem(card.path("problems"), result.getId());
+        assertStatedProblem(card.path("problems"), check.getId());
     }
 
     /** The person asked for the removal, and the card says so while it waits and after it. */
@@ -465,7 +465,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .containsExactly(changed.getId().toString());
     }
 
-    /** An edit changes comments that are on the work, so an unknown result of a write never takes them off the card. */
+    /** An edit changes comments that are on the work, so an unknown check of a write never takes them off the card. */
     @ParameterizedTest
     @CsvSource({"POSTED", "WRITE_STARTED"})
     void shouldLinkAllCommentsAfterTheEditOfALaterReviewEndedUnconfirmed(FeedbackCopyState first) {
@@ -656,17 +656,17 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     /**
-     * A send retracts a summary whose result is marked incorrect. A line note of another result never posted, so the
+     * A send retracts a summary whose check is marked incorrect. A line note of another check never posted, so the
      * send restores nothing (G11).
      */
     @Test
-    void shouldReadNoneWhenOnlyACopyThatNeverPostedRestsOnACorrectResult() {
+    void shouldReadNoneWhenOnlyACopyThatNeverPostedRestsOnACorrectCheck() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED);
-        var incorrect = negativeResult();
-        var correct = negativeResult();
+        var incorrect = negativeCheck();
+        var correct = negativeCheck();
         trace(onWork, Map.of("SUMMARY:0", incorrect.getId(), "LINE_NOTE:1", correct.getId()));
         markIncorrect(incorrect.getId());
         sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
@@ -970,9 +970,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(file.path("body").asString()).isEqualTo("Cover this file.");
     }
 
-    private void assertStatedProblem(JsonNode problems, UUID resultId) {
+    private void assertStatedProblem(JsonNode problems, UUID checkId) {
         UUID problemId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT problem_id FROM finding WHERE result_id=?", UUID.class, resultId));
+                jdbc.queryForObject("SELECT problem_id FROM finding WHERE check_id=?", UUID.class, checkId));
         assertThat(problems.size()).isEqualTo(1);
         assertThat(fields(problems.get(0))).containsExactlyInAnyOrder("problemId", "label");
         assertThat(problems.get(0).path("problemId").asString()).isEqualTo(problemId.toString());
@@ -1056,12 +1056,12 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     /**
-     * A practice-page feedback with a result the page shows as its evidence, so its card is a full card: it shows the
+     * A practice-page feedback with a check the page shows as its evidence, so its card is a full card: it shows the
      * words and problems of its copy. A practice-page feedback names no item in production: its review does (§ 11 G9).
      */
     private Feedback page(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
         var page = copyOnlyPage(review, state, deliveredAt);
-        bind(page, negativeResult());
+        bind(page, negativeCheck());
         return page;
     }
 

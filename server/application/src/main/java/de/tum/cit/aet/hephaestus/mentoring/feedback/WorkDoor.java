@@ -171,7 +171,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                         List.of(
                                 packet,
                                 new Input("text", "The feedback", true),
-                                new Input("citations", "The ids of the observations, with commas between them", true)),
+                                new Input("citations", "The ids of the checks, with commas between them", true)),
                         List.of()),
                 new Offer(
                         NO_BOARD_FEEDBACK,
@@ -233,8 +233,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
             case NOT_WAITING -> "no feedback of this review is waited for";
             case CHANGED -> "the results of the board changed: read the packet again";
             case TEXT_INVALID -> "the text is empty, too long, or has a character that cannot be stored";
-            case NO_CITATION -> "the text cites no observation of the packet";
-            case UNKNOWN_CITATION -> "the text cites an observation that is not in the packet";
+            case NO_CITATION -> "the text cites no check of the packet";
+            case UNKNOWN_CITATION -> "the text cites a check that is not in the packet";
             case GRADE_WORD -> "the text grades the board or its work";
         };
     }

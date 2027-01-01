@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -154,7 +154,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null);
         long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
         String before = People.toolAccount(unclaimed);
-        review(new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null));
+        review(new ProblemUpdate(P1, List.of(before, People.person(maya)), true, false, false, null, null));
         assertThat(send("w1", new EntryKey(P1, toldAsUnclaimed ? before : People.person(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
         sends.attempt(ws, item, "w1");
@@ -451,12 +451,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return texts;
     }
 
-    private void review(Result... results) {
-        plans.reviewCompleted(ws, item, "review-1", "A", List.of(results));
+    private void review(ProblemUpdate... updates) {
+        plans.reviewCompleted(ws, item, "review-1", "A", List.of(updates));
     }
 
-    private static Result found(UUID problem, String person) {
-        return new Result(problem, List.of(person), true, false, false, null, null);
+    private static ProblemUpdate found(UUID problem, String person) {
+        return new ProblemUpdate(problem, List.of(person), true, false, false, null, null);
     }
 
     private Answer<Intent> send(String key, EntryKey... covers) {
@@ -503,7 +503,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
         String before = People.toolAccount(unclaimed);
         review(
-                new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null),
+                new ProblemUpdate(P1, List.of(before, People.person(maya)), true, false, false, null, null),
                 found(P2, People.person(jonas)));
         assertThat(sendNotes(
                         "w1",

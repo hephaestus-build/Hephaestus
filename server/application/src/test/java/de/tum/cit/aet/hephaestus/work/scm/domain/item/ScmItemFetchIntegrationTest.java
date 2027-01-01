@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -403,7 +403,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"true, false", "false, false", "true, true", "false, true"})
     void shouldCaptureTheOpenedDiscussionWholeOnlyWhenTheProviderReachedTheEnd(boolean success, boolean upgraded) {
         var item = pullRequestItem(fixture());
-        // Upgraded rows have read progress but no observation of unstored notes.
+        // Upgraded rows have read progress but no check of unstored notes.
         if (upgraded)
             assertThat(write(() -> pulls.recordDiscussions(Objects.requireNonNull(item.sourceId()), true, null, null)))
                     .isOne();
@@ -867,7 +867,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 null,
                 null);
 
-        var result = meetings.meet(
+        var check = meetings.meet(
                 Tx.stopping(
                         () -> issueSync.processFromSync(
                                 synced, ProcessingContext.forSync(item.workspaceId(), fixture.project())),
@@ -875,8 +875,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Tx.running(() -> discussionReader()
                         .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)));
 
-        assertThat(result.secondWaited()).as("the reader waits for the issue").isTrue();
-        assertThat(result.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+        assertThat(check.secondWaited()).as("the reader waits for the issue").isTrue();
+        assertThat(check.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         assertThat(notes.countByIssue_Id(issueId)).isOne();
         var stored = issues.findById(issueId).orElseThrow();
         assertThat(stored.getTitle()).isEqualTo("Document the change again");
@@ -1159,7 +1159,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         assertThat(recorded).isEmpty();
         assertThat(full).containsKey(LinkedWorkItemContentSource.KIND);
-        assertThat(ResultFreshness.compare(recorded, Objects.requireNonNull(full)))
+        assertThat(CheckFreshness.compare(recorded, Objects.requireNonNull(full)))
                 .isNotEqualTo(Currentness.STALE);
     }
 

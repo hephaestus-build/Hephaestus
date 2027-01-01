@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,13 +27,13 @@ import tools.jackson.databind.JsonNode;
 /** What one review found. A problem can recur in findings of later reviews. */
 @Entity
 @Immutable
-@RawObservationAccess
+@RawCheckAccess
 @Table(
         name = "finding",
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_finding_problem",
-                        columnNames = {"result_id", "workspace_id", "problem_id"}),
+                        columnNames = {"check_id", "workspace_id", "problem_id"}),
         indexes = @Index(name = "idx_finding_problem", columnList = "workspace_id,problem_id"))
 @Getter
 @Builder
@@ -42,15 +42,15 @@ import tools.jackson.databind.JsonNode;
 @NamedInterface(name = "model", propagate = false)
 public class Finding {
 
-    public record ForProblem(UUID resultId, UUID problemId) {}
+    public record ForProblem(UUID checkId, UUID problemId) {}
 
     @Id
     @Default
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id = UUID.randomUUID();
 
-    @Column(name = "result_id", nullable = false, updatable = false)
-    private UUID resultId;
+    @Column(name = "check_id", nullable = false, updatable = false)
+    private UUID checkId;
 
     @Column(name = "problem_id", updatable = false)
     private @Nullable UUID problemId;

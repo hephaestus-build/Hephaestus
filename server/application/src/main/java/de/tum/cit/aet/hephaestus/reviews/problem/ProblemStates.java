@@ -25,14 +25,14 @@ public final class ProblemStates {
      * @param order the order of the result's review and of the result in it
      */
     public record Placed(
-            UUID resultId,
+            UUID checkId,
             boolean seen,
             @Nullable String revision,
             @Nullable String workflowKey,
             ReviewOrder order) {
         static Placed of(FindingRepository.Placed row) {
             return new Placed(
-                    row.getResultId(),
+                    row.getCheckId(),
                     row.getSeen(),
                     row.getRevision(),
                     row.getWorkflowKey(),
@@ -41,7 +41,7 @@ public final class ProblemStates {
     }
 
     private static final Comparator<Placed> BY_ORDER = Comparator.comparing(Placed::order)
-            .thenComparing(placed -> placed.resultId().toString());
+            .thenComparing(placed -> placed.checkId().toString());
 
     /**
      * The newest finding of each workflow. A result of a release before the runs names no workflow. Its finding

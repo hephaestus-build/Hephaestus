@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
@@ -56,7 +56,7 @@ public interface TrialReviews {
             Instant createdAt) {}
 
     @NamedInterface(name = "review", propagate = false)
-    @RawObservationAccess
+    @RawCheckAccess
     record Trial(
             UUID id,
             ReviewOrigin origin,
@@ -83,7 +83,7 @@ public interface TrialReviews {
 
     /** @param captureDecision the facts that the trial's capture recorded for the practice */
     @NamedInterface(name = "review", propagate = false)
-    @RawObservationAccess
+    @RawCheckAccess
     record TrialPractice(
             long practiceId,
             @Nullable Long practiceVersionId,
@@ -99,7 +99,7 @@ public interface TrialReviews {
     }
 
     @NamedInterface(name = "review", propagate = false)
-    @RawObservationAccess
+    @RawCheckAccess
     record TrialItem(
             ReviewItemState state,
             @Nullable String reason,
