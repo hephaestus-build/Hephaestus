@@ -252,6 +252,25 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        // The webhook address selects the organization. The claimers select it before dispatch,
+        // which resolves the workspace from the stored event.
+        receiver = fixtureSql.asCaller(receiver);
+        consumer = fixtureSql.asCaller(consumer);
+        eventStore = fixtureSql.asCaller(eventStore);
+        dispatch = fixtureSql.asCaller(dispatch);
+        // Direct calls stand in for the admin request, a pass of the sweeper or a read of fixture rows.
+        workspaceRepository = fixtureSql.asCaller(workspaceRepository);
+        connectionRepository = fixtureSql.asCaller(connectionRepository);
+        connectionLifecycle = fixtureSql.asCaller(connectionLifecycle);
+        erasures = fixtureSql.asCaller(erasures);
+        sweeper = fixtureSql.asCaller(sweeper);
+        replays = fixtureSql.asCaller(replays);
+        teams = fixtureSql.asCaller(teams);
+        history = fixtureSql.asCaller(history);
+        checks = fixtureSql.asCaller(checks);
+        responses = fixtureSql.asCaller(responses);
+        messages = fixtureSql.asCaller(messages);
+
         IdentityProvider provider = identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviderRepository.save(
@@ -929,12 +948,16 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
-        botTokenRevocationService.onUninstall(
-                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null, null),
-                team,
-                eventType,
-                eventId,
-                EventSteps.untracked());
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspaceId)
+                        .run(() -> botTokenRevocationService.onUninstall(
+                                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null, null),
+                                team,
+                                eventType,
+                                eventId,
+                                EventSteps.untracked())));
     }
 
     private Connection stored() {
@@ -1002,8 +1025,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
-        ThreadCheck conversation = SlackThreadTestSupport.seedThreadCheck(
-                reviews, assignments, reviewItems, fixtureRows, item, stored, workspaceId, practice, memberId);
+        ThreadCheck conversation = fixtureSql
+                .first()
+                .bind()
+                .call(() -> SlackThreadTestSupport.seedThreadCheck(
+                        reviews, assignments, reviewItems, fixtureRows, item, stored, workspaceId, practice, memberId));
         assertThat(checks.findById(conversation.checkId())).isPresent();
         assertThat(responses.findById(conversation.responseId())).isPresent();
         return conversation;

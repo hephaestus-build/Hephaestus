@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.ObjectNode;
 
 class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
@@ -246,7 +247,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void personalCopiesKeepTheWorkspaceOfEachThread(@Autowired SourceItems sources) {
+    void personalCopiesKeepTheWorkspaceOfEachThread(
+            @Autowired SourceItems sources, @Autowired TransactionTemplate transactions) {
         long first = newWorkspace();
         long second = newWorkspace();
         seedChannel(first, "C1", "ACTIVE");
@@ -256,9 +258,12 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         long firstId = Objects.requireNonNull(threadRepository.threadId(one));
         long secondId = Objects.requireNonNull(threadRepository.threadId(two));
         var direct = new SourceItems.Match(first, one.itemId(), true);
-        assertThat(sources.find(List.of(), List.of(firstId), List.of())).containsExactly(direct);
-        assertThat(sources.find(List.of(), List.of(secondId, firstId), List.of()))
-                .containsExactlyInAnyOrder(direct, new SourceItems.Match(second, two.itemId(), true));
+        // Personal export and erasure collect the source IDs inside their organization transaction.
+        transactions.executeWithoutResult(status -> {
+            assertThat(sources.find(List.of(), List.of(firstId), List.of())).containsExactly(direct);
+            assertThat(sources.find(List.of(), List.of(secondId, firstId), List.of()))
+                    .containsExactlyInAnyOrder(direct, new SourceItems.Match(second, two.itemId(), true));
+        });
     }
 
     @Test
