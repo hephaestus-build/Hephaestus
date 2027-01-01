@@ -52,6 +52,7 @@ const example = {
 	objection: "The next paragraph explains how the limit protects the queue.",
 	correction: "The next paragraph explains the limit. I missed that.",
 	discussion: "comments",
+	context: "We measured this limit during the June trial.",
 } as const;
 const createdAt = new Date(Date.now() - 60_000).toISOString();
 const document = {
@@ -71,7 +72,20 @@ const document = {
 };
 let subscription: { id: string; name: string; url: string; events: readonly unknown[] } | undefined;
 let signingKey = "";
-const comments: Record<string, unknown>[] = [];
+const comments: Record<string, unknown>[] = [
+	{
+		id: randomUUID(),
+		documentId: document.id,
+		createdById: author.id,
+		createdAt,
+		updatedAt: createdAt,
+		reactions: [],
+		data: {
+			type: "doc",
+			content: [{ type: "paragraph", content: [{ type: "text", text: example.context }] }],
+		},
+	},
+];
 const edits: string[] = [];
 const missing = new Set<string>();
 const recorded = new Set<string>();
@@ -191,8 +205,8 @@ function outline(path: string, input: Record<string, unknown>) {
 				return { data: row, success: true };
 			}
 			case "/api/comments.update": {
-				const row = comments[0];
-				assert.ok(row !== undefined && row.id === input.id && row.createdById === writer.id);
+				const row = comments.find(({ id }) => id === input.id);
+				assert.ok(row?.createdById === writer.id);
 				row.data = input.data;
 				row.updatedAt = new Date().toISOString();
 				edits.push(JSON.stringify(row.data));
@@ -335,7 +349,7 @@ async function course() {
 	await configureCourse(owner, place, port, {
 		kind: "document",
 		event: "new_version",
-		sources: ["docs.document.core"],
+		sources: ["docs.document.core", "docs.document.comments"],
 		criteria: "Explain why the document recommends this fallback value.",
 	});
 	await askCourseQuestion(owner, place, example.question);
@@ -349,7 +363,7 @@ async function course() {
 	// Outline can also send the same update under a fresh delivery ID.
 	await notify("documents.update", document);
 	const reviewId = await firstReview(owner, place, connectionId, document.title);
-	const first = await eventually("a comment on the passage", async () => comments[0], {
+	const first = await eventually("a comment on the passage", async () => comments[1], {
 		seconds: 45,
 	});
 	assert.ok(JSON.stringify(first.data).includes(example.comment));
@@ -372,7 +386,7 @@ async function course() {
 	const changed = await eventually("the correction", async () => edits[0], { seconds: 75 });
 	assert.ok(changed.includes(example.correction));
 	await checkPrivateReviews(owner, place, reviewId);
-	assert.equal(comments.length, 2);
+	assert.equal(comments.length, 3);
 	const reconciliation = asRecord(
 		await owner.json("POST", `${endpoint}/sync/jobs`, { type: "RECONCILIATION" }),
 		"reconciliation",

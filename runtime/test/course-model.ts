@@ -130,6 +130,8 @@ export interface CourseExample {
 	comment: string;
 	correction: string;
 	discussion: "discussion" | "comments";
+	/** Words from a comment that the first Review must receive. */
+	context?: string;
 	frameImage?: string;
 }
 
@@ -219,6 +221,9 @@ export class CourseModel {
 	private judge(inputs: string[], pixels: string[]) {
 		const [first, second] = inputs;
 		assert.ok(first !== undefined);
+		if (this.stage === "review" && this.example.context !== undefined) {
+			assert.ok(first.includes(this.example.context));
+		}
 		if (this.stage === "review" && this.example.frameImage !== undefined) {
 			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
 			const item = reads[0]?.receipt.pin.work;
