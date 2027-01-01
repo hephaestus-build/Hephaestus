@@ -50,7 +50,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         if (!KIND.equals(kind)) throw new IllegalArgumentException();
         var lists =
                 new LinkedHashMap<SyncRun.ListKey, Requests.Read<SyncRun.FullPageRequest, SyncRun.Page<List<File>>>>();
-        selected(receiver).forEach((id, scope) -> lists.put(new SyncRun.ListKey(id.toString(), scope), FigmaApi.LIST));
+        rows.selected(receiver).forEach((id, scope) -> lists.put(new SyncRun.ListKey(id.toString(), scope), FigmaApi.LIST));
         var before = new LinkedHashMap<String, SyncRun.Stored>();
         rows.stored(receiver)
                 .forEach(row -> before.put(row.file().id(), new SyncRun.Stored(row.selection(), row.revision())));

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.figma.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;

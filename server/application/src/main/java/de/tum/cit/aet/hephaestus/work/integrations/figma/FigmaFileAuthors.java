@@ -49,12 +49,17 @@ class FigmaFileAuthors implements SourcePeople {
     @Transactional(readOnly = true)
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
         return Objects.requireNonNull(
-                identitiesForSources(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
+                authors(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<PersonIdentity>> identitiesForSources(
+            long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return authors(workspaceId, itemKind, sourceIds);
+    }
+
+    private Map<Long, List<PersonIdentity>> authors(
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (!FigmaSync.KIND.equals(itemKind)) throw new IllegalArgumentException("Expected a Figma file");
         Map<Long, List<PersonIdentity>> people = new HashMap<>();
