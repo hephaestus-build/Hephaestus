@@ -221,7 +221,12 @@ class ItemEvidenceTest {
         var result = tools.invoke(review, List.of(address), "open", input);
         assertThat(result.at("/content/0/placeName").asString()).isEqualTo("body by Robin on 1 January 1970");
         var proof = PartReceipt.answer(pin, query, result);
-        assertThat(proof.at("/pages/0/author").asString()).isEqualTo("17");
+        assertThat(proof.at("/pages/0").has("author")).isFalse();
+        assertThat(proof.at("/pages/0/byline/accountId").asString()).isEqualTo("17");
+        assertThat(proof.at("/pages/0/path").asString()).isEqualTo("first");
+        assertThat(proof.at("/pages/0/text").asString()).isEqualTo("Question");
+        assertThat(proof.at("/pages/0/plain").asString()).isEqualTo("Question");
+        assertThat(proof.required("receipt").toString()).doesNotContain("native");
         assertThat(proof.at("/pages/0/byline/subject").asString()).isEqualTo("native");
         assertThat(proof.at("/pages/0/byline/teamId").asString()).isEqualTo("team");
         assertThat(proof.at("/pages/0/byline/name").asString()).isEqualTo("Robin");

@@ -215,7 +215,7 @@ class OutlinePartsTest {
         var result = (Content) reads.open(target.address());
         assertThat(result.value().parts()).singleElement().satisfies(p -> {
             assertThat(p.place()).isEqualTo(COMMENT);
-            assertThat(p.content()).contains("Plan", "Why?");
+            assertThat(p.content()).contains("Plan", "Why?").doesNotContain("reader", "Anita");
             var byline = Objects.requireNonNull(p.byline());
             assertThat(byline.writer()).isEqualTo(PersonIdentity.of(11, "reader", "team"));
             assertThat(byline.name()).isEqualTo("Anita");
@@ -227,6 +227,11 @@ class OutlinePartsTest {
                 .containsExactlyInAnyOrder(
                         PersonIdentity.of(11, "writer", "team"), PersonIdentity.of(11, "reader", "team"));
         assertThat(reads.link(target)).contains(url);
+        var page = new Page(0, 5);
+        assertThat(reads.search(new Search(COMMENTS, "reader", page)).items()).isEmpty();
+        assertThat(reads.search(new Search(COMMENTS, "Why?", page)).items())
+                .extracting(Address::member)
+                .containsExactly(Optional.of(COMMENT));
         when(documents.comments(7, server, viewer, 41, first))
                 .thenReturn(List.of(
                         new Comment(COMMENT, null, "reader", "Anita", NOW, NOW, "Changed", "Plan", null, null)));

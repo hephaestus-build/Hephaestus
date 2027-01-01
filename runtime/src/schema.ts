@@ -203,7 +203,6 @@ const page = span.extend({
 	text: z.string(),
 	plain: z.string(),
 	receipt: id,
-	author: id.optional(),
 	byline: z.custom<Byline>((raw) => validByline.check(raw)).optional(),
 });
 export const read = z

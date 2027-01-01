@@ -1222,10 +1222,12 @@ void test("only the displayed attribution reaches the model in either Review pro
 		version: "comment-v2",
 	};
 	const { quote, ...evidencePage } = page;
-	const attributed = { ...change, pages: [{ ...evidencePage, author: byline.accountId, byline }] };
+	const attributed = { ...change, pages: [{ ...evidencePage, byline }] };
 	const saved = read.parse(attributed);
 	assert.deepEqual(saved.pages[0]?.byline, byline);
-	assert.equal(saved.pages[0].author, byline.accountId);
+	assert.ok(
+		!read.safeParse({ ...change, pages: [{ ...evidencePage, author: byline.accountId }] }).success,
+	);
 	assert.ok(
 		!read.safeParse({ ...change, pages: [{ ...evidencePage, byline: { ...byline, time: "bad" } }] })
 			.success,

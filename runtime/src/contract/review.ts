@@ -106,7 +106,6 @@ export type Page = Span & {
 	text: string;
 	plain: string;
 	receipt: string;
-	author?: string;
 	byline?: Byline;
 };
 interface Omission {

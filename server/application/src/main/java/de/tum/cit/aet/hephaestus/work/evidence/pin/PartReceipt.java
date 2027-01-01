@@ -65,10 +65,7 @@ final class PartReceipt {
                         .put("from", 1)
                         .put("to", 1 + (int) text.chars().filter(c -> c == '\n').count());
                 var byline = section.path("byline");
-                if (byline.isObject()) {
-                    place.set("byline", byline);
-                    if (byline.hasNonNull("accountId")) place.set("author", byline.required("accountId"));
-                }
+                if (byline.isObject()) place.set("byline", byline);
             }
         }
         int count = candidates ? result.required("items").size() : pages.size();
