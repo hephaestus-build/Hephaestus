@@ -84,7 +84,8 @@ class PrivacyJournalShipping {
     }
 
     boolean accountErasurePending(long accountId) {
-        return Objects.requireNonNull(transactions.execute(status -> jdbc.queryForObject("""
+        return Objects.requireNonNull(transactions.execute(status -> jdbc.queryForObject(
+                """
                 SELECT EXISTS(SELECT 1 FROM privacy_journal
                     WHERE shipped_at IS NULL AND (requires_shipping OR ?) AND (
                     (kind IN ('ACCOUNT_ERASED', 'PERSON_ERASED') AND refs->>'accountId' = ?) OR erasure_request_id IN (

@@ -45,7 +45,8 @@ class PrivacyJournalShippingTest {
 
         var meters = new SimpleMeterRegistry();
         try {
-            var shipping = new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), meters, mock(TransactionTemplate.class));
+            var shipping = new PrivacyJournalShipping(
+                    jdbc, mapper, Optional.of(bucket), meters, mock(TransactionTemplate.class));
             assertThatThrownBy(() -> shipping.confirm(id)).isInstanceOf(JournalPendingException.class);
             shipping.confirm(id);
         } finally {
