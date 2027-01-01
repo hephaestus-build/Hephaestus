@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -13,13 +14,24 @@ import java.util.UUID;
  * @param session {@code personal:<workspace>/<account>} or {@code shared:<item>}
  */
 public record SessionWoken(
-        UUID id, long workspaceId, @ContentFree String session) {
-    public static SessionWoken from(long workspace, String session, String cause) {
+        UUID id,
+        long workspaceId,
+        @ContentFree String session,
+        @ContentFree String cause,
+        Instant at,
+        boolean routed) {
+    public static SessionWoken from(long workspace, String session, String cause, Instant at, boolean routed) {
         String delivery = workspace + "/" + session + "/" + cause;
-        return new SessionWoken(UUID.nameUUIDFromBytes(delivery.getBytes(StandardCharsets.UTF_8)), workspace, session);
+        return new SessionWoken(
+                UUID.nameUUIDFromBytes(delivery.getBytes(StandardCharsets.UTF_8)),
+                workspace,
+                session,
+                cause,
+                at,
+                routed);
     }
 
     public SessionWoken(long workspaceId, String session) {
-        this(UUID.randomUUID(), workspaceId, session);
+        this(UUID.randomUUID(), workspaceId, session, "wake", Instant.now(), false);
     }
 }

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -51,7 +52,8 @@ class SessionWakesTest {
             sessions,
             mock(OwnerScope.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            new SessionDeliveries(mock(), new tools.jackson.databind.json.JsonMapper()));
 
     @BeforeEach
     void open() {
@@ -83,6 +85,16 @@ class SessionWakesTest {
         assertThat(body.getValue().required("to").asString()).isEqualTo("personal:11/7");
         assertThat(body.getValue().at("/body/kind").asString()).isEqualTo("wake");
         assertThat(body.getValue().at("/cause/source").asString()).isEqualTo("event");
+
+        wakes.wake(woken);
+        verify(runtime, org.mockito.Mockito.times(2))
+                .post(
+                        eq("event"),
+                        eq(11L),
+                        eq("session:personal:11/7"),
+                        eq("system"),
+                        eq(woken.id().toString()),
+                        eq(body.getValue()));
 
         wakes.wake(new SessionWoken(11, "shared:5"));
         verify(sessions).record(eq("shared:5"), eq(11L), isNull(), any());

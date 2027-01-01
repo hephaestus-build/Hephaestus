@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -44,6 +45,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final OpenQuestions questions;
     private final BoardFeedbackDesk boards;
     private final OnWork work;
+    private final SessionDeliveries deliveries;
     private final TransactionTemplate transactions;
 
     @Override
@@ -83,6 +85,14 @@ class WorkCallbacks implements SessionCallbacks {
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
         String session = session(b);
+        if (op.equals("decided")) {
+            var id = java.util.UUID.fromString(body.required("id").asString());
+            boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {
+                hold(workspace, session);
+                return deliveries.decided(workspace, item(session), id, clock.instant());
+            }));
+            return JsonNodeFactory.instance.objectNode().put("recorded", recorded);
+        }
         if (op.equals("review")) return review(workspace, session, body);
         if (op.equals("offers")) return offers(workspace, session);
         if (op.equals("asked")) return asked(workspace, item(session));

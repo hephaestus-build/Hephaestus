@@ -63,6 +63,7 @@ class WorkCallbacksTest {
             questions,
             boards,
             work,
+            mock(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private final BooleanSupplier stands = mock(BooleanSupplier.class);
