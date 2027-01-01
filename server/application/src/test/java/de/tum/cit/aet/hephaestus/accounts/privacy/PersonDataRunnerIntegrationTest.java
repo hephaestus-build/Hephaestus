@@ -60,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -406,23 +407,25 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteALateSlackReplyAndCountEachReplyOnce() {
+    void shouldDeleteALateSlackReplyAndCountEachReplyOnce(@Autowired AutowireCapableBeanFactory beans) {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replies-" + UUID.randomUUID()))
                 .getId());
         var deleted = new ArrayList<String>();
         var deliveries = mock(SlackDeliveries.class);
         when(deliveries.forAccount(personId)).thenReturn(new SlackDeliveries.Status(false, List.of()));
-        replyDeletions = new PersonDataReplyDeletions(
-                jdbc,
-                mock(RunningActions.class),
-                deliveries,
-                (workspace, replies, limit) -> {
-                    var reply = replies.getFirst();
-                    deleted.add(reply.locator());
-                    return Map.of(reply.id(), ErasureReplyOutcome.DELETED);
-                },
-                mock(PrivacyJournal.class));
+        replyDeletions = (PersonDataReplyDeletions) beans.initializeBean(
+                new PersonDataReplyDeletions(
+                        jdbc,
+                        mock(RunningActions.class),
+                        deliveries,
+                        (workspace, replies, limit) -> {
+                            var reply = replies.getFirst();
+                            deleted.add(reply.locator());
+                            return Map.of(reply.id(), ErasureReplyOutcome.DELETED);
+                        },
+                        mock(PrivacyJournal.class)),
+                "lateSlackReplyDeletions");
         var replies = new Step(SlackReplyDeletion.STORE);
         var first =
                 SlackReplyDeletion.locator("T1", "D1", "1.1", UUID.randomUUID().toString());
