@@ -363,7 +363,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     private List<Shipped> shippedForThisWork() {
         return catalog.catalog().practices().stream()
-                .filter(entry -> entry.definition().kind().equals(course.item().getKind()))
+                .filter(entry -> entry.definition().kind().matches(course.item().getKind()))
                 .map(entry -> new Shipped(
                         entry.slug(),
                         entry.definition().definition(),
