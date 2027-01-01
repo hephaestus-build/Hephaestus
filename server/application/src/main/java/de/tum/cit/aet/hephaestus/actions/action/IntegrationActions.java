@@ -281,14 +281,15 @@ public class IntegrationActions implements ActionAdapter {
         var act = dispatcher.declaration(source.action());
         if (!integration.connect().inspect(client).supported().contains(act.operation()))
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
-        if (!source.undo()) {
-            var latest = integration.read().current(client, source.item(), source.thread());
-            if (!latest.equals(Optional.of(source.seen()))) {
-                events.publishEvent(new Changed(source, latest));
-                return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
-            }
-        }
         ProviderWriteGuard guard = operation -> {
+            // A handler can read while preparing the request. Recheck after its last read and before the lease fence.
+            if (!source.undo()) {
+                var latest = integration.read().current(client, source.item(), source.thread());
+                if (!latest.equals(Optional.of(source.seen()))) {
+                    events.publishEvent(new Changed(source, latest));
+                    throw new Superseded();
+                }
+            }
             if (!attempt.fence().beginWrite(() -> egress.deliveryAllowed(operation))) throw new Refused();
         };
         try {
@@ -305,9 +306,15 @@ public class IntegrationActions implements ActionAdapter {
                 case ActionHandler.Failure.REFUSED -> new ActionResult.Failed(ActionStopReason.REJECTED);
                 case ActionHandler.Failure.UNKNOWN -> new ActionResult.Reread(RETRY);
             };
+        } catch (Superseded ignored) {
+            return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         } catch (Refused ignored) {
             return new ActionResult.Abandoned();
         }
+    }
+
+    private static final class Superseded extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 
     private static final class Refused extends RuntimeException {
