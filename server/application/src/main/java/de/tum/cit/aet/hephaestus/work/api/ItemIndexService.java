@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -35,6 +36,11 @@ public class ItemIndexService {
     public Optional<ItemRef> findSubmission(long workspaceId, String kind, long submissionId) {
         return repository.findByWorkspaceIdAndKindAndSubmissionId(workspaceId, new ItemKind(kind), submissionId)
                 .map(ItemIndexService::ref);
+    }
+
+    /** Also finds a withdrawn item for erasure. This lookup never grants access to content. */
+    public Optional<Long> findNative(long workspaceId, long serverId, ItemKind kind, String nativeId) {
+        return repository.nativeItem(workspaceId, serverId, Objects.requireNonNull(kind.sourceTool()), kind.value(), nativeId);
     }
 
     public Optional<Long> submissionId(long workspaceId, long itemId) {

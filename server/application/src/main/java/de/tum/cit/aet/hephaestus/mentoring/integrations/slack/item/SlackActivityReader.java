@@ -127,7 +127,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     public Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
         var connection = item.connectionId();
-        var thread = item.sourceId();
+        var thread = threads.threadId(item);
         if (connection == null
                 || thread == null
                 || accountId <= 0

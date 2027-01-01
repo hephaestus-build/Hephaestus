@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -27,6 +28,10 @@ public class SlackThreadCandidateSource implements ThreadCandidateSource {
         return threadRepository.findSettledCandidateRows(minMessageCount).stream()
                 .map(SlackThreadCandidateSource::toCandidate)
                 .toList();
+    }
+
+    public Optional<Long> itemId(long workspaceId, long threadId) {
+        return threadRepository.itemId(workspaceId, threadId);
     }
 
     private static ThreadCandidate toCandidate(SlackThreadRepository.SettledCandidateRow row) {

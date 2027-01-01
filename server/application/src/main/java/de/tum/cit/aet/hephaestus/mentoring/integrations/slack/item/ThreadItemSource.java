@@ -103,7 +103,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
      */
     private boolean permitted(ItemRef item, SourceReadAudience audience) {
         if (!supports(item)) return false;
-        Long sourceId = item.sourceId();
+        Long sourceId = threads.threadId(item);
         if (sourceId == null) return false;
         long workspaceId = item.workspaceId();
         var candidate = threads.findConsentedCandidateRow(workspaceId, sourceId);
@@ -141,7 +141,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         var ids = new HashMap<Long, ItemRef>();
         for (var item : items) {
             if (item.workspaceId() == workspaceId && supports(item))
-                ids.put(Objects.requireNonNull(item.sourceId()), item);
+                ids.put(Objects.requireNonNull(threads.threadId(item)), item);
         }
         if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
@@ -225,7 +225,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
 
     /** The stored thread of a consented channel, with its active connection. It asks nothing about the participants. */
     private Connected connected(ItemRef item) {
-        Long sourceId = item.sourceId();
+        Long sourceId = threads.threadId(item);
         if (!supports(item) || sourceId == null) throw invisible();
         var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), sourceId)
                 .orElseThrow(
@@ -264,7 +264,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     @Transactional(readOnly = true)
     public boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers) {
         var item = pinned.item();
-        var thread = threads.findConsentedCandidateRow(item.workspaceId(), Objects.requireNonNull(item.sourceId()))
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), Objects.requireNonNull(threads.threadId(item)))
                 .orElseThrow(ThreadItemSource::participantsRefuse);
         var refusing = writers.stream().map(PersonIdentity::subject).collect(Collectors.toSet());
         if (messages
@@ -287,13 +287,13 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     @Override
     @Transactional(readOnly = true)
     public boolean paused(ItemRef item) {
-        return supports(item) && threads.isPaused(item.workspaceId(), Objects.requireNonNull(item.sourceId()));
+        return supports(item) && threads.isPaused(item.workspaceId(), Objects.requireNonNull(threads.threadId(item)));
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean refusedForNow(ItemRef item) {
-        Long sourceId = item.sourceId();
+        Long sourceId = threads.threadId(item);
         return supports(item)
                 && sourceId != null
                 && connections

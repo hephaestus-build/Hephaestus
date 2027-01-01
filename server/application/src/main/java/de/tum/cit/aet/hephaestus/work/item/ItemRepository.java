@@ -27,6 +27,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     Optional<Item> findByWorkspaceIdAndKindAndSubmissionId(long workspaceId, ItemKind kind, long submissionId);
 
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND server_id=:serverId
+            AND source_tool=:tool AND kind=:kind AND native_id=:nativeId
+            """)
+    Optional<Long> nativeItem(long workspaceId, long serverId, String tool, String kind, String nativeId);
+
     @Modifying
     @NativeQuery("""
             INSERT INTO item(workspace_id,kind,submission_id,created_at)
