@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAcco
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -1039,6 +1040,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The upgrade starts the 30 days. The last sync before it, however old, must not cost a team its settings. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldDeleteATeamWithoutAnOrganizationOnlyWhenNoSyncClaimsItForThirtyDays(boolean listedOnDayFive) {
@@ -1063,6 +1065,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteATeamWithoutSettingsAfterThirtyDaysWithoutASync() {
         String unique = "unclaimed-" + repositoryId;
@@ -1075,6 +1078,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(teamExists(team)).isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheSettingsOfAWorkspaceThatIsSuspendedForLongerThanTheRetention() {
         Organization own = organization();
@@ -1097,6 +1101,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertTeamIsWhole(team, own, slug, member);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteATeamWithTheNextRunWhenItsSuspendedWorkspaceIsPurged() {
         String unique = "unclaimed-" + repositoryId;
@@ -1113,6 +1118,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(teamExists(team)).isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAHiddenTeamAndEveryPersonAndUsedMembershipWhenTheDailyDeletionTakesAnUnclaimedTeam() {
         Organization own = organization();

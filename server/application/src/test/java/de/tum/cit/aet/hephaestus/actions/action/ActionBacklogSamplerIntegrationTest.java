@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
         sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAnAdmittedActionAndHowLongItHasBeenDue() {
         sampler.sample();
@@ -79,6 +81,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 .value();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAnActionWhoseLeaseExpiredAsDueFromTheEndOfItsLease() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -103,6 +106,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 .isGreaterThanOrEqualTo(1200);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldMeasureADeferredActionFromItsAdmission() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -125,6 +126,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
                 .post(eq("inspect"), anyLong(), any(), any(), any(), any());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource
     void shouldStoreNoQuestionThatAnErasureOvertakes(Erasure erasure) {
@@ -139,6 +141,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
         assertThat(questions()).containsExactly("Is the retry safe?");
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource
     void shouldEraseTheQuestionThatIsStoredWhileTheSessionHearsOfTheErasure(Erasure erasure) {
@@ -150,6 +153,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
     }
 
     /** The session ended the turn before the server took up its call, so the row of the session is the same all along. */
+    @UnboundEntryPoint
     @Test
     void shouldStoreNoQuestionThatTheSessionNoLongerAsks() {
         waits = false;
@@ -158,6 +162,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
         assertThat(questions()).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreNothingWhenTheWorkspaceIsPurgedMeanwhile() {
         beforeTheReview.set(() -> lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug()));
@@ -171,6 +176,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
         assertThat(questions()).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAQuestionDuringNewsAndAnotherQuestion() {
         beforeTheReview.set(() -> {

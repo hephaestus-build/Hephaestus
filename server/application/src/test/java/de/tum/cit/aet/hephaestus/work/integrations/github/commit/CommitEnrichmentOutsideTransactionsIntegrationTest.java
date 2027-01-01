@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
@@ -193,6 +194,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSelectEveryPushedCommitAgainAfterTheInstallationRefusesTheBatch() {
         var first = sha();
@@ -216,6 +218,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(secondId)).isEqualTo("COMPLETED");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAPushedCommitPendingWhenTheInstallationRefusesTheNextAuthorPage() {
         String sha = sha();
@@ -260,6 +263,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
+    @UnboundEntryPoint
     @Test
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
@@ -538,6 +542,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(askedInTransaction).hasSize(11);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFinishWithoutContributorsEvenWhenALateFailureArrives() {
         String sha = sha();

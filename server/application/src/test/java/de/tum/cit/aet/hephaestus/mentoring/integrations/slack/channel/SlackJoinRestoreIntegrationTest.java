@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -136,6 +137,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update("DELETE FROM restore_barrier");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAJoinThatSlackShowsDoneAndLiftTheBarrierWhenTheAppIsAMember() {
         lookup(new SlackMessageService.ConversationLookup.Found(
@@ -153,6 +155,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRunAJoinThatSlackShowsAbsentAfterTheBarrierLiftsWhenTheAppIsNoMember() {
         lookup(new SlackMessageService.ConversationLookup.Found(
@@ -178,6 +181,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row()).containsEntry("state", "DONE");
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"token_revoked, " + SlackJoinAdapter.NO_CONNECTION, "missing_scope, " + SlackJoinAdapter.NO_PERMISSION})
     void shouldEndAJoinUnprovenAndLiftTheBarrierWhenOnlyAReconnectCanLetSlackBeRead(String error, String reason) {
@@ -194,6 +198,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheJoinPendingAndTheBarrierUpWhileSlackCannotBeRead() {
         lookup(new SlackMessageService.ConversationLookup.Unavailable("ratelimited"));

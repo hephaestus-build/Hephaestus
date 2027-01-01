@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
@@ -124,12 +125,14 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private Clock clock;
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldDropLateWritesWhenLeasedPayloadsAreErasedAcrossWorkspaces(IntegrationKind kind) throws Exception {
         lateWriteAfterErasure(kind, true);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldFenceNaturalKeyWritesWithoutAnExplicitStepAfterErasure(IntegrationKind kind) throws Exception {
@@ -504,6 +507,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(store.hasStep(event.id(), "erase-channel")).isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCompleteSlackChannelDeletedWhenItErasesItsOwnInboxRow() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("deleted-" + UUID.randomUUID()));

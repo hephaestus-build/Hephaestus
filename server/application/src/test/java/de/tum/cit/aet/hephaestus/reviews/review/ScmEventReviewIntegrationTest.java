@@ -111,6 +111,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -1889,6 +1890,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStartOneReviewWhenAnOccasionIsOfferedAgainWhileItsReviewReadsItsSources() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -2441,6 +2443,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(incompletePublications(occasion)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAnOccasionOpenWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -4123,6 +4126,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .toList();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheOriginalRecordAcrossSweepsWhileAReviewReferencesIt() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
@@ -4160,6 +4164,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepEvidenceWithoutOfferingAnyOccasionAgainWhenTheAgentIsOff() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -4988,6 +4993,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(recorded.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReachTheNextItemAfterAFullBatchOfFailedClaimsAndARestart(
             @Autowired ReviewOccasionAttempts attempts,
@@ -6951,6 +6957,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             assertThat(itemReviews(prepared)).isEmpty();
         }
 
+        @UnboundEntryPoint
         @Test
         void shouldResumeAQuietWindowAfterAReplicaLosesItsClaim() {
             var prepared = prepare(IdentityProviderType.GITHUB, false);

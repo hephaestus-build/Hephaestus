@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -240,6 +241,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldTheLaneWhileTheWritesOwnNoteIsUnknownBesideAnEarlierWritesReceipts() {
         long workspaceId = workspace.getId();
@@ -265,6 +267,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
      * Both notes are withheld from the first post. The first one is then queued in a post with a new key. An earlier
      * release restored the second one while that post waited, with its earlier key, and that post writes both notes.
      */
+    @UnboundEntryPoint
     @Test
     void shouldHoldTheLaneWhileANoteWithAnEarlierKeyIsUnknown() {
         long workspaceId = workspace.getId();
@@ -432,6 +435,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldShowTheHeldLaneUntilTheProviderAnswersForTheStartedCopy() {
         prepare(true);
@@ -459,6 +463,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
      * #6460: the recheck found the note, and its process stopped before it settled the earlier write. An erasure that
      * keeps the developer's account then deletes the feedback.
      */
+    @UnboundEntryPoint
     @Test
     void shouldReleaseTheWorkWhenAnErasureDeletesTheFeedbackBeforeItsRecheckSettles() {
         long workspaceId = workspace.getId();
@@ -553,6 +558,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(UnsettledEnd.class)
     void shouldHoldTheLaneWhenItsSendEndsBeforeItsWriteIsKnown(UnsettledEnd end) {
