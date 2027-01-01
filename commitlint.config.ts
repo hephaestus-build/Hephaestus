@@ -10,16 +10,17 @@ const TYPES = ["feat", "fix", "docs", "refactor", "perf", "test", "build", "ci",
 // in the web app. `pull-request-policy.test.ts` holds this list to the server's packages.
 export const MODULE_SCOPES = [
 	"accounts",
-	"actions",
 	"ai",
-	"connections",
+	"context",
+	"evaluation",
+	"learning",
 	"mentoring",
+	"notifications",
 	"operations",
+	"organizations",
 	"platform",
-	"practices",
+	"profile",
 	"reviews",
-	"work",
-	"workspaces",
 ];
 
 const SCOPES = [
@@ -92,7 +93,7 @@ const helpfulErrorsPlugin = {
 						`Name the module that owns the behavior, or else where the code lives.\n` +
 						`CI and docs changes take no scope: use 'ci:' or 'docs:'.\n\n` +
 						`Format: <type>(<scope>): <description>\n` +
-						`Example: fix(connections): a workspace holds one Outline connection`,
+						`Example: fix(context): a workspace holds one Outline connection`,
 			];
 		},
 		"subject-shape": (parsed: ParsedCommit): RuleOutcome => [
