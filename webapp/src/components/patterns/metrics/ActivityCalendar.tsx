@@ -124,7 +124,6 @@ export function ActivityCalendar({
 						{" · "}busiest week {weekLabel(busiest)} with {words(weekTotal(busiest))}
 					</>
 				)}
-				{" · "}UTC days
 			</>
 		);
 	};

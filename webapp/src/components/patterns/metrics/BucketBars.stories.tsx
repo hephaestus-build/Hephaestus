@@ -28,10 +28,11 @@ const meta = preview.meta({
 	},
 });
 
-/** The last tick names the last day counted, not the next midnight. */
+/** The last tick names the last day counted, not the next midnight. The axis has the two days and no other word. */
 export const DailyCounts = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("7 Jun")).toBeVisible();
+		await expect(canvas.queryByText(/UTC/u)).toBeNull();
 		await drawnCharts(canvasElement);
 		await expect(canvas.getByText("9")).toBeVisible();
 		await expectNoPageOverflow();

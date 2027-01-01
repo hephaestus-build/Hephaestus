@@ -182,7 +182,7 @@ export const ThreeWeeks = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(cellsOf(canvasElement)).toHaveLength(21);
 		await expect(canvas.getByRole("figure")).toHaveTextContent(
-			/Active on 9 of 21 days · busiest week 14\s–\s20 December 2026 with 36 contributions · UTC days/u,
+			/Active on 9 of 21 days · busiest week 14\s–\s20 December 2026 with 36 contributions(?! · UTC)/u,
 		);
 	},
 });
@@ -216,9 +216,7 @@ export const StartsInTheMiddleOfAWeek = meta.story({
 export const NoActivity = meta.story({
 	args: { days: [], weeks: [] },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("figure")).toHaveTextContent(
-			"Active on 0 of 365 days · UTC days",
-		);
+		await expect(canvas.getByRole("figure")).toHaveTextContent(/Active on 0 of 365 days(?! ·)/u);
 		await userEvent.click(canvas.getByText("Show weeks as table"));
 		await expect(canvas.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(0);
 	},

@@ -29,6 +29,12 @@ export function deltaPhrase(current: number, previous: number, period: string): 
 		: `${-difference} fewer than ${period}`;
 }
 
+/**
+ * What a page with counts by day says once, near its period. A chart names UTC only on the day
+ * that a pointer is on, so that no axis repeats it.
+ */
+export const UTC_DAYS_NOTE = "Days are in UTC.";
+
 /** Clip the first and last bucket to the measured span. All counts use UTC days. */
 export function utcBucketLabel(start: Date, size: TimeBucketSize, span?: DateSpan): string {
 	if (size === "DAY") {

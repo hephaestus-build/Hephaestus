@@ -31,6 +31,7 @@ export interface BucketBarsProps {
  * **Not for** a cell of a table: use `Spark`. Not for two or more series, axes or a legend: use `Chart`.
  *
  * A track without a bar means zero. A gap means that the server withheld the count. The buckets are UTC.
+ * The axis has the first and the last day only: the page says `UTC_DAYS_NOTE` once.
  * Give a summary in text beside the chart for a reader who cannot see the bars.
  */
 export function BucketBars({
@@ -66,7 +67,6 @@ export function BucketBars({
 			{first !== undefined && (
 				<div className="flex justify-between text-xs text-muted-foreground">
 					<span>{utcStartLabel(new Date(first.start), bucket, nowMs)}</span>
-					<span>UTC {bucket.toLowerCase()}s</span>
 					<span>{lastDay}</span>
 				</div>
 			)}
