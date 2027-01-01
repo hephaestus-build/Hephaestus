@@ -9,8 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.NullMarked;
 
 /** Select and erase via the same person boundary that an approved request uses. */
+@NullMarked
 public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
     public static ProviderErasure select(OwnedStores stores, long person) {
         var scope = new PersonScope(null, List.of(), List.of(person));
@@ -24,7 +26,7 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
     }
 
     public long id(String store) {
-        var key = frozen.selections().get(store).rows().getFirst();
+        var key = Objects.requireNonNull(frozen.selections().get(store)).rows().getFirst();
         return Long.parseLong(Objects.requireNonNull(key.columns().get("id")));
     }
 
@@ -34,7 +36,7 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
             if (section.name().equals(change)) assertThat(section.value().toString()).contains(words);
         }
         for (String name : frozen.selections().keySet()) {
-            var selected = frozen.selections().get(name);
+            var selected = Objects.requireNonNull(frozen.selections().get(name));
             var done = stores.erase(new DataOwner.EraseRows(name, selected, frozen.scope()));
             assertThat(done).as(name).isEqualTo(new DataOwner.Done(1));
         }
