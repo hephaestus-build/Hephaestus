@@ -16,6 +16,7 @@ import {
 	MessageSquareQuoteIcon,
 	MessageSquareTextIcon,
 	MessagesSquareIcon,
+	PaperclipIcon,
 } from "lucide-react";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
@@ -105,12 +106,36 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		description: "The discussion on the document.",
 		locator: "object",
 	},
+	"docs.document.revisions": {
+		workKind: "outline.document",
+		label: "Earlier versions of the document",
+		icon: HistoryIcon,
+		badgeVariant: "outline",
+		description: "When each saved version was made.",
+		locator: "object",
+	},
+	"docs.document.attachments": {
+		workKind: "outline.document",
+		label: "Images and files in the document",
+		icon: PaperclipIcon,
+		badgeVariant: "outline",
+		description: "The images and files that the document shows.",
+		locator: "object",
+	},
 	"slack.conversation.thread": {
 		workKind: "slack.thread",
 		label: "The conversation",
 		icon: MessagesSquareIcon,
 		badgeVariant: "outline",
 		description: "The chat thread under review, message by message.",
+		locator: "object",
+	},
+	"slack.conversation.files": {
+		workKind: "slack.thread",
+		label: "Files in the conversation",
+		icon: PaperclipIcon,
+		badgeVariant: "outline",
+		description: "The files that people shared in the thread.",
 		locator: "object",
 	},
 	"scm.linked-work-items": {

@@ -117,6 +117,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     public List<ReviewPart> reviewParts() {
         return List.of(
                 new ReviewPart(DocumentContentSource.SOURCE, "body", "Document under review", false),
-                new ReviewPart(DocumentContentSource.COMMENTS, "comments", "Document comments", true));
+                new ReviewPart(DocumentContentSource.COMMENTS, "comments", "Document comments", true),
+                new ReviewPart(DocumentContentSource.REVISIONS, "revisions", "Saved revisions", true),
+                new ReviewPart(DocumentContentSource.ATTACHMENTS, "attachments", "Images and files", true));
     }
 }

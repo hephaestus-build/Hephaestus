@@ -23,6 +23,8 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     /** The conversation thread source, which holds a thread's record. */
     public static final SourceKind RECORD_SOURCE = new SourceKind("slack.conversation.thread");
 
+    static final SourceKind FILES = new SourceKind("slack.conversation.files");
+
     /** The limitation of a thread whose stored messages are not all of it. */
     public static final String THREAD_NOT_STORED_WHOLE = "THREAD_NOT_STORED_WHOLE";
 
@@ -93,6 +95,8 @@ public class ThreadItemDescriptor implements ItemDescriptor {
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return List.of(new ReviewPart(RECORD_SOURCE, "messages", "Slack thread", true));
+        return List.of(
+                new ReviewPart(RECORD_SOURCE, "messages", "Slack thread", true),
+                new ReviewPart(FILES, "files", "Shared files", false));
     }
 }

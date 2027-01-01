@@ -47,9 +47,21 @@ const CITATION_BY_KIND: Record<string, { path: string; quote: string }> = {
 		path: "Comment by @ada",
 		quote: "The next paragraph explains how the limit protects the queue.",
 	},
+	"docs.document.revisions": {
+		path: "Version 12",
+		quote: "Saved on 4 May 2026 at 10:12.",
+	},
+	"docs.document.attachments": {
+		path: "queue-limits.png",
+		quote: "Queue length during the June trial",
+	},
 	"slack.conversation.thread": {
 		path: "Message from Ada Lovelace",
 		quote: "I renamed the route but left the old one redirecting, so nobody's bookmark breaks.",
+	},
+	"slack.conversation.files": {
+		path: "release-notes.pdf",
+		quote: "The old route redirects until the next release.",
 	},
 	"scm.linked-work-items": {
 		path: "Issue #1402",

@@ -1,14 +1,26 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -25,6 +37,12 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private List<WebhookSignatureVerifier> verifiers;
+
+    @Autowired
+    private List<Integration<?, ?, ?, ?>> integrations;
+
+    @Autowired
+    private ItemDescriptorRegistry descriptors;
 
     @Test
     void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
@@ -85,6 +103,52 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 }
             }
         }
+    }
+
+    /** An open of an undeclared part has no permitted use, so a Check that rests on it is withheld. */
+    @Test
+    void shouldDeclareExactlyThePartsThatAReviewCanOpen() {
+        assertThat(integrations)
+                .extracting(Integration::provider)
+                .containsExactlyInAnyOrderElementsOf(
+                        registry.registeredKinds().stream().map(IntegrationKind::path).toList());
+        var parts = integrations.stream()
+                .map(integration -> integration.read().parts())
+                .toList();
+        var undeclared = new TreeSet<String>();
+        for (var source : parts) undeclared.addAll(undeclared(source));
+        assertThat(undeclared).as("parts that a Review can open without a source").isEmpty();
+
+        // GitHub and GitLab share the sources of a change. A source needs one of them that reads it.
+        var reads = parts.stream()
+                .flatMap(source -> source.kinds().entrySet().stream())
+                .toList();
+        var unreadable = new TreeSet<String>();
+        for (var read : reads) {
+            var descriptor = descriptors.require(new ItemKind(read.getKey()));
+            for (var declared : descriptor.reviewParts()) {
+                boolean relation = declared.followFrom().isPresent();
+                if (reads.stream()
+                        .map(Entry::getValue)
+                        .filter(kind -> kind.common().equals(read.getValue().common()))
+                        .noneMatch(kind -> (relation ? kind.relations() : kind.parts()).containsKey(declared.part())))
+                    unreadable.add(read.getKey() + " " + declared.part());
+            }
+        }
+        assertThat(unreadable).as("sources that no tool can read").isEmpty();
+    }
+
+    private <A extends AccessParameters> List<String> undeclared(ItemParts<A> source) {
+        ItemAccess<A> shared = mock();
+        return source.kinds().entrySet().stream()
+                .flatMap(kind -> kind.getValue().parts().keySet().stream()
+                        .filter(part ->
+                                descriptors.openedSources(kind.getKey(), part).isEmpty())
+                        // A shared Review cannot open a restricted part.
+                        .filter(part -> !source.restricted(
+                                shared, new Address(kind.getKey(), "1", part, Optional.empty(), Optional.empty())))
+                        .map(part -> kind.getKey() + " " + part))
+                .toList();
     }
 
     private static <T> List<T> discoverSuites(Class<T> base, String root) throws ReflectiveOperationException {
