@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** A workspace identity alone grants no access. A pin identifies one import even across a reconnect. */
@@ -13,6 +14,7 @@ public record ItemRef(
         @Nullable Long importId,
         @Nullable Long submissionId) {
     public ItemRef {
+        Objects.requireNonNull(kind);
         if (workspaceId <= 0
                 || itemId <= 0
                 || (parentId != null && (parentId <= 0 || parentId == itemId))
@@ -21,6 +23,7 @@ public record ItemRef(
                 || (importId != null && importId <= 0)
                 || (sourceTool != null && sourceTool.isBlank())
                 || (sourceTool == null) != (submissionId != null)
+                || kind.isCapturedWork() != (submissionId != null)
                 || (submissionId != null && (submissionId <= 0 || parentId != null || importId != null)))
             throw new IllegalArgumentException("Invalid item reference");
     }
