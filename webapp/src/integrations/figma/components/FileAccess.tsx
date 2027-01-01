@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { fileKey } from "../selection";
+import { fileKey } from "@/integrations/figma/selection";
 
 interface Props {
 	pending?: "authorize" | "confirm" | "revoke";
@@ -17,7 +17,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 	const [link, setLink] = useState("");
 	const [submitted, setSubmitted] = useState(false);
 	const key = fileKey(link);
-	const invalid = submitted && !key;
+	const invalid = submitted && key === undefined;
 	return (
 		<details className="space-y-3">
 			<summary className="cursor-pointer text-sm font-medium">Open a restricted Figma file</summary>
@@ -30,7 +30,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 					size="sm"
 					variant="outline"
 					pending={pending === "authorize"}
-					disabled={!!pending}
+					disabled={Boolean(pending)}
 					onClick={onStart}
 				>
 					Authorize Figma
@@ -39,7 +39,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 					size="sm"
 					variant="ghost"
 					pending={pending === "revoke"}
-					disabled={!!pending}
+					disabled={Boolean(pending)}
 					onClick={onRevoke}
 				>
 					Remove my access and confirmations
@@ -50,7 +50,9 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 				onSubmit={(event) => {
 					event.preventDefault();
 					setSubmitted(true);
-					if (key) onConfirm(key);
+					if (key !== undefined) {
+						onConfirm(key);
+					}
 				}}
 			>
 				<Field data-invalid={invalid}>
@@ -60,7 +62,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 						value={link}
 						maxLength={4096}
 						aria-invalid={invalid}
-						disabled={!!pending}
+						disabled={Boolean(pending)}
 						onValueChange={(value) => {
 							setLink(value);
 							setSubmitted(false);
@@ -71,11 +73,11 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 					</FieldDescription>
 					{invalid && <FieldError match>Paste a Figma design or FigJam board link.</FieldError>}
 				</Field>
-				<Button size="sm" type="submit" pending={pending === "confirm"} disabled={!!pending}>
+				<Button size="sm" type="submit" pending={pending === "confirm"} disabled={Boolean(pending)}>
 					Confirm file access
 				</Button>
 			</form>
-			{error && (
+			{error !== undefined && (
 				<p role="alert" className="text-sm text-destructive">
 					{error}
 				</p>

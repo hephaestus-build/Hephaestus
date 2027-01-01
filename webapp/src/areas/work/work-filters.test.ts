@@ -12,15 +12,15 @@ const github = {
 	key: "GITHUB",
 	name: "GitHub",
 	types: [
-		type("github.pull_request", "scm.pull_request", "pull requests", ["draft", "merged"]),
-		type("github.issue", "scm.issue", "issues", ["open", "closed"]),
-		type("github.repository", "scm.repository", "repositories"),
+		type("github.pull_request", "github.pull_request", "pull requests", ["draft", "merged"]),
+		type("github.issue", "github.issue", "issues", ["open", "closed"]),
+		type("github.repository", "github.repository", "repositories"),
 	],
 };
 const gitlab = {
 	key: "GITLAB",
 	name: "GitLab",
-	types: [type("gitlab.issue", "scm.issue", "issues", ["open", "closed"])],
+	types: [type("gitlab.issue", "github.issue", "issues", ["open", "closed"])],
 };
 const slack = {
 	key: "SLACK",

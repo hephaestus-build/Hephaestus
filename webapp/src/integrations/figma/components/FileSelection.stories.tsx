@@ -25,7 +25,7 @@ export const InvalidLink = meta.story({
 			"https://www.figma.com.example/design/abc123/Payment",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Check connection" }));
-		await expect(canvas.getByText(/Paste a Figma/)).toBeVisible();
+		await expect(canvas.getByText(/Paste a Figma/u)).toBeVisible();
 		await expect(args.onCheck).not.toHaveBeenCalled();
 	},
 });
@@ -42,7 +42,7 @@ export const Workspace = meta.story({
 	args: { check: checked },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByRole("textbox"), url);
-		await expect(canvas.getByRole("radio", { name: /Everyone/ })).toBeChecked();
+		await expect(canvas.getByRole("radio", { name: /Everyone/u })).toBeChecked();
 		await userEvent.click(canvas.getByRole("button", { name: "Include file" }));
 		await expect(args.onInclude).toHaveBeenCalledWith("file:abc123", true);
 	},
@@ -51,7 +51,7 @@ export const ConfirmedMembers = meta.story({
 	args: { check: checked },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByRole("textbox"), url);
-		await userEvent.click(canvas.getByRole("radio", { name: /Only members/ }));
+		await userEvent.click(canvas.getByRole("radio", { name: /Only members/u }));
 		await userEvent.click(canvas.getByRole("button", { name: "Include file" }));
 		await expect(args.onInclude).toHaveBeenCalledWith("file:abc123", false);
 	},

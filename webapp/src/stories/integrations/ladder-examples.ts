@@ -16,8 +16,8 @@ const lab = { provider: "GITLAB", host: "code.example.org" };
 const slack = { provider: "SLACK" };
 const outline = { provider: "OUTLINE", host: "notes.example.org" };
 
-const repo = ref({ ...hub, kind: "scm.repository", id: "22", title: "atlas/web" });
-const project = ref({ ...lab, kind: "scm.repository", id: "23", title: "atlas/web" });
+const repo = ref({ ...hub, kind: "github.repository", id: "22", title: "atlas/web" });
+const project = ref({ ...lab, kind: "gitlab.project", id: "23", title: "atlas/web" });
 const channel = ref({ ...slack, kind: "chat.channel", id: "24", nativeLabel: "#fieldwork" });
 const collection = ref({
 	...outline,
@@ -38,7 +38,7 @@ export const samples: Sample[] = [
 		prefix: "GH",
 		to: ref({
 			...hub,
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			id: "18",
 			nativeLabel: "#18",
 			title: "Save the last stop",
@@ -70,7 +70,7 @@ export const samples: Sample[] = [
 		prefix: "GL",
 		to: ref({
 			...lab,
-			kind: "scm.pull_request",
+			kind: "gitlab.merge_request",
 			id: "19",
 			nativeLabel: "!18",
 			title: "Keep the route after a reload",

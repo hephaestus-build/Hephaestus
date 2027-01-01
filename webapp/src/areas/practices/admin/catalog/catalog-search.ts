@@ -4,7 +4,7 @@ import {
 	type DetailStackEntry,
 	detailStackSchema,
 } from "@/components/patterns/details/drawer/detail-stack";
-import { workKindFilter } from "@/lib/item-kinds";
+import { practiceKindFilter } from "@/lib/item-kinds";
 
 export const CATALOG_SEARCH_PARAMS: (keyof CatalogSearch)[] = ["q", "status", "kind", "review"];
 
@@ -45,7 +45,7 @@ export function catalogGroupLevel(slug?: string): DetailStackEntry<CatalogLevelK
 const catalogFilterSchema = z.object({
 	q: z.string().max(200).optional().catch(undefined),
 	status: z.enum(["OFFERED", "NOT_OFFERED"]).optional().catch(undefined),
-	kind: workKindFilter,
+	kind: practiceKindFilter,
 	review: z.literal(true).optional().catch(undefined),
 });
 

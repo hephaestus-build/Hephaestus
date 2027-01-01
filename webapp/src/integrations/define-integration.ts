@@ -57,9 +57,10 @@ export interface WorkColumn {
 }
 
 export interface ActivityMeasure {
+	common?: "change" | "review" | "issue";
 	/** Native type key, for example gitlab.merge_request. */
 	key: string;
-	/** Kind on the API reference, for example scm.pull_request. */
+	/** Kind on the API reference, for example github.pull_request. */
 	kind: string;
 	label: string;
 	/** Codes understood by this tool’s artwork. An empty list means no native lifecycle. */

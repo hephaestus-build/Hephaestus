@@ -74,7 +74,10 @@ public final class ScmCaptureFixtures {
                 fixture.path("target_branch").asString("main"),
                 review,
                 reviewer);
-        var kind = new ItemKind(issue ? "scm.issue" : review == null ? "scm.pull_request" : "scm.pull_request_review");
+        var kind = new ItemKind(IntegrationKind.GITLAB.equals(integration.kind())
+                ? (issue ? ItemKind.GITLAB_WORK_ITEM : ItemKind.GITLAB_MERGE_REQUEST)
+                : (issue ? ItemKind.GITHUB_ISSUE
+                        : review == null ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_PULL_REQUEST_REVIEW));
         var item = new ItemRef(
                 integration.workspaceId(), review == null ? source : source + 1, kind, integration.connectionId());
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);

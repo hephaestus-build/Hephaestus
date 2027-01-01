@@ -44,7 +44,7 @@ const definition = definitionOf({
 
 const preview: Wire<PracticeAdoptionPreview> = {
 	slug: "describe-what-and-why",
-	kind: "scm.pull_request",
+	kind: "change",
 	availability: "AVAILABLE",
 	etag: '"reviewed-plan"',
 	inheritedFeedbackMode: "AUTOMATIC",
@@ -232,15 +232,9 @@ describe("catalog adoption over practice setup", () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
 				HttpResponse.json([
-					summary(
-						preview.slug,
-						definition.name,
-						"scm.pull_request",
-						"AVAILABLE",
-						"review-ready-work",
-					),
-					summary("already-there", "Already there", "scm.issue", "ADOPTED"),
-					summary("issue-context", "Include enough issue context", "scm.issue", "SLUG_CONFLICT"),
+					summary(preview.slug, definition.name, "change", "AVAILABLE", "review-ready-work"),
+					summary("already-there", "Already there", "issue", "ADOPTED"),
+					summary("issue-context", "Include enough issue context", "issue", "SLUG_CONFLICT"),
 				]),
 			),
 		);
@@ -412,13 +406,7 @@ describe("catalog adoption over practice setup", () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
 				HttpResponse.json([
-					summary(
-						preview.slug,
-						definition.name,
-						"scm.pull_request",
-						"AVAILABLE",
-						"review-ready-work",
-					),
+					summary(preview.slug, definition.name, "change", "AVAILABLE", "review-ready-work"),
 				]),
 			),
 			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption/:slug", () =>
@@ -642,7 +630,7 @@ describe("catalog adoption over practice setup", () => {
 		await waitFor(() => expect(created).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
 		expect(created.mock.lastCall?.[0]).toMatchObject({
 			slug: "explain-the-change",
-			kind: "scm.pull_request",
+			kind: "change",
 			groupSlug: null,
 			position: null,
 			definition: {

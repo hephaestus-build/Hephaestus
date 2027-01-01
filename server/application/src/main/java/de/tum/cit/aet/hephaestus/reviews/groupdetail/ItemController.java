@@ -49,7 +49,10 @@ public class ItemController {
             @RequestParam(required = false) @Nullable String itemKind,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size) {
-        return OffsetPageDTO.from(directory.list(ws.id(), itemKind, PageRequest.of(page, size)));
+        var request = PageRequest.of(page, size);
+        return OffsetPageDTO.from("repository".equals(itemKind)
+                ? directory.repositories(ws.id(), request)
+                : directory.list(ws.id(), itemKind, request));
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)

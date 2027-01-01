@@ -27,7 +27,7 @@ function ready(rows: VisibleReference[], total?: number, nextCursor?: string) {
 		total:
 			total === undefined
 				? undefined
-				: { count: total, query: `kind=${rows[0]?.kind ?? "scm.pull_request"}` },
+				: { count: total, query: `kind=${rows[0]?.kind ?? "github.pull_request"}` },
 	} as const;
 }
 const mixed = ready([openPull, thread, { ...merge, itemId: "merge-18" }, notes, issue, board]);

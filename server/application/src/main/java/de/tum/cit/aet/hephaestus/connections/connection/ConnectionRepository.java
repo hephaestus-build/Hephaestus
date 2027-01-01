@@ -506,7 +506,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query(SELECT_STORED + "WHERE c.kind = :kind AND c.origin IN :origins ORDER BY c.id")
     List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<String> origins);
 
-    @Transactional(readOnly = true)
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return unique(findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(kind)));
     }

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -58,6 +60,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private RepositoryReadAccess access;
 
     @Autowired
+    private ItemReaders readers;
+
+    @Autowired
     private SyncTargetProvider syncTargets;
 
     @Autowired
@@ -107,6 +112,44 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         reader = user("project-reader");
         workspace = createWorkspace("project-readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, gitLab);
+    }
+
+    @Test
+    void theFourReadsLoseAccessTogetherWhenTheProjectListingChanges() {
+        var project = readable();
+        var pull = merged(project, user("merger"));
+        var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
+        jdbc.update(
+                "INSERT INTO gitlab.merge_request_closing_issue(merge_request_id,issue_id) VALUES (?,?)",
+                pull.id(),
+                issue.id());
+        long space = Objects.requireNonNull(workspace.getId());
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
+        var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
+        var linked = StoredWorkFixtures.selectWork(space, root.itemId(), issue.id());
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        var page = new ItemParts.Page(0, 10);
+        var find = new ItemParts.Find(change.kind().value(), "restore", page);
+        var candidates = view.find(find);
+        assertThat(candidates.items()).hasSize(1);
+        var description = candidates.items().getFirst();
+        assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
+        assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
+        var search = new ItemParts.Search(description, "URL", page);
+        assertThat(view.search(search).items()).containsExactly(description);
+        var follow = new ItemParts.Follow(description, "closes", false, page);
+        assertThat(view.follow(follow).items())
+                .extracting(ItemParts.Address::item)
+                .containsExactly(Long.toString(linked.itemId()));
+        StoredWorkFixtures.change(jdbc, issue, Map.of("confidential", true));
+        assertThat(view.follow(follow).items()).isEmpty();
+        assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page)).items()).isEmpty();
+        listed(workspace, project);
+        assertThat(view.find(find).items()).isEmpty();
+        assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
+        assertThat(view.follow(follow).gap()).contains(ItemParts.Gap.REFUSED);
     }
 
     /** GitLab names a member of an invited group too, whom no stored member row names. */

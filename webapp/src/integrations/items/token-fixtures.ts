@@ -8,7 +8,7 @@ const web = {
 	availability: "AVAILABLE",
 	id: "web",
 	origin: hub,
-	kind: "scm.repository",
+	kind: "github.repository",
 	noun: { one: "repository", many: "repositories" },
 	nativeLabel: "atlas/web",
 } satisfies Visible;
@@ -16,7 +16,7 @@ const web = {
 export const pull = {
 	availability: "AVAILABLE",
 	id: "change-18",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	origin: hub,
 	noun: { one: "pull request", many: "pull requests" },
 	title: "Save the last stop",
@@ -31,8 +31,14 @@ export const openPull = { ...pull, state: { code: "OPEN", name: "Open" } } satis
 export const merge = {
 	...pull,
 	origin: lab,
+	kind: "gitlab.merge_request",
 	noun: { one: "merge request", many: "merge requests" },
-	place: { ...web, origin: lab, kind: "scm.project", noun: { one: "project", many: "projects" } },
+	place: {
+		...web,
+		origin: lab,
+		kind: "gitlab.project",
+		noun: { one: "project", many: "projects" },
+	},
 	title: "Keep the route after a reload",
 	nativeLabel: "!18",
 	url: "https://code.example.org/atlas/web/-/merge_requests/18",

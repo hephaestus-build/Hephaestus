@@ -55,10 +55,11 @@ function ReviewPermission({
 	const change = useMutation({
 		...setConnectionReviewsMutation(),
 		onError: (error) => {
-			if (!stepUpChallengeOf(error))
+			if (!stepUpChallengeOf(error)) {
 				toast.error("Couldn’t save the permission to comment", {
 					description: problemDetailOf(error),
 				});
+			}
 		},
 		onSettled: async () => {
 			await Promise.all(
@@ -71,7 +72,7 @@ function ReviewPermission({
 			);
 		},
 	});
-	if (permission.isError)
+	if (permission.isError) {
 		return (
 			<QueryErrorAlert
 				title="Couldn’t check the permission to comment"
@@ -79,13 +80,15 @@ function ReviewPermission({
 				{...readRetry(permission)}
 			/>
 		);
-	if (!permission.data || !permission.isFetchedAfterMount)
+	}
+	if (!permission.data || !permission.isFetchedAfterMount) {
 		return (
 			<LoadingRegion label="Checking permission to comment…">
 				<Skeleton className="h-14 w-full" />
 			</LoadingRegion>
 		);
-	const enabled = permission.data.enabled;
+	}
+	const { enabled } = permission.data;
 	return (
 		<div className="grid justify-items-start gap-2" tabIndex={-1} id={id}>
 			<h3 className="text-sm font-medium">Reviews in Figma</h3>
@@ -153,21 +156,24 @@ function Selections({
 			toast.error("Couldn’t remove the selection", { description: problemDetailOf(error) }),
 	});
 	function checked(): SelectionCheck {
-		if (check.isPending) return { status: "checking" };
-		if (check.isError)
+		if (check.isPending) {
+			return { status: "checking" };
+		}
+		if (check.isError) {
 			return {
 				status: "error",
-				message:
-					problemDetailOf(check.error) ?? "Check the link and the account that connected Figma.",
+				message: problemDetailOf(check.error),
 			};
-		if (!check.data) return { status: "idle" };
+		}
+		if (!check.data) {
+			return { status: "idle" };
+		}
 		return {
 			status: "checked",
 			...check.data,
+			files: check.data.files ?? 0,
 			saving: include.isPending,
-			error: include.isError
-				? (problemDetailOf(include.error) ?? "Couldn’t include these files.")
-				: undefined,
+			error: include.isError ? problemDetailOf(include.error) : undefined,
 		};
 	}
 	function reset() {
@@ -185,9 +191,10 @@ function Selections({
 					nativeId: selection.id,
 					name: selection.scope.replace("file:", "File ").replace("folder:", "Folder "),
 					note: {
-						text: selection.workspaceVisible
-							? "Everyone in this workspace"
-							: "Only members with confirmed Figma access",
+						text:
+							selection.workspaceVisible === true
+								? "Everyone in this workspace"
+								: "Only members with confirmed Figma access",
 					},
 					can: ["end"],
 				}))}
@@ -254,8 +261,11 @@ export function FigmaConnection({
 	const connect = useMutation({
 		...createConnectionMutation(),
 		onSuccess: (result) => {
-			if (result.nextAction?.type === "REDIRECT") window.location.assign(result.nextAction.url);
-			else toast.error("Figma didn’t return a sign-in page.");
+			if (result.nextAction?.type === "REDIRECT") {
+				window.location.assign(result.nextAction.url);
+			} else {
+				toast.error("Figma didn’t return a sign-in page.");
+			}
 		},
 		onError: (error) =>
 			toast.error("Couldn’t connect Figma", { description: problemDetailOf(error) }),
@@ -269,10 +279,11 @@ export function FigmaConnection({
 		onError: (error) =>
 			toast.error("Couldn’t disconnect Figma", { description: problemDetailOf(error) }),
 	});
-	if (query.isSuccess && !entry)
+	if (query.isSuccess && !entry) {
 		return (
 			<MissingConnection workspaceSlug={workspaceSlug} connectionId={requested} header={header} />
 		);
+	}
 	const active = entry?.connectionState === "ACTIVE";
 	return (
 		<>

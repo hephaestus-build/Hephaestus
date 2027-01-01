@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { WorkOptionsContext } from "@/lib/work-options";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
@@ -197,7 +198,7 @@ export const WithHistory = meta.story({
 			}),
 			batch({
 				id: "33333333-3333-3333-3333-333333333333",
-				itemKind: "scm.issue",
+				itemKind: ITEM_KIND.issue,
 				status: "CANCELLED",
 				estimatedItems: 60,
 				submittedCount: 12,

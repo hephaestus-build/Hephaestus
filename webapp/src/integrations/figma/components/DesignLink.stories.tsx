@@ -30,7 +30,7 @@ export const Opening = meta.story({
 export const Unavailable = meta.story({
 	args: { unavailable: true },
 	play: async ({ canvas, args }) => {
-		await expect(canvas.getByRole("link", { name: /Open in Figma/ })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /Open in Figma/u })).toHaveAttribute(
 			"href",
 			args.href,
 		);

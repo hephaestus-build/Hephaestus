@@ -5,8 +5,8 @@ import { useScopeGlyph } from "./registry";
 import { workSourceSettings } from "./setup";
 
 it.each([
-	["GITHUB", "scm.repository", "repositories"],
-	["GITLAB", "scm.project", "projects"],
+	["GITHUB", "github.repository", "repositories"],
+	["GITLAB", "gitlab.project", "projects"],
 	["SLACK", "chat.channel", "channels"],
 	["OUTLINE", "docs.collection", "collections"],
 	["FIGMA", "design.board", "boards"],

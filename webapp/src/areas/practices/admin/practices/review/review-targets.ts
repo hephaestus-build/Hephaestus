@@ -9,7 +9,7 @@ export function reviewTargets(options: readonly WorkOption[]) {
 	const kinds = workKindChoices(eligible);
 	// An instance admin can manage checks without a member's vocabulary.
 	if (options.length === 0) {
-		kinds.push(ITEM_KIND.pullRequest, ITEM_KIND.issue);
+		kinds.push(ITEM_KIND.pullRequest, ITEM_KIND.mergeRequest, ITEM_KIND.issue, ITEM_KIND.workItem);
 	}
 	return kinds.map((kind) => ({ value: kind, label: workKindFilterLabel(kind, eligible) }));
 }

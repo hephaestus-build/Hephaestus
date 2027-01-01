@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 
 import {
 	getFigJamInsightsOptions,
-	listFigmaFilesOptions,
+	listFigmaFilesInfiniteOptions,
 	listFigJamBoardsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
@@ -38,19 +38,25 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 	const enabled = search.view === "yours" || search.person === undefined;
 
 	const connections = useWorkConnections(workspaceSlug)?.filter(
-		(origin) => origin.provider === "FIGMA" && /^[1-9]\d*$/.test(origin.sourceKey),
+		(origin) => origin.provider === "FIGMA" && /^[1-9]\d*$/u.test(origin.sourceKey),
 	);
 	const [name, setName] = useState("");
-	const [offset, setOffset] = useState(0);
-	const filter = { name: project ? "folder:" + project : name, offset };
-	const includeFiles = enabled && (!search.type?.length || search.type.includes("figma.file"));
+
+	const filter = { name: project === undefined ? name : `folder:${project}`, size: SIZE };
+	const includeFiles =
+		enabled && (!search.type || search.type.length === 0 || search.type.includes("figma.file"));
 	const includeBoards =
 		enabled &&
 		(!includeFiles || !filter.name) &&
-		(!search.type?.length || search.type.includes("figma.board"));
-	const options = listFigmaFilesOptions({ path, query: filter });
-	const files = useQuery({ ...options, enabled: includeFiles, gcTime: 0, staleTime: 0 });
+		(!search.type || search.type.length === 0 || search.type.includes("figma.board"));
+	const options = {
+		...listFigmaFilesInfiniteOptions({ path, query: filter }),
+		initialPageParam: { path, query: { cursor: undefined } },
+		getNextPageParam: nextCursorOf,
+	};
+	const files = useInfiniteQuery({ ...options, enabled: includeFiles, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, files.isError, files.error);
+	const filesPaused = usePausedNextPage(options.queryKey, files.fetchStatus);
 	const boardsOptions = {
 		...listFigJamBoardsInfiniteOptions({ path, query: { ...days, size: SIZE } }),
 		initialPageParam: { path, query: { cursor: undefined } },
@@ -81,11 +87,17 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 				className="flex items-center gap-2"
 				onSubmit={(event) => {
 					event.preventDefault();
-					const value = String(new FormData(event.currentTarget).get("design") ?? "").trim();
-					const id = /^\d{1,30}$/.test(value) ? value : undefined;
-					setName(id ? "" : value);
-					setOffset(0);
-					if (id !== project) void setSearch({ project: id ? [id] : undefined });
+					const value = new FormData(event.currentTarget).get("design");
+					if (typeof value !== "string") {
+						return;
+					}
+					const typed = value.trim();
+					const id = /^\d{1,30}$/u.test(typed) ? typed : undefined;
+					setName(id === undefined ? typed : "");
+
+					if (id !== project) {
+						setSearch({ project: id === undefined ? undefined : [id] });
+					}
 				}}
 			>
 				<Input
@@ -106,8 +118,10 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 						variant="ghost"
 						onClick={() => {
 							setName("");
-							setOffset(0);
-							if (project) void setSearch({ project: undefined });
+
+							if (project !== undefined) {
+								setSearch({ project: undefined });
+							}
 						}}
 					>
 						Clear
@@ -129,20 +143,17 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 							key={origin.sourceKey}
 							workspaceSlug={workspaceSlug}
 							connectionId={Number(origin.sourceKey)}
-							onChange={() => files.refetch()}
+							onChange={async () => files.refetch()}
 						/>
 					))}
 				<BoardTable
 					files={
 						includeFiles
-							? panelState(files, ({ files: items, incomplete, nextOffset }) => ({
-									status: "ready" as const,
-									items,
-									incomplete,
-									previous:
-										filter.offset > 0 ? () => setOffset(Math.max(0, offset - SIZE)) : undefined,
-									next: nextOffset !== undefined ? () => setOffset(nextOffset) : undefined,
-								}))
+							? infiniteListState(
+									files,
+									(pages) => ({ items: pages.flatMap((page) => page.content) }),
+									filesPaused,
+								)
 							: undefined
 					}
 					state={

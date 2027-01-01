@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -103,7 +104,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 closingIssueClient,
                 readinessReader,
                 discussionSyncService,
-                transactionTemplate);
+                transactionTemplate, mock(GitLabDeliveries.class));
 
         var originalRead = new GitLabProjectAdmission.ProjectRead(
                 new GitLabProjectAdmission.ConnectionRead(

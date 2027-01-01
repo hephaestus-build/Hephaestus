@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
@@ -147,12 +149,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         var owner = persistUser("feedback-owner");
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        long fixtureItemId = Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
-                        + " (?,'github.pull_request','GITHUB',42,?) RETURNING id",
-                Long.class,
-                workspace.getId(),
-                Timestamp.from(AT)));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long fixtureItemId = WorkFixtures.supply(workspace.getId(), WorkFixtures.active(workspace.getId(), selectedKind), selectedKind, "42", null).itemId();
         // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
         reviewId = UUID.randomUUID();
         createReviewOn(fixtureItemId);
@@ -284,7 +282,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
             fixtureRows.update(
                     "INSERT INTO"
                             + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)"
-                            + " VALUES (?, ?, ?, 'github.pull_request', ?, 'AUTOMATIC')",
+                            + " VALUES (?, ?, ?, 'change', ?, 'AUTOMATIC')",
                     practiceId,
                     workspace.getId(),
                     "test-" + practiceId,
@@ -298,7 +296,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     practiceId,
                     """
                     {"name":"Regression tests","criteria":"Cover failures.","about":"AUTHOR",
-                     "reviewOn":{"events":["github.pull_request.updated"],"state":{}},"appliesWhen":null,
+                     "reviewOn":{"events":["new_version"],"state":{}},"appliesWhen":null,
                      "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
                      "script":null,"lineNotes":false,
@@ -343,13 +341,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
      * review then becomes {@link #reviewId}, and its work {@link #itemId}.
      */
     protected ReviewCheck laterCheck(ReviewCheck sibling, CheckOutcome outcome, Instant recordedAt) {
-        long work = Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
-                        + " (?,'github.pull_request','GITHUB',?,?) RETURNING id",
-                Long.class,
-                workspace.getId(),
-                nextSourceId++,
-                Timestamp.from(AT)));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long work = WorkFixtures.supply(workspace.getId(), WorkFixtures.active(workspace.getId(), selectedKind), selectedKind, Long.toString(nextSourceId++), null).itemId();
         UUID siblingReview = sibling.getReviewId();
         createReviewOn(work);
         fixtureRows.update(

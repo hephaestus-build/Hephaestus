@@ -971,10 +971,10 @@ export const GitLabWork = meta.story({
 				outcome: "NOT_MET",
 				ref: {
 					id: String(number),
-					kind: "scm.pull_request",
+					kind: "github.pull_request",
 					reference: exampleReference({
 						provider: "GITLAB",
-						kind: "scm.pull_request",
+						kind: "github.pull_request",
 						id: String(number),
 						nativeLabel: "!".concat(String(number)),
 						url: `https://gitlab.example.com/acme/api/-/merge_requests/${number}`,

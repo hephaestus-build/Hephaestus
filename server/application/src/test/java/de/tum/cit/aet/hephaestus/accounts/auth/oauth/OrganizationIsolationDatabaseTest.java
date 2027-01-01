@@ -36,7 +36,9 @@ class OrganizationIsolationDatabaseTest {
                 a.workspace(),
                 a.server());
         refuse(owner, "UPDATE connection SET server_id = ? WHERE workspace_id = ?", b.server(), a.workspace());
-        refuse(owner, "UPDATE item SET server_id = ? WHERE workspace_id = ?", b.server(), a.workspace());
+        String insertItem =
+                "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '456')";
+        refuse(owner, insertItem, a.workspace(), b.server());
         long workspaceServer = insert(owner, """
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
                 SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=? RETURNING id
@@ -46,8 +48,8 @@ class OrganizationIsolationDatabaseTest {
                 VALUES (?, 'Another', 'another', 'ACTIVE', now()) RETURNING id
                 """, a.id());
         owner.update("UPDATE connection SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
-        owner.update("UPDATE item SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
-        refuse(owner, "UPDATE item SET workspace_id = ? WHERE server_id = ?", another, workspaceServer);
+        owner.update(insertItem, a.workspace(), workspaceServer);
+        refuse(owner, insertItem, another, workspaceServer);
         refuse(owner, """
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')

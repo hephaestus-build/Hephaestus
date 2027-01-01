@@ -29,7 +29,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"agent_action",
 		"board_feedback",
 		"board_feedback_source",
-		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
 		"thread_message",

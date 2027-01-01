@@ -15,12 +15,12 @@ const gitlab = { provider: "GITLAB", host: "code.example.org" };
 const github = { provider: "GITHUB" };
 const outline = { provider: "OUTLINE", host: "docs.example.org" };
 const slack = { provider: "SLACK" };
-const project = ref({ ...gitlab, id: "12", kind: "scm.repository", title: "atlas/web" });
-const repository = ref({ ...github, id: "14", kind: "scm.repository", title: "atlas/web" });
+const project = ref({ ...gitlab, id: "12", kind: "github.repository", title: "atlas/web" });
+const repository = ref({ ...github, id: "14", kind: "github.repository", title: "atlas/web" });
 const pull = ref({
 	...github,
 	id: "42",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	place: repository,
 	nativeLabel: "#18",
 	title: "Save the route",
@@ -36,7 +36,7 @@ const otherPull = ref({
 const merge = ref({
 	...gitlab,
 	id: "44",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	place: project,
 	nativeLabel: "!18",
 	title: "Save the route",

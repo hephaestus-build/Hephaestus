@@ -37,6 +37,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
             "public.bind_github_installation(installation bigint, native_account bigint, account_type text, workspace bigint)",
             "public.webhook_registration(p_app uuid)",
+            "public.audit_first_admin(p_created boolean)",
             "public.github_installation_organization(p_installation bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",

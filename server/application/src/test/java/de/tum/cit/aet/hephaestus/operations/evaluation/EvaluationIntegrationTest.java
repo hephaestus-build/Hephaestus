@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.evaluation;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -73,6 +75,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.test.annotation.DirtiesContext;
@@ -116,6 +119,9 @@ class EvaluationIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -484,10 +490,11 @@ class EvaluationIntegrationTest {
     }
 
     private long newItem(long workspace) {
-        return jdbc.sql("""
-                    INSERT INTO item (workspace_id, kind, source_tool, source_id)
-                    VALUES (:workspace, 'scm.pull_request', 'GITHUB', :workspace) RETURNING id
-                    """).param("workspace", workspace).query(Long.class).single();
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        // The evaluation installation has its own database. Use its connection for both fixture writes.
+        return Objects.requireNonNull(transactions.execute(status -> WorkFixtures.supply(
+                        workspace, WorkFixtures.active(workspace, kind), kind, Long.toString(workspace), null)
+                .itemId()));
     }
 
     private long newWorkspace() {

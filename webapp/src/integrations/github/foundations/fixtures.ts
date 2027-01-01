@@ -245,7 +245,7 @@ const origin = { sourceKey: "harbor", provider: "GITHUB", name: "GitHub", host: 
 export const previewData = {
 	to: {
 		availability: "AVAILABLE",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: "change-324",
 		origin,
 		noun: { one: "pull request", many: "pull requests" },
@@ -254,7 +254,7 @@ export const previewData = {
 		state: { code: "OPEN", name: "Open" },
 		place: {
 			availability: "AVAILABLE",
-			kind: "scm.repository",
+			kind: "github.repository",
 			id: "harbor-timetable",
 			origin,
 			noun: { one: "repository", many: "repositories" },

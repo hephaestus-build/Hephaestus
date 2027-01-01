@@ -174,7 +174,7 @@ export const pullRequestReviewItem = itemRef({
 	nativeLabel: "Review on #1423",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -197,7 +197,7 @@ const webhookRetryPullRequest = itemRef({
 	title: "Retry webhook deliveries with backoff instead of dropping them",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -212,7 +212,7 @@ const leagueColumnsPullRequest = itemRef({
 	title: "Drop the unused league columns",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -221,13 +221,13 @@ const leagueColumnsPullRequest = itemRef({
 
 const invoiceBackfillMergeRequest = itemRef({
 	id: "46",
-	kind: ITEM_KIND.pullRequest,
+	kind: ITEM_KIND.mergeRequest,
 	provider: "GITLAB",
 	nativeLabel: "!91",
 	title: "Backfill the invoice sequence table",
 	place: exampleReference({
 		provider: "GITLAB",
-		kind: "scm.repository",
+		kind: "gitlab.project",
 		id: "platform/billing-service",
 		path: "platform/billing-service",
 	}),
@@ -520,7 +520,7 @@ const HEAD_COMMIT = "27f4e88c9f5aaaef81d7b2d4521929579f3541e6";
  * A pull request's version as the server's `ScmVersion` writes it: base commit, head commit, and a
  * SHA-256 of the title and description. Pages show it whole, so it is this long here too.
  */
-const ITEM_VERSION = `scm.pull_request:v1:1405df66cbe219b0bf6355bc3d60361a8376b6b4:${HEAD_COMMIT}:d6910fe822015c9d16408bdafddf90c65c1f2f586875d17d247bba40cbfd0c32`;
+const ITEM_VERSION = `change:v1:1405df66cbe219b0bf6355bc3d60361a8376b6b4:${HEAD_COMMIT}:d6910fe822015c9d16408bdafddf90c65c1f2f586875d17d247bba40cbfd0c32`;
 
 const diff = (
 	path: string,
@@ -654,7 +654,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-28T13:35:00Z",
 		person: ada,
-		event: "scm.pull_request.ready",
+		event: "github.pull_request.ready",
 		withheld: [
 			{
 				practiceSlug: "product-language",
@@ -1259,7 +1259,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-29T08:05:00Z",
 		person: katherine,
-		event: "scm.pull_request.synchronized",
+		event: "github.pull_request.synchronized",
 		checks: [
 			{
 				id: "44444444-6666-6666-6666-666666666666",
@@ -1452,7 +1452,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "RUNNING",
 		startedAt: "2026-07-29T09:40:00Z",
 		person: grace,
-		event: "scm.pull_request.opened",
+		event: "github.pull_request.opened",
 		pending: ["thin-controllers", "errors-carry-context"],
 		checks: [],
 		feedback: [],
@@ -1464,7 +1464,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		stopReason: "EXECUTION_FAILED",
 		startedAt: "2026-07-24T15:02:00Z",
 		person: alan,
-		event: "scm.pull_request.ready",
+		event: "github.pull_request.ready",
 		pending: ["product-language"],
 		withoutRuns: true,
 		checks: [],
@@ -1476,7 +1476,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-28T17:05:00Z",
 		person: grace,
-		event: "scm.pull_request_review.submitted",
+		event: "github.pull_request_review.submitted",
 		checks: [
 			{
 				id: "dddddddd-8888-8888-8888-888888888888",
@@ -3121,9 +3121,9 @@ export function itemEventsOf(review: ReviewSummary): ItemEvent[] {
 		};
 	};
 	return [
-		event("e01", "scm.pull_request.opened", -90, "WITHHELD", "COOLDOWN_ACTIVE"),
+		event("e01", "github.pull_request.opened", -90, "WITHHELD", "COOLDOWN_ACTIVE"),
 		...(review.startedBy === null ? [] : [review.startedBy]),
-		event("e02", "scm.pull_request.synchronized", 30, "WAITING", "MODEL_UNAVAILABLE"),
+		event("e02", "github.pull_request.synchronized", 30, "WAITING", "MODEL_UNAVAILABLE"),
 	];
 }
 

@@ -72,7 +72,7 @@ describe("the words for a kind of work", () => {
 
 	it("names the collective across tools and the native kind for one tool", () => {
 		const change = {
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			group: "Code changes",
 			key: "gitlab.merge_request",
 			statuses: [],

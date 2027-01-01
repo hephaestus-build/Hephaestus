@@ -7,7 +7,7 @@ const TYPE = {
 	label: "Merge requests",
 	noun: { one: "merge request", many: "merge requests" },
 	provider: "GITLAB",
-	kind: "scm.pull_request",
+	kind: "gitlab.merge_request",
 	// The tool's order and the tool's words.
 	statuses: [
 		{ code: "review", label: "Review requested", open: true },

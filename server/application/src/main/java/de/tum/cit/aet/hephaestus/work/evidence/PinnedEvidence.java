@@ -16,8 +16,7 @@ public interface PinnedEvidence {
 
     /**
      * @param cited the sources that the closure quotes, by their source
-     * @param sections the texts of the pin, also those that the closure does not quote. The other files of a
-     *     {@link SourceOperations.Tree} are not among them
+     * @param sections the texts of the pin, also those that the closure does not quote
      */
     record Verified(Map<String, PinnedSources.Entry> cited, List<SourceOperations.Section> sections) {
         public Verified {

@@ -241,13 +241,14 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
                 .toList();
     }
 
+    String DIRECTORY = " FROM item WHERE workspace_id=:ws AND kind <> 'design.board'"
+            + " AND (:allKinds OR kind=ANY(CAST(:kinds AS text[])))";
+
     @Query(
-            value = "SELECT id FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind)"
-                    + " AND kind <> 'design.board' ORDER BY id DESC",
-            countQuery = "SELECT count(*) FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR"
-                    + " kind=:kind) AND kind <> 'design.board'",
+            value = "SELECT id" + DIRECTORY + " ORDER BY id DESC",
+            countQuery = "SELECT count(*)" + DIRECTORY,
             nativeQuery = true)
-    Page<Long> directory(long ws, @Nullable String kind, Pageable page);
+    Page<Long> directory(long ws, boolean allKinds, String[] kinds, Pageable page);
 
     interface ItemRow {
         long getId();
@@ -268,8 +269,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     }
 
     @Override
-    default Directory directory(long workspaceId, @Nullable String kind, int page, int size) {
-        var found = directory(workspaceId, kind, PageRequest.of(page, size));
+    default Directory directory(long workspaceId, @Nullable Set<String> kinds, int page, int size) {
+        var found = directory(workspaceId, kinds == null, kinds == null ? new String[0] : kinds.toArray(String[]::new),
+                PageRequest.of(page, size));
         return new Directory(found.getContent(), found.getTotalElements());
     }
 }

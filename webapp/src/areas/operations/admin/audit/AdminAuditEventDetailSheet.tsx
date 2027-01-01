@@ -46,7 +46,9 @@ export function AdminAuditEventDetailSheet({
 		<Sheet open={open} onOpenChange={onOpenChange}>
 			<SheetContent side="right" initialFocus="content" className="max-w-lg">
 				<SheetHeader>
-					<SheetTitle>{event ? eventLabel(event.eventType) : "Audit event"}</SheetTitle>
+					<SheetTitle>
+						{event ? eventLabel(event.eventType, event.result) : "Audit event"}
+					</SheetTitle>
 					<SheetDescription>
 						{event ? `Event #${event.id} · ${event.eventType}` : ""}
 					</SheetDescription>

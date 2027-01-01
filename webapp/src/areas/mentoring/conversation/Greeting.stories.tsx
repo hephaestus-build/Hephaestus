@@ -32,7 +32,7 @@ const change = {
 	key: "gitlab.merge_request",
 	statuses: [],
 	provider: "GITLAB",
-	kind: "scm.pull_request",
+	kind: "gitlab.merge_request",
 	group: "Code changes",
 	name: { one: "merge request", many: "merge requests" },
 	part: { one: "file", many: "files" },

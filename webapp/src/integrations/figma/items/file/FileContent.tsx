@@ -14,26 +14,32 @@ interface Props {
 
 function gapText(reason: string) {
 	switch (reason) {
-		case "TOO_LARGE":
+		case "TOO_LARGE": {
 			return "This part is too large to open here. Open a smaller frame in Figma.";
-		case "INCOMPLETE":
+		}
+		case "INCOMPLETE": {
 			return "Open Figma to see the rest.";
-		case "REFUSED":
+		}
+		case "REFUSED": {
 			return "Check your access to this file in Figma.";
-		default:
+		}
+		default: {
 			return "Check the link or try again later. This frame may have been removed.";
+		}
 	}
 }
 
 export function FileContent({ state, partLink }: Props) {
-	if (state.status === "loading")
+	if (state.status === "loading") {
 		return (
 			<LoadingRegion label="Opening Figma…">
 				<Skeleton className="h-48 w-full" />
 			</LoadingRegion>
 		);
-	if (state.status === "error")
+	}
+	if (state.status === "error") {
 		return <QueryErrorAlert title="Couldn’t open this part of the design" {...state} />;
+	}
 	const picture = state.image;
 	const text = state.parts.filter((part) => part.kind !== "IMAGE");
 	return (
@@ -53,7 +59,7 @@ export function FileContent({ state, partLink }: Props) {
 					<AlertDescription>{gapText(state.gap)}</AlertDescription>
 				</Alert>
 			)}
-			{!state.gap && !state.parts.length && (
+			{!state.gap && state.parts.length === 0 && (
 				<p className="text-sm text-muted-foreground">Nothing here yet.</p>
 			)}
 			<ul className="grid min-w-0 gap-2 text-sm">

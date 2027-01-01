@@ -357,7 +357,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 issueVersions,
                 mapper,
                 capture,
-                mock(ScmGitTree.class),
                 occasionEvidence,
                 itemTransactions,
                 Clock.systemUTC());

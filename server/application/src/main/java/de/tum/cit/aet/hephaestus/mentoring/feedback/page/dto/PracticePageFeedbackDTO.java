@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -75,29 +74,4 @@ public record PracticePageFeedbackDTO(
         cleanWork = List.copyOf(cleanWork);
     }
 
-    /** The card with its headline, message and next step as {@code shown} gives them. */
-    public PracticePageFeedbackDTO withWords(UnaryOperator<String> shown) {
-        return new PracticePageFeedbackDTO(
-                kind,
-                id,
-                shown.apply(headline),
-                body == null ? null : shown.apply(body),
-                nextStep == null ? null : shown.apply(nextStep),
-                practiceSlug,
-                practiceName,
-                groupSlug,
-                groupName,
-                whyItMatters,
-                whatGoodLooksLike,
-                evidence,
-                preparedAt,
-                readAt,
-                cleanNeeded,
-                cleanWork,
-                closedAt,
-                closedBy,
-                response,
-                withdrawn,
-                copy);
-    }
 }

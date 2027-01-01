@@ -1,4 +1,10 @@
-import { perPerson, type ReviewCheck, type Workflow, type WorkViews, work } from "@hephaestus/workflow";
+import {
+	perPerson,
+	type ReviewCheck,
+	type Workflow,
+	type WorkViews,
+	work,
+} from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Merge only after someone else approved",

@@ -7,11 +7,14 @@ import { designAddress } from "@/integrations/figma/selection";
 
 export function designLink(workspaceSlug: string, href: string, label: ReactNode) {
 	const url = designAddress(href);
-	return url ? (
+	if (url === undefined) {
+		return;
+	}
+	return (
 		<OpenDesign key={url} workspaceSlug={workspaceSlug} href={href} url={url}>
 			{label}
 		</OpenDesign>
-	) : undefined;
+	);
 }
 
 function OpenDesign({
@@ -29,7 +32,7 @@ function OpenDesign({
 	const navigate = useNavigate();
 	const resolve = useMutation({
 		mutationFn: async () => {
-			const target = await client.fetchQuery({
+			const target = await client.query({
 				...resolveWorkLinkOptions({ path: { workspaceSlug }, query: { url } }),
 				gcTime: 0,
 				staleTime: 0,
@@ -38,11 +41,14 @@ function OpenDesign({
 			if (
 				target.kind !== "figma.file" ||
 				target.part !== "frame" ||
-				!target.place ||
-				!target.version
-			)
+				target.place === undefined ||
+				target.place.length === 0 ||
+				target.version === undefined ||
+				target.version.length === 0
+			) {
 				throw new Error("Missing frame");
-			return target;
+			}
+			return { ...target, place: target.place, version: target.version };
 		},
 	});
 	return (
@@ -57,7 +63,7 @@ function OpenDesign({
 							to: "/w/$workspaceSlug/work/items/$itemId",
 							params: { workspaceSlug, itemId: target.itemId },
 							search: { type: target.kind },
-							hash: "frame:" + target.place + "@" + target.version,
+							hash: `frame:${target.place}@${target.version}`,
 						});
 					},
 				})

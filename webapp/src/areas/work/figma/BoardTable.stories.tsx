@@ -84,8 +84,8 @@ export const ConnectedAndSent = meta.story({
 	args: {
 		files: {
 			status: "ready",
-			incomplete: false,
-			next: fn(),
+			...paging,
+			hasMore: true,
 			items: [
 				{
 					id: "99",
@@ -104,11 +104,11 @@ export const ConnectedAndSent = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("link", { name: /Payment/ })).toHaveAttribute(
+		await expect(await canvas.findByRole("link", { name: /Payment/u })).toHaveAttribute(
 			"href",
 			"#item-99",
 		);
-		await expect(canvas.getAllByText(/Sent by you/).length).toBeGreaterThan(0);
+		await expect(canvas.getAllByText(/Sent by you/u).length).toBeGreaterThan(0);
 	},
 });
 export const LoadingFiles = meta.story({ args: { files: { status: "loading" } } });
@@ -117,13 +117,20 @@ export const FilesUnavailable = meta.story({
 		files: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
 	},
 });
-export const Incomplete = meta.story({
-	args: { files: { status: "ready", incomplete: true, items: [] } },
+export const RefreshFailed = meta.story({
+	args: {
+		files: {
+			status: "ready",
+			...paging,
+			items: [],
+			refreshFailure: { error: new Error("Unavailable"), onRetry: fn(), pending: false },
+		},
+	},
 });
 export const Empty = meta.story({
 	args: {
 		state: { status: "ready", boards: [], ...paging },
-		files: { status: "ready", incomplete: false, items: [] },
+		files: { status: "ready", ...paging, items: [] },
 	},
 });
 
@@ -132,7 +139,7 @@ export const SubmissionsUnavailable = ConnectedAndSent.extend({
 		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Payment/ })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Payment/u })).toBeVisible();
 		await expect(canvas.getByText("We could not load the boards")).toBeVisible();
 	},
 });

@@ -39,15 +39,17 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 	const [audience, setAudience] = useState<"workspace" | "members">("workspace");
 	const scope = selectionScope(value);
 	const [submitted, setSubmitted] = useState(false);
-	const invalid = submitted && !scope;
+	const invalid = submitted && scope === undefined;
 	const result = check.status === "checked" && check.scope === scope ? check : undefined;
-	const pending = check.status === "checking" || result?.saving;
+	const pending = check.status === "checking" || result?.saving === true;
 	return (
 		<form
 			onSubmit={(event) => {
 				event.preventDefault();
 				setSubmitted(true);
-				if (scope && !pending) onCheck(scope);
+				if (scope !== undefined && !pending) {
+					onCheck(scope);
+				}
 			}}
 		>
 			<FieldGroup>
@@ -105,8 +107,8 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 										disabled={result.saving}
 									>
 										<Field orientation="horizontal">
-											<RadioGroupItem id={id + "-workspace"} value="workspace" />
-											<FieldLabel htmlFor={id + "-workspace"}>
+											<RadioGroupItem id={`${id}-workspace`} value="workspace" />
+											<FieldLabel htmlFor={`${id}-workspace`}>
 												Everyone in this workspace
 											</FieldLabel>
 										</Field>
@@ -115,8 +117,8 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 											Hephaestus can use them in shared Reviews.
 										</FieldDescription>
 										<Field orientation="horizontal">
-											<RadioGroupItem id={id + "-members"} value="members" />
-											<FieldLabel htmlFor={id + "-members"}>
+											<RadioGroupItem id={`${id}-members`} value="members" />
+											<FieldLabel htmlFor={`${id}-members`}>
 												Only members with confirmed Figma access
 											</FieldLabel>
 										</Field>
@@ -126,7 +128,7 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 										</FieldDescription>
 									</RadioGroup>
 								</FieldSet>
-								{result.error && <FieldError match>{result.error}</FieldError>}
+								{result.error !== undefined && <FieldError match>{result.error}</FieldError>}
 								<Button
 									type="button"
 									className="self-start"

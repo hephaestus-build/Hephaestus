@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.Connection;
@@ -27,6 +28,10 @@ class IdentityUniquenessLiquibaseTest {
 
     private static final TestDatabase DATABASE =
             PostgreSQLTestContainer.createMigratedDatabase("identity_uniqueness_test");
+
+    static {
+        NativeOrganization.seed(DATABASE);
+    }
 
     @BeforeAll
     static void startAndMigrate() throws Exception {
@@ -128,6 +133,6 @@ class IdentityUniquenessLiquibaseTest {
     }
 
     private static Connection newConnection() throws Exception {
-        return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
+        return DriverManager.getConnection(NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
     }
 }

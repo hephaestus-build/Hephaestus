@@ -489,9 +489,17 @@ public class IntegrationActions implements ActionAdapter {
         return new CheckResult.Unprovable("unconfirmed");
     }
 
-    public record Settling(Source source) {}
+    public record Settling(Source source) {
+        public long workspaceId() {
+            return source.owner().workspace();
+        }
+    }
 
-    public record Settled(Source source, ActionState state, ActionStopReason reason, Optional<String> nativeId) {}
+    public record Settled(Source source, ActionState state, ActionStopReason reason, Optional<String> nativeId) {
+        public long workspaceId() {
+            return source.owner().workspace();
+        }
+    }
 
     private Optional<Source> decision(@Nullable Long workspace, UUID id) {
         if (workspace == null) return Optional.empty();

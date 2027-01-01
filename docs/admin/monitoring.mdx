@@ -445,9 +445,21 @@ A clean restart keeps them, and `SELECT pg_stat_statements_reset()` clears them.
 The role `hephaestus_reader` lets a person diagnose the review queue in the database without the application's password.
 Create it only for a diagnosis, and give it a short life.
 
-The role reads only the columns in the allowlist of `files/database-reader.sql`.
-These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, runs and memberships.
-They also include the practices that a review measures, and the outcome of each result.
+The role can diagnose all organizations on the installation.
+The script creates views in the `diagnosis` schema from the list of columns in `files/database-reader.sql`.
+The role cannot read the tables directly.
+Each view includes `organization_id`. It is null for data that belongs to the installation.
+Use the organization ID to limit a query.
+
+```sql
+SELECT id, kind, status FROM diagnosis.review WHERE organization_id = 42;
+```
+
+For a table in the `github` or `gitlab` schema, use an underscore between the schema and table names.
+For example, query `diagnosis.github_pull_request` for `github.pull_request`.
+
+The views show the identifiers, states, stop reasons, attempt counts and times of reviews and runs.
+They also include the practices that a review measures and the outcome of each check.
 For model connections, they include the provider type and the limits.
 
 The role reads no free text, feedback, evidence, message, name, URL, model ID, cost or credential.
@@ -465,7 +477,7 @@ The following functions in the schema `diagnosis` give it narrow views of other 
 `since` is a time and is 24 hours ago by default.
 The functions return no other part of these columns.
 
-The role cannot read a table with row-level security, such as `account_export` or `learning_goal`.
+The role has no access to account exports or learning goals.
 It writes nothing in the application's database.
 
 The role has these limits:
@@ -513,7 +525,9 @@ SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'hephaest
 
 `NOLOGIN` does not end a session that is open, so the second statement ends them.
 The next run of the script lets the role sign in again.
-To remove the role and the functions, run this as a superuser in the application's database:
+Before an upgrade, remove the diagnostic views.
+A view can prevent a change to a column that it uses.
+To remove the role, views and functions, run these statements as a superuser in the application's database:
 
 ```sql
 DROP OWNED BY hephaestus_reader;

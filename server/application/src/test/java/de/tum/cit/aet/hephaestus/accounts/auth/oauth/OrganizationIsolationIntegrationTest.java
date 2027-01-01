@@ -107,6 +107,20 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(host)
                 .jsonPath("$.name")
                 .isEqualTo("Course");
+        long target = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM organization WHERE host=?", Long.class, host));
+        assertThat(owner.queryForList("SELECT subject FROM first_admin WHERE organization_id=?", String.class, target))
+                .containsExactly("123");
+        assertThat(owner.queryForList(
+                        "SELECT acting_account_id FROM auth_event WHERE event_type='FIRST_ADMIN_ASSIGNED' AND organization_id=?",
+                        Long.class,
+                        first.id()))
+                .containsExactly(a.account());
+        assertThat(owner.queryForList(
+                        "SELECT event_type FROM auth_event WHERE organization_id=? AND acting_account_id IS NULL AND account_id IS NULL",
+                        String.class,
+                        target))
+                .containsExactlyInAnyOrder("ORGANIZATION_CREATED", "FIRST_ADMIN_ASSIGNED");
         create(first, tokenA, host).expectStatus().isEqualTo(409);
         create(first, tokenA, "x." + host).expectStatus().isEqualTo(409);
         create(first, tokenA, "example.test").expectStatus().isEqualTo(409);
@@ -223,7 +237,23 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .uri("/admin/organizations")
                 .header(HttpHeaders.HOST, context.host())
                 .headers(h -> h.setBearerAuth(token))
-                .bodyValue(Map.of("host", host, "name", "Course"))
+                .bodyValue(Map.of(
+                        "host",
+                        host,
+                        "name",
+                        "Course",
+                        "firstAdminSubject",
+                        "123",
+                        "signIn",
+                        Map.of(
+                                "registrationId",
+                                "github",
+                                "type",
+                                "GITHUB",
+                                "clientId",
+                                "client",
+                                "clientSecret",
+                                "test")))
                 .exchange();
     }
 

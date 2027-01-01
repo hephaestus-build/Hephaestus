@@ -111,7 +111,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
 
-        when(fixture.sources().isSuppressed(1, "scm.pull_request", 6L)).thenReturn(true);
+        when(fixture.sources().isSuppressed(1, "github.pull_request", 6L)).thenReturn(true);
         for (var audience : SourceReadAudience.values())
             assertThat(fixture.service().permits(ref, PURPOSE, audience)).isFalse();
     }
@@ -123,7 +123,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         fixture.store(ref);
         var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
-        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
+        when(fixture.contributors().subjectsForSource(1, "github.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
         when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
@@ -215,7 +215,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         review.setPullRequest(pullRequest);
         var submitted = GitHubStoredWorkFixtures.stored(review);
         when(fixture.stored().review(13L)).thenReturn(Optional.of(submitted));
-        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
+        when(fixture.contributors().subjectsForSource(1, "github.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
         when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))
                 .thenReturn(List.of(new PersonIdentity(7, "reviewer", null)));
@@ -249,9 +249,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var ofOthers = pull(9);
         var coAuthor = new PersonIdentity(7, "coauthor", null);
         var other = new PersonIdentity(7, "other", null);
-        when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L, 8L, 10L)))
+        when(fixture.contributors().changeSubjects(1, "github.pull_request", Set.of(6L, 8L, 10L)))
                 .thenReturn(Map.of(6L, List.of(other, coAuthor), 8L, List.of(coAuthor), 10L, List.of(other)));
-        when(fixture.contributors().changeSubjects(1, "scm.repository", Set.of(3L)))
+        when(fixture.contributors().changeSubjects(1, "github.repository", Set.of(3L)))
                 .thenReturn(Map.of());
         when(fixture.identities().accountFor(other)).thenReturn(Optional.empty());
         when(fixture.identities().accountFor(coAuthor)).thenReturn(Optional.of(9L));
@@ -259,6 +259,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         var items = List.of(ROOT, theirs, alsoTheirs, ofOthers);
+        fixture.store(theirs);
+        fixture.store(alsoTheirs);
+        fixture.store(ofOthers);
 
         assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.PROCESSING))
                 .containsExactlyInAnyOrder(theirs, alsoTheirs);
@@ -277,8 +280,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
         var fixture = fixture();
         var theirs = pull(5);
+        fixture.store(theirs);
         var author = new PersonIdentity(7, "author", null);
-        when(fixture.contributors().changeSubjects(1, "scm.pull_request", Set.of(6L)))
+        when(fixture.contributors().changeSubjects(1, "github.pull_request", Set.of(6L)))
                 .thenReturn(Map.of(6L, List.of(author)));
         when(fixture.identities().accountFor(author)).thenReturn(Optional.of(8L));
         when(fixture.accounts().find(8L))
@@ -314,7 +318,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         fixture.store(ref);
         var pull = stored(3L, false);
         when(fixture.stored().revision(6L)).thenReturn(Optional.of(pull));
-        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
+        when(fixture.contributors().subjectsForSource(1, "github.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
@@ -422,7 +426,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                         .when(index.parentId(item))
                         .thenReturn(Optional.of(item.kind().isChange() ? ROOT.itemId() : 10L));
             }
-            when(index.find(item.workspaceId(), item.itemId()))
+            lenient().when(index.find(item.workspaceId(), item.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         }
     }

@@ -28,7 +28,13 @@ import {
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
-import { accountName, APP_ROLE_LABELS, type AppRole } from "./account-labels";
+import {
+	accountName,
+	APP_ROLE_LABELS,
+	type AppRole,
+	type AdminScope,
+	roleAction,
+} from "./account-labels";
 
 export interface AdminUsersTableProps {
 	users: AdminAccountView[];
@@ -39,7 +45,7 @@ export interface AdminUsersTableProps {
 	totalLoaded: number;
 	/** Id of the signed-in admin, who cannot revoke their own admin role. Undefined until loaded. */
 	currentUserId: number | undefined;
-	onChangeRole?: (user: AdminAccountView) => void;
+	onChangeRole?: (user: AdminAccountView, scope: AdminScope) => void;
 	onForceSignOut: (user: AdminAccountView) => void;
 	/** Asks to block an active account or to unblock a blocked one. */
 	onChangeStatus: (user: AdminAccountView) => void;
@@ -65,7 +71,7 @@ function changeRoleLabel(isSelfAdmin: boolean, appRole: AppRole) {
 	if (isSelfAdmin) {
 		return "You cannot revoke your own instance admin role";
 	}
-	return appRole === "APP_ADMIN" ? "Revoke instance admin" : "Grant instance admin";
+	return roleAction("instance", appRole !== "APP_ADMIN");
 }
 
 // Shown once loading has stopped, so a search with pages left unread has not searched them all.
@@ -197,7 +203,14 @@ function UserRows({
 				</TableHead>
 				<TableCell className="text-muted-foreground">{user.primaryEmail ?? "—"}</TableCell>
 				<TableCell>
-					<Badge variant={roleBadgeVariant(user.appRole)}>{APP_ROLE_LABELS[user.appRole]}</Badge>
+					<div className="flex flex-wrap gap-1">
+						{(!user.organizationAdmin || user.appRole === "APP_ADMIN") && (
+							<Badge variant={roleBadgeVariant(user.appRole)}>
+								{APP_ROLE_LABELS[user.appRole]}
+							</Badge>
+						)}
+						{user.organizationAdmin && <Badge>Organization admin</Badge>}
+					</div>
 				</TableCell>
 				<TableCell>
 					<Badge variant={statusBadgeVariant(user.status)}>{accountStatusLabel(user.status)}</Badge>
@@ -214,12 +227,17 @@ function UserRows({
 								<DropdownMenuLabel className="max-w-64 wrap-anywhere">{name}</DropdownMenuLabel>
 								{onChangeRole && (
 									<>
-										{" "}
+										{(user.status === "ACTIVE" || user.organizationAdmin) && (
+											<DropdownMenuItem onSelect={() => onChangeRole(user, "organization")}>
+												<UserCog className="size-4" />
+												{roleAction("organization", !user.organizationAdmin)}
+											</DropdownMenuItem>
+										)}
 										<DropdownMenuItem
 											disabled={isSelfAdmin}
 											onSelect={() => {
 												if (!isSelfAdmin) {
-													onChangeRole(user);
+													onChangeRole(user, "instance");
 												}
 											}}
 										>
@@ -234,12 +252,15 @@ function UserRows({
 									Force sign out
 								</DropdownMenuItem>
 								{/* An admin never blocks themselves, so the action is hidden, not disabled. */}
-								{user.status === "ACTIVE" && !isSelf && user.appRole !== "APP_ADMIN" && (
-									<DropdownMenuItem variant="destructive" onSelect={() => onChangeStatus(user)}>
-										<Ban className="size-4" />
-										Block account
-									</DropdownMenuItem>
-								)}
+								{user.status === "ACTIVE" &&
+									!isSelf &&
+									!user.organizationAdmin &&
+									user.appRole !== "APP_ADMIN" && (
+										<DropdownMenuItem variant="destructive" onSelect={() => onChangeStatus(user)}>
+											<Ban className="size-4" />
+											Block account
+										</DropdownMenuItem>
+									)}
 								{user.status === "BLOCKED" && (
 									<DropdownMenuItem onSelect={() => onChangeStatus(user)}>
 										<UserCheck className="size-4" />

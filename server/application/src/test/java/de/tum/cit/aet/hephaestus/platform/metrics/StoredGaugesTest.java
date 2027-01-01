@@ -2,11 +2,14 @@ package de.tum.cit.aet.hephaestus.platform.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -18,7 +21,29 @@ class StoredGaugesTest extends BaseUnitTest {
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MutableClock clock = MutableClock.atFixedInstant();
-    private final StoredGauges gauges = new StoredGauges(meters, clock);
+    private final StoredGauges gauges = new StoredGauges(meters, clock, GaugeFixtures.organizations());
+
+    @Test
+    void shouldSumRowsAndKeepTheOldestAgeAcrossOrganizations() {
+        var first = new OrganizationContext(7, "first.test", true);
+        var second = new OrganizationContext(2, "second.test", false);
+        var sample = new StoredGauges(meters, clock, GaugeFixtures.organizations(first, second));
+        sample.rows(
+                        WAITING,
+                        () -> List.of(
+                                OrganizationContext.current().orElseThrow().id()))
+                .gauge(
+                        WAITING,
+                        "waiting",
+                        Tags.empty(),
+                        rows -> rows.stream().mapToLong(Long::longValue).sum());
+        sample.oldest(OPEN, () -> OrganizationContext.current().orElseThrow().id())
+                .gauge(OPEN, "age", Tags.empty(), Long::doubleValue);
+        sample.sample();
+        assertThat(value(WAITING)).isEqualTo(9);
+        assertThat(value(OPEN)).isEqualTo(7);
+        assertThat(OrganizationContext.current()).isEmpty();
+    }
 
     private int stored;
     private boolean unavailable;

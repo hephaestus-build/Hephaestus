@@ -5,7 +5,6 @@ import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -24,30 +23,29 @@ import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 export interface BoardTableProps {
-	files?: PanelState<{
-		items: readonly AdmittedWorkItem[];
-		incomplete: boolean;
-		previous?: () => void;
-		next?: () => void;
-	}>;
+	files?: PanelState<{ items: readonly AdmittedWorkItem[] } & MorePages>;
 	state: PanelState<{ boards: readonly FigJamBoardRow[]; total?: WorkCount } & MorePages>;
 	itemLink: (id: string, type?: string) => ReactElement;
 }
 
 /** Connected designs and the reader’s own submissions stay separate even when their names match. */
 export function BoardTable({ state, itemLink, files }: BoardTableProps) {
-	const pending =
-		state.status === "loading" ? (
+	let pending = null;
+	if (state.status === "loading") {
+		pending = (
 			<LoadingRegion label="Loading boards…">
 				<div className="space-y-2">
 					<Skeleton className="h-12 w-full" />
 					<Skeleton className="h-12 w-full" />
 				</div>
 			</LoadingRegion>
-		) : state.status === "error" ? (
-			<QueryErrorAlert title="We could not load the boards" {...state} />
-		) : null;
-	if (pending && !files) return pending;
+		);
+	} else if (state.status === "error") {
+		pending = <QueryErrorAlert title="We could not load the boards" {...state} />;
+	}
+	if (pending && !files) {
+		return pending;
+	}
 	const { boards, total, refreshFailure, ...more } =
 		state.status === "ready"
 			? state
@@ -75,13 +73,10 @@ export function BoardTable({ state, itemLink, files }: BoardTableProps) {
 			{files?.status === "error" && (
 				<QueryErrorAlert title="Couldn’t load files from Figma" {...files} />
 			)}
-			{files?.status === "ready" && files.incomplete && (
-				<p role="status">Some files are unavailable. Try again later.</p>
+			{files?.status === "ready" && files.refreshFailure && (
+				<QueryErrorAlert title="We could not refresh the files" {...files.refreshFailure} />
 			)}
-			{!pending &&
-			empty &&
-			(!files ||
-				(files.status === "ready" && !files.incomplete && !files.previous && !files.next)) ? (
+			{!pending && empty && (!files || (files.status === "ready" && !files.hasMore)) ? (
 				<EmptyState
 					variant="plain"
 					title={files ? "No designs to show" : "No boards in this period"}
@@ -160,16 +155,7 @@ export function BoardTable({ state, itemLink, files }: BoardTableProps) {
 					</>
 				)
 			)}
-			{files?.status === "ready" && (files.previous || files.next) && (
-				<div className="flex flex-wrap gap-2">
-					<Button size="sm" variant="outline" disabled={!files.previous} onClick={files.previous}>
-						Previous files
-					</Button>
-					<Button size="sm" variant="outline" disabled={!files.next} onClick={files.next}>
-						Next files
-					</Button>
-				</div>
-			)}
+			{files?.status === "ready" && <LoadMore {...files} items="more files" loadOnPress />}
 			<LoadMore {...more} items="more boards" loadOnPress />
 		</div>
 	);

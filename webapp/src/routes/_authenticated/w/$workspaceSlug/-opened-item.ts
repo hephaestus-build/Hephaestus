@@ -54,7 +54,7 @@ export function useOpenedItem(workspaceSlug: string, itemId: string, type?: stri
 	const ownOptions = ownItemOptions(
 		path,
 		named ?? (lookup.isFetchedAfterMount ? lookup.data?.item.reference.origin.provider : undefined),
-		named ? type : lookup.data && typeOfReference(lookup.data.item.reference),
+		named === undefined ? lookup.data && typeOfReference(lookup.data.item.reference) : type,
 	);
 	const own = useQuery({ ...ownOptions, staleTime: 0 });
 	useQueryReadRefusal(ownOptions.queryKey, own.isError, own.error);
@@ -76,7 +76,7 @@ export function useOpenedItems(workspaceSlug: string, items: readonly OpenedItem
 		return ownItemOptions(
 			{ workspaceSlug, itemId: id },
 			named ?? lookup?.origin.provider,
-			named ? type : lookup && typeOfReference(lookup),
+			named === undefined ? lookup && typeOfReference(lookup) : type,
 		);
 	});
 	const own = useQueries({

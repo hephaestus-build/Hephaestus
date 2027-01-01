@@ -114,7 +114,7 @@ describe("practice trend copy", () => {
 			explainStanding(
 				"MIXED",
 				"practice",
-				support({ standingWork: 1, reviewedWork: 1, reviewedWorkKind: "scm.issue" }),
+				support({ standingWork: 1, reviewedWork: 1, reviewedWorkKind: "github.issue" }),
 			),
 		).toBe("An early read from the only issue reviewed for this practice in the last 90 days.");
 	});

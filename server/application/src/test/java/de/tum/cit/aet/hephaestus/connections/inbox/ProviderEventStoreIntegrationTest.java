@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -333,7 +334,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     private double oldest(String gauge, IntegrationKind provider) {
         var meters = new SimpleMeterRegistry();
-        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
         new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
         gauges.sample();
         return meters.get(gauge)
@@ -761,7 +762,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         // New gauges have no memory of the failed event, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
-        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
         new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
         gauges.sample();
         assertThat(newestFailed(meters, "github")).isEqualTo(endedAt);

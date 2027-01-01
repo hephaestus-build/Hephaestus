@@ -527,10 +527,10 @@ function itemHandlers() {
 		}),
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/facts", ({ params }) => {
 			const item = itemNamed(String(params.itemId));
-			if (item.kind === "scm.pull_request") {
+			if (item.kind === "github.pull_request") {
 				return HttpResponse.json({ ...mergedPullRequestFacts, item });
 			}
-			if (item.kind === "scm.issue") {
+			if (item.kind === "github.issue") {
 				return HttpResponse.json({ ...openIssueFacts, item });
 			}
 			return HttpResponse.json({ item, facts: [] });

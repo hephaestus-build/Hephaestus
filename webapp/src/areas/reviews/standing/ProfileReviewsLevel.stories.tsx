@@ -162,8 +162,8 @@ export const Default = meta.story({
 	},
 });
 
-export const SharedWorkFilter = meta.story({
-	args: { kind: ["scm.pull_request"], feed: feedOf([]), total: 0 },
+export const NativeWorkFilter = meta.story({
+	args: { kind: ["github.pull_request"], feed: feedOf([]), total: 0 },
 	decorators: [
 		(Story) => (
 			<WorkOptionsContext value={kinds}>
@@ -174,7 +174,7 @@ export const SharedWorkFilter = meta.story({
 	play: async ({ args }) => {
 		const panel = await settledDrawerPanel();
 		const filters = within(screen.getByRole("group", { name: "Filters" }));
-		await expect(filters.getAllByText(/Pull requests and merge requests/u)[0]).toBeVisible();
+		await expect(filters.getAllByText(/Pull requests/u)[0]).toBeVisible();
 		await expectNoPanelOverflow(panel);
 		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);
@@ -186,7 +186,7 @@ export const SharedWorkFilter = meta.story({
  * not the latest review, so none wears the tag.
  */
 export const Filtered = meta.story({
-	args: { kind: ["scm.issue"], since: "30d", total: 1 },
+	args: { kind: ["github.issue"], since: "30d", total: 1 },
 	play: async ({ args }) => {
 		await settledDrawerPanel();
 		// The admin Reviews tab's chips: the facet shows what it holds, the count what it kept.
@@ -428,7 +428,7 @@ export const ControlNamesStayUnique = meta.story({
 							place: exampleReference({
 								id: "service",
 								provider: "GITLAB",
-								kind: "scm.repository",
+								kind: "gitlab.project",
 								path: "acme/other-service",
 							}),
 							url: "https://gitlab.example.com/acme/other-service/-/merge_requests/1423",
@@ -449,7 +449,7 @@ export const ControlNamesStayUnique = meta.story({
 						id: "990002",
 						reference: exampleReference({
 							id: "1423",
-							kind: "scm.pull_request",
+							kind: "gitlab.merge_request",
 							provider: "GITLAB",
 							host: "second.example.com",
 							nativeLabel: "!1423",
@@ -457,7 +457,7 @@ export const ControlNamesStayUnique = meta.story({
 								id: "api",
 								provider: "GITLAB",
 								host: "second.example.com",
-								kind: "scm.repository",
+								kind: "gitlab.project",
 								path: "acme/api",
 							}),
 							url: "https://second.example.com/acme/api/-/merge_requests/1423",

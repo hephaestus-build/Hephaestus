@@ -113,6 +113,10 @@ public record Observation(
 
     @NamedInterface(name = "integrations", propagate = false)
     public record DirectMessage(long accountId, Observed source) {
+        public long workspaceId() {
+            return source.workspaceId();
+        }
+
         public DirectMessage {
             if (accountId <= 0 || source.event().address() != Address.DIRECT)
                 throw new IllegalArgumentException(
@@ -129,5 +133,9 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Observed(Cause cause, Optional<String> delivery, Observation event) {}
+    public record Observed(Cause cause, Optional<String> delivery, Observation event) {
+        public long workspaceId() {
+            return cause.receiver().workspaceId();
+        }
+    }
 }
