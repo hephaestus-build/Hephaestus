@@ -341,7 +341,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     @WithAdminUser
-    void shouldKeepTheDigestAfterResetAndALineNotesRelease() {
+    void shouldKeepTheDigestAfterResetAndACommentAtPlaceRelease() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-line-notes", "Release", "line-notes-org", AccountType.ORG, owner);
         signIn(owner);
@@ -365,7 +365,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var reset = releases.reset(ctx, target(practice), tag(unchanged.etag()), Channel.WEB);
         assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(bundled);
 
-        var renamed = DefinitionTestFixtures.withLineNotes(bundled, !bundled.lineNotes());
+        var renamed = DefinitionTestFixtures.withCommentAtPlace(bundled, !bundled.commentAtPlace());
         customization.updatePractice(
                 source.slug(),
                 new CatalogPracticeUpdateDTO(
@@ -379,13 +379,13 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var offer = releases.get(ctx, source.slug(), false);
         assertThat(offer.fields())
                 .extracting(PracticeReleaseFieldDTO::field)
-                .containsExactly(PracticeDefinitionField.LINE_NOTES);
+                .containsExactly(PracticeDefinitionField.COMMENT_AT_PLACE);
         var accepted = releases.accept(
                         ctx,
                         source.slug(),
                         EntityTagPrecondition.parse(EntityTagPrecondition.format(offer.etag())),
                         new AcceptPracticeReleaseRequestDTO(
-                                Map.of(PracticeDefinitionField.LINE_NOTES, PracticeReleaseChoice.OFFERED),
+                                Map.of(PracticeDefinitionField.COMMENT_AT_PLACE, PracticeReleaseChoice.OFFERED),
                                 PracticeReleaseChoice.OFFERED,
                                 List.of(target(practice)),
                                 false),

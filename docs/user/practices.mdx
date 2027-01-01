@@ -22,7 +22,7 @@ Each practice belongs to a practice group, or it is **Unassigned**.
 Groups organize the practices on Practices pages.
 
 When you change a practice and save it, Hephaestus keeps the earlier version.
-Earlier observations keep the version that judged them, so your edits never rewrite history.
+Earlier Checks keep the version that judged them, so your edits never rewrite history.
 
 A badge on each practice tells you how it compares with the catalog:
 
@@ -92,7 +92,7 @@ Decide whether the same work still meets the practice.
 
 | Choice | What happens |
 | --- | --- |
-| **Hephaestus** | An automated review reads the work and records an observation. When a source that it must read cannot be captured, the review is withheld. |
+| **Hephaestus** | An automated review reads the work and records a Check. When a source that it must read cannot be captured, the review is withheld. |
 | **People** | A developer, peer, or mentor reviews the practice. No automated review runs. Describe what the review cannot support. |
 | **Nobody** | The practice offers guidance without a review. |
 
@@ -128,16 +128,16 @@ Only GitHub reports checks. On GitLab, a practice that needs them is not reviewe
 On GitLab, only a comment that starts a discussion on a line of the diff does this.
 An approval does not, because GitLab does not say which commit the person approved.
 
-**About** selects whose work an observation is about: **Author**, **Reviewer**, **Assignee**, or **Whoever merged it**.
-Choose **The work** when the observation is about no developer.
+**About** selects whose work a Check is about: **Author**, **Reviewer**, **Assignee**, or **Whoever merged it**.
+Choose **The work** when the Check is about no developer.
 If the role has no person, or more than one possible person, the practice is withheld for that work.
 
 **Reads** lists the sources that a review uses.
 Set at least one source to **Required**, because a review cannot run without one.
 Select **Must be captured whole** when the practice needs all of a source.
 With it, a partial capture withholds the review.
-Without it, the review runs, and a line beside the observation says what Hephaestus did not read.
-A failure to capture a required source never becomes an observation.
+Without it, the review runs, and a line beside the Check says what Hephaestus did not read.
+A failure to capture a required source never becomes a Check.
 
 ### Applies when
 
@@ -150,7 +150,7 @@ A condition limits the work that it applies to:
 - **The work has merged**.
 
 A review can start when any condition holds.
-If every condition is false, the observation is **Does not apply**, with your **Otherwise \*** text.
+If every condition is false, the Check is **Does not apply**, with your **Otherwise \*** text.
 Missing or incomplete evidence never makes a condition false.
 Issues have no conditions.
 
@@ -166,7 +166,7 @@ If the workflow cannot run, the practice gets no result. Hephaestus does not swi
 A practice has no technology field.
 To limit a practice to one platform, add the condition **A file changed** with its paths, such as `**/*.swift`.
 To make a catalog practice stricter for your course, edit your copy and save it.
-Do not create one copy of a practice for each technology. The copies drift apart, and their observations stop being comparable.
+Do not create one copy of a practice for each technology. The copies drift apart, and their Checks stop being comparable.
 
 ## Review drafts
 
@@ -183,8 +183,8 @@ Do not create one copy of a practice for each technology. The copies drift apart
 6. Check the selection again and select **Use this version**. Check the version in use for each practice.
    Future reviews use it. On first use, feedback starts **Off**.
 
-When a new expectation takes effect, earlier observations from the previous expectation show **Historical observation**.
-Hephaestus withholds any unsent feedback based on those observations.
+When a new expectation takes effect, earlier Checks from the previous expectation show **Historical Check**.
+Hephaestus withholds any unsent feedback based on those Checks.
 
 To undo a switch, select **Go back to** for the previous version. Check the changes and select **Use this version**.
 This restores the practice and its workflow together. The previous version is the one you used last, even if its number is higher.
@@ -197,7 +197,7 @@ The version and its trials stay. To bring the proposal back, have your MCP clien
 ## Test a workflow
 
 Choose a piece of work where you know what the check should find.
-A test sends no feedback, records no observation and leaves open problems alone.
+A test sends no feedback, records no Check and leaves open problems alone.
 Model calls count against the workspace budget.
 
 **Tested** means Hephaestus accepted an answer from a test of the same check, including the workflow package.
@@ -301,7 +301,7 @@ If the offer changed, review the new preview before you decide.
 4. Select **Reset to catalog**.
 
 The catalog's version is saved as a new version of your practice.
-Earlier versions and their observations stay. To undo the reset, [go back to the previous version](#review-drafts).
+Earlier versions and their Checks stay. To undo the reset, [go back to the previous version](#review-drafts).
 On a group, **Reset to catalog** under **More actions** brings back the catalog's name, description, icon, and color.
 
 ## Stop a practice
@@ -312,7 +312,7 @@ You need the workspace admin role.
 1. Open **More actions** on the practice, or open the practice.
 2. Select **Stop practice**, and confirm.
 
-The practice shows **Stopped**. It keeps its version, observations, feedback mode, and group.
+The practice shows **Stopped**. It keeps its version, Checks, feedback mode, and group.
 
 - Hephaestus starts no new review of it, and a review that still waits runs without it.
 - A review that already runs finishes, but sends no feedback about this practice.

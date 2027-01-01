@@ -1040,6 +1040,7 @@ export type ChangeReviewReason =
 	| "ALREADY_CURRENT"
 	| "WAITING"
 	| "UNAVAILABLE"
+	| "START_UNCONFIRMED"
 	| "WITHHELD";
 
 /**
@@ -8287,9 +8288,9 @@ export type PracticeConflict = {
 export type PracticeDefinition = {
 	about: AboutRole | null;
 	appliesWhen: AppliesWhen | null;
+	commentAtPlace: boolean;
 	criteria: string;
 	guidance: PracticeGuidance;
-	lineNotes: boolean;
 	name: string;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
@@ -8306,15 +8307,15 @@ export type PracticeDefinitionField =
 	| "REVIEWED_BY"
 	| "CRITERIA"
 	| "SCRIPT"
-	| "LINE_NOTES"
+	| "COMMENT_AT_PLACE"
 	| "GUIDANCE";
 
 export type PracticeDefinitionInput = {
 	about: AboutRole | null;
 	appliesWhen: AppliesWhen | null;
+	commentAtPlace: boolean;
 	criteria: string;
 	guidance: PracticeGuidance;
-	lineNotes: boolean;
 	name: string;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;

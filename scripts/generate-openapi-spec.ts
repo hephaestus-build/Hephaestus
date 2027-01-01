@@ -75,6 +75,11 @@ const child = spawn(
 			// Include the runtime-backed routes without contacting a worker or reusing its credential.
 			HEPHAESTUS_RUNTIME_URL: "http://127.0.0.1:1",
 			HEPHAESTUS_RUNTIME_PORT: "0",
+			HEPHAESTUS_EVIDENCE_BUCKET: "specs-evidence",
+			HEPHAESTUS_EVIDENCE_ENDPOINT: "http://127.0.0.1:1",
+			HEPHAESTUS_EVIDENCE_REGION: "us-east-1",
+			HEPHAESTUS_EVIDENCE_ACCESS_KEY: randomBytes(16).toString("hex"),
+			HEPHAESTUS_EVIDENCE_SECRET_KEY: randomBytes(32).toString("hex"),
 			HEPHAESTUS_RUNTIME_TOKEN: randomBytes(32).toString("hex"),
 			HEPHAESTUS_SECURITY_ENCRYPTION_KEY: "specsFixtureSystemKeyNotForUse01",
 			HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: "specsFixtureCredentialKeyNotUse1",

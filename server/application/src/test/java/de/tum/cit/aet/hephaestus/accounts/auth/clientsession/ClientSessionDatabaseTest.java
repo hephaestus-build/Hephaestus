@@ -13,9 +13,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestCacheConfiguration;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,45 +44,35 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * The installed-client schema as Liquibase creates it, not as Hibernate's {@code ddl-auto} does: the
- * integration tier cannot see the scalar {@code sfk_*} foreign keys, so the cascade from a session to its
- * token rows, refresh-secret uniqueness, and the cleanup and account erasure that rely on them are proven
- * here against the migrated chain, with the entities validated against it. The shared token ledger
- * also enforces browser successor ownership and uniqueness.
- */
-@DataJpaTest(
-        properties = {
-            "spring.liquibase.enabled=true",
-            "spring.liquibase.change-log=classpath:db/master.xml",
-            "spring.liquibase.contexts=dev,prod",
-            "spring.jpa.hibernate.ddl-auto=validate",
-            "spring.jpa.defer-datasource-initialization=false",
-        })
+/** Session and token ownership, cleanup and erasure against the production constraints. */
+@DataJpaTest(properties = {"spring.liquibase.enabled=false", "spring.jpa.hibernate.ddl-auto=validate"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
     TestCacheConfiguration.class,
     ReviewPracticeFilterConfiguration.class,
     ClientSessionPruner.class,
     AccountPurger.class,
-    ClientSessionMigratedSchemaTest.ClockConfiguration.class,
+    ClientSessionDatabaseTest.ClockConfiguration.class,
     OwnerScope.class,
     PrivacyJournalTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
-class ClientSessionMigratedSchemaTest {
+class ClientSessionDatabaseTest {
 
-    private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("client_session_schema");
+    private static final TestDatabase DATABASE =
+            PostgreSQLTestContainer.createMigratedDatabase("client_session_schema");
+
+    static {
+        NativeOrganization.seed(DATABASE);
+    }
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", DATABASE::jdbcUrl);
+        registry.add("spring.datasource.url", () -> NativeOrganization.jdbcUrl(DATABASE));
         registry.add("spring.datasource.username", DATABASE::username);
         registry.add("spring.datasource.password", DATABASE::password);
-        registry.add("spring.liquibase.user", DATABASE::username);
-        registry.add("spring.liquibase.password", DATABASE::password);
     }
 
     @Autowired
@@ -108,7 +100,7 @@ class ClientSessionMigratedSchemaTest {
     private PlatformTransactionManager transactions;
 
     @Test
-    void shouldDeclareTheSessionAndAccountForeignKeysAsCascadingWhenTheChainIsMigrated() {
+    void shouldDeclareTheSessionAndAccountForeignKeysAsCascading() {
         List<@Nullable String> foreignKeys = jdbc.queryForList("""
             SELECT DISTINCT rc.constraint_name || ':' || child.table_name || '.' || child.column_name
                    || '->' || parent.table_name || ':' || rc.delete_rule
@@ -320,6 +312,11 @@ class ClientSessionMigratedSchemaTest {
 
     @TestConfiguration
     static class ClockConfiguration {
+
+        @Bean
+        ItemImports itemImports() {
+            return mock(ItemImports.class);
+        }
 
         @Bean
         AccountErasure accountErasure() {

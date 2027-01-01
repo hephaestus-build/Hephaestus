@@ -19,7 +19,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A default or permission that ships wider than it needs sits quietly until someone exploits it, and this kind of misconfiguration is among the most common security gaps there is. Starting locked down means you only open what you can justify.
   whatGoodLooksLike: A new endpoint or credential grants exactly the access it needs and no more, with scoped permissions and a specific allowed origin from an allowlist, not an origin reflected back from the request or a blanket wildcard, instead of a permissive default dropped in to make things work.

@@ -305,7 +305,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                      "reviewOn":{"events":["new_version"],"state":{}},"appliesWhen":null,
                      "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
-                     "script":null,"lineNotes":false,
+                     "script":null,"commentAtPlace":false,
                      "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
                     """.replace(
                                     "\"state\":{}",

@@ -40,10 +40,6 @@ public record PinnedPractice(
         return definition.guidance().whyItMatters();
     }
 
-    public boolean lineNotes() {
-        return definition.lineNotes();
-    }
-
     public @Nullable AboutRole about() {
         return definition.about();
     }

@@ -107,10 +107,8 @@
 				},
 				"text": {
 					"type": "string",
-					"description": "Search for this text in the part.",
-					"minLength": 1,
-					"maxLength": 1024,
-					"pattern": "\\S"
+					"description": "Search the part. Empty text lists members of a pinned revision.",
+					"maxLength": 1024
 				},
 				"cursor": {
 					"type": "string",

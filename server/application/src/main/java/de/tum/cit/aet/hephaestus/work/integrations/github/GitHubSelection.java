@@ -138,7 +138,18 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     }
 
     private static List<Work> rows(Scope scope, JdbcClient.StatementSpec query) {
-        var receiver = new Receiver(scope.workspaceId(), scope.connectionId());
+        return rows(new Receiver(scope.workspaceId(), scope.connectionId()), query);
+    }
+
+    /** Only for a verified message on the selected installation. A reader still needs its own grant. */
+    Optional<Work> delivered(Receiver receiver, GitHubSubjects.Subject item) {
+        var query = jdbc.sql(GitHubSubjects.SUBJECTS
+                        + " AND i.id=? AND w.node_id=? AND i.acting_connection_id=c.connection_id")
+                .params(receiver.workspaceId(), receiver.connectionId(), item.itemId(), item.nodeId());
+        return rows(receiver, query).stream().findFirst();
+    }
+
+    private static List<Work> rows(Receiver receiver, JdbcClient.StatementSpec query) {
         return query.query((row, index) -> {
                     String updated = row.getTimestamp("updated_at").toInstant().toString();
                     String author = row.getString("author");

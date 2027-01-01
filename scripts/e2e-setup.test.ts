@@ -30,7 +30,7 @@ void test("E2E setup writes complete final definitions and preserves the optimis
 		const body = asRecord(write.body, "Request");
 		const definition = asRecord(body.definition, "Definition");
 		assert.equal(typeof definition.criteria, "string");
-		for (const field of ["name", "reviewOn", "reads", "reviewedBy", "lineNotes", "guidance"]) {
+		for (const field of ["name", "reviewOn", "reads", "reviewedBy", "commentAtPlace", "guidance"]) {
 			assert.ok(field in definition, field);
 		}
 		assert.equal("bindings" in body, false);

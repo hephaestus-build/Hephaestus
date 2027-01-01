@@ -438,7 +438,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         original.reviewedBy(),
                         original.criteria(),
                         original.script(),
-                        original.lineNotes(),
+                        original.commentAtPlace(),
                         new PracticeGuidance("Present reason.", "Present example.", null, null, null)),
                 null);
 
@@ -809,7 +809,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),

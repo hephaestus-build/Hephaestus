@@ -56,10 +56,9 @@ class WorkDeclarationTest extends BaseUnitTest {
         validator.validate(1L, changeKind, practice);
         var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
         var issuePractice = DefinitionTestFixtures.definition(issue, "Read the issue", "Describe the issue.", null);
-        assertThatThrownBy(() -> validator.validate(
-                        1L, PracticeKind.of(issue), DefinitionTestFixtures.withLineNotes(issuePractice, true)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("line notes");
+        validator.validate(1L, PracticeKind.of(issue), DefinitionTestFixtures.withCommentAtPlace(issuePractice, true));
+        assertThat(declarations.commentsOn(pull)).isTrue();
+        assertThat(declarations.commentsOn(new ItemKind(ItemKind.DOCUMENT))).isFalse();
         assertThatThrownBy(() -> validator.validate(1L, changeKind, issuePractice))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("parts");

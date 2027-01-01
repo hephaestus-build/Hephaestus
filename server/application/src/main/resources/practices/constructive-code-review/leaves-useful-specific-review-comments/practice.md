@@ -27,7 +27,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "'This looks off' leaves the author guessing what to change and why. A comment that points at the exact line and names the concern gets fixed, while a vague one just slows the change down."
   whatGoodLooksLike: A note anchored to the line that says 'this throws when items is empty, so guard the loop or return early on a null list', so the author knows exactly what to do next.

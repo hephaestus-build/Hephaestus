@@ -972,3 +972,86 @@ describe("public address of this server", () => {
 		expect(settings.requests).toHaveLength(1);
 	});
 });
+
+describe("organization enrollment", () => {
+	it("confirms the provider subject and sends the secret only when creating the organization", async () => {
+		const user = userEvent.setup();
+		const lookup = serve(
+			"get",
+			"*/admin/organizations/first-admin/lookup",
+			ok({ username: "ada", name: "Ada Lovelace", subject: "631" }),
+		);
+		const create = serve(
+			"post",
+			"*/admin/organizations",
+			ok({ id: 3, name: "North", host: "north.example.org", state: "ACTIVE", first: false }),
+		);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Add organization" }, ROUTE_RENDER_WAIT),
+		);
+		await user.type(screen.getByLabelText("Organization name"), "North");
+		await user.type(screen.getByLabelText("Host name"), "north.example.org");
+		await user.type(screen.getByLabelText("Client ID"), "example");
+		await user.type(screen.getByLabelText("Client secret"), "test-secret");
+		await user.type(screen.getByLabelText("Username"), "ada");
+		await user.click(screen.getByRole("button", { name: "Find account" }));
+		await screen.findByText("Ada Lovelace");
+		expect(lookup.requests[0]?.url.href).not.toContain("test-secret");
+		expect(create.requests).toHaveLength(0);
+		await user.click(screen.getByRole("button", { name: "Create organization" }));
+		await screen.findByRole("button", { name: "Add organization" });
+		expect(create.requests[0]?.body).toMatchObject({
+			name: "North",
+			host: "north.example.org",
+			firstAdminSubject: "631",
+			signIn: { type: "GITHUB", clientId: "example", clientSecret: "test-secret" },
+		});
+	});
+	it("changes the pending administrator only on the server that the organization uses", async () => {
+		const user = userEvent.setup();
+		serve(
+			"get",
+			"*/admin/organizations",
+			ok({
+				content: [
+					{ id: 7, name: "North", host: "north.example.org", state: "ACTIVE", first: false },
+				],
+				page: 0,
+				size: 50,
+				totalPages: 1,
+				totalElements: 1,
+			}),
+		);
+		serve(
+			"get",
+			"*/admin/organizations/7/first-admin",
+			ok({ type: "GITLAB", baseUrl: "https://gitlab.example.org" }),
+		);
+		const lookup = serve(
+			"get",
+			"*/admin/organizations/first-admin/lookup",
+			ok({ username: "ada", name: "Ada Lovelace", subject: "63" }),
+		);
+		const assign = serve("put", "*/admin/organizations/7/first-admin", signInAgain);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "First administrator for North" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.type(await screen.findByLabelText("Username"), "ada");
+		await user.click(screen.getByRole("button", { name: "Find account" }));
+		await screen.findByText("Ada Lovelace");
+		expect(lookup.requests[0]?.url.searchParams.get("baseUrl")).toBe("https://gitlab.example.org");
+		await user.click(screen.getByRole("button", { name: "Change administrator" }));
+		await dismissConfirmAccess();
+		expect(assign.requests).toHaveLength(1);
+		assign.answer = () => new HttpResponse(null, { status: 204 });
+		await user.click(screen.getByRole("button", { name: "Change administrator" }));
+		await screen.findByRole("button", { name: "Add organization" });
+		expect(assign.requests[1]?.body).toEqual({ subject: "63" });
+	});
+});

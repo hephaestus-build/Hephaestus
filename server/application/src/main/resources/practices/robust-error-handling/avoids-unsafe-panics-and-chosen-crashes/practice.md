@@ -46,7 +46,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Reaching for a force-unwrap or a panic on a condition that can actually happen turns an ordinary hiccup into a hard crash for your users. A problem the code can recover from deserves a graceful path, not a deliberate stop.
   whatGoodLooksLike: Where a value might legitimately be absent, the code unwraps it safely and falls back to a default or a clear error, instead of force-unwrapping and bringing the whole thing down.

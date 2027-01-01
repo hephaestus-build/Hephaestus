@@ -81,6 +81,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.workspace_feedback_defaults(p_workspace bigint)",
             "public.workspace_feedback_sending(p_workspace bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
+            "public.llm_organization_totals(p_month date)",
             "public.llm_workspace_budgets(p_workspace bigint, lock_purse text)",
             "github.repository_reader_keys(identities jsonb)",
             "gitlab.project_reader_keys(identities jsonb)",

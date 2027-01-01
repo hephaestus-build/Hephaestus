@@ -73,6 +73,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     private final long workspace = positiveId();
     private final long other = positiveId();
     private final long person = positiveId();
+    private final long writerAccount = positiveId();
     private final UUID review = UUID.randomUUID();
     private final UUID detail = UUID.randomUUID();
     private final InMemoryEvidenceObjects objects = new InMemoryEvidenceObjects();
@@ -80,6 +81,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     /** The bucket has the object, but the run died before it could publish it. */
     @BeforeEach
     void keepAnUnpublishedDetailInTwoWorkspaces() {
+        jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Author')", person);
         for (long id : List.of(workspace, other)) {
             String slug = "proof-" + id;
             jdbc.update("""
@@ -102,6 +104,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void removeTheWorkspaces() {
+        jdbc.update("DELETE FROM account WHERE id IN (?,?)", person, writerAccount);
         for (long id : List.of(workspace, other)) {
             transactions.executeWithoutResult(_ -> {
                 owners.ofWorkspaceJob(id);
@@ -284,7 +287,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         pin,
                         new StepDetails.DetailPart(step, step, 1, 1, "text"));
         var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
-        Long account = linkedLater ? positiveId() : null;
+        if (linkedLater) jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Writer')", writerAccount);
+        Long account = linkedLater ? writerAccount : null;
         var scope = new PersonScope(account, List.of(writer), List.of());
 
         var named = transactions.execute(_ -> {
@@ -313,7 +317,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveTheTextsOfARunThatGotTheWordsOfAWriterBesideItsCopy() {
         var writer = new PersonIdentity(positiveId(), "42", null);
-        long account = positiveId();
+        long account = writerAccount;
+        jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Writer')", account);
         var sources = mock(SourceOperations.class);
         when(sources.permits(any(), any(), any(), any())).thenReturn(true);
         when(sources.capture(any(), any(), any()))

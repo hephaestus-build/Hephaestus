@@ -494,7 +494,7 @@ export async function definePractices(
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: entry.criteria,
 			script: null,
-			lineNotes: false,
+			commentAtPlace: false,
 			guidance: {
 				whyItMatters: null,
 				whatGoodLooksLike: null,

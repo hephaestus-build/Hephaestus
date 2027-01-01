@@ -5,19 +5,20 @@ page_type: feature
 ---
 
 Hephaestus uses an AI model to review eligible work against the practices of your workspace.
-It records observations before it decides whether feedback would help you.
+It records Checks before it decides whether feedback would help you.
 The model can be wrong, so you decide what to do with feedback: fix the work, ask why, or disagree.
 [Respond to feedback](./practice-profile.mdx#respond-to-feedback) gives the steps.
 
-## Observations
+## Checks
 
-An observation says Met, Not met, Does not apply, or Could not determine.
-Not met lists the problems and their evidence.
+A Check says Met, Not met, Does not apply, or Could not determine.
+A Finding describes what Hephaestus found in your work.
+For a Check that says Not met, each Finding points to a problem and shows its evidence.
 Each problem has its own severity: Critical, Major, Minor, or Trivial.
 An open question explains what the evidence could not settle.
 It is never sent as feedback.
 
-If Hephaestus cannot capture the evidence it needs, it records no observation.
+If Hephaestus cannot capture the evidence it needs, it records no Check.
 Withheld means that the review stopped feedback before delivery and recorded why.
 It does not mean that your work failed a practice.
 
@@ -27,7 +28,7 @@ Hephaestus is an AI system, and it can be wrong.
 An AI model writes every piece of feedback.
 A workflow can check captured records with code alone or ask an agent to review them.
 
-In Hephaestus, each feedback card and the details of each observation carry this line:
+In Hephaestus, each feedback card and the details of each Check carry this line:
 
 > Written by Hephaestus, an AI system. It can be wrong.
 
@@ -38,7 +39,7 @@ Hephaestus can:
 
 - Check your work against the practices that your workspace chose.
 - Quote the lines or text that each problem rests on. It sends no feedback for a practice if a quote does not match the reviewed work.
-- Say when the evidence is not enough. Then the observation says Could not determine.
+- Say when the evidence is not enough. Then the Check says Could not determine.
 
 Hephaestus cannot:
 
@@ -53,7 +54,7 @@ GitHub and GitLab decide which accounts are bots.
 A co-author line in a commit, such as one that names an AI assistant, does not make the work a bot's.
 
 When feedback is wrong, [disagree in Hephaestus](./practice-profile.mdx#disagree-with-feedback). If Hephaestus commented on your work, you can remove the comment in the same step.
-For an operational review, a workspace admin can also [mark the observation incorrect](#corrections-by-workspace-admins).
+For an operational review, a workspace admin can also [mark the Check incorrect](#corrections-by-workspace-admins).
 
 ## Where feedback appears
 
@@ -64,7 +65,7 @@ For an operational review, a workspace admin can also [mark the observation inco
 Feedback on the work appears only on GitHub and GitLab: on pull requests and merge requests that you wrote.
 Hephaestus posts no feedback on an issue, in a monitored Slack channel, or in an Outline document.
 Feedback about an issue goes only to your Practices page and your conversation with Hephaestus.
-For a Slack thread or a document, Hephaestus writes no feedback, and your Practices page shows the observations.
+For a Slack thread or a document, Hephaestus writes no feedback, and your Practices page shows the Checks.
 A comment that Hephaestus posted on an issue earlier stays there.
 
 Feedback on the work waits until your pull request or merge request is ready for review.
@@ -112,7 +113,7 @@ The signature alone does not show that the words next to it are the words that H
 
 The feedback mode of your workspace decides when feedback reaches you:
 
-- **Off** keeps observations and sends no feedback, on the work, on practice pages, or in conversation. An observation recorded with Off never counts toward your standing, even after feedback is turned on.
+- **Off** keeps Checks and sends no feedback, on the work, on practice pages, or in conversation. A Check recorded with Off never counts toward your standing, even after feedback is turned on.
 - **Automatic** sends feedback to your practice page and your conversation. A copy on the work appears only while an admin keeps **Post on the work** on.
 
 Approve first has ended. No new feedback waits for approval, and no unsent draft was posted.
@@ -122,38 +123,38 @@ Workspace admins can set a different mode for a practice group or a single pract
 
 ## Corrections by workspace admins
 
-A workspace admin can correct observations from operational reviews.
-They can mark an observation incorrect if it was wrong when made.
-The observation stays on your Practices page and stops supporting new feedback.
-Open it there to see the workspace admin’s reason next to the observation.
+A workspace admin can correct Checks from operational reviews.
+They can mark a Check incorrect if it was wrong when made.
+The Check stays on your Practices page and stops supporting new feedback.
+Open it there to see the workspace admin’s reason next to the Check.
 
-Hephaestus edits each comment that rests on that observation in GitHub or GitLab to say that the feedback was withdrawn.
+Hephaestus edits each comment that rests on that Check in GitHub or GitLab to say that the feedback was withdrawn.
 Your other comments stay as they are.
 If GitHub or GitLab cannot make that edit, the posted words stay visible.
 
-Once the admin removes the last incorrect mark, the observation can support feedback again, and the private feedback it held back can show again.
+Once the admin removes the last incorrect mark, the Check can support feedback again, and the private feedback it held back can show again.
 Removing the incorrect mark does not bring back a comment on the work.
 
-A workspace admin can accept an observation to remove it from open-problem lists.
+A workspace admin can accept a Check to remove it from open-problem lists.
 Acceptance does not change the outcome or claim that you fixed the work.
 It does not override an incorrect mark.
 
 In earlier versions, a workspace admin could also withdraw a card on your Practices page whose words were wrong.
-A card that was withdrawn stays withdrawn. Its observations did not change.
+A card that was withdrawn stays withdrawn. Its Checks did not change.
 
 ## Troubleshooting
 
 ### No comment appeared on your work
 
-A review can record observations without sending a comment.
+A review can record Checks without sending a comment.
 Check these causes:
 
 - Hephaestus found nothing that needed a comment.
 - **Post on the work** is off for the workspace, its practice group, or the practice.
 - The feedback mode is **Off**.
 - You turned off **Comments on your work**.
-- Hephaestus could not capture the evidence, so it recorded no observation.
-- The review withheld the feedback. [Observations](#observations) explains what that means.
+- Hephaestus could not capture the evidence, so it recorded no Check.
+- The review withheld the feedback. [Checks](#checks) explains what that means.
 - The work is a draft, or it was merged or closed. [Where feedback appears](#where-feedback-appears) explains why.
 
 ### No review ran on your work

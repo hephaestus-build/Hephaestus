@@ -37,6 +37,9 @@ class OrganizationBindingDatabaseTest {
         owner.execute("""
                 INSERT INTO workspace(id, organization_id, display_name, slug, status, created_at)
                     VALUES (90, 1, 'Example', 'example', 'ACTIVE', now());
+                SET LOCAL session_replication_role = replica;
+                INSERT INTO outline.collection(workspace_id, connection_id, collection_id, state, sync_status, updated_at)
+                    VALUES (90, 93, 'visible', 'ENABLED', 'PENDING', now());
                 """);
         var tables = owner.queryForList("""
                 SELECT format('%I.%I', n.nspname, c.relname)
@@ -69,9 +72,6 @@ class OrganizationBindingDatabaseTest {
                 }
                 HOST.bind()
                         .run(() -> transactions.executeWithoutResult(status -> {
-                            for (String table : tables) {
-                                jdbc.execute("SELECT 1 FROM " + table + " LIMIT 1");
-                            }
                             var nested = new TransactionTemplate(manager);
                             nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                             var outer = backend(jdbc);
@@ -91,6 +91,12 @@ class OrganizationBindingDatabaseTest {
                 HOST.bind().run(() -> {
                     OrganizationJobs.workspace(90)
                             .run(() -> transactions.executeWithoutResult(status -> {
+                                assertThat(jdbc.queryForObject(
+                                                "SELECT collection_id FROM outline.collection", String.class))
+                                        .isEqualTo("visible");
+                                for (String table : tables) {
+                                    jdbc.execute("SELECT 1 FROM " + table + " LIMIT 1");
+                                }
                                 assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
                                         .isEqualTo(90L);
                                 var nested = new TransactionTemplate(manager);
@@ -105,6 +111,27 @@ class OrganizationBindingDatabaseTest {
                                     "SELECT nullif(current_setting('hephaestus.owner_workspace',true),'')",
                                     String.class))
                             .isNull());
+                });
+                // Evaluate each policy on a row of its own table type. PostgreSQL can skip it on an empty table.
+                var reads = owner.queryForList("""
+                        SELECT format('SELECT %s FROM jsonb_populate_record(NULL::%I.%I, ''{"workspace_id":90}'')',
+                                      qual, schemaname, tablename)
+                        FROM pg_policies WHERE cmd='ALL' AND qual LIKE '%required_workspace()%'
+                        """, String.class).stream()
+                        .map(Objects::requireNonNull)
+                        .toList();
+                assertThat(reads).anyMatch(read -> read.contains("outline.collection"));
+                HOST.bind().run(() -> {
+                    assertThatThrownBy(() -> transactions.executeWithoutResult(
+                                    status -> jdbc.execute("SELECT collection_id FROM outline.collection")))
+                            .rootCause()
+                            .hasMessageContaining("no workspace is bound");
+                    for (String read : reads) {
+                        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> jdbc.execute(read)))
+                                .as(read)
+                                .rootCause()
+                                .hasMessageContaining("no workspace is bound");
+                    }
                 });
                 refused(jdbc, "EXECUTE visible");
                 refused(jdbc, "PREPARE hidden AS SELECT id FROM workspace");

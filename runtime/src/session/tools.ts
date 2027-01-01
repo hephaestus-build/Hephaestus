@@ -253,6 +253,31 @@ function untold(turn: Turn) {
 	});
 }
 
+export function practiceTool(java: Java) {
+	return defineTool({
+		name: "practices",
+		description:
+			"The practices that this workspace uses: what each expects, and why. Without an id it lists them. With an id it shows that practice in full.",
+		parameters: obj({ id: opt(str()) }),
+		replay: "safe",
+		callers: ["model"],
+		execute: async (a) => {
+			const { workspace, practices } = await java.call("practices", {}, catalog);
+			if (a.id === undefined) {
+				return report(
+					practices.length === 0
+						? `${workspace} uses no practices yet.`
+						: `${workspace} uses these practices:\n${practices
+								.map((one) => `- ${one.id}: ${one.title}`)
+								.join("\n")}`,
+				);
+			}
+			const found = practices.find((one) => one.id === a.id);
+			return report(found ? JSON.stringify(found) : `No practice has the id ${a.id}.`);
+		},
+	});
+}
+
 // The tools that every kind of session has.
 export function shared(desk: Desk) {
 	const { storage, journal, java } = desk;
@@ -351,28 +376,7 @@ export function shared(desk: Desk) {
 				);
 			},
 		}),
-		defineTool({
-			name: "practices",
-			description:
-				"The practices that this workspace uses: what each expects, and why. Without an id it lists them. With an id it shows that practice in full.",
-			parameters: obj({ id: opt(str()) }),
-			replay: "safe",
-			execute: async (a, api) => {
-				placed(desk, api);
-				const { workspace, practices } = await java.call("practices", {}, catalog);
-				if (a.id === undefined) {
-					return report(
-						practices.length === 0
-							? `${workspace} uses no practices yet.`
-							: `${workspace} uses these practices:\n${practices
-									.map((one) => `- ${one.id}: ${one.title}`)
-									.join("\n")}`,
-					);
-				}
-				const found = practices.find((one) => one.id === a.id);
-				return report(found ? JSON.stringify(found) : `No practice has the id ${a.id}.`);
-			},
-		}),
+		practiceTool(java),
 		defineTool({
 			name: "history",
 			description:

@@ -13,6 +13,28 @@ public final class NativeOrganization {
                 .update("INSERT INTO organization(id, name, host) VALUES (978000, 'Native', 'native.example.test')");
     }
 
+    public static void workspaces(TestDatabase database, long... ids) {
+        jdbc(bind(database)).update("""
+                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
+                SELECT id, 'org-' || id, 'Organization ' || id, 'org-' || id, 'ORG', 'ACTIVE'
+                FROM unnest(?::bigint[]) AS id
+                """, ids);
+    }
+
+    /** One active GitLab connection per workspace. The connection and group take the workspace ID. */
+    public static void gitLabConnections(TestDatabase database, long... ids) {
+        jdbc(bind(database)).update("""
+                WITH server AS (
+                    INSERT INTO integration_server(type,server_url) VALUES ('GITLAB','https://gitlab.com')
+                    RETURNING id,server_url
+                )
+                INSERT INTO connection(id,workspace_id,kind,server_id,credentials_associated_data,state,config,
+                                       server_url,origin,gitlab_group_id)
+                SELECT w.id,w.id,'GITLAB',s.id,w.id::text,'ACTIVE','{"mode":"GITLAB"}',s.server_url,s.server_url,w.id
+                FROM unnest(?::bigint[]) AS w(id) CROSS JOIN server s
+                """, ids);
+    }
+
     /** The two workspaces and the connected pull request used by the native review tests. */
     public static void seedWork(TestDatabase database) {
         seed(database);
@@ -35,6 +57,15 @@ public final class NativeOrganization {
     private static JdbcTemplate jdbc(TestDatabase database) {
         return new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+    }
+
+    public static TestDatabase otherApplication(TestDatabase owner) {
+        jdbc(owner).update("INSERT INTO organization(id,name,host) VALUES (978100,'Other','other.example.test')");
+        var app = PostgreSQLTestContainer.asApplication(owner);
+        return new TestDatabase(
+                app.jdbcUrl().split("[?]", 2)[0] + "?options=-c%20hephaestus.organization_id=978100",
+                app.username(),
+                app.password());
     }
 
     public static String jdbcUrl(TestDatabase database) {

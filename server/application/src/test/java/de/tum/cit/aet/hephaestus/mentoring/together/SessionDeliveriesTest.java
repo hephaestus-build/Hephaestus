@@ -38,8 +38,8 @@ class SessionDeliveriesTest {
                 mock(), mock(), numbers, news, mock(), mock(), mock(), mock(), mock(), mock(), events::add);
         var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, true);
         var finding = new Finding("check", "finding", "rev");
-        var input =
-                new SessionDeliveries.Input(2, "rev", Effect.RECHECK, "review:2", "review:1", "1", List.of(finding));
+        var input = new SessionDeliveries.Input(
+                2, "rev", Effect.RECHECK, "review:2", "review:1", "1", null, List.of(finding));
         for (int repeat = 0; repeat < 2; repeat++)
             plans.lock(1, 11).observed(wake, input, "question", List.of(), Stops.ONCE);
         assertThat(events).containsExactly(wake);
@@ -48,7 +48,7 @@ class SessionDeliveriesTest {
                         .observed(
                                 wake,
                                 new SessionDeliveries.Input(
-                                        2, "other", Effect.TURN, "review:3", "review:1", "1", List.of()),
+                                        2, "other", Effect.TURN, "review:3", "review:1", "1", null, List.of()),
                                 "question",
                                 List.of(),
                                 Stops.ONCE))

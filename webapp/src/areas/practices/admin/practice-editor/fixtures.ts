@@ -171,7 +171,7 @@ export const mockDocumentItemType = {
 	reviewOnStateDimensions: [],
 	applicabilityClauses: [],
 	applicabilitySources: [],
-	feedbackOnWork: false,
+	feedbackOnWork: true,
 } satisfies PracticeItemTypeOption;
 
 export const mockDefinitionOptions = {

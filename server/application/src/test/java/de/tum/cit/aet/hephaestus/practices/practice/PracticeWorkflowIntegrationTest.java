@@ -221,7 +221,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 DEFINITION.reviewedBy(),
                 DEFINITION.criteria(),
                 DEFINITION.script(),
-                DEFINITION.lineNotes(),
+                DEFINITION.commentAtPlace(),
                 DEFINITION.guidance());
         assertThatThrownBy(() -> versions.create(new PracticeVersionService.NewPractice(
                         workspace, "too-large", PracticeKind.of(KIND), large, null, 0, null)))
@@ -237,7 +237,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .hasMessageContaining("within 768 KiB");
         assertThat(versions.prepareCatalog(
                                 adopted,
-                                DefinitionTestFixtures.withLineNotes(large, !large.lineNotes()),
+                                DefinitionTestFixtures.withCommentAtPlace(large, !large.commentAtPlace()),
                                 null,
                                 true,
                                 null)

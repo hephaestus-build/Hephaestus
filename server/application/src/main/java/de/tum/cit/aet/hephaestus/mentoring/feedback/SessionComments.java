@@ -81,7 +81,8 @@ class SessionComments {
                         o.name(),
                         o.instructions(),
                         inputs(o),
-                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name())))
+                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name()),
+                        Optional.of(o.operation())))
                 .forEach(result::add);
         correction(current).ifPresent(reply -> {
             var previous = own(current, reply.name());
@@ -227,7 +228,9 @@ class SessionComments {
         var at = now;
         String cause = send.key();
         for (var entry : send.covers()) {
-            var said = Objects.requireNonNull(held.allowed().get(entry)).said();
+            var point = Objects.requireNonNull(held.allowed().get(entry));
+            if (inputs.containsKey("place") && !point.commentAtPlace()) return refuse(ws, item, send);
+            var said = point.said();
             var target = reviews.target(ws, said.reviewId()).orElse(null);
             if (target == null
                     || said.findingId() == null

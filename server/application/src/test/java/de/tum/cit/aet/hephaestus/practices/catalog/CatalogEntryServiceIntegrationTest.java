@@ -297,13 +297,13 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldCompareTheStoredBaseAndLineNotesWithTheShippedPractice() {
+    void shouldCompareTheStoredBaseAndCommentAtPlaceWithTheShippedPractice() {
         var original = catalog.practice("asks-answerable-questions");
         var shipped = Objects.requireNonNull(original.shipped());
         var definition = shipped.definition();
         var workflow = shipped.workflow();
-        var otherLineNotes = DefinitionTestFixtures.withLineNotes(definition, !definition.lineNotes());
-        var other = new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherLineNotes, workflow);
+        var otherCommentAtPlace = DefinitionTestFixtures.withCommentAtPlace(definition, !definition.commentAtPlace());
+        var other = new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherCommentAtPlace, workflow);
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, original.slug());
         row.setKind(shipped.kind());
         row.setDefinition(mapper.valueToTree(other.content()));
