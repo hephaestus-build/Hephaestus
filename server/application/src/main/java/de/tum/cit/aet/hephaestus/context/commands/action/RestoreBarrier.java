@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * after the backup's recovery point.
  *
  * <p>While the barrier is up, the executor claims nothing, {@code OutboundEgressGuard} refuses delivery writes, and
- * {@link RestoreChecks} checks each pending action. The barrier lifts when none is pending. Not gated on the runtime
+ * {@link RestoreChecks} checks each pending action. An instance admin can confirm when none is pending. Not gated on the runtime
  * role: the guard asks it wherever an adapter runs.
  */
 @Component

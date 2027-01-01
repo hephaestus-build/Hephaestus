@@ -194,7 +194,7 @@ class PersonDataRecoveryStartupIntegrationTest {
         var second = hosts.getLast().bind();
         var raised = barrier.lastHeldSince().orElseThrow();
         first.run(() -> finishCheck(FIRST));
-        assertThat(first.call(checks::lift)).isFalse();
+        assertThat(first.call(() -> checks.confirm(raised, () -> {}))).isFalse();
 
         holds.stop();
         recovery.stop();
@@ -211,13 +211,13 @@ class PersonDataRecoveryStartupIntegrationTest {
                 WHERE event.organization_id IS NULL AND event.event_type = 'EMERGENCY_STOP_CHANGED'
                     AND event.acting_account_id IS NULL AND event.result = 'SUCCESS'
                 """, String.class)).containsExactly("true");
-        assertThat(first.call(checks::lift)).isFalse();
+        assertThat(first.call(() -> checks.confirm(raised, () -> {}))).isFalse();
         first.run(() ->
                 assertThat(ActionTestSupport.claim(server, executor, FIRST)).isEmpty());
         second.run(() -> {
             assertThat(ActionTestSupport.claim(server, executor, SECOND)).isEmpty();
             finishCheck(SECOND);
-            assertThat(checks.lift()).isTrue();
+            assertThat(checks.confirm(raised, () -> {})).isTrue();
         });
         first.run(() ->
                 assertThat(ActionTestSupport.claim(server, executor, FIRST)).isPresent());

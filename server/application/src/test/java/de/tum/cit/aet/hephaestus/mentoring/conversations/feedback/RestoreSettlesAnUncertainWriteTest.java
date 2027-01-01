@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyReceipt;
@@ -103,7 +102,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         }
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(resolution(uncertain)).isEqualTo("FOUND");
-        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         var later = new TransactionTemplate(transactionManager)
                 .execute(status -> actions.enqueue(ActionRequest.keyedByIdempotency(
                         FeedbackSendAdapter.KIND,
@@ -323,7 +322,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         settle(reconciling, () -> {}).run();
         assertThat(action(reconciling)).containsEntry("restore_outcome", "ABSENT");
 
-        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         var writer = mock(InlineCommentWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
         when(writer.findPosted(eq(target), any()))

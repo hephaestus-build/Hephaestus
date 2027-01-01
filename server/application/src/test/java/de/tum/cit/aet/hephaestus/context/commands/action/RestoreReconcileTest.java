@@ -77,7 +77,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The restore barrier against PostgreSQL (#5026): while it is up, no action is claimed and nothing is sent; each action
- * that the restore left live is checked or suppressed; the barrier lifts only when none is pending. The barrier is
+ * that the restore left live is checked or suppressed; the admin can confirm only when none is pending. The barrier is
  * instance-wide, so each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
  */
 class RestoreReconcileTest extends BaseIntegrationTest {
@@ -289,7 +289,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         restoreChecks().runDue();
 
+        assertThat(barrier.isUp()).as("the scheduler cannot release a hold").isTrue();
+        transactions.executeWithoutResult(
+                _ -> assertThat(barrier.heldForStart()).isTrue());
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
+        transactions.executeWithoutResult(
+                _ -> assertThat(barrier.heldForStart()).isFalse());
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", absent);
         runNow(absent);
         assertThat(executed).containsExactly(absent);
@@ -427,6 +433,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(seenDeliveryKeys).containsExactly(key);
 
         restoreChecks().runDue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", action);
         runNow(action);
         assertThat(executed).containsExactly(action);
@@ -525,7 +532,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", null);
-        assertThat(checks.lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
         assertThat(store.findStale(1000)).contains(id);
         store.endStale(id, ended -> {});
@@ -557,6 +564,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         restoreChecks().runDue();
 
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", null);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
         runNow(id);
@@ -579,6 +587,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         raise(List.of());
         restoreChecks().runDue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         jdbc.update(
                 "UPDATE agent_action SET restore_outcome = 'PENDING', check_after = now(),"
@@ -682,10 +691,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
         assertThat(store.claim(id, LEASE)).isEmpty();
-        assertThat(checks.lift()).as("the barrier waits for the check").isFalse();
+        assertThat(ActionTestSupport.confirmBarrier(context))
+                .as("the barrier waits for the check")
+                .isFalse();
         script.put("absent", new CheckResult.Absent());
         restoreChecks().run(claimCheck(id));
-        assertThat(checks.lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(store.claim(id, LEASE)).isPresent();
     }
 
@@ -1021,6 +1032,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         restoreChecks().runDue();
         assertThat(row(id)).as("no check decides it").containsEntry("restore_outcome", "REPEATS");
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
         runNow(id);
 
@@ -1038,7 +1050,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(actions.enqueue(removal())))
                 .as("a removal that is asked for while the barrier is up")
                 .containsEntry("restore_outcome", null);
-        assertThat(checks.lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
     }
 
     private ActionRequest removal() {
@@ -1068,6 +1080,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
         restoreChecks().runDue();
 
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         assertThat(jdbc.queryForObject("SELECT lift_counts IS NOT NULL FROM restore_barrier", Boolean.class))
                 .isTrue();
@@ -1153,6 +1166,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .containsEntry("attempts", 1)
                 .containsEntry("checks", 0);
         restoreChecks().runDue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         assertThat(row(id)).containsEntry("checks", 0);
         assertThat(store.claim(id, LEASE)).isEmpty();
@@ -1235,7 +1249,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .containsEntry("restore_outcome", "ABSENT")
                 .containsEntry("checks", 1);
         assertThat(store.claim(id, LEASE)).isEmpty();
-        assertThat(checks.lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
 
         String lane = jdbc.queryForObject("SELECT lane_key FROM agent_action WHERE id = ?", String.class, id);
         var next = ActionTestSupport.claim(jdbc, Objects.requireNonNull(lane)).orElseThrow();
@@ -1440,7 +1454,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private Instant raiseAndLift() {
         raise(List.of());
-        assertThat(checks.lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         return databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
     }
 
@@ -1507,7 +1521,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .filter(claim -> claim.id().equals(valid))
                 .findFirst()
                 .orElseThrow());
-        assertThat(checks.lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         runNow(valid);
         assertThat(executed).contains(valid).doesNotContain(unreadable);
     }

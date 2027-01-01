@@ -191,6 +191,9 @@ public class AdminActionRecorder {
                                 "previous",
                                 new PreviousHold(previous, lifted))))
                         .recordNowInCurrentTransaction();
+            case AdminAction.RestoreHoldConfirmed(var actor, var held) ->
+                event(AuthEvent.EventType.RESTORE_HOLD_CONFIRMED, actor, fields().put("heldSince", held.toString()))
+                        .recordNowInCurrentTransaction();
             case AdminAction.RestoreChecksStopped(var actor, var held, var checks) ->
                 event(
                                 AuthEvent.EventType.RESTORE_CHECKS_STOPPED,

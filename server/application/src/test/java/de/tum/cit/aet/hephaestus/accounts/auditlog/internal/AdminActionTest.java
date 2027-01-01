@@ -270,6 +270,13 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'heldSince':'2026-01-02T00:00:00Z','marked':2,'previous':{'heldSince':'1970-01-01T00:00:00Z','liftedAt':null}}"),
                 new Entry(
+                        new AdminAction.RestoreHoldConfirmed(42, NOW),
+                        "RESTORE_HOLD_CONFIRMED",
+                        Write.IMMEDIATE,
+                        null,
+                        null,
+                        "{'heldSince':'2026-01-02T00:00:00Z'}"),
+                new Entry(
                         new AdminAction.RestoreChecksStopped(42, NOW, 3),
                         "RESTORE_CHECKS_STOPPED",
                         Write.INDEPENDENT,

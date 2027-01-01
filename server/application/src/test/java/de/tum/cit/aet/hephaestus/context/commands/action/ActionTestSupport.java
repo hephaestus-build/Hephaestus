@@ -122,6 +122,12 @@ public final class ActionTestSupport {
                 new SimpleMeterRegistry());
     }
 
+    /** Confirm the current hold in a drill that does not use the admin API. */
+    public static boolean confirmBarrier(ApplicationContext context) {
+        var heldSince = context.getBean(RestoreBarrier.class).lastHeldSince().orElseThrow();
+        return context.getBean(RestoreCheckStore.class).confirm(heldSince, () -> {});
+    }
+
     /** Raises the restore barrier as a restore does. */
     public static Instant raiseBarrier(ApplicationContext context) {
         return context.getBean(RestoreBarrier.class).raise().heldSince();

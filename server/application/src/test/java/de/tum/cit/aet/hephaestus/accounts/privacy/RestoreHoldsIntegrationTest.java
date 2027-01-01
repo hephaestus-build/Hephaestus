@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHolds;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
@@ -532,6 +533,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     private void liftAfterAbsentCheck() {
         jdbc.update("UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL WHERE id = ?", first);
         server.getBean(RestoreChecks.class).runDue();
+        assertThat(ActionTestSupport.confirmBarrier(server)).isTrue();
         assertThat(barrier.isUp()).isFalse();
     }
 

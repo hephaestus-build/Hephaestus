@@ -477,7 +477,7 @@ An account that you create after the restore sees no banner.
    Remove the values of step 3 and upgrade with your site values and `server.stopped=false`.
    This opens egress for sign-in and for the checks on GitHub, GitLab and Slack.
    Wait for the normal server to become ready.
-   The hold ends automatically when no check remains pending.
+   The hold stays active until an instance admin confirms it in step 11.
 
    Silent mode stays on.
    It withholds most of the sends that the hold releases, and Hephaestus does not post them later.
@@ -511,7 +511,7 @@ An account that you create after the restore sees no banner.
     Keep the emergency stop and silent mode on.
     Then [open the Statistics page again](#open-the-statistics-page-again).
 11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
-    Wait for the restore barrier to lift.
+    Confirm the hold only after all pending checks finish.
 12. On **Sends held after a restore**, select **Refresh**.
     Check that the hold ended.
     If the emergency stop was on before the failure, first make sure that its cause is fixed.

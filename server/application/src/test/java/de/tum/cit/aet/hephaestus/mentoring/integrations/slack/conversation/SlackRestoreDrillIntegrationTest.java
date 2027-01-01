@@ -186,6 +186,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         checks.runDue();
 
         assertFound(id);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         assertNeverPosted(id);
     }
@@ -203,6 +204,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         checks.runDue();
         checks.runDue();
 
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         assertUnproven(id, "SLACK_MESSAGE_NOT_FOUND");
         SilentModeRows.turnOff(fixtureSql);
@@ -235,6 +237,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldLeaveOneAnswerInSlackWhenTheQuestionIsAnsweredAgainAfterTheLift(boolean sameKey) {
         ActionTestSupport.raiseBarrier(context);
         checks.runDue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         historyWithAnswer(ANSWER);
 
@@ -274,6 +277,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldStopAnUnreadableCheckAfterTheLiftOnlyUnderANewHold() {
         ActionTestSupport.raiseBarrier(context);
         checks.runDue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         var lifted =
                 fixtureSql.asCaller(context.getBean(RestoreBarrierReport.class)).read(null, 1);
         assertThat(lifted.state()).isEqualTo(RestoreBarrierReport.State.LIFTED);
@@ -302,6 +306,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(plan.checks()).contains(id);
         assertThat(checks.stop(plan)).isEqualTo(new RestoreChecks.Stopped(1, 0));
 
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         assertUnproven(id, "checks-stopped");
         assertNeverPosted(id);

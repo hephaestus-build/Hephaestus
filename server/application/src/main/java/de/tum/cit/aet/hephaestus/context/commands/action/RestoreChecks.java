@@ -32,9 +32,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Runs the restore barrier on every server replica, without a leader: it lifts the barrier when nothing is pending,
- * ends each pending action whose kind no provider can prove, and runs the due checks. A check reads its provider only,
- * so a failed or late check changes nothing but its next time.
+ * Each replica ends pending actions that no provider can prove and runs the due checks. A check only reads its
+ * provider, so a failed or late check changes only its next time. An instance admin lifts the hold.
  */
 @Component
 @ConditionalOnServerRole
@@ -74,14 +73,10 @@ public class RestoreChecks {
         owners = new AdapterOwners(this.adapters);
     }
 
-    /**
-     * Lifts first, so that a run that finds nothing to check still lifts. Checks keep running after the lift for
-     * actions that enter the outbox pending. The next run starts a second later.
-     */
+    /** Checks also run after confirmation for actions that enter the outbox pending. */
     @OrganizationJob
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
-        lift();
         for (var id : store.findSuppressible(SLOTS * 4)) {
             try {
                 store.suppress(id, owners).ifPresent(this::recordEnd);
@@ -137,9 +132,8 @@ public class RestoreChecks {
     }
 
     /**
-     * Ends each planned check as unproven, for an instance admin who stops waiting for a provider, and then lifts the
-     * barrier when nothing is pending. An action under a live attempt lease stays pending. When the barrier is lifted
-     * or raised again meanwhile, the stop ends no further check. A second stop ends nothing.
+     * Ends planned checks as unproven and leaves the hold in place. An action under a live attempt lease stays
+     * pending. If the hold changes, the stop ends no further check. A second stop ends nothing.
      */
     public Stopped stop(StopPlan plan) {
         int stopped = 0;
@@ -155,7 +149,6 @@ public class RestoreChecks {
                 recordFailed(id, "stop", failed);
             }
         }
-        lift();
         long pending = store.countPending(plan.heldSince());
         (stopped > 0 ? log.atWarn() : log.atInfo())
                 .addKeyValue("event.name", "restore.checks.stopped")
@@ -165,9 +158,11 @@ public class RestoreChecks {
         return new Stopped(stopped, pending);
     }
 
-    private void lift() {
-        if (store.lift())
-            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
+    /** A later restore or a pending check invalidates confirmation. */
+    public boolean confirm(Instant heldSince, Runnable audit) {
+        if (!store.confirm(heldSince, audit)) return false;
+        log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
+        return true;
     }
 
     void run(RestoreCheckStore.CheckClaim claim) {

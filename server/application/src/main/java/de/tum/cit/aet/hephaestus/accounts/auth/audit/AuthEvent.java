@@ -168,6 +168,7 @@ public class AuthEvent {
         RESTORE_CHECKS_STOPPED,
         // An instance admin held sends again; details carry the previous and new barrier times and the actions marked.
         RESTORE_HOLD_RAISED,
+        RESTORE_HOLD_CONFIRMED,
         // An instance admin confirmed that this database belongs to the configured public address.
         PUBLIC_ADDRESS_CONFIRMED,
         // An instance admin stopped provider changes until the next confirmation.

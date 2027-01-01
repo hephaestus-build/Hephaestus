@@ -8,7 +8,7 @@ import { test } from "node:test";
 // oxlint-disable-next-line no-restricted-imports -- The test shows that nothing leaves while time passes.
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { asRecord } from "../../lib/json.ts";
+import { asArray, asRecord } from "../../lib/json.ts";
 import { questions, type Ready, readyToSend, send, stateOf } from "../one-comment.ts";
 import { eventually, Person } from "../server.ts";
 import { connectSlack } from "../slack-workspace.ts";
@@ -96,7 +96,7 @@ void test("Silent Mode stops everything", async () => {
 	assert.equal(await stateOf(begun), "STOPPED");
 });
 
-void test("after a restore, no comment is there twice and nothing leaves before the check", async () => {
+void test("after a restore, no comment is there twice and nothing leaves before confirmation", async () => {
 	const admin = await Person.signIn("restore", { instanceAdmin: true });
 	const ready = await readyToSend();
 	const slack = await connectSlack(ready.owner, ready.place);
@@ -118,7 +118,10 @@ void test("after a restore, no comment is there twice and nothing leaves before 
 			await admin.json("GET", "/admin/restore-barrier"),
 			"the hold",
 		);
-		await admin.json("POST", "/admin/restore-barrier/hold", { heldSince, liftedAt });
+		const raised = asRecord(
+			await admin.json("POST", "/admin/restore-barrier/hold", { heldSince, liftedAt }),
+			"the new hold",
+		);
 		const { length: before } = await questions(ready.project);
 		await waitIsOver(ready.workspace);
 		await slack.write("Is anybody there?");
@@ -142,7 +145,18 @@ void test("after a restore, no comment is there twice and nothing leaves before 
 		assert.deepEqual(await emails(address), []);
 
 		await release(ready.project);
-		await eventually("the answer after the check", async () => {
+		await eventually("the end of all restore checks", async () => {
+			const report = asRecord(await admin.json("GET", "/admin/restore-barrier"), "the hold");
+			assert.equal(report.state, "UP");
+			assert.equal(report.heldSince, raised.heldSince);
+			const pending = asArray(report.counts, "the checks").some(
+				(count) => asRecord(count, "the outcome").outcome === "PENDING",
+			);
+			return pending ? undefined : true;
+		});
+		assert.deepEqual(await slackMessages(slack.channel), []);
+		await admin.json("POST", "/admin/restore-barrier/confirm", { heldSince: raised.heldSince });
+		await eventually("the answer after confirmation", async () => {
 			const [answer] = await slackMessages(slack.channel);
 			return answer;
 		});

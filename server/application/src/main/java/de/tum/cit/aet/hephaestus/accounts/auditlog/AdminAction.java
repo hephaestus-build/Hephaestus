@@ -104,5 +104,7 @@ public sealed interface AdminAction {
             Instant previousHeldSince,
             @Nullable Instant previousLiftedAt) implements AdminAction {}
 
+    record RestoreHoldConfirmed(long actor, Instant heldSince) implements AdminAction {}
+
     record RestoreChecksStopped(long actor, Instant heldSince, int checks) implements AdminAction {}
 }

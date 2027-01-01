@@ -150,6 +150,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("restore_outcome", "FOUND")
                 .containsEntry("readback_ref", CHANNEL)
                 .containsEntry("attempts", 0);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }
@@ -166,6 +167,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "ADMITTED")
                 .containsEntry("restore_outcome", "ABSENT")
                 .containsEntry("attempts", 0);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
 
@@ -191,6 +193,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("restore_outcome", "UNPROVEN")
                 .containsEntry("restore_reason", reason);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }

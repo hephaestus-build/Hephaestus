@@ -99,6 +99,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .isUnauthorized();
         for (long accountId : new long[] {memberId, workspaceAdminId}) {
             String token = "mock-jwt-member-" + accountId;
+            confirm(Map.of("heldSince", heldSince().toString()), token)
+                    .expectStatus()
+                    .isForbidden();
             webTestClient
                     .get()
                     .uri(URI)
@@ -214,7 +217,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldStopEachPendingCheckOnceAndLiftTheBarrierWhenNoneIsLeft() {
+    void shouldKeepTheHoldAfterStoppingChecksUntilTheAdminConfirms() {
         raise();
         UUID first = live(SlackChannelJoinActions.KIND, "PENDING");
         UUID second = live(SlackChannelJoinActions.KIND, "PENDING");
@@ -238,6 +241,14 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo("ADMITTED");
         assertThat(audits()).containsExactly("{\"heldSince\":\"" + heldSince + "\",\"checks\":2}");
 
+        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        confirm(heldSince.plusNanos(1)).expectStatus().isEqualTo(409);
+        confirm(heldSince).expectStatus().isNoContent();
+        confirm(heldSince).expectStatus().isEqualTo(409);
+        assertThat(jdbc.queryForList("""
+                SELECT details::jsonb ->> 'heldSince' FROM auth_event
+                 WHERE event_type = 'RESTORE_HOLD_CONFIRMED' AND acting_account_id = ? AND result = 'SUCCESS'
+                """, String.class, adminId)).containsExactly(heldSince.toString());
         RestoreBarrierDTO lifted = get(null, 200);
         assertThat(lifted.state()).isEqualTo(State.LIFTED);
         assertThat(lifted.liftCounts())
@@ -256,6 +267,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         UUID first = live(SlackChannelJoinActions.KIND, "ABSENT");
         UUID second = live(SlackChannelJoinActions.KIND, "ABSENT");
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
+        confirm(heldSince()).expectStatus().isNoContent();
         var lifted = get(null, 200);
         hold(lifted)
                 .expectStatus()
@@ -456,6 +468,66 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         @Nullable Instant liftedAt = barrier.liftedAt();
         body.put("liftedAt", liftedAt == null ? null : liftedAt.toString());
         return body;
+    }
+
+    private WebTestClient.ResponseSpec confirm(Instant heldSince) {
+        return confirm(Map.of("heldSince", heldSince.toString()), "mock-jwt-admin-" + adminId);
+    }
+
+    private WebTestClient.ResponseSpec confirm(Map<String, ?> body, String token) {
+        return webTestClient
+                .post()
+                .uri(URI + "/confirm")
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(body)
+                .exchange();
+    }
+
+    @Test
+    void shouldRefuseConfirmationOfPendingChecksOrAnotherHold() {
+        raise();
+        var original = heldSince();
+        live(SlackChannelJoinActions.KIND, "PENDING");
+        confirm(original).expectStatus().isEqualTo(409);
+        stop();
+        jdbc.update("UPDATE restore_barrier SET held_since = held_since + interval '1 second'");
+        confirm(original).expectStatus().isEqualTo(409);
+        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+    }
+
+    @Test
+    void shouldRequireTheHoldTimeAndRecentSignIn() {
+        raise();
+        String token = "mock-jwt-admin-" + adminId;
+        confirm(Map.of(), token).expectStatus().isBadRequest();
+        confirm(Map.of("heldSince", "invalid"), token).expectStatus().isBadRequest();
+        confirm(Map.of("heldSince", "1".repeat(1024)), token).expectStatus().isBadRequest();
+        confirm(Map.of("heldSince", heldSince().toString()), "mock-jwt-stale-admin-" + adminId)
+                .expectStatus()
+                .isForbidden();
+        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+    }
+
+    @Test
+    void shouldKeepTheHoldWhenTheConfirmationAuditFails() {
+        raise();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("""
+                CREATE FUNCTION test_refuse_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'test refuses confirmation audit';
+                END $$;
+                CREATE TRIGGER test_refuse_confirmation BEFORE INSERT ON auth_event
+                    FOR EACH ROW WHEN (NEW.acting_account_id = %d AND NEW.event_type = 'RESTORE_HOLD_CONFIRMED')
+                    EXECUTE FUNCTION test_refuse_confirmation();
+                """.formatted(adminId));
+        try {
+            confirm(heldSince()).expectStatus().isEqualTo(503);
+        } finally {
+            owner.execute(
+                    "DROP TRIGGER test_refuse_confirmation ON auth_event; DROP FUNCTION test_refuse_confirmation();");
+        }
+        assertThat(get(null, 200).state()).isEqualTo(State.UP);
     }
 
     private WebTestClient.ResponseSpec hold(RestoreBarrierDTO barrier) {
