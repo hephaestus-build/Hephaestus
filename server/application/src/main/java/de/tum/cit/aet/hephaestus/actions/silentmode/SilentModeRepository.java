@@ -10,24 +10,27 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-@WorkspaceAgnostic("One row for the whole instance: a CHECK allows only id = 1, and the row names no workspace")
+@WorkspaceAgnostic("Silent mode covers the workspaces of one organization")
 interface SilentModeRepository extends Repository<SilentMode, Long> {
-    @Query(value = "SELECT COALESCE((SELECT engaged FROM silent_mode WHERE id = 1), TRUE)", nativeQuery = true)
+    @Query(
+            value =
+                    "SELECT COALESCE((SELECT engaged FROM silent_mode WHERE organization_id = current_organization()), TRUE)",
+            nativeQuery = true)
     boolean readEngaged();
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeState(
                 s.engaged, s.reason, s.changedAt, s.changedByAccountId, s.revision)
-            FROM SilentMode s WHERE s.id = 1
+            FROM SilentMode s WHERE s.organizationId = :organizationId
             """)
-    Optional<SilentModeState> findState();
+    Optional<SilentModeState> findState(@Param("organizationId") long organizationId);
 
     /** One statement, so a change to off that runs at the same time cannot win against it. */
     @Modifying
     @Query(value = """
-            INSERT INTO silent_mode (id, engaged, reason, changed_at, changed_by_account_id)
-            VALUES (1, TRUE, :reason, :changedAt, :actor)
-            ON CONFLICT (id) DO UPDATE SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
+            INSERT INTO silent_mode (organization_id, engaged, reason, changed_at, changed_by_account_id)
+            VALUES (current_organization(), TRUE, :reason, :changedAt, :actor)
+            ON CONFLICT (organization_id) DO UPDATE SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
                 changed_by_account_id = EXCLUDED.changed_by_account_id, revision = gen_random_uuid()
             """, nativeQuery = true)
     void turnOn(
@@ -51,35 +54,25 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
             UPDATE silent_mode SET engaged = FALSE, reason = NULL,
                 changed_at = CASE WHEN engaged THEN clock_timestamp() ELSE changed_at END,
                 changed_by_account_id = :actor, revision = gen_random_uuid()
-            WHERE id = 1 AND revision = :expected
+            WHERE organization_id = current_organization() AND revision = :expected
             """, nativeQuery = true)
     int turnOff(@Param("expected") UUID expected, @Param("actor") long actor);
 
-    /** The first change of an instance without a row. Returns 0 when another change came first. */
+    /** The first change of an organization without a row. Returns 0 when another change came first. */
     @Modifying
     @Query(value = """
-            INSERT INTO silent_mode (id, engaged, changed_at, changed_by_account_id)
-            VALUES (1, FALSE, clock_timestamp(), :actor) ON CONFLICT (id) DO NOTHING
+            INSERT INTO silent_mode (organization_id, engaged, changed_at, changed_by_account_id)
+            VALUES (current_organization(), FALSE, clock_timestamp(), :actor) ON CONFLICT (organization_id) DO NOTHING
             """, nativeQuery = true)
     int insertOff(@Param("actor") long actor);
 
-    /** Returns 0 when silent mode is on already. */
-    @Modifying
-    @Query(value = """
-            UPDATE silent_mode SET engaged = TRUE, reason = :reason, changed_at = :changedAt,
-                changed_by_account_id = CAST(:actor AS bigint), revision = gen_random_uuid()
-            WHERE id = 1 AND NOT engaged
-            """, nativeQuery = true)
-    int turnOnIfOff(
+    /** The database checks the global stop or restore hold and clears attribution outside the actor's organization. */
+    @Query(
+            value = "SELECT public.silence_organizations(:reason, :at, CAST(:actor AS bigint), :renew)",
+            nativeQuery = true)
+    int silenceOrganizations(
             @Param("reason") String reason,
-            @Param("changedAt") Instant changedAt,
-            @Param("actor") @Nullable Long actor);
-
-    /** Gives silent mode, which is on, a new revision. It stays on. A missing row is stored as on. */
-    @Modifying
-    @Query(value = """
-            INSERT INTO silent_mode (id) VALUES (1)
-            ON CONFLICT (id) DO UPDATE SET engaged = TRUE, revision = gen_random_uuid()
-            """, nativeQuery = true)
-    void renewRevision();
+            @Param("at") Instant at,
+            @Param("actor") @Nullable Long actor,
+            @Param("renew") boolean renew);
 }

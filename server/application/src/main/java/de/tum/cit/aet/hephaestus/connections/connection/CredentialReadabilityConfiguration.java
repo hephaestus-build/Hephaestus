@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.concurrent.ThreadPoolExecutor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.AsyncTaskExecutor;
-import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /** The executor that records whether a stored credential can be read, and whether its provider accepts it. */
@@ -31,7 +31,7 @@ public class CredentialReadabilityConfiguration {
         executor.setQueueCapacity(64);
         executor.setThreadNamePrefix("credential-readability-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        executor.setTaskDecorator(OrganizationJobs.taskDecorator());
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(2);
         return executor;

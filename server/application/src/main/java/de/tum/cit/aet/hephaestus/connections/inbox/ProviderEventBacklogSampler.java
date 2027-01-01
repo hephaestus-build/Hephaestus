@@ -5,7 +5,10 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.Backl
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.Tags;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.ToLongFunction;
 import org.springframework.stereotype.Component;
@@ -21,8 +24,17 @@ public class ProviderEventBacklogSampler {
     private static final List<ProviderEventState> STATES =
             List.of(ProviderEventState.QUEUED, ProviderEventState.LEASED, ProviderEventState.DEAD);
 
-    ProviderEventBacklogSampler(ProviderEventRepository events, StoredGauges gauges, List<ConnectableTool> tools) {
-        var read = gauges.read(InboxMetricNames.BACKLOG, events::backlog);
+    ProviderEventBacklogSampler(
+            ProviderEventRepository events,
+            StoredGauges gauges,
+            List<ConnectableTool> tools,
+            OrganizationJobs organizations) {
+        var read = gauges.read(InboxMetricNames.BACKLOG, () -> {
+            var rows = new ArrayList<>(InstallationWork.bind().call(events::backlog));
+            for (var organization : organizations.active())
+                rows.addAll(organization.bind().call(events::backlog));
+            return rows;
+        });
         for (IntegrationKind kind : tools.stream().map(ConnectableTool::kind).toList()) {
             String provider = kind.path();
             for (ProviderEventState state : STATES) {

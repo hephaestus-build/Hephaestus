@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
@@ -86,6 +87,7 @@ class RoutingService {
                         .isPresent();
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT2S", initialDelayString = "PT15S")
     void routeAnswered() {
         for (int i = 0; i < 20; i++) {

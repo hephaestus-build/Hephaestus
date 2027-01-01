@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
@@ -131,6 +132,7 @@ public class CommitIdentityResolutionJob {
         measure(withoutConnection(queue, monitoringScopes(queue)));
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT2M")
     @SchedulerLock(name = "commit-identity-resolution", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void run() {

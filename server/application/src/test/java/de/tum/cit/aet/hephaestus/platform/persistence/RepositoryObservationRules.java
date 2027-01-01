@@ -60,7 +60,7 @@ abstract class RepositoryObservationRules {
     @BeforeAll
     void createFixtures() {
         jdbc.execute(tool.sql("""
-                INSERT INTO identity_provider(type, server_url)
+                INSERT INTO integration_server(type, server_url)
                 VALUES ('GITHUB','https://other.example.test') ON CONFLICT DO NOTHING;
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (979601, 'observation-a', 'Observation A', 'test', 'ORG', 'ACTIVE'),
@@ -138,7 +138,7 @@ abstract class RepositoryObservationRules {
                     '{"name_with_owner":"test/new","name":"new","html_url":"https://github.com/test/new",
                       "default_branch":"release"}',
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """),
                 Long.class,
                 current ? 4L : 3L,
@@ -195,7 +195,7 @@ abstract class RepositoryObservationRules {
                 SELECT github.store_repository_observation(
                     979601, 979601, id, 979619, 979621, 4, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE', NULL,
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class));
         assertThat(jdbc.queryForObject(tool.sql("""
                 SELECT public_observation_at IS NULL FROM github.connected_repository WHERE id = 979622
@@ -217,7 +217,7 @@ abstract class RepositoryObservationRules {
                     979601, 979601, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://github.com/test/old"}',
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class));
         assertThat(jdbc.queryForList(tool.sql("""
                 SELECT name_with_owner FROM github.connected_repository WHERE id IN (979621, 979622) ORDER BY id
@@ -241,7 +241,7 @@ abstract class RepositoryObservationRules {
                     979602, 979602, id, 979619, 979622, 0, '2022-01-01'::timestamptz, 'METADATA', NULL,
                     '{"name_with_owner":"test/renamed","name":"renamed","html_url":"https://github.com/test/renamed"}',
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979602), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class);
         assertThat(rename).isEqualTo(979611L);
         var old = jdbc.queryForObject(tool.sql("""
@@ -249,7 +249,7 @@ abstract class RepositoryObservationRules {
                     979601, 979601, id, 979619, 979621, 4, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://github.com/test/old"}',
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class);
         assertThat(old).isEqualTo(-1L);
         assertThat(accessState(979621)).isEqualTo("CLOSED");
@@ -268,7 +268,7 @@ abstract class RepositoryObservationRules {
         jdbc.execute(tool.sql("""
             INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner, native_id)
             VALUES (979623,979603,979603,
-                    (SELECT id FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://other.example.test'),
+                    (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://other.example.test'),
                     '[]', 'other/provider', 979619);
             """));
         // An admin of another workspace added the new repository, so its monitor is at the path before
@@ -276,7 +276,7 @@ abstract class RepositoryObservationRules {
         jdbc.execute(tool.sql("""
             INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner, native_id)
             VALUES (979624,979602,979602,
-                    (SELECT id FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
+                    (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
                     '[]', 'test/old', 979620);
             """));
         jdbc.queryForObject(tool.sql("""
@@ -284,7 +284,7 @@ abstract class RepositoryObservationRules {
                     979601, 979601, id, 979620, NULL, -1, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://github.com/test/old"}',
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class, readAt);
 
         assertThat(jdbc.queryForObject(
@@ -311,7 +311,7 @@ abstract class RepositoryObservationRules {
                     0, NULL, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'METADATA', NULL,
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://github.com/test/old"}',
                     false, NULL, false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class);
 
         assertThat(stored).isEqualTo(-1L);
@@ -334,7 +334,7 @@ abstract class RepositoryObservationRules {
                 SELECT github.store_repository_observation(
                     979601, 979601, id, 979619, 979621, 4, CAST(? AS timestamptz), 'NOT_FOUND', NULL, NULL,
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class, beforeLoss.toString());
         var loss = jdbc.queryForMap(tool.sql("""
                 SELECT unavailable_since, unavailable_retry_at FROM github.connected_repository WHERE id = 979621
@@ -347,7 +347,7 @@ abstract class RepositoryObservationRules {
                     979601, 979601, id, 979619, CAST(? AS bigint), ?, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/new","name":"new","html_url":"https://github.com/test/new"}',
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """),
                 Long.class,
                 recapturedGeneration ? 979621L : null,
@@ -381,7 +381,7 @@ abstract class RepositoryObservationRules {
                     979601, 979601, id, 979619, NULL, -1, CAST(? AS timestamptz), 'METADATA', NULL,
                     '{"name_with_owner":"test/new","name":"new","html_url":"https://github.com/test/new"}', false,
                     (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
-                FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'
                 """), Long.class, receivedAt.toString());
 
         assertThat(jdbc.queryForObject(
@@ -402,12 +402,12 @@ abstract class RepositoryObservationRules {
                 INSERT INTO github.repository(id, provider_id, native_id, name, name_with_owner, html_url,
                     is_private, is_archived, is_disabled, visibility, metadata_observed_at, default_branch)
                 SELECT 979611, id, 979619, 'old', 'test/old', 'https://github.com/test/old',
-                    false, false, false, 'PUBLIC', '2020-01-01', 'main' FROM identity_provider
+                    false, false, false, 'PUBLIC', '2020-01-01', 'main' FROM integration_server
                 WHERE type = 'GITHUB' AND server_url = 'https://github.com';
                 INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner,
                     native_id, proof_generation, proof_generation_at)
                 VALUES (979621,979601,979601,
-                        (SELECT id FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
+                        (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
                         '[]', 'test/old', 979619, 4, '2020-01-01');
                 """));
         if (!beforeB.equals("UNMONITORED")) {
@@ -416,7 +416,7 @@ abstract class RepositoryObservationRules {
                         native_id, repository_visibility_confirmed_at, public_observation_at, unavailable_since,
                         proof_generation_at, proof_connection_id, proof_access_generation)
                     VALUES (979622,979602,979602,
-                        (SELECT id FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
+                        (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
                         '[]', 'test/old', 979619,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,
                             CASE WHEN ? = 'PUBLIC' THEN statement_timestamp() END,

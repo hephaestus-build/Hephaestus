@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -34,6 +35,7 @@ public class ReviewBatchDriver {
     private final Clock clock;
     private final CaseRetention cases;
 
+    @OrganizationJob
     @Scheduled(fixedDelay = 120000, initialDelay = 120000)
     @SchedulerLock(name = "review-batch-driver", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     public void tick() {

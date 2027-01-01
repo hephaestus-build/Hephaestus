@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -80,11 +81,13 @@ class WorkCallbacks implements SessionCallbacks {
 
     @Override
     @Transactional
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
         return charge.apply(route(b.workspace(), hold(b.workspace(), session(b))));
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
         String session = session(b);

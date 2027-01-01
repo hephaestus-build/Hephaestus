@@ -73,7 +73,8 @@ public class PersonalAiSettingsService {
      * alone takes a lock that the delete's row lock does not wait for.
      */
     private void assign(DataHandlingTier tier, @Nullable Long modelId) {
-        PersonalModelAssignment current = assignments.findById(tier).orElse(null);
+        PersonalModelAssignment current =
+                assignments.findById(PersonalModelAssignment.Key.current(tier)).orElse(null);
         if (modelId == null) {
             if (current != null) assignments.delete(current);
             return;

@@ -195,7 +195,8 @@ public class CalibrationOperations {
         if (body.sessionId() != null) spec.put("sessionId", body.sessionId().toString());
         if (testRun != null) spec.put("testRun", testRun.toString());
         if (body.mode().equals("probe") != (body.source() != null)) throw invalid();
-        if (body.source() != null) spec.set("probe", client.compile(ws, account, body.workflow(), body.source(), state.declarations()));
+        if (body.source() != null)
+            spec.set("probe", client.compile(ws, account, body.workflow(), body.source(), state.declarations()));
         if (body.sourceRun() != null) {
             var original = history.read(ws, account, body.sourceRun());
             if (!original.caseId().equals(body.caseId())

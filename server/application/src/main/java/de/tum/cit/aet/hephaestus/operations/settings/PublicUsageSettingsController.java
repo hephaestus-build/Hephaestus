@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -16,11 +16,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The instance admin's switch of the public usage page. */
+/** The organization admin's switch of the public usage page. */
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/admin/settings/public-usage")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 @RequiredArgsConstructor
 public class PublicUsageSettingsController {
     private final PublicUsagePolicyService policy;
@@ -29,7 +29,7 @@ public class PublicUsageSettingsController {
             @NonNull @NotNull Boolean allowed) {}
 
     @GetMapping
-    @Operation(operationId = "getPublicUsagePolicy", summary = "Get the instance public usage policy")
+    @Operation(operationId = "getPublicUsagePolicy", summary = "Get the public usage policy of this organization")
     public PublicUsagePolicyDTO get() {
         return new PublicUsagePolicyDTO(policy.allowed());
     }

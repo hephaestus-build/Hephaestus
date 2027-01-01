@@ -231,6 +231,8 @@ enum TableScope {
                         "session",
                         "slack.channel_consent_event",
                         "slack.channel_member",
+                        "slack.team_member",
+                        "personal_message_delivery",
                         "slack.message",
                         "slack.channel",
                         "slack.participant_consent",

@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -150,6 +151,7 @@ class WorkflowMoments {
                 .orElseThrow());
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelay = 2000)
     @SchedulerLock(name = "workflow-moments", lockAtMostFor = "PT2M")
     @WorkspaceAgnostic("Each workflow deadline is claimed and acknowledged in its own workspace")

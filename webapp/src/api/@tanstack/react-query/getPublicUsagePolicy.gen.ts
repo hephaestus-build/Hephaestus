@@ -15,7 +15,7 @@ export const getPublicUsagePolicyQueryKey = (options?: Options<GetPublicUsagePol
 	createQueryKey("getPublicUsagePolicy", options, false, ["public-usage-settings"]);
 
 /**
- * Get the instance public usage policy
+ * Get the public usage policy of this organization
  */
 export const getPublicUsagePolicyOptions = (options?: Options<GetPublicUsagePolicyData>) =>
 	queryOptions<

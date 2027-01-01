@@ -38,9 +38,9 @@ class NotebookDatabaseTest {
                         AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint $$;
                         CREATE FUNCTION public.current_owner_account() RETURNS bigint LANGUAGE sql STABLE
                         AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_account', true), '')::bigint $$;
-                        CREATE TABLE public.identity_provider(id bigint, type text);
-                        INSERT INTO public.identity_provider VALUES (7,'NOTEBOOK');
-                        GRANT SELECT ON public.identity_provider TO hephaestus_app;
+                        CREATE TABLE public.integration_server(id bigint, type text);
+                        INSERT INTO public.integration_server VALUES (7,'NOTEBOOK');
+                        GRANT SELECT ON public.integration_server TO hephaestus_app;
                         CREATE FUNCTION public.tool_person_subjects(tool text)
                         RETURNS TABLE(workspace_id bigint, connection_id bigint, provider_id bigint, subject text, team_id text)
                         LANGUAGE sql STABLE AS $$

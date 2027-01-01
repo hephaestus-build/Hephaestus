@@ -212,7 +212,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 "UPDATE slack.message SET author_slack_user_id='UPRIVACYTARGET' WHERE" + " workspace_id=?",
                 otherWorkspace);
         Long providerId = jdbc.queryForObject(
-                "INSERT INTO identity_provider(type,server_url,created_at) VALUES"
+                "INSERT INTO integration_server(type,server_url,created_at) VALUES"
                         + " ('SLACK','https://slack.com',CURRENT_TIMESTAMP) ON CONFLICT(type,server_url) DO UPDATE SET"
                         + " server_url=EXCLUDED.server_url RETURNING id",
                 Long.class);
@@ -585,7 +585,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
 
         Long otherProvider = jdbc.queryForObject(
-                "INSERT INTO identity_provider (type, server_url) VALUES (?, ?) ON CONFLICT (type, server_url)"
+                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) ON CONFLICT (organization_id, workspace_id, type, server_url)"
                         + " DO UPDATE SET server_url = EXCLUDED.server_url RETURNING id",
                 Long.class,
                 type,

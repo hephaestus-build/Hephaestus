@@ -61,7 +61,7 @@ class WorkflowKitContractTest extends BaseUnitTest {
                 var domain = record.substring(0, record.indexOf('.'));
                 imports.add("import * as " + domain + " from \"./" + domain + "/records.ts\";\n");
                 var entry = """
-                        \t"%1$s": {
+                        \t%1$s: {
                         \t\t...%4$s,
                         \t\tsource: %2$s,
                         \t\tresource: %3$s,

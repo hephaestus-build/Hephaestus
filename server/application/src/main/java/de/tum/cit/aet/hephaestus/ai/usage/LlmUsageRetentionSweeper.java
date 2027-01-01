@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.ai.BoundedBatchPass;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,6 +51,7 @@ public class LlmUsageRetentionSweeper {
      * {@code lockAtMostFor} must stay above {@link BoundedBatchPass#DEFAULT_BUDGET}, or a second replica
      * joins the pass.
      */
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 15 4 * * *")
     @SchedulerLock(name = "llm-usage-retention-sweep", lockAtMostFor = "PT20M", lockAtLeastFor = "PT30S")
     public void sweep() {

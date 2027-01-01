@@ -219,6 +219,7 @@ public class WorkspaceScopedTables {
         this.entityManagerFactoryProvider = entityManagerFactoryProvider;
     }
 
+    @InstallationJob("The Hibernate metamodel describes the whole database.")
     @EventListener(ApplicationReadyEvent.class)
     void populateFromMetamodel() {
         EntityManagerFactory entityManagerFactory = entityManagerFactoryProvider.getObject();
