@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -40,6 +42,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -79,6 +82,7 @@ public class OutlineMirrorTransactions {
     private final Outline access;
     private final ItemImports imports;
     private final ItemMentions mentions;
+    private final ItemRelations relations;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
@@ -175,7 +179,10 @@ public class OutlineMirrorTransactions {
                             Objects.requireNonNullElse(saved.getTitle(), ""),
                             "text",
                             Objects.requireNonNullElse(saved.getBodyMarkdown(), "")));
+        } else if (item != null) {
+            mentions.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
         }
+        if (item != null) parents(workspaceId, connectionId, documentId);
         return OutlineDocumentSnapshot.of(saved);
     }
 
@@ -279,6 +286,21 @@ public class OutlineMirrorTransactions {
         return true;
     }
 
+    private static Address body(long item) {
+        return new Address(
+                DocumentEvents.DOCUMENT.value(), Long.toString(item), "body", Optional.empty(), Optional.empty());
+    }
+
+    private void parents(long workspace, long connection, String document) {
+        for (var edge : documentRepository.parents(workspace, connection, document)) {
+            var targets = Optional.ofNullable(edge.parent()).stream()
+                    .map(id -> new ItemRelations.Target(body(id), Optional.empty(), "parentDocumentId"))
+                    .toList();
+            relations.replace(
+                    workspace, connection, body(edge.child()).at(Long.toString(edge.revision())), "parent", targets);
+        }
+    }
+
     private @Nullable OutlineDocumentSnapshot change(
             long workspaceId,
             long connectionId,
@@ -298,7 +320,15 @@ public class OutlineMirrorTransactions {
                     mutator.accept(doc);
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
                     // After the flush, which holds the row: the other modules take their locks after it.
-                    if (live && written.isDeleted()) erasure.deletedInOutline(workspaceId, written.getId());
+                    if (live && written.isDeleted()) {
+                        var item = written.getItemId();
+                        if (item != null) {
+                            mentions.clear(
+                                    new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+                            parents(workspaceId, connectionId, documentId);
+                        }
+                        erasure.deletedInOutline(workspaceId, written.getId());
+                    }
                     if (live && previousArchive == null) archived(written, attempt);
                     return OutlineDocumentSnapshot.of(written);
                 })

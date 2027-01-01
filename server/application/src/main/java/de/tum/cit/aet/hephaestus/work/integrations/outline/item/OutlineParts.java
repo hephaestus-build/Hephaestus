@@ -66,8 +66,8 @@ class OutlineParts implements ItemParts<Scope> {
                     Map.of(
                             "links",
                             "Follow document links. In the other direction, find documents that link here.",
-                            "children",
-                            "Find child documents, or the parent in the other direction."),
+                            "parent",
+                            "Find the parent document, or child documents in the other direction."),
                     INDEPENDENT,
                     Set.of("comments", "revisions")));
 
