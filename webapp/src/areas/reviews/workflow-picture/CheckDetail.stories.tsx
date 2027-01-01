@@ -52,7 +52,7 @@ export const Rubric = meta.story({
 			"How this was answered",
 		]);
 		// The answer stands among its alternatives, and a word marks it.
-		const answers = within(canvas.getByRole("list", { name: "Possible answers" }));
+		const answers = within(canvas.getByRole("list", { name: "What each answer means" }));
 		await expect(answers.getAllByRole("listitem")).toHaveLength(3);
 		const given = answers.getByText("The answer").closest("li");
 		await expect(given).toHaveTextContent("Unclear: It names no change and gives no reason.");
@@ -116,7 +116,7 @@ export const Measurement = meta.story({
 		// The accepted answer, and the same number as the rule returned it.
 		await expect(canvas.getAllByText("1 of 12 threads")).toHaveLength(2);
 		canvas.getByText(/Counted from the review threads/u);
-		await expect(canvas.queryByRole("list", { name: "Possible answers" })).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "What each answer means" })).toBeNull();
 	},
 });
 
@@ -124,7 +124,7 @@ export const Measurement = meta.story({
 export const NoAnswer = meta.story({
 	args: { check: noAnswer, evidence: [] },
 	play: async ({ canvas }) => {
-		canvas.getByText("Not answered");
+		canvas.getByText("Could not determine");
 		canvas.getByText(/This says nothing about the reviewed work\./u);
 		await expect(canvas.queryByText("The answer")).toBeNull();
 		// No rule, tool or model ran, so the reason stands under no name.

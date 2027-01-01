@@ -201,7 +201,7 @@ function Answer({
 				<div className="space-y-1 text-sm">
 					<p className="flex items-center gap-1.5 font-semibold">
 						<CircleHelpIcon aria-hidden className="size-4 text-muted-foreground" />
-						Not answered
+						Could not determine
 					</p>
 					<p className="text-muted-foreground">
 						Missing: {outcome.missing} This says nothing about the reviewed work.
@@ -209,11 +209,8 @@ function Answer({
 				</div>
 			)}
 			{criterion.form !== "MEASUREMENT" && (
-				<p
-					id={id}
-					className={cn("text-xs text-muted-foreground", "answer" in outcome && "sr-only")}
-				>
-					Possible answers
+				<p id={id} className="text-xs text-muted-foreground">
+					What each answer means
 				</p>
 			)}
 			{criterion.form === "MEASUREMENT" ? (
