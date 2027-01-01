@@ -166,7 +166,13 @@ function graph(raw: string) {
 		group: namespace,
 		repository: { rootRef: "main" },
 		mergeRequest: request,
-		projectMembers: list(),
+		projectMembers: list([
+			{
+				__typename: "ProjectMember",
+				user,
+				accessLevel: { stringValue: "MAINTAINER", integerValue: 40 },
+			},
+		]),
 		mergeRequests: list(),
 		issues: list(),
 		workItems: list(),
@@ -260,6 +266,9 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 	}
 	if (path === `${groups}21/projects` || path === `${groups}course/projects`) {
 		return [project];
+	}
+	if (path === "/api/v4/projects/35/users") {
+		return [author];
 	}
 	if (path === "/api/v4/projects/35" || path === "/api/v4/projects/course/queue") {
 		return { ...project, permissions: { project_access: { access_level: 50 } } };
@@ -406,22 +415,6 @@ async function course() {
 	);
 	const connection = asRecord(added.connection, "connection");
 	const endpoint = `${place}/connections/${String(connection.id)}`;
-	// Enabling Reviews changes the connection version. Let the initial repository read finish under its original grant.
-	await eventually(
-		"initial GitLab sync",
-		async () => {
-			const jobs = asRecord(await owner.json("GET", `${endpoint}/sync/jobs`), "sync jobs");
-			const initial = asArray(jobs.content, "jobs")
-				.map((job) => asRecord(job, "job"))
-				.find((job) => job.type === "INITIAL");
-			if (initial?.finishedAt == null) {
-				return;
-			}
-			assert.equal(initial.status, "SUCCEEDED");
-			return true;
-		},
-		{ seconds: 75, pause: 750 },
-	);
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	await configureCourse(owner, place, port, {
 		kind: "change",
@@ -469,6 +462,21 @@ async function course() {
 	});
 	assert.ok(edit.includes(correction));
 	await checkPrivateReviews(owner, place, reviewId);
+	await eventually(
+		"initial GitLab sync",
+		async () => {
+			const jobs = asRecord(await owner.json("GET", `${endpoint}/sync/jobs`), "sync jobs");
+			const initial = asArray(jobs.content, "jobs")
+				.map((job) => asRecord(job, "job"))
+				.find((job) => job.type === "INITIAL");
+			if (initial?.finishedAt == null) {
+				return;
+			}
+			assert.equal(initial.status, "SUCCEEDED");
+			return true;
+		},
+		{ seconds: 75, pause: 750 },
+	);
 	assert.equal(notes.length, 2, "One comment and one objection");
 	assert.equal(edits.length, 1, "One correction despite the repeated delivery");
 }
@@ -485,6 +493,9 @@ const server = createServer((request, response) => {
 			);
 			const created = request.method === "POST" && path.startsWith("/api/v4/");
 			const status = created ? 201 : 200;
+			if (path === "/api/v4/projects/35/users") {
+				response.setHeader("x-next-page", "");
+			}
 			response.writeHead(answer == null ? 404 : status, {
 				"content-type": "application/json",
 				connection: "close",
