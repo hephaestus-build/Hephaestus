@@ -21,7 +21,7 @@ public class SlackDirectMessageGrants {
     /** A backup cannot prove that the owner still wants direct messages. */
     public void clearRestoredGrants() {
         var workspaces = jdbc.sql("SELECT id FROM public.workspace WHERE organization_id = public.current_organization() ORDER BY id")
-                .query(Long.class)
+                .query((row, index) -> row.getLong(1))
                 .list();
         for (long workspace : workspaces)
             owners.inWorkspaceJob(workspace, () -> deleteByWorkspaceId(workspace));
