@@ -206,6 +206,10 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "home.id=public.current_organization()",
                                 "o.id=public.current_organization()",
                                 "g.instance_admin_id=p_actor");
+                    // A version names two people, so the guard compares the owner with both.
+                    case "public.erase_person_learning_versions" ->
+                        guard.contains(
+                                "where public.current_owner_account() in (created_by_id, updated_by_id) returning");
                     // The owner helpers check the organization before returning a key.
                     default ->
                         guard.doesNotContain("public.current_organization() is null or")
