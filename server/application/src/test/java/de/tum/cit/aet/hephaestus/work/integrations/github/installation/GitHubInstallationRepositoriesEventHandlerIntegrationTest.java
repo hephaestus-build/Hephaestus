@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -126,6 +127,8 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         Workspace saved = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, installationId);
         WorkspaceTestFixtures.linkOrganization(saved, org.getId());
+        // An activation stores the server of the connection, which each stored repository refers to.
+        WorkFixtures.registerServer(saved.getId(), WorkspaceTestFixtures.sourceId(saved.getId()));
         return workspaceRepository.save(saved);
     }
 

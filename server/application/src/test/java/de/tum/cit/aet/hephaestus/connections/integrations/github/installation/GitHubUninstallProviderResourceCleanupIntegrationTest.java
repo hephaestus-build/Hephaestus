@@ -42,8 +42,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -154,9 +152,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
 
     @Autowired
     private ConnectedRepositoryRepository monitors;
-
-    @Autowired
-    private OrganizationRepository organizations;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -413,13 +408,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     void shouldKeepTheWorkspaceWhenItReadsItsWorkFromGitLabNow() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
-        var organization = new Organization();
-        organization.setServerId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        organization.setNativeId(installationId);
-        organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
-        organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
-        WorkspaceTestFixtures.linkOrganization(
-                workspace, organizations.saveAndFlush(organization).getId());
+        long connected = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM github.organization WHERE native_id = ?", Long.class, installationId));
+        WorkspaceTestFixtures.linkOrganization(workspace, connected);
         transactionTemplate.executeWithoutResult(status -> {
             Connection github = connections
                     .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
@@ -563,7 +554,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
 
         String delivery = UUID.randomUUID().toString();
         postSigned(delivery, installationPayload("installation.unsuspend", installationId, installationId));
-        consumer.claimAndHandle();
+        claim();
 
         assertThat(stateOfEvent("github-" + delivery)).isEqualTo("QUEUED");
         assertThat(providerSuspended()).isTrue();
@@ -665,11 +656,15 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 .expectBody(Void.class);
     }
 
+    /** Claims one event as the claimers do, which choose the organization first. */
+    private void claim() {
+        fixtureSql.first().bind().run(consumer::claimAndHandle);
+    }
+
     /** Handles the stored event. */
     private void handleUntilDone(String deliveryKey) {
-        // Another thread has no organization.
-        await().pollInSameThread().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            consumer.claimAndHandle();
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            claim();
             assertThat(stateOfEvent(deliveryKey)).isEqualTo("DONE");
         });
     }
