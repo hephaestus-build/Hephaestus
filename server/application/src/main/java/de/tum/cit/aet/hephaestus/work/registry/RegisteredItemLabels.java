@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -34,6 +35,19 @@ public class RegisteredItemLabels {
                 items,
                 (source, workspace, refs) -> source instanceof ModelItemLabels readable
                         ? readable.modelLabels(workspace, refs)
+                        : source.labels(workspace, refs));
+    }
+
+    public Map<Long, ItemLabel> modelLabels(Authorized reader, Collection<ItemRef> items) {
+        for (var item : items) {
+            if (item.connectionId() == null || item.connectionId() != reader.connectionId())
+                throw new SecurityException();
+        }
+        return read(
+                reader.workspaceId(),
+                items,
+                (source, workspace, refs) -> source instanceof ModelItemLabels readable
+                        ? readable.modelLabels(reader, refs)
                         : source.labels(workspace, refs));
     }
 

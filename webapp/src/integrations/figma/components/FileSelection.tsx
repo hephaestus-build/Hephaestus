@@ -113,8 +113,11 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 											</FieldLabel>
 										</Field>
 										<FieldDescription>
-											Members can read the designs and comments here even without Figma access.
-											Hephaestus can use them in shared Reviews.
+											Members can read the designs and comments here even without Figma access. For
+											a shared reply or Review elsewhere, Hephaestus must confirm that every reader
+											is a workspace member who can see these files. That excludes public
+											repositories, Slack channels with guests or external members, and places with
+											unknown readers. The other tool still controls who can read the original work.
 										</FieldDescription>
 										<Field orientation="horizontal">
 											<RadioGroupItem id={`${id}-members`} value="members" />

@@ -43,6 +43,10 @@ export const Workspace = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByRole("textbox"), url);
 		await expect(canvas.getByRole("radio", { name: /Everyone/u })).toBeChecked();
+		await expect(canvas.getByText(/every reader is a workspace member/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/public repositories, Slack channels with guests/u),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Include file" }));
 		await expect(args.onInclude).toHaveBeenCalledWith("file:abc123", true);
 	},

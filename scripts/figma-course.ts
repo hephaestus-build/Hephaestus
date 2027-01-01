@@ -6,6 +6,7 @@ import { text } from "node:stream/consumers";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import { png } from "../runtime/test/png.ts";
 import {
+	askCourseQuestion,
 	checkPrivateReviews,
 	configureCourse,
 	courseModelProbe,
@@ -17,9 +18,22 @@ import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 const port = Number(process.env.FIGMA_RECORDING_PORT);
 const author = { id: "14", handle: "Sam", email: "sam@example.test" };
 const writer = { id: "16", handle: "Design review" };
+const folder = "12345";
+const file = "abc123";
+const title = "Order limits";
+const passage = "Limit is ten";
 const example = {
-	title: "Order limits",
-	passage: "Limit is ten",
+	title,
+	passage,
+	question: {
+		text: `What limit does the design in folder ${folder} show?`,
+		filter: folder,
+		kind: "figma.file",
+		part: "pages",
+		title,
+		answer: passage,
+		link: `https://www.figma.com/design/${file}/Design?version-id=41`,
+	},
 	place: "6:7",
 	explanation: "Ten keeps the queue moving",
 	objection: "The next frame explains why we chose ten.",
@@ -28,7 +42,6 @@ const example = {
 	discussion: "comments",
 	frameImage: png.data,
 } as const;
-const file = "abc123";
 const restricted = "onlyMe";
 const hooks = new Map<string, Record<string, unknown>>();
 const comments: Record<string, unknown>[] = [];
@@ -82,6 +95,10 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 		};
 	}
 	assert.equal(auth, "Bearer connect");
+	if (path === `/v2/folders/${folder}/files`) {
+		assert.equal(method, "GET");
+		return { name: "Payments", files: [{ key: file, name: example.title }] };
+	}
 	if (path === "/v2/webhooks") {
 		if (method === "POST") {
 			const input = asRecord(parseJson(raw), "webhook");
@@ -167,7 +184,7 @@ function recordedFile(method: string, url: URL, raw: string) {
 
 async function notify(event: string, comment?: string) {
 	const hook = await eventually(`the ${event} subscription`, async () =>
-		[...hooks.values()].find((h) => h.context_id === file && h.event_type === event),
+		[...hooks.values()].find((h) => h.context_id === folder && h.event_type === event),
 	);
 	const path = new URL(asString(hook.endpoint, "receiver")).pathname;
 	assert.match(path, /^\/webhooks\/figma\//u);
@@ -223,6 +240,7 @@ async function course() {
 			serverUrl: "https://www.figma.com",
 			clientId: "figma-course",
 			clientSecret: randomUUID(),
+			optionalScopes: ["folders:read"],
 		}),
 		"Figma app",
 	);
@@ -248,7 +266,7 @@ async function course() {
 	const beforeSelection = await list();
 	assert.equal(beforeSelection.length, 0);
 	await owner.json("POST", `${setup}/selections`, {
-		scope: `file:${file}`,
+		scope: `folder:${folder}`,
 		workspaceVisible: true,
 	});
 	const selected = await list();
@@ -261,6 +279,7 @@ async function course() {
 		criteria:
 			"Does the frame explain why the order limit defaults to ten? Check the rendered frame.",
 	});
+	await askCourseQuestion(owner, place, example.question);
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	version = "42";

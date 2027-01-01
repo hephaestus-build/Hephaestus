@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -215,6 +216,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ItemIndexService itemIndex;
@@ -559,11 +564,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var admin = new Account("Erasure administrator");
         admin.setOrganizationAdmin(true);
         long operator = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.FIGMA, "https://figma.erasure.example"));
-        long erased = linkedAccount("Member", provider, "figma-42");
-        long kept = linkedAccount("Other member", provider, "figma-43");
+        var provider = figmaProvider();
+        var author = accounts.saveAndFlush(new Account("Member"));
+        var reader = accounts.saveAndFlush(new Account("Other member"));
+        long erased = Objects.requireNonNull(author.getId());
+        long kept = Objects.requireNonNull(reader.getId());
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("figma-erasure"));
+        var authored = new PersonErasureAllStoresFixture(fixtureRows);
+        var other = new PersonErasureAllStoresFixture(fixtureRows);
+        var file = authored.seedFigma(workspace.getId(), Objects.requireNonNull(provider.getId()), "figma-42");
+        authored.seedFigmaReader(file, link(author, provider, "figma-42", null), "figma-42");
+        other.seedFigmaReader(file, link(reader, provider, "figma-43", null), "figma-43");
+        var preserved = other.snapshot();
+        assertThat(preserved).hasSize(2).allSatisfy(rows -> assertThat(rows).hasSize(1));
+
         var request = personData.preview(operator, erased, List.of()).request().getId();
+        var export = PersonDataBundles.of(
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), request);
+        assertFigmaExport(export.path("stores"), "figma-42");
         personData.requestErasure(request, operator, true, false);
         personData.run(request);
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -573,6 +591,27 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(links.findByAccount_Id(kept))
                 .extracting(Identity::getProviderUserKey)
                 .containsExactly("figma-43");
+        authored.assertNoPersonalContentOrReferences(erased, mapper);
+        assertThat(other.snapshot()).isEqualTo(preserved);
+    }
+
+    private IdentityProvider figmaProvider() {
+        return providers
+                .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
+    }
+
+    private static void assertFigmaExport(JsonNode stores, String figmaSubject) {
+        var authorRecord = stores.path("figma_file_author").get(0);
+        assertThat(authorRecord.path("version_author_subject").asString()).isEqualTo(figmaSubject);
+        assertThat(authorRecord.path("version").asString()).isEqualTo("native-version");
+        assertThat(stores.path("figma.member_grant").get(0).propertyNames())
+                .containsExactlyInAnyOrder("workspace_id", "connection_id");
+        assertThat(stores.path("figma.file_access").get(0).propertyNames())
+                .containsExactlyInAnyOrder("workspace_id", "connection_id", "item_id", "expires_at");
+        assertThat(stores.path("figma.file_access").size()).isOne();
+        assertThat(stores.path("figma.member_grant").size()).isOne();
     }
 
     private long linkedAccount(String name, IdentityProvider issuer, String subject) {
@@ -2366,19 +2405,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         UUID otherSession = UUID.randomUUID();
         for (var entry :
                 Map.of(targetSession, targetAccount, otherSession, otherAccount).entrySet()) {
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO client_session(id,account_id,client_kind,client_id,session_expires_at,auth_time,created_at)
                 VALUES (?,?,'BROWSER_EXTENSION','privacy-client',CURRENT_TIMESTAMP+INTERVAL '1 hour',
                     CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """, entry.getKey(), entry.getValue().getId());
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO client_sign_in_handoff(code_hash,account_id,client_kind,client_id,redirect_uri,
                     code_challenge,session_expires_at,auth_time,expires_at,created_at)
                 VALUES (?,?,'BROWSER_EXTENSION','privacy-client','https://client.example.test/callback',
                     'pkce-credential-canary',CURRENT_TIMESTAMP+INTERVAL '1 hour',CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP+INTERVAL '60 seconds',CURRENT_TIMESTAMP)
                 """, entry.getKey().toString(), entry.getValue().getId());
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO mcp_client_grant(id,workspace_id,account_id,client_id,client_name,redirect_uri,resource,
                         scopes,code_challenge,state,status,client_session_id,expires_at,created_at,approved_at)
@@ -2556,10 +2595,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         jdbc.update(installationRow, 991002L, 4242L, "target-github", "USER", "ADOPTED", null);
         jdbc.update(installationRow, 991003L, 7777L, "decided-org", "ORGANIZATION", "DECLINED", targetAccount.getId());
         jdbc.update(installationRow, 991004L, 8484L, "other-github", "USER", "PENDING", null);
-        var figma = providers
-                .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
+        var figma = figmaProvider();
         String figmaSubject = "figma-42";
         long figmaIdentity = link(targetAccount, figma, figmaSubject, null);
         var figmaFile = allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaSubject);
@@ -2737,15 +2773,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         "gitlab.reviewer",
                         "gitlab.note");
         var outlineStores = export.path("stores");
-        var authorRecord = outlineStores.path("figma_file_author").get(0);
-        assertThat(authorRecord.path("version_author_subject").asString()).isEqualTo(figmaSubject);
-        assertThat(authorRecord.path("version").asString()).isEqualTo("native-version");
-        assertThat(outlineStores.path("figma.member_grant").get(0).propertyNames())
-                .containsExactlyInAnyOrder("workspace_id", "connection_id");
-        assertThat(outlineStores.path("figma.file_access").get(0).propertyNames())
-                .containsExactlyInAnyOrder("workspace_id", "connection_id", "item_id", "expires_at");
-        assertThat(outlineStores.path("figma.file_access").size()).isOne();
-        assertThat(outlineStores.path("figma.member_grant").size()).isOne();
+        assertFigmaExport(outlineStores, figmaSubject);
         var memberships = outlineStores.path("outline.collection_membership");
         assertThat(memberships.size()).isOne();
         assertThat(memberships.get(0).propertyNames())
