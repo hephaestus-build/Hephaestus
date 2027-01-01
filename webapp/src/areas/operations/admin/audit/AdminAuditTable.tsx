@@ -47,13 +47,14 @@ export function AdminAuditTable({
 				/>
 			)}
 			renderEntry={(event) => {
+				const label = eventLabel(event.eventType, event.result);
 				const severity = eventSeverity(event.eventType, event.result);
 				const screenReaderPrefix = severityScreenReaderPrefix(severity);
 				const { accountId, actingAccountId } = event;
 				const account = refLabel(event.account, accountId);
 				const actor = refLabel(event.actor, actingAccountId);
 				return {
-					label: `${eventLabel(event.eventType)}${hasText(account) ? `, ${account}` : ""}`,
+					label: `${label}${hasText(account) ? `, ${account}` : ""}`,
 					cells: (
 						<>
 							<TableCell>
@@ -65,7 +66,7 @@ export function AdminAuditTable({
 									{hasText(screenReaderPrefix) && (
 										<span className="sr-only">{screenReaderPrefix}</span>
 									)}
-									<span className="text-sm">{eventLabel(event.eventType)}</span>
+									<span className="text-sm">{label}</span>
 									<ElevationBadge elevated={event.elevatedViaInstanceAdmin} />
 								</span>
 							</TableCell>

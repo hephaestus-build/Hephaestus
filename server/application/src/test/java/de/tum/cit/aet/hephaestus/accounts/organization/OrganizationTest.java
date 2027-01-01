@@ -25,6 +25,25 @@ class OrganizationTest {
     private static final OrganizationContext SECOND = new OrganizationContext(2, "two.example.test", false);
 
     @Test
+    void enrollmentIsConfinedToASecondOrganizationAndRestoresTheInitiatingHost() {
+        assertThatThrownBy(() -> SECOND.enrollFromFirstHost(OrganizationContext::current))
+                .isInstanceOf(IllegalStateException.class);
+        SECOND.bind()
+                .run(() -> assertThatThrownBy(() -> FIRST.enrollFromFirstHost(OrganizationContext::current))
+                        .isInstanceOf(IllegalStateException.class));
+        FIRST.bind().run(() -> {
+            assertThatThrownBy(() -> FIRST.enrollFromFirstHost(OrganizationContext::current))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(SECOND.enrollFromFirstHost(OrganizationContext::current)).contains(SECOND);
+            assertThatThrownBy(() -> SECOND.enrollFromFirstHost(() -> {
+                        throw new IllegalArgumentException("Invalid registration");
+                    }))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(OrganizationContext.current()).contains(FIRST);
+        });
+    }
+
+    @Test
     void firstOrganizationMustStayAvailable() {
         var organization = new Organization("School", FIRST.host(), true);
         assertThatThrownBy(organization::suspend).isInstanceOf(IllegalStateException.class);

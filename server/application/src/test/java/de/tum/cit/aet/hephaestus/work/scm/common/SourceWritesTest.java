@@ -20,7 +20,7 @@ class SourceWritesTest extends BaseUnitTest {
     void renewsOnlyTheOriginalConnectionWhenTheKindIsAmbiguous() {
         var sources = mock(ActiveConnections.class);
         var workspaces = mock(WorkspaceSummaryQuery.class);
-        var writes = new SourceWrites(sources, workspaces, mock(), mock(), mock(), mock());
+        var writes = new SourceWrites(sources, workspaces, mock(), mock(), mock(), mock(), mock());
         var source = ActiveConnectionFixtures.gitHubApp(2L, 3L);
         when(workspaces.findState(1L)).thenReturn(Optional.of(new WorkspaceState(1L, "workspace", "ACTIVE", true)));
         when(sources.findActive(1L, 2L)).thenReturn(Optional.of(source));

@@ -3,4 +3,4 @@ import { setupGlyph } from "@/integrations/setup-glyph";
 
 const load = async () => import("./artwork");
 
-export const ProjectIcon = setupGlyph(GitLabIcon, load, "scm.project");
+export const ProjectIcon = setupGlyph(GitLabIcon, load, "gitlab.project");

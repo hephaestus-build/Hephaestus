@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -52,7 +53,7 @@ class ReviewDueTest {
 
     private StoredGauges gauges(SimpleMeterRegistry meters, boolean agent) {
         var clock = new ControlledClock(NOW);
-        var gauges = new StoredGauges(meters, clock);
+        var gauges = new StoredGauges(meters, clock, GaugeFixtures.organizations());
         new ReviewDue(
                         mock(OwnerScope.class),
                         occasions,

@@ -74,8 +74,10 @@ export interface WorldPerson {
 }
 
 export type WorldItemKind =
-	| "scm.pull_request"
-	| "scm.issue"
+	| "github.pull_request"
+	| "gitlab.merge_request"
+	| "gitlab.work_item"
+	| "github.issue"
 	| "chat.thread"
 	| "docs.document"
 	| "design.board";

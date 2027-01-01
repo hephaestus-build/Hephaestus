@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -101,7 +102,7 @@ public final class ProviderResourceCleanupServices {
                 clock,
                 new ProviderResourceCleanupMetrics(
                         beans.getBean(ProviderResourceOperationRepository.class),
-                        new StoredGauges(metrics, clock),
+                        new StoredGauges(metrics, clock, GaugeFixtures.organizations()),
                         metrics,
                         TestTool.tools())));
     }

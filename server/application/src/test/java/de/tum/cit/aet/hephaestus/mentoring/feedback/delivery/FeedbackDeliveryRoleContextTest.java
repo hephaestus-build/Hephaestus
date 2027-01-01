@@ -6,10 +6,8 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRead;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackHistoryQueryService;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackListReadQuery;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackMarkListener;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackPublicHistory;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackStoreService;
@@ -29,11 +27,9 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackStoreService.class,
             FeedbackSendQueue.class,
             FeedbackGate.class,
-            FeedbackHistoryQueryService.class,
             PracticePageFeedbackBasis.class,
             FeedbackDeliveryPolicy.class,
-            FeedbackMarkListener.class,
-            FeedbackPublicHistory.class);
+            FeedbackMarkListener.class);
 
     private static final Set<Class<?>> SERVER_READ_HELPERS =
             Set.of(FeedbackReadService.class, FeedbackBasisRead.class, FeedbackListReadQuery.class);

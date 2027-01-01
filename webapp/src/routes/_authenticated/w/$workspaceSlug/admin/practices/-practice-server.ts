@@ -37,7 +37,7 @@ interface WirePracticeInput {
 export function wirePractice({
 	slug,
 	definition,
-	kind = "scm.pull_request",
+	kind = "change",
 	groupSlug = null,
 	position = 0,
 	versionId = "501",

@@ -63,26 +63,21 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
     }
 
     @Test
-    void onlyTheDeveloperCardUsesFilteredCardEvidence() {
+    void onlyTheAuthorsReadersUseDeliveredFeedback() {
         var callers = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
-                        && call.getTarget().getName().equals("cardEvidence"))
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("DeliveredFeedback")
+                        && call.getTarget().getName().equals("read"))
                 .map(JavaMethodCall::getOriginOwner)
                 .map(JavaClass::getSimpleName)
                 .distinct()
                 .toList();
-        assertThat(callers).containsExactlyInAnyOrder("PracticePageWords", "ProfileFeedbackQuery");
-
-        var projectionReaders = classes.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackDisplayEvidence")
-                        && call.getTarget().getName().equals("excludes"))
-                .map(JavaMethodCall::getOriginOwner)
-                .map(JavaClass::getSimpleName)
-                .distinct()
-                .toList();
-        assertThat(projectionReaders).containsExactlyInAnyOrder("PracticePageFeedbackBasis", "Page");
+        assertThat(callers)
+                .containsExactlyInAnyOrder(
+                        "PracticePageFeedbackService",
+                        "ProfileFeedbackQuery",
+                        "FeedbackResponseService",
+                        "FeedbackCardController");
 
         var projectionQueries = classes.stream()
                 .flatMap(type -> type.getMethods().stream())
@@ -121,15 +116,6 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .map(method -> method.getFullName())
                 .toList();
         assertThat(nativeBasis).isEmpty();
-        var pageReaders = classes.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackRepository")
-                        && call.getTarget().getName().equals("findReadablePracticePage"))
-                .map(JavaMethodCall::getOriginOwner)
-                .map(JavaClass::getSimpleName)
-                .distinct()
-                .toList();
-        assertThat(pageReaders).containsExactlyInAnyOrder("PracticePageFeedbackService", "ProfileFeedbackQuery");
     }
 
     private static Stream<JavaClass> profileControllers() {

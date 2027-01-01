@@ -2468,14 +2468,14 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asString(entry, "path"),
 	);
 	const sources = await posixGlob("server/application/src/main/**/*.java");
-	for (const name of ["mentoring/runtime/MentorOperations.java"]) {
-		const source = sources.find((file) => file.endsWith(`/${name}`));
-		assert.ok(source !== undefined, name);
-		assert.ok(
-			clusterPaths.some((pattern) => minimatch(source, pattern)),
-			name,
-		);
-	}
+	const operations = sources.find((file) =>
+		file.endsWith("/mentoring/runtime/PersonalSessionOperations.java"),
+	);
+	assert.ok(operations !== undefined);
+	assert.ok(
+		clusterPaths.some((pattern) => minimatch(operations, pattern)),
+		operations,
+	);
 	assert.equal(cicd.getIn(["jobs", "Release-preflight", "permissions", "actions"]), "read");
 	const preflight = cicd.getIn(["jobs", "Release-preflight", "steps"]);
 	assert.ok(isSeq(preflight));

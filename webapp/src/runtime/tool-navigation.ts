@@ -15,7 +15,7 @@ export const generalKeywords = tools.flatMap(({ name, generalSettings }) =>
 	generalSettings ? [name, ...generalSettings] : [],
 );
 export const reviewKeywords = tools.flatMap(({ nouns }) => {
-	const request = nouns?.get("scm.pull_request");
+	const request = nouns?.get("github.pull_request");
 	return request ? [request.one, request.many] : [];
 });
 

@@ -101,7 +101,7 @@ class GitLabMergeRequestFactsTest extends BaseUnitTest {
     private final GitLabMergeRequestFacts.Request request = new GitLabMergeRequestFacts.Request(
             7,
             SourceUsePurpose.CONVERSATIONAL_MENTORING,
-            new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L),
+            new ItemRef(1, 2, ScmItemEvents.MERGE_REQUEST, 5L),
             ScmVersion.pullRequest(BASE, HEAD, "Title", null),
             new GitLabProjectAdmission.ProjectRead(
                     new GitLabProjectAdmission.ConnectionRead(

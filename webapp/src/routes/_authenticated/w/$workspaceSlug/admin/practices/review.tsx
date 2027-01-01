@@ -74,7 +74,6 @@ import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-feature
 import { refText } from "@/integrations/items/ladder";
 import { RefGroup } from "@/integrations/items/RefGroup";
 import { accountName } from "@/lib/account-name";
-import { ITEM_KIND } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
@@ -341,7 +340,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 	});
 	const repositoriesOptions = listReviewItemsInfiniteOptions({
 		path: { workspaceSlug },
-		query: { itemKind: ITEM_KIND.repository, size: PICKER_PAGE_SIZE },
+		query: { itemKind: "repository", size: PICKER_PAGE_SIZE },
 	});
 	const repositoriesQuery = useInfiniteQuery({ ...repositoriesOptions, ...offsetPageParams });
 	useQueryReadRefusal(

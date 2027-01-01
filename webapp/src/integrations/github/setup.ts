@@ -1,12 +1,15 @@
 import type { Setup } from "@/integrations/setup";
 import { TOKEN, selectForReview } from "@/integrations/setup-words";
 import { address } from "@/lib/external-address";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise } from "@/lib/text";
 import { tool } from "./tool";
 import { repository, pullRequest, team } from "./vocabulary";
 
 const scm = {
+	changeKind: ITEM_KIND.pullRequest,
+	scopeKind: ITEM_KIND.repository,
 	kind: "GITHUB",
 	name: tool.name,
 	setup: "Choose which repositories the Hephaestus GitHub App can read.",

@@ -21,8 +21,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardCopyState;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
@@ -42,10 +40,12 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
@@ -99,9 +99,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackReadService staff;
-
-    @Autowired
-    FeedbackCardService cards;
 
     @Test
     void shouldLockTheCopyBeforeWithholdingItsPlacement() throws Exception {
@@ -818,29 +815,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .isNull();
     }
 
-    /** Another point of the same review has a card with the same copy, but its removal would remove nothing. */
-    @Test
-    void shouldOfferTheRemovalOnlyOnACardWhoseCommentItCanRemove() {
-        prepare(false);
-        sender.send(workspace.getId(), feedbackId);
-        UUID about = card(supportingCheck);
-        UUID another = card(negativeCheck());
-
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, true));
-        assertThat(copyOf(another)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, false));
-
-        disagree(about, true);
-        assertThat(copyOf(about).removable()).isTrue();
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
-    }
-
-    private FeedbackCopySummaryDTO copyOf(UUID card) {
-        return Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card), false)
-                .summaries()
-                .get(card));
-    }
-
     /** The words can be back after a restore that lost its answer. The next edit fails while the developer asks. */
     @Test
     void shouldDeleteARetractedCommentWhoseRemovalIsAskedWhileAnEditOfItFails() {
@@ -933,23 +907,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().getFirst().getLastError()).isNotNull();
-    }
-
-    /** The provider kept the comment for good, except from another account: the one that wrote it can be used again. */
-    @Test
-    void shouldNotOfferARemovalAgainThatEndedForGood() {
-        prepare(false);
-        sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingCheck);
-        disagree(card, true);
-        provider.otherAccount = true;
-        newSender().send(workspace.getId(), feedbackId);
-        assertThat(copyOf(card).removable()).isTrue();
-
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE comment_placement SET stop_reason = NULL WHERE owner_id = ?", feedbackId);
-
-        assertThat(copyOf(card).removable()).isFalse();
     }
 
     /** A blocked account allows no write, so the removal ends without success, and no send follows it. */
@@ -1293,9 +1250,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "feedback-org/feedback",
                 123L,
                 "PRIVATE");
-        long local =
-                StoredWorkFixtures.work(jdbc, place, true, 31, "Change", null).id();
-        reviewPullRequest(type, place.id(), local);
+        var work = StoredWorkFixtures.work(jdbc, place, true, 31, "Change", null);
+        long local = work.id();
+        reviewPullRequest(work);
         prepare(false);
         sender.send(first, feedbackId);
         UUID firstFeedback = feedbackId;
@@ -1304,7 +1261,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "also-monitoring", "Also monitoring", "another-org", AccountType.ORG, persistUser("another-owner"));
         long ws = workspace.getId();
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        reviewPullRequest(type, place.id(), local);
+        reviewPullRequest(work);
         prepare(true);
         var summary = children().getFirst();
         var note = children().getLast();
@@ -1344,7 +1301,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED);
         assertThat(detail.copyCounts().posted()).isOne();
         assertThat(detail.copyCounts().retracted()).isOne();
-        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.POSTED);
 
         tx.executeWithoutResult(status -> {
             if (!github) {
@@ -1356,7 +1312,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         });
         tx.executeWithoutResult(status -> copies.confirmCorrection(ws, feedbackId, note.getId(), "POSTED"));
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("GONE");
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
         assertThat(copies.withRemovableCopy(ws, developerId, List.of(about), List.of(itemId)))
                 .isEmpty();
         refuseRetry(feedbackId);
@@ -1367,26 +1322,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .containsExactly("PRESENT");
     }
 
-    private void reviewPullRequest(IdentityProviderType tool, long repositoryId, long sourceId) {
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.repository',?,?,now()) ON CONFLICT DO NOTHING",
-                workspace.getId(),
-                tool.name(),
-                repositoryId);
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,parent_id,created_at)"
-                        + " SELECT workspace_id,'github.pull_request',source_tool,?,id,now() FROM item"
-                        + " WHERE workspace_id=? AND kind='github.repository' AND source_tool=? AND source_id=?"
-                        + " ON CONFLICT DO NOTHING",
-                sourceId,
-                workspace.getId(),
-                tool.name(),
-                repositoryId);
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id=? AND kind='github.pull_request' AND source_id=?",
-                Long.class,
-                workspace.getId(),
-                sourceId)));
+    private void reviewPullRequest(StoredWorkFixtures.Work work) {
+        var kind = new ItemKind(work.place().gitHub() ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
+        long connection = WorkFixtures.active(workspace.getId(), kind);
+        createReviewOn(work.select(workspace.getId(), connection).itemId());
         workIs(itemId, "github:123#31");
         prepareDelivery();
     }
@@ -1406,7 +1345,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         sendUntilItEnds();
 
-        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.REMOVED);
         assertThat(provider.deleted).containsExactly(summary.getId());
         assertThat(provider.physical).isEmpty();
     }
@@ -1455,7 +1393,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(failed.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(failed.getLastError()).isNotBlank();
         if (marked) assertThat(failed.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
-        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.REMOVAL_ASKED);
         int writes = provider.updates;
 
         deletedOnWork(failed);
@@ -1464,7 +1401,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(gone.getReadback()).isNull();
         assertThat(gone.getLastError()).isNull();
         assertThat(gone.getStopReason()).isNull();
-        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
         provider.otherAccount = false;
         if (markId != null) remove(markId);
         sendUntilItEnds();

@@ -521,17 +521,6 @@ final class PersonErasureAllStoresFixture {
                 RETURNING id
                 """, Long.class, person.result(), workspace, workspace, account);
         seeded.add(new SeededRow("review_item_copied_identity", Map.of("id", Objects.requireNonNull(copiedIdentity))));
-        Long feedbackCopiedIdentity = jdbc.queryForObject("""
-                INSERT INTO feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject,
-                    team_id)
-                SELECT f.workspace_id, f.id, p.type, p.server_url, i.provider_user_key, NULL
-                FROM feedback f, identity i JOIN integration_server p ON p.id=i.provider_id
-                WHERE f.id=? AND f.workspace_id=? AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
-                ORDER BY i.id LIMIT 1
-                RETURNING id
-                """, Long.class, person.feedback(), workspace, account);
-        seeded.add(new SeededRow(
-                "feedback_copied_identity", Map.of("id", Objects.requireNonNull(feedbackCopiedIdentity))));
         // An earlier result of the person saw the same problem: a copy of the subject's result, with a review of its
         // own.
         UUID priorReview = UUID.randomUUID();

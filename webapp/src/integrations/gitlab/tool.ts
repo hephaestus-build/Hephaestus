@@ -10,7 +10,7 @@ export const tool = {
 	publicHost: "gitlab.com",
 	nouns: new Map([
 		["scm.team", group],
-		["scm.pull_request", mergeRequest],
-		["scm.repository", project],
+		["gitlab.merge_request", mergeRequest],
+		["gitlab.project", project],
 	]),
 } satisfies Tool;

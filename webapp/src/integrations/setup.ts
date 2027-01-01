@@ -4,6 +4,7 @@ import type {
 	ScopeWords,
 	WorkNoun,
 } from "@/api/types.gen";
+import type { KnownItemKind } from "@/lib/item-kinds";
 import type { LibraryAdapter } from "./define-integration";
 
 export interface ScmSettings {
@@ -12,6 +13,8 @@ export interface ScmSettings {
 	setup: string;
 	tokenName: string;
 	pathExample: string;
+	changeKind: KnownItemKind;
+	scopeKind: KnownItemKind;
 	change: WorkNoun;
 	requestNumber: (number: number) => string;
 	scope: ScopeWords;

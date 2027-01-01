@@ -82,7 +82,7 @@ it("does not invent a link for work with no URL", () => {
 it("keeps the provider number as the link for numbered work", () => {
 	const heading = reviewOf(
 		"GITLAB",
-		"scm.pull_request",
+		"github.pull_request",
 		"!12",
 		"https://example.com/merge_requests/12",
 	);
@@ -92,6 +92,6 @@ it("keeps the provider number as the link for numbered work", () => {
 });
 
 it("names untitled numbered work without the link's new-tab instruction", () => {
-	reviewOf("GITLAB", "scm.pull_request", "!12", "https://example.com/merge_requests/12", null);
+	reviewOf("GITLAB", "gitlab.merge_request", "!12", "https://example.com/merge_requests/12", null);
 	screen.getByRole("dialog", { name: /^!12.*GitLab$/u });
 });

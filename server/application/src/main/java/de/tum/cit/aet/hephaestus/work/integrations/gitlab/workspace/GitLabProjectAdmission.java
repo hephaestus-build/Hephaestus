@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -26,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** GitLab reads retain their connection and monitor lifetime until their short persistence transaction. */
 @Component
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class GitLabProjectAdmission {
     public record ConnectionRead(
@@ -56,6 +58,7 @@ public class GitLabProjectAdmission {
     private final ProjectObservationStore observations;
     private final IdentityProviderLookup providers;
     private final GitLabConnectionReads connections;
+    private final OwnerScope owners;
 
     public RepositoryReads beginRepositoryReads(ConnectionRead connection) {
         return observations.capture(connection.workspaceId(), connection.providerId(), connection.connectionId(), null);
@@ -241,6 +244,7 @@ public class GitLabProjectAdmission {
     /** Holds the connection for the caller's transaction, unless it or the token of the read ended. */
     public boolean held(ConnectionRead read) {
         if (!locks.share(read.workspaceId(), read.fencingToken())) return false;
+        owners.keepWorkspaceJob(read.workspaceId());
         fence.check();
         return true;
     }

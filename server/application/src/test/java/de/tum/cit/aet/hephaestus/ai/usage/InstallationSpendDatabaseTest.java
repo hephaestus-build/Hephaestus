@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.math.BigDecimal;
 import java.sql.DriverManager;
@@ -31,7 +32,9 @@ class InstallationSpendDatabaseTest {
     @Test
     void shouldChargeOnlyTheCallsOfEachPurseWhenTheMonthIncludesCallsWithoutAWorkspace() throws Exception {
         var db = TestDatabaseCleanup.createMigratedDatabase("installation_spend");
-        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
+        NativeOrganization.seed(db);
+        try (var connection =
+                DriverManager.getConnection(NativeOrganization.jdbcUrl(db), db.username(), db.password())) {
             var jdbc = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
             boolean timed = Boolean.getBoolean("heph.measure.spend");
             int batches = timed ? 5_000 : 200;

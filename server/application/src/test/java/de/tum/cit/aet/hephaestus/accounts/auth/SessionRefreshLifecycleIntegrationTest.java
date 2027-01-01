@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -525,7 +525,7 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
         var third = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
         String path = "/user/sessions" + (everywhere ? "" : "/" + other.jti());
         double failuresBefore = auditFailures();
-        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var owner = RealAuthDatasource.ownerJdbc();
         owner.execute("""
                 CREATE FUNCTION test_refuse_audit() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test refuses the audit row'; END $$;

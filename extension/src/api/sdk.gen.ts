@@ -253,6 +253,9 @@ import type {
 	ArchiveOrReopenData,
 	ArchiveOrReopenErrors,
 	ArchiveOrReopenResponses,
+	AssignFirstAdminData,
+	AssignFirstAdminErrors,
+	AssignFirstAdminResponses,
 	AssignModelData,
 	AssignModelErrors,
 	AssignModelResponses,
@@ -1232,6 +1235,9 @@ import type {
 	LogoutHostSessionErrors,
 	LogoutHostSessionResponses,
 	LogoutResponses,
+	LookupFirstAdminData,
+	LookupFirstAdminErrors,
+	LookupFirstAdminResponses,
 	MakeMyProductFeedbackPrivateData,
 	MakeMyProductFeedbackPrivateErrors,
 	MakeMyProductFeedbackPrivateResponses,
@@ -1250,6 +1256,9 @@ import type {
 	OpenConversationData,
 	OpenConversationErrors,
 	OpenConversationResponses,
+	PendingFirstAdminData,
+	PendingFirstAdminErrors,
+	PendingFirstAdminResponses,
 	PlanPracticeComparisonData,
 	PlanPracticeComparisonErrors,
 	PlanPracticeComparisonResponses,
@@ -2962,6 +2971,66 @@ export const createOrganization = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/organizations",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Check a username on the organization's GitHub or GitLab server
+ */
+export const lookupFirstAdmin = <ThrowOnError extends boolean = false>(
+	options: Options<LookupFirstAdminData, ThrowOnError>,
+): RequestResult<LookupFirstAdminResponses, LookupFirstAdminErrors, ThrowOnError> =>
+	(options.client ?? client).get<LookupFirstAdminResponses, LookupFirstAdminErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations/first-admin/lookup",
+		...options,
+	});
+
+/**
+ * Get the sign-in server for a pending first administrator
+ */
+export const pendingFirstAdmin = <ThrowOnError extends boolean = false>(
+	options: Options<PendingFirstAdminData, ThrowOnError>,
+): RequestResult<PendingFirstAdminResponses, PendingFirstAdminErrors, ThrowOnError> =>
+	(options.client ?? client).get<PendingFirstAdminResponses, PendingFirstAdminErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/admin/organizations/{id}/first-admin",
+			...options,
+		},
+	);
+
+/**
+ * Change the first administrator before they sign in
+ */
+export const assignFirstAdmin = <ThrowOnError extends boolean = false>(
+	options: Options<AssignFirstAdminData, ThrowOnError>,
+): RequestResult<AssignFirstAdminResponses, AssignFirstAdminErrors, ThrowOnError> =>
+	(options.client ?? client).put<AssignFirstAdminResponses, AssignFirstAdminErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations/{id}/first-admin",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -11996,7 +12065,7 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 /**
  * Read the copy on the work of your practice feedback
  *
- * Reads the state of the copy from stored rows. Reading it does not mark the feedback read.
+ * Shows the confirmed comment while you can still read it on the work.
  */
 export const getFeedbackCard = <ThrowOnError extends boolean = false>(
 	options: Options<GetFeedbackCardData, ThrowOnError>,

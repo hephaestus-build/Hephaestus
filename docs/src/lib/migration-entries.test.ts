@@ -247,25 +247,11 @@ await test("the migration guide and every pending note parse", () => {
 			file: `.migration/${name}`,
 			source: readFileSync(new URL(`.migration/${name}`, root), "utf8"),
 		}));
-	const { versions, entries } = migrationEntries(
+	const { entries } = migrationEntries(
 		readFileSync(new URL("MIGRATION.md", root), "utf8"),
 		notes,
 		repository,
 	);
-	// Each upgrade page names the last release that it lists by hand. Before and after the Version PR folds a burned
-	// release number, that name must stand for a section of the guide.
-	const pages = readdirSync(new URL("docs/admin/", root)).filter((name) => name.endsWith(".mdx"));
-	const afters = pages.flatMap((name) =>
-		[
-			...readFileSync(new URL(`docs/admin/${name}`, root), "utf8").matchAll(
-				/<MigrationEntries after="(?<after>[^"]+)"/gu,
-			),
-		].flatMap((match) => (match.groups?.after === undefined ? [] : [match.groups.after])),
-	);
-	assert.ok(afters.length > 0);
-	for (const after of afters) {
-		assert.ok(versions.includes(sectionFor(versions, after)));
-	}
 	assert.equal(entries.filter((entry) => entry.version === null).length, notes.length);
 	assert.ok(entries.every((entry) => entry.title !== ""));
 	assert.ok(

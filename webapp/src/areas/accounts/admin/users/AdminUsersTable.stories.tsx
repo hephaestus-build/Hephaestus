@@ -83,7 +83,7 @@ export const OrganizationAdmin = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Ada Admin" }));
 		await expect(await screen.findByRole("menuitem", { name: "Force sign out" })).toBeVisible();
 		await expect(
-			screen.queryByRole("menuitem", { name: /instance admin|Block account/iu }),
+			screen.queryByRole("menuitem", { name: /instance admin|organization admin|Block account/iu }),
 		).not.toBeInTheDocument();
 	},
 });
@@ -121,7 +121,7 @@ export const ChangeAnotherUsersRole = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Bob User" }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Grant instance admin" }));
-		await expect(args.onChangeRole).toHaveBeenCalledWith(user);
+		await expect(args.onChangeRole).toHaveBeenCalledWith(user, "instance");
 	},
 });
 
@@ -295,5 +295,29 @@ export const RefreshRetrying = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+export const GrantOrganizationAdmin = meta.story({
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Actions for Bob User" }));
+		await userEvent.click(
+			await screen.findByRole("menuitem", { name: "Grant organization admin" }),
+		);
+		await expect(args.onChangeRole).toHaveBeenCalledWith(user, "organization");
+	},
+});
+
+const manager = { ...user, organizationAdmin: true };
+export const RevokeOrganizationAdmin = meta.story({
+	args: { users: [manager, { ...admin, organizationAdmin: true }], totalLoaded: 2 },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getAllByText("Organization admin")).toHaveLength(2);
+		canvas.getByText("Instance admin");
+		await userEvent.click(canvas.getByRole("button", { name: "Actions for Bob User" }));
+		await screen.findByRole("menuitem", { name: "Grant instance admin" });
+		await expect(screen.queryByRole("menuitem", { name: "Block account" })).not.toBeInTheDocument();
+		await userEvent.click(screen.getByRole("menuitem", { name: "Revoke organization admin" }));
+		await expect(args.onChangeRole).toHaveBeenCalledWith(manager, "organization");
 	},
 });

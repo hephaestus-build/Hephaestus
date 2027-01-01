@@ -598,7 +598,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     }
 
     private long accountId(User user) {
-        TestUserFactory.ensureAccountForUser(accounts, identityRows, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identityRows, user);
         return Objects.requireNonNull(identityRows
                 .findActiveByProviderSubject(
                         user.getProviderId(), user.getNativeId().toString(), null)

@@ -53,8 +53,7 @@ class OrganizationJobsTest {
         FIRST.bind().run(() -> {
             OrganizationJobs.workspace(21L).run(() -> {
                 assertThat(OrganizationJobs.currentWorkspace()).contains(21L);
-                assertThatThrownBy(() -> OrganizationJobs.workspace(22L))
-                        .isInstanceOf(IllegalStateException.class);
+                assertThatThrownBy(() -> OrganizationJobs.workspace(22L)).isInstanceOf(IllegalStateException.class);
             });
             assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
         });

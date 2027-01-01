@@ -47,9 +47,14 @@ class EvidenceAdapter implements Evidence, ActionTargets {
 
     @Override
     public @Nullable String reviewedHead(String kind, String version, @Nullable String baseVersion) {
-        if (baseVersion == null || !version.startsWith(kind + ":")) return null;
+        if (baseVersion == null) return null;
+        boolean review = ScmItemEvents.PULL_REQUEST_REVIEW.value().equals(kind);
+        if (!review
+                && !ScmItemEvents.PULL_REQUEST.value().equals(kind)
+                && !ScmItemEvents.MERGE_REQUEST.value().equals(kind)) return null;
         try {
             return ScmVersion.parse(new ItemVersion(version, baseVersion))
+                    .filter(parsed -> (parsed.reviewCommit() != null) == review)
                     .map(ScmVersion.Parsed::head)
                     .orElse(null);
         } catch (IllegalArgumentException invalid) {

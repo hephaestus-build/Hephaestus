@@ -128,7 +128,7 @@ describe("a link to one check", () => {
 					place: exampleReference({
 						id: "elsewhere",
 						provider: "GITHUB",
-						kind: "scm.repository",
+						kind: "github.repository",
 						path: "another/repository",
 					}),
 				},

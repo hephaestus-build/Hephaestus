@@ -253,6 +253,7 @@ export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwn
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
 export { archiveOrReopenMutation } from "./react-query/archiveOrReopen.gen.js";
+export { assignFirstAdminMutation } from "./react-query/assignFirstAdmin.gen.js";
 export { assignModelMutation } from "./react-query/assignModel.gen.js";
 export {
 	authorizeMcpClientOptions,
@@ -1275,12 +1276,20 @@ export { listWorkspacesOptions, listWorkspacesQueryKey } from "./react-query/lis
 export { logoutMutation } from "./react-query/logout.gen.js";
 export { logoutClientSessionMutation } from "./react-query/logoutClientSession.gen.js";
 export { logoutHostSessionMutation } from "./react-query/logoutHostSession.gen.js";
+export {
+	lookupFirstAdminOptions,
+	lookupFirstAdminQueryKey,
+} from "./react-query/lookupFirstAdmin.gen.js";
 export { makeMyProductFeedbackPrivateMutation } from "./react-query/makeMyProductFeedbackPrivate.gen.js";
 export { markConversationReadMutation } from "./react-query/markConversationRead.gen.js";
 export { moveCatalogPracticeMutation } from "./react-query/moveCatalogPractice.gen.js";
 export { movePracticeMutation } from "./react-query/movePractice.gen.js";
 export { narrowResearchReservedDaysMutation } from "./react-query/narrowResearchReservedDays.gen.js";
 export { openConversationMutation } from "./react-query/openConversation.gen.js";
+export {
+	pendingFirstAdminOptions,
+	pendingFirstAdminQueryKey,
+} from "./react-query/pendingFirstAdmin.gen.js";
 export { planPracticeComparisonMutation } from "./react-query/planPracticeComparison.gen.js";
 export { postConnectionReadersNoticeMutation } from "./react-query/postConnectionReadersNotice.gen.js";
 export { previewCatalogPracticeUpdateMutation } from "./react-query/previewCatalogPracticeUpdate.gen.js";

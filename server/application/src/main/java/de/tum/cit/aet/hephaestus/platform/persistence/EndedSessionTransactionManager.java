@@ -93,8 +93,13 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
                                         .map(value -> Long.toString(value.id()))
                                         .orElse(""));
                         statement.setString(2, organization.isPresent() ? "off" : "on");
-                        statement.setString(3, organization.isEmpty() ? "" :
-                                OrganizationJobs.currentWorkspace().map(Object::toString).orElse(""));
+                        statement.setString(
+                                3,
+                                organization.isEmpty()
+                                        ? ""
+                                        : OrganizationJobs.currentWorkspace()
+                                                .map(Object::toString)
+                                                .orElse(""));
                         statement.execute();
                     }
                 });

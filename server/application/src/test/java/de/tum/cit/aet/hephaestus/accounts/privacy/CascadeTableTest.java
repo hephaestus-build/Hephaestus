@@ -405,7 +405,6 @@ class CascadeTableTest extends BaseUnitTest {
             "consent_decision",
             "event_publication",
             "feedback_basis",
-            "feedback_copied_identity",
             "feedback_copy",
             "feedback_copy_location",
             "feedback_decision",

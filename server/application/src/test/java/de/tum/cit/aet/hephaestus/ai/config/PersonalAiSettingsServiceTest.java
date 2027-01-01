@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsRepository.Person
 import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
@@ -32,7 +33,9 @@ class PersonalAiSettingsServiceTest extends BaseUnitTest {
                 audit);
         var expected = EntityTagPrecondition.parse(service.get().etag());
         var request = new UpdatePersonalAiSettingsRequestDTO(null, null, BigDecimal.TEN, BigDecimal.ONE);
-        assertThatThrownBy(() -> service.update(request, expected)).isInstanceOf(IllegalStateException.class);
+        var organization = new OrganizationContext(1, "localhost", true);
+        assertThatThrownBy(() -> organization.bind().run(() -> service.update(request, expected)))
+                .isInstanceOf(IllegalStateException.class);
         verify(audit).adminAction(new AdminAction.PersonalAiChanged(null, null, BigDecimal.TEN, BigDecimal.ONE));
     }
 }
