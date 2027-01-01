@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;

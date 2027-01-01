@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.mcp;
 
-import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
-import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
-import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
@@ -28,6 +25,9 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.SetLearningStateRequestDT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

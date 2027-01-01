@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog.Entry;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog.State;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.LearningTextRules;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;

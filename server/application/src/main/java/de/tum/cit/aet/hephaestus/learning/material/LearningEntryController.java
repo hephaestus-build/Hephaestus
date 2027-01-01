@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
-import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
-import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
@@ -17,6 +14,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;

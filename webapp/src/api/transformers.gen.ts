@@ -106,6 +106,8 @@ import type {
 	GetItemFactsResponse,
 	GetItemTraceResponse,
 	GetLastChangeReviewResponse,
+	GetLearningDraftResponse,
+	GetLearningEntryResponse,
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
@@ -191,7 +193,9 @@ import type {
 	ListHostBoardReviewsResponse,
 	ListInstanceAppsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
+	ListLearningVersionsResponse,
 	ListLinkedIdentitiesResponse,
+	ListManagedEntriesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
 	ListMentoringPlansResponse,
@@ -251,6 +255,7 @@ import type {
 	PracticePageCopyOnly,
 	PracticePageFeedback,
 	PreviewMentoringPlanResponse,
+	PublishLearningDraftResponse,
 	PutPracticeVersionsInUseResponse,
 	ReadResponse,
 	RefreshClientSessionResponse,
@@ -273,6 +278,7 @@ import type {
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
 	RunWorkflowTestsResponse,
+	SaveLearningDraftResponse,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
 	SaveTestCaseResponse,
@@ -316,6 +322,7 @@ import type {
 	UpdateReviewScheduleResponse,
 	UpdateStatusResponse,
 	UpdateWorkspaceAppResponse,
+	UseLearningVersionResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WorkspaceCreateLlmConnectionResponse,
@@ -3460,6 +3467,82 @@ export const updateWorkspaceAppResponseTransformer = async (
 	data: any,
 ): Promise<UpdateWorkspaceAppResponse> => {
 	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+const learningDraftInfoSchemaResponseTransformer = (data: any) => {
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+const managedLearningEntrySchemaResponseTransformer = (data: any) => {
+	if (data.draft) {
+		data.draft = learningDraftInfoSchemaResponseTransformer(data.draft);
+	}
+	return data;
+};
+
+export const listManagedEntriesResponseTransformer = async (
+	data: any,
+): Promise<ListManagedEntriesResponse> => {
+	data = data.map((item: any) => managedLearningEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+const learningEntrySchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const getLearningEntryResponseTransformer = async (
+	data: any,
+): Promise<GetLearningEntryResponse> => {
+	data = learningEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+const learningDraftSchemaResponseTransformer = (data: any) => {
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+export const getLearningDraftResponseTransformer = async (
+	data: any,
+): Promise<GetLearningDraftResponse> => {
+	data = learningDraftSchemaResponseTransformer(data);
+	return data;
+};
+
+export const saveLearningDraftResponseTransformer = async (
+	data: any,
+): Promise<SaveLearningDraftResponse> => {
+	data = learningDraftSchemaResponseTransformer(data);
+	return data;
+};
+
+export const publishLearningDraftResponseTransformer = async (
+	data: any,
+): Promise<PublishLearningDraftResponse> => {
+	data = learningEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+const learningVersionSchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const listLearningVersionsResponseTransformer = async (
+	data: any,
+): Promise<ListLearningVersionsResponse> => {
+	data = data.map((item: any) => learningVersionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const useLearningVersionResponseTransformer = async (
+	data: any,
+): Promise<UseLearningVersionResponse> => {
+	data = learningEntrySchemaResponseTransformer(data);
 	return data;
 };
 

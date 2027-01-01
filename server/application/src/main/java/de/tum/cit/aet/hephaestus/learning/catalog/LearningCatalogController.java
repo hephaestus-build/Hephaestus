@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.learning.catalog;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
-import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
-import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogTagRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogItemDTO;
@@ -12,6 +9,9 @@ import de.tum.cit.aet.hephaestus.learning.catalog.dto.SaveLearningCatalogEntryRe
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.SetCatalogOfferedRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ValidLearningKey;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;

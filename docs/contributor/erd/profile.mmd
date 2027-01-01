@@ -21,7 +21,10 @@ erDiagram
     LearningGoal {
         UUID id PK
         BIGINT account_id FK "NOT NULL"
-        TEXT words "NOT NULL"
+        TEXT words
+        BIGINT workspace_id FK
+        BIGINT competency_id FK
+        VARCHAR(16) competency_kind FK "NOT NULL"
         TEXT started_by "NOT NULL"
         TEXT state "NOT NULL"
         BIGINT revision "NOT NULL"
@@ -37,6 +40,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    LearningEntry["LearningEntry · Tables without an entity"]
 
     %% Relationships
     %% One-to-One relationships
@@ -45,6 +49,7 @@ erDiagram
     %% One-to-Many relationships
     Account ||--o{ FeedbackPreference : has
     Account ||--o{ LearningGoal : has
+    LearningEntry ||--o{ LearningGoal : references
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -53,3 +58,4 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class LearningEntry referenceEntity
