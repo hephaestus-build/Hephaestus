@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AppointOwnerRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
@@ -123,8 +122,6 @@ public class MembershipController {
     @RequiresRecentSignIn(refusal = "WORKSPACE_OWNER_CHANGE")
     public ResponseEntity<Void> appointOwner(
             WorkspaceContext context, @Valid @RequestBody AppointOwnerRequestDTO request) {
-        // The appointment uses emergency access even if the caller is a member.
-        WorkspaceElevationContext.set(context.id());
         ownerAppointments.appoint(context.id(), accountId(request.accountId()));
         return ResponseEntity.noContent().build();
     }

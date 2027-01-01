@@ -157,26 +157,16 @@ export type HistoryPage = {
 	  }
 	| { op: "messages"; messages: readonly Said[] }
 );
-// The words of a person stay in one row: the journal keeps who and where.
-export type Recorded =
-	| Exclude<Input, { kind: "said" | "edited" | "note" }>
-	| { kind: "said" | "edited"; conversation: Id; message: string; sender: Sender }
-	| { kind: "note"; id: Id; by: Id };
-export type Act = { kind: "act"; conversation: Id; turn: string } & (
-	| { act: "said"; message: string }
-	| { act: "quiet" | "failed" | "stopped"; reason: string }
-	// A call to Java, with the key that was written before the call.
-	| { act: "call"; op: string; key: string }
-);
-// One journal entry: an input, or an act of the session, with its cause.
-export interface Entry {
-	n: number;
+export interface Activity {
+	position: number;
 	at: string;
-	cause: Cause;
-	body: Recorded | Act;
+	source: string;
+	kind: string;
+	conversation: string;
+	reason?: string;
 }
 export type SessionPage = Detail<
-	HistoryPage | readonly Entry[] | readonly Conversation[] | readonly Note[]
+	HistoryPage | readonly Activity[] | readonly Conversation[] | readonly Note[]
 >;
 
 // The profile: a person's own rows in PostgreSQL. They go with the person to every workspace.

@@ -181,8 +181,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         for (var delivery : List.of("first", "second", "sync")) {
             var context = delivery.equals("sync")
                     ? sync
-                    : new EventContext(UUID.randomUUID(), Instant.now(), workspace, null, DataSource.WEBHOOK,
-                            "synchronize", delivery, type);
+                    : new EventContext(
+                            UUID.randomUUID(),
+                            Instant.now(),
+                            workspace,
+                            null,
+                            DataSource.WEBHOOK,
+                            "synchronize",
+                            delivery,
+                            type);
             transactions.executeWithoutResult(status -> {
                 var data = new StoredPayloads(stored).change(pull.id());
                 publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(data, Set.of("headRefOid"), context));

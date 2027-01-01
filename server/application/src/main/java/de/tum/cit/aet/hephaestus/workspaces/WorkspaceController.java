@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -48,10 +47,7 @@ public class WorkspaceController {
             description = "Workspace returned",
             content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
     public ResponseEntity<WorkspaceDTO> getWorkspace(WorkspaceContext workspaceContext) {
-        Workspace workspace = workspaceService
-                .getWorkspaceBySlug(workspaceContext.slug())
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceContext.slug()));
-        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+        return ResponseEntity.ok(workspaceQueryService.workspaceById(workspaceContext.id()));
     }
 
     @PatchMapping("/status")

@@ -33,7 +33,17 @@ type Each = <I extends Item, T>(
 	body: (item: I) => Promise<T>,
 ) => Promise<readonly Branch<T>[]>;
 export type Reads = { [K in ReadName]: (input: ReadInput<K>) => Promise<PinnedRead<K>> };
+export interface DesignElement {
+	place: string;
+	text: string;
+	image?: ReadInput<"open">;
+}
+export type Design =
+	| { kind: "design.board"; content: DesignElement[]; elements: ReadInput<"open"> }
+	| { kind: "figma.file"; content: DesignElement[]; pages: ReadInput<"open"> };
 export interface Kit extends Reads {
+	// Interpret one open of content. Images and native details require their own authorized open.
+	design: (result: PinnedRead<"open">["result"]) => Design | undefined;
 	pin: Pin;
 	targets: readonly Target[];
 	// Why this run started.

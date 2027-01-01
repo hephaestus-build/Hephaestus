@@ -62,10 +62,13 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
                 .extracting(row -> row.get("native_id"), row -> row.get("body"), row -> row.get("author_id"))
                 .containsExactly(tuple(first, "Original", author.getId()), tuple(second, "Reply", reviewer.getId()));
         assertThat(discussionsOfChange()).isOne();
-        assertThat(events.of(ScmDomainEvent.ReviewCommentCreated.class,
-                        ScmDomainEvent.ReviewCommentCreated::pullRequestId, change.getId()))
+        assertThat(events.of(
+                        ScmDomainEvent.ReviewCommentCreated.class,
+                        ScmDomainEvent.ReviewCommentCreated::pullRequestId,
+                        change.getId()))
                 .hasSize(2);
-        assertThat(events.inRepository(ScmDomainEvent.ReviewSubmitted.class, project.getId())).isEmpty();
+        assertThat(events.inRepository(ScmDomainEvent.ReviewSubmitted.class, project.getId()))
+                .isEmpty();
     }
 
     /** An erased person's new note is stored nowhere, so the reply is the first stored note (#6206). */
@@ -192,5 +195,4 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM gitlab.discussion WHERE merge_request_id = ?", Integer.class, change.getId()));
     }
-
 }

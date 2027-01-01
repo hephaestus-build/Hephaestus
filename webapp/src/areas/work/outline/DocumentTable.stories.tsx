@@ -73,6 +73,30 @@ export const NoneNow = meta.story({
 	},
 });
 
+export const FirstSyncFailed = meta.story({
+	args: {
+		state: { status: "ready", documents: [], ...paging },
+		firstImport: "failed",
+		integrationLink: <a href="#integrations" />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The first document sync failed")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(
+			"href",
+			"#integrations",
+		);
+		await expect(canvas.queryByText("No documents in this period")).toBeNull();
+	},
+});
+
+export const FirstSyncUnfinished = meta.story({
+	args: { state: { status: "ready", documents: [], ...paging }, firstImport: "unfinished" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/a workspace admin can check/iu)).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
 export const StillImporting = meta.story({
 	args: { state: { status: "ready", documents: [], ...paging }, importing: ["Outline"] },
 	play: async ({ canvas }) => {

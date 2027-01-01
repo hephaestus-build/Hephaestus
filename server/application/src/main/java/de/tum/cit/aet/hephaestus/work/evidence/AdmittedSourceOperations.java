@@ -266,7 +266,8 @@ class AdmittedSourceOperations implements SourceOperations {
             var item = selected.get();
             var connection = item.connectionId();
             if (connection == null || item.workspaceId() != workspace || item.itemId() != id) return Optional.empty();
-            var bound = readers.review(workspace, connection, item.kind().value(), work, revision);
+            var providerVersion = descriptors.require(item.kind()).providerVersion(new ItemVersion(revision, null));
+            var bound = readers.review(workspace, connection, item.kind().value(), work, providerVersion.value());
             var address = bound.address();
             var projection = bound.reader().visibility(address);
             if (projection.isEmpty()) return Optional.empty();

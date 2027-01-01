@@ -180,6 +180,69 @@ describe("integration connection outcome", () => {
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 	});
 
+	it("lets an Outline admin allow comments after the first collection is read", async () => {
+		const workspace = mockIntegrationPage({
+			...CONNECTED_SLACK,
+			kind: "OUTLINE",
+			reference: exampleWireReference({
+				provider: "OUTLINE",
+				kind: "tool",
+				id: "7",
+				title: "Outline",
+			}),
+			displayName: "Outline",
+		});
+		const writes: unknown[] = [];
+		server.use(
+			http.get("*/workspaces/intro-course", () =>
+				HttpResponse.json({ ...workspace, practicesEnabled: writes.length > 0 }),
+			),
+			http.get("*/workspaces/intro-course/connections/7/collections", () =>
+				HttpResponse.json({
+					collections: [
+						{
+							nativeId: "design",
+							collectionId: "21",
+							name: "Design",
+							state: "reading",
+							can: ["pause", "end"],
+							version: "1",
+						},
+					],
+				}),
+			),
+			http.get("*/workspaces/intro-course/practices/reviews/connections/7/last-change", () =>
+				HttpResponse.json({
+					change: {
+						itemId: 17,
+						event: "updated",
+						title: "Queue limits",
+						seenAt: "2026-07-12T10:43:10Z",
+					},
+				}),
+			),
+			http.get("*/workspaces/intro-course/connections/7/reviews", () =>
+				HttpResponse.json(storedPermission(writes)),
+			),
+			http.put("*/workspaces/intro-course/connections/7/reviews", async ({ request }) => {
+				const body = await request.json();
+				writes.push(body);
+				return HttpResponse.json(body);
+			}),
+		);
+		renderRouteAtWithRouter("/w/intro-course/admin/integrations?detail=connection:7");
+		await screen.findByText("Queue limits", undefined, ROUTE_RENDER_WAIT);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole("button", { name: "Yes, allow comments" }));
+		const toggle = await screen.findByRole("switch", {
+			name: "May Hephaestus comment in these collections?",
+		});
+		await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+		const description = screen.getByText(/resolve and reopen threads it started/u);
+		expect(toggle.getAttribute("aria-describedby")?.split(" ")).toContain(description.id);
+		expect(writes).toStrictEqual([{ enabled: true }]);
+	});
+
 	it("asks for fresh sign-in before changing permission and leaves the first choice open after a refusal", async () => {
 		readyRepository();
 		let writes = 0;

@@ -4,7 +4,6 @@ export const agentStaticGates = [
 	"gate:agents-format",
 	"gate:config-format",
 	"gate:agents-lint",
-	"gate:agents-typecheck",
 	"gate:runtime-typecheck",
 	"gate:scripts-typecheck",
 	"gate:figma-plugin-typecheck",
@@ -94,12 +93,7 @@ export const pushChecks = {
 export const formatGlobs = {
 	webapp: ["webapp/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
 	extension: ["extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
-	agents: [
-		"docker/agents/practice-scripts/**/*.ts",
-		"scripts/**/*.ts",
-		"runtime/**/*.{ts,json}",
-		"figma-plugin/**/*.{ts,json}",
-	],
+	agents: ["scripts/**/*.ts", "runtime/**/*.{ts,json}", "figma-plugin/**/*.{ts,json}"],
 	load: ["load-tests/**/*.js"],
 	docs: ["docs/**/*.{js,jsx,ts,tsx,json,jsonc,css,astro}"],
 	rootConfig: ["*.{json,jsonc,ts,code-workspace}"],

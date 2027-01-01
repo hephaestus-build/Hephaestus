@@ -16,8 +16,11 @@ class IssueCommentProvenanceTest extends BaseUnitTest {
             new DeliveredComment("review:602"), new DeliveredComment("note:601"));
 
     private static final List<DeliveredComment> UNUSABLE = List.of(
-            new DeliveredComment("600"), new DeliveredComment("reaction:600"), new DeliveredComment("award:601"),
-            new DeliveredComment("review:not-an-id"), new DeliveredComment("issue:99999999999999999999999999"));
+            new DeliveredComment("600"),
+            new DeliveredComment("reaction:600"),
+            new DeliveredComment("award:601"),
+            new DeliveredComment("review:not-an-id"),
+            new DeliveredComment("issue:99999999999999999999999999"));
 
     private final GitHubCommentReferences github = new GitHubCommentReferences();
     private final GitLabCommentReferences gitlab = new GitLabCommentReferences();
@@ -35,8 +38,10 @@ class IssueCommentProvenanceTest extends BaseUnitTest {
         assertThat(github.issueIds(UNUSABLE)).isEmpty();
         assertThat(gitlab.issueIds(UNUSABLE)).isEmpty();
         for (String id : List.of("0", "01", "-1", "9223372036854775808", "123/456")) {
-            assertThat(gitlab.issueIds(List.of(new DeliveredComment("note:" + id)))).isEmpty();
-            assertThat(github.issueIds(List.of(new DeliveredComment("issue:" + id)))).isEmpty();
+            assertThat(gitlab.issueIds(List.of(new DeliveredComment("note:" + id))))
+                    .isEmpty();
+            assertThat(github.issueIds(List.of(new DeliveredComment("issue:" + id))))
+                    .isEmpty();
         }
     }
 }

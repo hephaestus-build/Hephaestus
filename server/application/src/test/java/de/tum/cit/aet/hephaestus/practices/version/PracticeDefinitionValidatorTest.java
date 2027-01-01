@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +59,43 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         validator = new PracticeDefinitionValidator(sources, options);
+    }
+
+    @Test
+    void distinguishesSubmittedBoardsFromConnectedDesignEventsAndReads() {
+        var items = new ItemDescriptorRegistry(List.of(new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
+        var designs = new PracticeDefinitionValidator(sources, items);
+        var kind = new PracticeKind("design");
+        var submitted = design("design.work.elements", false);
+        var connected = design("design.file.pages", true);
+        designs.validate(10L, kind, submitted);
+        designs.validate(kind, connected);
+        assertThatThrownBy(() -> designs.validate(10L, kind, connected)).isInstanceOf(InvalidInputException.class);
+        var file = mock(WorkDeclarations.Declaration.class);
+        when(file.kind()).thenReturn(FigmaFileDescriptor.FILE);
+        when(file.sources()).thenReturn(Set.of(new SourceKind("design.file.pages"), new SourceKind("design.content")));
+        when(file.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
+        when(sources.connected(10L)).thenReturn(List.of(file));
+        designs.validate(10L, kind, connected);
+        designs.validate(10L, kind, submitted);
+        designs.validate(10L, kind, design("design.content", true));
+        assertThatThrownBy(() -> designs.validate(10L, kind, design("design.work.elements", true)))
+                .isInstanceOf(InvalidInputException.class);
+    }
+
+    private static PracticeDefinition design(String part, boolean connected) {
+        var original = DefinitionTestFixtures.definition();
+        return new PracticeDefinition(
+                original.name(),
+                new ReviewOn(connected ? List.of("new_version") : List.of(), Map.of()),
+                null,
+                connected ? AboutRole.AUTHOR : null,
+                new PracticeReads(List.of(new PracticeReadSource(new SourceKind(part), ReadNeed.REQUIRED))),
+                original.reviewedBy(),
+                original.criteria(),
+                null,
+                true,
+                original.guidance());
     }
 
     @Test

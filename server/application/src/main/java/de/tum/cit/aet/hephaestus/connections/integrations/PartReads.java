@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
@@ -243,6 +244,22 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
+    public Optional<ItemContent> metadata(Address address) {
+        if (!purpose.equals("VIEW")
+                || accountId() <= 0
+                || shared.isPresent()
+                || !address.part().equals("metadata")
+                || address.version().isPresent()
+                || address.member().isPresent()
+                || !declared(address)) return Optional.empty();
+        var before = visibility(address);
+        if (before.isEmpty()) return Optional.empty();
+        return reads.get(request(address), address.item())
+                .filter(value -> address.item().equals(value.item()))
+                .filter(value -> before.equals(visibility(address.at(value.version()))));
+    }
+
+    @Override
     public Answer open(Address address) {
         var kind = kinds.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Gap.UNSUPPORTED;
@@ -360,5 +377,55 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     private static Candidates gap(Gap gap) {
         return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
+    }
+
+    /** One authorized reader and origin per connection. Never follow a redirect or fetch a supplied URL. */
+    private record ItemLinks<A extends AccessParameters>(
+            URI origin, ItemContent.Links<A> links, ItemReads<ItemContent, ItemContent, A> reads, PartReads<A> reader) {
+        private boolean matches(URI url) {
+            return url.getHost() != null
+                    && url.getRawUserInfo() == null
+                    && url.getScheme().equalsIgnoreCase(origin.getScheme())
+                    && url.getHost().equalsIgnoreCase(origin.getHost())
+                    && url.getPort() == origin.getPort()
+                    && url.normalize().equals(url);
+        }
+
+        Optional<Target> match(URI url) {
+            if (!url.isAbsolute() || !matches(url)) return Optional.empty();
+            var request = new Request(reader.purpose(), Set.of());
+            return reads.read(request, access -> links.parse(access, origin, url))
+                    .filter(target -> reader.covers(target.address()));
+        }
+
+        Optional<Target> resolve(URI url) {
+            return match(url).flatMap(target -> {
+                var address = target.address();
+                if (!(reader.open(address) instanceof Content opened)) return Optional.empty();
+                var content = opened.value();
+                var place = target.place()
+                        .flatMap(id -> links.locate(id, content))
+                        .filter(id -> content.parts().stream()
+                                .anyMatch(part -> part.place().equals(id)));
+                if (target.place().isPresent() && place.isEmpty()) return Optional.empty();
+                var exact = address.at(content.version());
+                if (!reader.covers(exact)) return Optional.empty();
+                return Optional.of(new Target(exact, place));
+            });
+        }
+
+        Optional<URI> link(Target target) {
+            var address = target.address();
+            if (!reader.covers(address)) return Optional.empty();
+            var request = new Request(reader.purpose(), Set.of(address.part()));
+            var uri = reads.read(request, access -> links.link(access, origin, target));
+            return resolve(uri)
+                    .filter(found -> address.at(found.address().version().orElseThrow())
+                                    .equals(found.address())
+                            && (address.version().isEmpty()
+                                    || address.version().equals(found.address().version()))
+                            && target.place().equals(found.place()))
+                    .map(ignored -> uri);
+        }
     }
 }

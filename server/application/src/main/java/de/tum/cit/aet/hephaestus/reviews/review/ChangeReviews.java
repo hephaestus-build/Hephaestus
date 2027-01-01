@@ -6,6 +6,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO.ChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,11 +26,23 @@ public class ChangeReviews {
     private final ReviewRequestTransactions transactions;
     private final ProductReferenceQuery references;
     private final OpenableItems access;
+    private final ItemDescriptorRegistry descriptors;
+
+    List<String> providerKinds() {
+        return descriptors.all().stream()
+                .filter(ItemDescriptor::reviewable)
+                .filter(descriptor -> descriptor.events().stream()
+                        .anyMatch(event -> event.trigger() == ItemEventDefinition.Trigger.PROVIDER))
+                .map(descriptor -> descriptor.kind().value())
+                .toList();
+    }
 
     @Transactional(propagation = Propagation.NEVER)
     public LastChangeReviewDTO last(long workspaceId, long connectionId, long accountId) {
+        var kinds = providerKinds();
+        if (kinds.isEmpty()) return new LastChangeReviewDTO(null);
         var row = transactions
-                .readOfWorkspace(workspaceId, () -> changes.last(workspaceId, connectionId))
+                .readOfWorkspace(workspaceId, () -> changes.last(workspaceId, connectionId, kinds))
                 .orElse(null);
         if (row == null) return new LastChangeReviewDTO(null);
         var ids = List.of(row.itemId());

@@ -60,7 +60,7 @@ describe("workFilterChoices", () => {
 		const outline = {
 			key: "OUTLINE",
 			name: "Outline",
-			types: [type("outline.document", "docs.document", "documents", ["unresolved"])],
+			types: [type("outline.document", "outline.document", "documents", ["unresolved"])],
 		};
 		const { statuses, roles } = workFilterChoices([outline], { tool: ["outline"] });
 		expect([statuses, roles]).toStrictEqual([[], []]);

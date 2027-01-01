@@ -193,79 +193,80 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
         var byName = rows.stream().collect(Collectors.toMap(PersonDataContributor::store, Function.identity()));
         return List.of(
                 IntegrationTable.child(
-                        "github.comment",
-                        nativeRole(byName, "github.comment", "author_id", "body"),
-                        IntegrationTable.internal(
-                                "authored_text_erased",
-                                "created_at",
-                                "html_url",
-                                "id",
-                                "issue_id",
-                                "native_id",
-                                "provider_id",
-                                "pull_request_id",
-                                "updated_at"))
+                                "github.comment",
+                                nativeRole(byName, "github.comment", "author_id", "body"),
+                                IntegrationTable.internal(
+                                        "authored_text_erased",
+                                        "created_at",
+                                        "html_url",
+                                        "id",
+                                        "issue_id",
+                                        "native_id",
+                                        "provider_id",
+                                        "pull_request_id",
+                                        "updated_at"))
                         .ownedBy(List.of("id"), List.of("issue_id", "pull_request_id")),
                 IntegrationTable.child(
-                        "github.milestone",
-                        nativeRole(byName, "github.milestone", "creator_id", "title", "html_url", "description"),
-                        IntegrationTable.internal(
-                                "authored_text_erased",
-                                "closed_at",
-                                "created_at",
-                                "due_on",
-                                "id",
-                                "last_sync_at",
-                                "native_id",
-                                "number",
-                                "provider_id",
-                                "repository_id",
-                                "state",
-                                "updated_at"))
+                                "github.milestone",
+                                nativeRole(
+                                        byName, "github.milestone", "creator_id", "title", "html_url", "description"),
+                                IntegrationTable.internal(
+                                        "authored_text_erased",
+                                        "closed_at",
+                                        "created_at",
+                                        "due_on",
+                                        "id",
+                                        "last_sync_at",
+                                        "native_id",
+                                        "number",
+                                        "provider_id",
+                                        "repository_id",
+                                        "state",
+                                        "updated_at"))
                         .ownedBy(List.of("id"), List.of("repository_id")),
                 IntegrationTable.item(
-                        "github.review",
-                        nativeRole(byName, "github.review", "author_id", "body"),
-                        IntegrationTable.internal(
-                                "authored_text_erased",
-                                "commit_id",
-                                "created_at",
-                                "html_url",
-                                "id",
-                                "is_dismissed",
-                                "native_id",
-                                "provider_id",
-                                "pull_request_id",
-                                "state",
-                                "submitted_at",
-                                "updated_at"))
+                                "github.review",
+                                nativeRole(byName, "github.review", "author_id", "body"),
+                                IntegrationTable.internal(
+                                        "authored_text_erased",
+                                        "commit_id",
+                                        "created_at",
+                                        "html_url",
+                                        "id",
+                                        "is_dismissed",
+                                        "native_id",
+                                        "provider_id",
+                                        "pull_request_id",
+                                        "state",
+                                        "submitted_at",
+                                        "updated_at"))
                         .ownedBy(List.of("id"), List.of("pull_request_id")),
                 IntegrationTable.child(
-                        "github.review_comment",
-                        nativeRole(byName, "github.review_comment", "author_id", "body"),
-                        IntegrationTable.internal(
-                                "authored_text_erased",
-                                "commit_id",
-                                "created_at",
-                                "diff_hunk",
-                                "html_url",
-                                "id",
-                                "in_reply_to_id",
-                                "line",
-                                "native_id",
-                                "original_commit_id",
-                                "original_line",
-                                "original_start_line",
-                                "outdated",
-                                "path",
-                                "provider_id",
-                                "pull_request_id",
-                                "review_id",
-                                "side",
-                                "start_line",
-                                "start_side",
-                                "thread_id",
-                                "updated_at"))
+                                "github.review_comment",
+                                nativeRole(byName, "github.review_comment", "author_id", "body"),
+                                IntegrationTable.internal(
+                                        "authored_text_erased",
+                                        "commit_id",
+                                        "created_at",
+                                        "diff_hunk",
+                                        "html_url",
+                                        "id",
+                                        "in_reply_to_id",
+                                        "line",
+                                        "native_id",
+                                        "original_commit_id",
+                                        "original_line",
+                                        "original_start_line",
+                                        "outdated",
+                                        "path",
+                                        "provider_id",
+                                        "pull_request_id",
+                                        "review_id",
+                                        "side",
+                                        "start_line",
+                                        "start_side",
+                                        "thread_id",
+                                        "updated_at"))
                         .ownedBy(List.of("id"), List.of("pull_request_id")),
                 // The connection keeps sync cursors and access proof for the selected path.
                 IntegrationTable.connection(
@@ -314,11 +315,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                 "chosen_to_act")),
                 // A tombstone contains only the parent, item kind and provider number.
                 IntegrationTable.child(
-                        "github.deleted_item",
-                        IntegrationTable.internal(
-                                "repository_id",
-                                "kind",
-                                "native_id"))
+                                "github.deleted_item", IntegrationTable.internal("repository_id", "kind", "native_id"))
                         .ownedBy(List.of("repository_id", "kind", "native_id"), List.of("repository_id")),
                 IntegrationTable.item(
                         "github.issue",
@@ -348,200 +345,199 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                 "updated_at", "discussion_read_whole"))
                         .ownedBy(List.of("id"), List.of("repository_id")),
                 IntegrationTable.child(
-                        "github.issue_assignee",
-                        nativeRole(byName, "github.issue_assignee", "user_id"),
-                        IntegrationTable.internal("issue_id"))
+                                "github.issue_assignee",
+                                nativeRole(byName, "github.issue_assignee", "user_id"),
+                                IntegrationTable.internal("issue_id"))
                         .ownedBy(List.of("issue_id", "user_id"), List.of("issue_id")),
                 // Only the issue and label keys are stored.
-                IntegrationTable.child(
-                        "github.issue_label",
-                        IntegrationTable.internal(
-                                "issue_id",
-                                "label_id"))
+                IntegrationTable.child("github.issue_label", IntegrationTable.internal("issue_id", "label_id"))
                         .ownedBy(List.of("issue_id", "label_id"), List.of("issue_id", "label_id")),
                 // The organization defines the issue types. GitHub supplies no individual creator.
                 IntegrationTable.child(
-                        "github.issue_type",
-                        IntegrationTable.internal(
-                                "id",
-                                "name",
-                                "description",
-                                "color",
-                                "is_enabled",
-                                "organization_id",
-                                "last_sync_at",
-                                "native_id"))
+                                "github.issue_type",
+                                IntegrationTable.internal(
+                                        "id",
+                                        "name",
+                                        "description",
+                                        "color",
+                                        "is_enabled",
+                                        "organization_id",
+                                        "last_sync_at",
+                                        "native_id"))
                         .ownedBy(List.of("id"), List.of("organization_id")),
                 // The path, default branch and description identify the repository. Access is held separately.
                 IntegrationTable.child(
-                        "github.repository",
-                        IntegrationTable.internal(
-                                "id",
-                                "created_at",
-                                "updated_at",
-                                "default_branch",
-                                "description",
-                                "html_url",
-                                "is_archived",
-                                "is_disabled",
-                                "is_private",
-                                "name",
-                                "name_with_owner",
-                                "visibility",
-                                "organization_id",
-                                "last_sync_at",
-                                "native_id",
-                                "provider_id",
-                                "metadata_observed_at",
-                                "readers_listed_at",
-                                "readers_generation"))
+                                "github.repository",
+                                IntegrationTable.internal(
+                                        "id",
+                                        "created_at",
+                                        "updated_at",
+                                        "default_branch",
+                                        "description",
+                                        "html_url",
+                                        "is_archived",
+                                        "is_disabled",
+                                        "is_private",
+                                        "name",
+                                        "name_with_owner",
+                                        "visibility",
+                                        "organization_id",
+                                        "last_sync_at",
+                                        "native_id",
+                                        "provider_id",
+                                        "metadata_observed_at",
+                                        "readers_listed_at",
+                                        "readers_generation"))
                         .ownedBy(List.of("id"), List.of("provider_id")),
                 IntegrationTable.item(
-                        "github.pull_request",
-                        nativeRole(byName, "github.pull_request_closer", "closed_by_id"),
-                        nativeRole(byName, "github.pull_request_merger", "merged_by_id"),
-                        nativeRole(byName, "github.pull_request", "author_id", "title", "html_url", "body",
-                                "head_ref_name", "checks_runs"),
-                        IntegrationTable.internal(
-                                "additions",
-                                "authored_text_erased",
-                                "base_ref_name",
-                                "base_sha",
-                                "changed_files",
-                                "checks_observed_at",
-                                "checks_sha",
-                                "checks_state",
-                                "closed_at",
-                                "comments_count",
-                                "commits",
-                                "commits_read_head",
-                                "commits_unlisted_head",
-                                "created_at",
-                                "deleted_at",
-                                "deletions",
-                                "discussions_observed_at",
-                                "draft",
-                                "head_sha",
-                                "id",
-                                "is_locked",
-                                "last_sync_at",
-                                "merge_commit_sha",
-                                "merge_state_status",
-                                "mergeable",
-                                "merged",
-                                "merged_at",
-                                "milestone_id",
-                                "native_id",
-                                "node_id",
-                                "number",
-                                "provider_id",
-                                "read_whole_at",
-                                "repository_id",
-                                "review_decision",
-                                "reviewers_observed_at",
-                                "state",
-                                "updated_at", "discussion_read_whole"))
+                                "github.pull_request",
+                                nativeRole(byName, "github.pull_request_closer", "closed_by_id"),
+                                nativeRole(byName, "github.pull_request_merger", "merged_by_id"),
+                                nativeRole(
+                                        byName,
+                                        "github.pull_request",
+                                        "author_id",
+                                        "title",
+                                        "html_url",
+                                        "body",
+                                        "head_ref_name",
+                                        "checks_runs"),
+                                IntegrationTable.internal(
+                                        "additions",
+                                        "authored_text_erased",
+                                        "base_ref_name",
+                                        "base_sha",
+                                        "changed_files",
+                                        "checks_observed_at",
+                                        "checks_sha",
+                                        "checks_state",
+                                        "closed_at",
+                                        "comments_count",
+                                        "commits",
+                                        "commits_read_head",
+                                        "commits_unlisted_head",
+                                        "created_at",
+                                        "deleted_at",
+                                        "deletions",
+                                        "discussions_observed_at",
+                                        "draft",
+                                        "head_sha",
+                                        "id",
+                                        "is_locked",
+                                        "last_sync_at",
+                                        "merge_commit_sha",
+                                        "merge_state_status",
+                                        "mergeable",
+                                        "merged",
+                                        "merged_at",
+                                        "milestone_id",
+                                        "native_id",
+                                        "node_id",
+                                        "number",
+                                        "provider_id",
+                                        "read_whole_at",
+                                        "repository_id",
+                                        "review_decision",
+                                        "reviewers_observed_at",
+                                        "state",
+                                        "updated_at",
+                                        "discussion_read_whole"))
                         .ownedBy(List.of("id"), List.of("repository_id")),
                 IntegrationTable.child(
-                        "github.requested_reviewer",
-                        nativeRole(byName, "github.requested_reviewer", "user_id"),
-                        nativeRole(byName, "github.reviewer_requester", "requested_by_id"),
-                        IntegrationTable.internal("pull_request_id", "requested_at"))
+                                "github.requested_reviewer",
+                                nativeRole(byName, "github.requested_reviewer", "user_id"),
+                                nativeRole(byName, "github.reviewer_requester", "requested_by_id"),
+                                IntegrationTable.internal("pull_request_id", "requested_at"))
                         .ownedBy(List.of("pull_request_id", "user_id"), List.of("pull_request_id")),
                 IntegrationTable.child(
-                        "github.requested_team",
-                        nativeRole(byName, "github.team_requester", "requested_by_id"),
-                        IntegrationTable.internal("pull_request_id", "requested_at", "team_id"))
+                                "github.requested_team",
+                                nativeRole(byName, "github.team_requester", "requested_by_id"),
+                                IntegrationTable.internal("pull_request_id", "requested_at", "team_id"))
                         .ownedBy(List.of("pull_request_id", "team_id"), List.of("pull_request_id")),
                 IntegrationTable.child(
-                        "github.pull_request_assignee",
-                        nativeRole(byName, "github.pull_request_assignee", "user_id"),
-                        IntegrationTable.internal("pull_request_id"))
+                                "github.pull_request_assignee",
+                                nativeRole(byName, "github.pull_request_assignee", "user_id"),
+                                IntegrationTable.internal("pull_request_id"))
                         .ownedBy(List.of("pull_request_id", "user_id"), List.of("pull_request_id")),
                 // Names and descriptions define shared labels. No author is recorded.
                 IntegrationTable.child(
-                        "github.label",
-                        IntegrationTable.internal(
-                                "id",
-                                "color",
-                                "description",
-                                "name",
-                                "repository_id",
-                                "last_sync_at",
-                                "created_at",
-                                "updated_at",
-                                "native_id",
-                                "provider_id"))
+                                "github.label",
+                                IntegrationTable.internal(
+                                        "id",
+                                        "color",
+                                        "description",
+                                        "name",
+                                        "repository_id",
+                                        "last_sync_at",
+                                        "created_at",
+                                        "updated_at",
+                                        "native_id",
+                                        "provider_id"))
                         .ownedBy(List.of("id"), List.of("repository_id")),
                 // The login, name and avatar identify the organization. Its people are in organization_member.
                 IntegrationTable.child(
-                        "github.organization",
-                        IntegrationTable.internal(
-                                "id",
-                                "created_at",
-                                "updated_at",
-                                "avatar_url",
-                                "native_id",
-                                "html_url",
-                                "login",
-                                "name",
-                                "last_sync_at",
-                                "provider_id"))
+                                "github.organization",
+                                IntegrationTable.internal(
+                                        "id",
+                                        "created_at",
+                                        "updated_at",
+                                        "avatar_url",
+                                        "native_id",
+                                        "html_url",
+                                        "login",
+                                        "name",
+                                        "last_sync_at",
+                                        "provider_id"))
                         .ownedBy(List.of("id"), List.of("provider_id")),
                 IntegrationTable.child(
-                        "github.organization_member",
-                        nativeRole(byName, "github.organization_member", "user_id"),
-                        IntegrationTable.internal("organization_id", "role"))
+                                "github.organization_member",
+                                nativeRole(byName, "github.organization_member", "user_id"),
+                                IntegrationTable.internal("organization_id", "role"))
                         .ownedBy(List.of("organization_id", "user_id"), List.of("organization_id")),
                 // Only the change and commit keys are stored. Commit authors are handled on the commit.
                 IntegrationTable.child(
-                        "github.pull_request_commit",
-                        IntegrationTable.internal(
-                                "commit_id",
-                                "pull_request_id"))
+                                "github.pull_request_commit", IntegrationTable.internal("commit_id", "pull_request_id"))
                         .ownedBy(List.of("commit_id", "pull_request_id"), List.of("pull_request_id", "commit_id")),
                 // Only the change and label keys are stored.
                 IntegrationTable.child(
-                        "github.pull_request_label",
-                        IntegrationTable.internal(
-                                "pull_request_id",
-                                "label_id"))
+                                "github.pull_request_label", IntegrationTable.internal("pull_request_id", "label_id"))
                         .ownedBy(List.of("pull_request_id", "label_id"), List.of("pull_request_id", "label_id")),
                 IntegrationTable.child(
-                        "github.repository_access",
-                        IntegrationTable.custom(
-                                "The provider keys are rechecked against the frozen identities.",
-                                List.of(new RepositoryAccessPersonDataStore(jdbc, mapper)),
-                                "reader_native_id"),
-                        IntegrationTable.internal("connected_repository_id", "provider_id", "workspace_id", "id"))
+                                "github.repository_access",
+                                IntegrationTable.custom(
+                                        "The provider keys are rechecked against the frozen identities.",
+                                        List.of(new RepositoryAccessPersonDataStore(jdbc, mapper)),
+                                        "reader_native_id"),
+                                IntegrationTable.internal(
+                                        "connected_repository_id", "provider_id", "workspace_id", "id"))
                         .ownedBy(List.of("id"), List.of("workspace_id", "connected_repository_id")),
                 IntegrationTable.child(
-                        "github.repository_collaborator",
-                        nativeRole(byName, "github.repository_collaborator", "user_id"),
-                        IntegrationTable.internal("permission", "repository_id"))
+                                "github.repository_collaborator",
+                                nativeRole(byName, "github.repository_collaborator", "user_id"),
+                                IntegrationTable.internal("permission", "repository_id"))
                         .ownedBy(List.of("repository_id", "user_id"), List.of("repository_id")),
                 IntegrationTable.child(
-                        "github.review_thread",
-                        nativeRole(byName, "github.review_thread", "resolved_by_id"),
-                        IntegrationTable.internal(
-                                "commit_sha",
-                                "created_at",
-                                "id",
-                                "line",
-                                "native_id",
-                                "node_id",
-                                "outdated",
-                                "path",
-                                "provider_id",
-                                "pull_request_id",
-                                "resolution_changed_at",
-                                "resolved_at",
-                                "root_comment_id",
-                                "side",
-                                "start_line",
-                                "start_side",
-                                "state",
-                                "updated_at"))
+                                "github.review_thread",
+                                nativeRole(byName, "github.review_thread", "resolved_by_id"),
+                                IntegrationTable.internal(
+                                        "commit_sha",
+                                        "created_at",
+                                        "id",
+                                        "line",
+                                        "native_id",
+                                        "node_id",
+                                        "outdated",
+                                        "path",
+                                        "provider_id",
+                                        "pull_request_id",
+                                        "resolution_changed_at",
+                                        "resolved_at",
+                                        "root_comment_id",
+                                        "side",
+                                        "start_line",
+                                        "start_side",
+                                        "state",
+                                        "updated_at"))
                         .ownedBy(List.of("id"), List.of("pull_request_id")),
                 // The selection receipt is a UUID for the excluded path.
                 IntegrationTable.connection(
@@ -556,58 +552,45 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                 "included")),
                 // The slug and description belong to a team. Its people are in team_member.
                 IntegrationTable.child(
-                        "github.team",
-                        IntegrationTable.internal(
-                                "id",
-                                "name",
-                                "created_at",
-                                "description",
-                                "html_url",
-                                "last_sync_at",
-                                "parent_id",
-                                "privacy",
-                                "updated_at",
-                                "native_id",
-                                "provider_id",
-                                "slug",
-                                "organization_id",
-                                "organization_missing_since"))
+                                "github.team",
+                                IntegrationTable.internal(
+                                        "id",
+                                        "name",
+                                        "created_at",
+                                        "description",
+                                        "html_url",
+                                        "last_sync_at",
+                                        "parent_id",
+                                        "privacy",
+                                        "updated_at",
+                                        "native_id",
+                                        "provider_id",
+                                        "slug",
+                                        "organization_id",
+                                        "organization_missing_since"))
                         .ownedBy(List.of("id"), List.of("organization_id")),
                 IntegrationTable.child(
-                        "github.team_member",
-                        nativeRole(byName, "github.team_member", "user_id"),
-                        IntegrationTable.internal("role", "team_id"))
+                                "github.team_member",
+                                nativeRole(byName, "github.team_member", "user_id"),
+                                IntegrationTable.internal("role", "team_id"))
                         .ownedBy(List.of("team_id", "user_id"), List.of("team_id")),
                 // The permission belongs to the team as a whole.
                 IntegrationTable.child(
-                        "github.team_repository",
-                        IntegrationTable.internal(
-                                "permission",
-                                "repository_id",
-                                "team_id"))
+                                "github.team_repository",
+                                IntegrationTable.internal("permission", "repository_id", "team_id"))
                         .ownedBy(List.of("repository_id", "team_id"), List.of("team_id", "repository_id")),
                 // One provider cursor records how far delivery recovery has read.
                 IntegrationTable.child(
-                        "github.webhook_redelivery_position",
-                        IntegrationTable.internal(
-                                "id",
-                                "read_from"))
+                                "github.webhook_redelivery_position", IntegrationTable.internal("id", "read_from"))
                         .ownedBy(List.of("id"), List.of("id")),
                 // The connection selects an organization.
                 IntegrationTable.connection(
-                        "github.workspace_organization",
-                        IntegrationTable.internal(
-                                "organization_id",
-                                "workspace_id",
-                                "connection_id"))
+                                "github.workspace_organization",
+                                IntegrationTable.internal("organization_id", "workspace_id", "connection_id"))
                         .ownedBy(List.of("organization_id"), List.of("workspace_id", "connection_id")),
                 // A workspace can hide a team independently of its members.
                 IntegrationTable.child(
-                        "github.workspace_team",
-                        IntegrationTable.internal(
-                                "workspace_id",
-                                "team_id",
-                                "hidden"))
+                                "github.workspace_team", IntegrationTable.internal("workspace_id", "team_id", "hidden"))
                         .ownedBy(List.of("team_id", "workspace_id"), List.of("workspace_id", "team_id")));
     }
 

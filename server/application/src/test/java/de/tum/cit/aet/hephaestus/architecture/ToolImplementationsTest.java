@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
@@ -102,7 +101,7 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
                         oneClassEach(WebhookSignatureVerifier.class, WebhookSignatureVerifier::kind),
                         "Renew its own access",
                         renewing,
-                        "Post feedback on the work",
+                        "Post a review summary on the work",
                         oneClassEach(SummaryCommentWriter.class, SummaryCommentWriter::kind),
                         "Post feedback on a line",
                         oneClassEach(InlineCommentWriter.class, InlineCommentWriter::kind),
@@ -117,10 +116,7 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
                 .map(ConnectionStrategy::kind)
                 .sorted()
                 .toList();
-        assertThat(kinds)
-                .containsExactlyElementsOf(manifests().keySet().stream()
-                        .filter(kind -> kind.family() != IntegrationFamily.SUBMISSION)
-                        .toList());
+        assertThat(kinds).containsExactlyElementsOf(manifests().keySet());
         var names = kinds.stream().map(IntegrationKind::displayName).toList();
         assertThat(Files.readString(Path.of("../../docs/user/integrations.mdx")))
                 .contains("A workspace can connect " + String.join(", ", names.subList(0, names.size() - 1)) + ", and "

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 final class OutlineRefusals {

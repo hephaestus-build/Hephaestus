@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionPersonStores;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.ExampleNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -105,8 +106,9 @@ class NotebookDatabaseTest {
                             "INSERT INTO notebook.note(workspace_id,connection_id,note_id,author_subject,body,published) VALUES (2,3,'5','mine','bad',true)"));
             assertEquals("42501", refused.getSQLState());
             var dataSource = new SingleConnectionDataSource(app, true);
+            var named = new NamedParameterJdbcTemplate(dataSource);
             var tables = new NotebookTables(
-                    new IntegrationRows(new NamedParameterJdbcTemplate(dataSource), new ObjectMapper()));
+                    new IntegrationRows(named, new ConnectionPersonStores(named, new ObjectMapper())));
             assertEquals(
                     Set.of("notebook.note.author_subject", "notebook.note.body", "notebook.note.events"),
                     tables.tables().getFirst().erasedColumns());

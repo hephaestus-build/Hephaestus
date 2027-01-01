@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationApp;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -11,14 +7,12 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Requires the browser suite's installed Node dependencies and a real workerd executable. */
 @Tag("live")
@@ -52,24 +46,9 @@ class FigmaCourseIntegrationTest {
     @LocalServerPort
     private int server;
 
-    @Autowired
-    private EntityManager entities;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
-    private SystemSecrets secrets;
-
     @Test
     void reviewsAFrameAndCorrectsTheFeedbackInItsThread(@TempDir Path directory)
             throws IOException, InterruptedException {
-        var app = IntegrationApp.offer(ProviderType.FIGMA, "https://www.figma.com");
-        app.setClientId("figma-course");
-        app.replaceClientSecret("recording-only", secrets);
-        app.setScopes(
-                "current_user:read file_content:read file_metadata:read file_versions:read file_comments:read file_comments:write webhooks:read webhooks:write");
-        transactions.executeWithoutResult(status -> entities.persist(app));
         COURSE.run(server, directory, Map.of());
     }
 }

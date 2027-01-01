@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
@@ -67,7 +68,14 @@ class ObservedChangeTest {
             index.recordObservation(
                     new DocumentItemDescriptor(),
                     new ProviderOccasion(
-                            ref, DocumentEvents.PUBLISHED, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
+                            ref,
+                            DocumentEvents.PUBLISHED,
+                            new ProviderVersion(seen),
+                            Instant.EPOCH,
+                            FoundBy.WEBHOOK,
+                            null,
+                            null,
+                            null));
         verify(events)
                 .record(new ItemEventInput(
                         1,
@@ -105,13 +113,13 @@ class ObservedChangeTest {
 
     @Test
     void aLateOpeningCannotPinTheHeadOfALaterPush() {
-        for (var descriptor : List.<ItemDescriptor>of(new PullRequestItemDescriptor(), new GitLabMergeRequestDescriptor())) {
+        for (var descriptor :
+                List.<ItemDescriptor>of(new PullRequestItemDescriptor(), new GitLabMergeRequestDescriptor())) {
             var ref = selected(descriptor.kind());
             var name = new ItemEventName(ref.kind().value() + ".opened");
             when(events.opening(ref, name)).thenReturn(Optional.of(true));
             index.recordObservation(
-                    descriptor,
-                    new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, null, null, null));
+                    descriptor, new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, null, null, null));
             verify(events).opening(ref, name);
         }
         verifyNoMoreInteractions(events);
@@ -129,7 +137,8 @@ class ObservedChangeTest {
         for (String seen : List.of("c".repeat(40), head))
             index.recordObservation(
                     new PullRequestItemDescriptor(),
-                    new ProviderOccasion(ref, name, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
+                    new ProviderOccasion(
+                            ref, name, new ProviderVersion(seen), Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
         verify(events, times(2)).opening(ref, name);
         verify(events)
                 .record(new ItemEventInput(

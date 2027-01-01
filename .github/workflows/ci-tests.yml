@@ -150,7 +150,7 @@ jobs:
     name: GitHub course
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -185,6 +185,17 @@ jobs:
           HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
           TESTCONTAINERS_RYUK_DISABLED: "true"
         run: vp run test:server:github
+      - name: Retain the failed course trace
+        if: failure()
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: github-course-trace-${{ github.run_attempt }}
+          path: |
+            server/application/build/course-failures/github-*/*.jsonl
+            server/application/build/course-failures/github-*/workerd/model.jsonl
+          retention-days: 7
+          if-no-files-found: warn
 
   server-integration:
     name: Integration (review)

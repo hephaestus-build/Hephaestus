@@ -114,7 +114,7 @@ class ReviewWritersTest extends BaseUnitTest {
 
     @Test
     void shouldPassOnTheAnswerOfASourceThatRefusesTheWork() {
-        var document = work("docs.document", holder(AboutRole.AUTHOR, WRITER));
+        var document = work("outline.document", holder(AboutRole.AUTHOR, WRITER));
         when(source.hasOtherWriters(document, Set.of(WRITER)))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available"));
 
@@ -123,7 +123,7 @@ class ReviewWritersTest extends BaseUnitTest {
 
     @Test
     void shouldNotAskTheSourceWhenNoWriterRefuses() {
-        assertThat(writers.refusing(source, work("docs.document", holder(AboutRole.AUTHOR, COLLEAGUE))))
+        assertThat(writers.refusing(source, work("outline.document", holder(AboutRole.AUTHOR, COLLEAGUE))))
                 .isEmpty();
         verify(source, never()).hasOtherWriters(any(), any());
     }

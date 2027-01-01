@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Absent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Compared;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentController.OutlineComparisonDTO;

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -154,22 +153,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
             @Param("deliveredAt") @Nullable Instant deliveredAt);
 
     @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-        UPDATE Feedback f SET f.state = :delivered, f.deliveredAt = :readAt
-         WHERE f.id = :id AND f.workspaceId = :workspaceId AND f.developerId = :developerId
-           AND f.destination = :destination AND f.state = :ready AND f.deliveredAt IS NULL
-        """)
-    int recordFirstRead(
-            @Param("workspaceId") long workspaceId,
-            @Param("id") UUID id,
-            @Param("developerId") long developerId,
-            @Param("readAt") Instant readAt,
-            @Param("destination") FeedbackDestination destination,
-            @Param("ready") FeedbackState ready,
-            @Param("delivered") FeedbackState delivered);
-
-    @Transactional
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Feedback f SET f.developerId = :claimedAccountId WHERE f.developerId =" + " :unclaimedAccountId")
@@ -205,28 +188,4 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
         """, nativeQuery = true)
     @Nullable
     Double oldestWaitingOnWorkSeconds();
-
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    List<Feedback> findExpiredConversation(@Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff);
-
-    @WorkspaceAgnostic("System-wide expiry discovers workspaces; every mutation remains tenant-scoped")
-    @Query(value = """
-        SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    List<Long> expiredConversationWorkspaces(@Param("cutoff") Instant cutoff);
-
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE feedback SET state='WITHHELD',stop_reason='CONVERSATION_EXPIRED' WHERE workspace_id=:workspaceId AND id=:id
-          AND destination='CONVERSATION' AND state='READY' AND created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=feedback.workspace_id AND c.feedback_id=feedback.id
-            AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
-        """, nativeQuery = true)
-    int expireConversation(
-            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
 }

@@ -90,7 +90,7 @@ public class LlmBudgetService implements RunModelBudgets {
                 : null;
         var balance = budgets.lock(workspaceId, purse);
         if (installation != null && pricing != UsagePricingState.NO_CHARGE) {
-            var hold = installationHold(installation, boundUsd, null);
+            var hold = checkInstallationHold(installation, boundUsd, null);
             if (hold != LlmBudgetHold.FITS) return hold;
         }
         if (!balance.chosen())
@@ -107,11 +107,16 @@ public class LlmBudgetService implements RunModelBudgets {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean fitsInstallation(LlmBudget.Choice choice, LlmUsageRecorder.OpenCall call, Instant at) {
         return call.price().pricingState() == UsagePricingState.NO_CHARGE
-                || installationHold(choice, call.costBoundUsd(), at) == LlmBudgetHold.FITS;
+                || checkInstallationHold(choice, call.costBoundUsd(), at) == LlmBudgetHold.FITS;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudgetHold installationHold(LlmBudget.Choice choice, @Nullable BigDecimal bound, @Nullable Instant at) {
+        return checkInstallationHold(choice, bound, at);
+    }
+
+    private LlmBudgetHold checkInstallationHold(
+            LlmBudget.Choice choice, @Nullable BigDecimal bound, @Nullable Instant at) {
         var limit = choice.monthlyUsd();
         if (limit == null) return LlmBudgetHold.FITS;
         if (bound == null) return LlmBudgetHold.UNBOUNDED;

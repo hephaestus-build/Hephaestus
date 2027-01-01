@@ -202,13 +202,19 @@ export const EarlierActivity = meta.story({
 	args: {
 		state: {
 			...ready,
-			history: <WorkHistory provider={merge.origin.provider} events={events} earlier />,
+			history: (
+				<WorkHistory
+					provider={merge.origin.provider}
+					events={events}
+					earlier={{ hasMore: true, onLoadMore: fn() }}
+				/>
+			),
 			review: undefined,
 			links: [],
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Older activity isn’t shown here.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show earlier" })).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "Practice checks" })).toBeNull();
 	},
 });

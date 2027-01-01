@@ -317,12 +317,6 @@ await test("combines independent workspaces", () => {
 	]);
 });
 
-await test("selects the Node runtime and practice script trees", () => {
-	assert.deepEqual(scopesFor(["runtime/test/smoke.ts", "docker/agents/practice-scripts/a.ts"]), [
-		"agents",
-	]);
-});
-
 await test("selects the tooling scope for the Figma plugin, whose gates and tests run with the tooling", async () => {
 	assert.deepEqual(scopesFor(["figma-plugin/src/code.ts", "figma-plugin/manifest.json"]), [
 		"agents",

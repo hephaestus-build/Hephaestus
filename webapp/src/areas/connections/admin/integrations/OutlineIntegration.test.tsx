@@ -163,7 +163,7 @@ const outlineTools = [
 		types: [
 			{
 				key: "outline.document",
-				kind: "docs.document",
+				kind: "outline.document",
 				name: { one: "document", many: "documents" },
 				part: { one: "comment", many: "comments" },
 				group: "Documents",
@@ -323,6 +323,14 @@ describe("Outline integration — connect", () => {
 		await screen.findByLabelText("API key");
 		expect(screen.queryByLabelText(/allow-list/iu)).toBeNull();
 		expect(screen.queryByLabelText(/collections/iu)).toBeNull();
+
+		const guide = screen.getByRole("button", { name: /which permissions/iu });
+		fireEvent.click(guide);
+		await screen.findByText(/collection members and group members/iu);
+		await screen.findByText(/turn on reviews after you connect/iu);
+		fireEvent.click(guide);
+		expect(guide.getAttribute("aria-expanded")).toBe("false");
+		expect(connectBody).toBeUndefined();
 
 		// The server URL starts EMPTY: a prefilled cloud URL would send a self-hoster's key to
 		// Outline Cloud if they only pasted the key. Connect stays disabled until it is typed.
@@ -614,17 +622,11 @@ describe("Outline integration — token lifecycle", () => {
 				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
 			);
 			server.use(answer);
-			const { queryClient } = renderContainer();
+			renderContainer();
 			await screen.findByText(verdict);
 
 			server.use(outage);
-			await act(async () =>
-				queryClient.invalidateQueries({
-					queryKey: getConnectionTokenStateQueryKey({
-						path: { workspaceSlug: "demo", connectionId: 7 },
-					}),
-				}),
-			);
+			fireEvent.click(screen.getByRole("button", { name: "Check connection" }));
 			await screen.findByText(/couldn’t verify the outline api key/iu);
 			expect(screen.queryByText(verdict)).toBeNull();
 

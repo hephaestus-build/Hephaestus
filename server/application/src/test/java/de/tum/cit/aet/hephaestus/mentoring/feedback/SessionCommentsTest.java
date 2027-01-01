@@ -10,13 +10,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -35,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -60,7 +63,8 @@ class SessionCommentsTest {
     private final SessionComments comments =
             new SessionComments(actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC());
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
-    private final Integration.State seen = new Integration.State("head", "readers", "last", "open");
+    private final Integration.State seen =
+            new Integration.State(new ProviderVersion("head"), "readers", "last", "open");
     private final Optional<String> thread = Optional.of("t");
     private final Cause cause = new Cause(new Receiver(1, 2), Optional.empty(), "question", Instant.EPOCH);
     private final Location location = new Location("reply-id", "t");
@@ -97,12 +101,66 @@ class SessionCommentsTest {
                 .containsExactly(Optional.of(Integration.Operation.REPLY), Optional.empty());
     }
 
+    @Test
+    void showsTheConfirmedRootOnlyWhileItsReceiptAndLivePreviewStillAgree() {
+        var receiver = new Receiver(1, 2);
+        var transport = mock(Transport.class);
+        when(transport.principal()).thenReturn(owner);
+        var client = new ConnectionClient(receiver, transport, Set.of());
+        when(clients.open(receiver)).thenReturn(client);
+        when(items.selected(1, 4)).thenReturn(Optional.of(new ObservedItems.Selected("notebook", Optional.of(2L))));
+        when(actions.installed("notebook")).thenReturn(true);
+        when(actions.current(client, "4", Optional.empty())).thenReturn(Optional.of(seen));
+        when(actions.available(client))
+                .thenReturn(List.of(
+                        new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", true),
+                        new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true)));
+        var covered = Set.of(
+                new Finding(UUID.randomUUID().toString(), UUID.randomUUID().toString(), seen.version()));
+        var source = new IntegrationActions.Source(
+                owner,
+                cause,
+                "session",
+                "first",
+                "4",
+                Optional.empty(),
+                seen,
+                "comment",
+                "first",
+                false,
+                List.of(covered));
+        var original = new IntegrationActions.Original(source, new Location("100", "6:7"), covered);
+        var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
+        var intent = new Intent(
+                "first",
+                send.by(),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(),
+                List.of(),
+                2,
+                Intent.State.CONFIRMED,
+                null,
+                "100");
+        when(sends.confirmed(1, 4)).thenReturn(List.of(intent));
+        when(actions.confirmedMessage(owner, "4", "reply", "first"))
+                .thenReturn(Optional.of(new IntegrationActions.Original(source, location, covered)))
+                .thenReturn(Optional.of(original));
+        when(actions.preview(client, original, seen))
+                .thenReturn(Optional.of("Earlier."))
+                .thenReturn(Optional.empty());
+        assertThat(comments.delivered(1, 4)).isEmpty();
+        assertThat(comments.delivered(1, 4))
+                .containsExactly(new SessionComments.Comment("100", "Earlier.", original, intent, true));
+        assertThat(comments.delivered(1, 4)).isEmpty();
+    }
+
     @BeforeEach
     void prepare() {
         var descriptor = mock(ItemDescriptor.class);
         when(items.actionTarget(owner, 4)).thenReturn(Optional.of(descriptor));
-        when(descriptor.readRevision("reviewed")).thenReturn("head");
-        when(descriptor.readRevision("head")).thenReturn("head");
+        when(descriptor.providerVersion(new ItemVersion("reviewed", null))).thenReturn(new ProviderVersion("head"));
+        when(descriptor.providerVersion(new ItemVersion("head", null))).thenReturn(new ProviderVersion("head"));
         when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
@@ -147,7 +205,7 @@ class SessionCommentsTest {
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var edit = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct.", false);
         var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit));
-        when(deliveries.question(1, 4, 2, event, "m", "t", "head"))
+        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))
                 .thenReturn(Optional.of(new SessionDeliveries.Question("edited", Optional.of(first))));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
@@ -231,7 +289,8 @@ class SessionCommentsTest {
         var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         verify(actions).enqueue(source.capture(), any(), isNull(), isNull(), any());
         assertThat(source.getValue().findings())
-                .containsExactly(Set.of(new Finding(check.toString(), finding.toString(), "head")));
+                .containsExactly(
+                        Set.of(new Finding(check.toString(), finding.toString(), new ProviderVersion("head"))));
     }
 
     @Test
@@ -252,7 +311,7 @@ class SessionCommentsTest {
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         when(sends.send(1, 4, correction, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
-        var covered = Set.of(new Finding(check.toString(), finding.toString(), "head"));
+        var covered = Set.of(new Finding(check.toString(), finding.toString(), new ProviderVersion("head")));
         var source = new IntegrationActions.Source(
                 owner,
                 cause,
@@ -339,9 +398,17 @@ class SessionCommentsTest {
         assertThat(attempt()).isInstanceOf(Answer.Refused.class);
         receipt(seen, Optional.of("other"), send.by(), Intent.State.CONFIRMED);
         assertThat(attempt()).isInstanceOf(Answer.Refused.class);
-        receipt(new Integration.State("old", "readers", "last", "open"), thread, send.by(), Intent.State.CONFIRMED);
+        receipt(
+                new Integration.State(new ProviderVersion("old"), "readers", "last", "open"),
+                thread,
+                send.by(),
+                Intent.State.CONFIRMED);
         assertThat(attempt()).isInstanceOf(Answer.Refused.class);
-        receipt(new Integration.State("head", "others", "last", "open"), thread, send.by(), Intent.State.CONFIRMED);
+        receipt(
+                new Integration.State(new ProviderVersion("head"), "others", "last", "open"),
+                thread,
+                send.by(),
+                Intent.State.CONFIRMED);
         assertThat(attempt()).isInstanceOf(Answer.Refused.class);
         verify(actions, never()).enqueue(any(), any(), any(), any(), any());
     }

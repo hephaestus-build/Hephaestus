@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,7 +40,13 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
         data.commentAt(personal, at);
         data.commentAt(other, at);
         assertThat(feedback.forStaff(ws, selected, QuoteAccess.CLOSED)).isEmpty();
+        var reviews = List.of(first.getReviewId(), personal.getReviewId());
         var finding = data.commentAt(first, at);
+        var shared = feedback.afterReviews(ws, reviews, false);
+        var none = new FeedbackAfterReviewDTO(FeedbackAfterReviewDTO.Outcome.NO_FEEDBACK, null);
+        assertThat(shared)
+                .containsEntry(first.getReviewId(), new FeedbackAfterReviewDTO(FeedbackAfterReviewDTO.Outcome.FEEDBACK, null))
+                .containsEntry(personal.getReviewId(), none);
         var piece = onWork(ws, selected);
         assertThat(piece.checkIds()).containsExactly(first.getId());
         assertThat(piece.state()).isEqualTo(State.DELIVERED);
@@ -51,6 +58,7 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         data.removeComment(first, finding);
+        assertThat(feedback.afterReviews(ws, reviews, false)).containsEntry(first.getReviewId(), none);
         assertThat(onWork(ws, selected).copies()).containsExactly(new Copy(Kind.SUMMARY, CopyState.REMOVED, at, null));
     }
 

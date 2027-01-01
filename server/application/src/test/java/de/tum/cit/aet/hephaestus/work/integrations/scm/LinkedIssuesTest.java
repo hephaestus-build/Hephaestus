@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions.Occurrence;
@@ -44,29 +44,37 @@ import tools.jackson.databind.json.JsonMapper;
 class LinkedIssuesTest extends BaseUnitTest {
     private static final long CHANGE = 3;
     private static final long REPOSITORY = 7;
-    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
-    private static final ItemSnapshot PINNED =
-            new ItemSnapshot(ITEM, new ItemVersion("revision", null), null, Map.of(), List.of(), mock());
+    private static final long PARENT_ITEM = 71L;
+    private static final ItemSnapshot PULL = snapshot(ScmItemEvents.PULL_REQUEST);
+    private static final ItemSnapshot MERGE = snapshot(ScmItemEvents.MERGE_REQUEST);
+
+    private static ItemSnapshot snapshot(ItemKind kind) {
+        return new ItemSnapshot(
+                new ItemRef(1, 2, kind, 5L), new ItemVersion("revision", null), null, Map.of(), List.of(), mock());
+    }
+
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
 
     private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
-    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, mock(), consent);
+    private final ItemIndexService index = mock();
+    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, index, consent);
     private final User ada = user(55);
     private @Nullable Integer listed;
     private final User declined = user(56);
 
     @BeforeEach
     void setUp() {
+        when(index.parentId(any(ItemRef.class))).thenReturn(Optional.of(PARENT_ITEM));
         when(consent.mayRead(eq(ada), any())).thenReturn(true);
     }
 
     @Test
     void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
         var closed = issue(12, "Read a file twice", ada);
-        when(stored.closedBy(ITEM)).thenReturn(List.of(closed));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(closed));
         var branch = new Occurrence("source_branch", 0, 3, 12, true);
         names(new IssueMentions(
                 numbers(12, 20, 30, 40),
@@ -75,7 +83,7 @@ class LinkedIssuesTest extends BaseUnitTest {
                 true));
         var mentioned = List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada));
         when(stored.issues(REPOSITORY, List.of(20, 30, 40))).thenReturn(mentioned);
-        admits(ScmItemEvents.ISSUE, 12, 20);
+        admits(MERGE, ScmItemEvents.WORK_ITEM, 12, 20);
 
         var read = read(IdentityProviderType.GITLAB, true, true);
 
@@ -87,7 +95,7 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(read.texts())
                 .containsExactly(new LinkedIssues.Text(
                         12, "# Read a file twice\n\nIt fails.", new PersonIdentity(8, "55", null)));
-        assertThat(read.related()).containsExactly(4L, 1012L, 1020L);
+        assertThat(read.related()).containsExactly(PARENT_ITEM, 1012L, 1020L);
         assertThat(read.references()).containsExactly(new Occurrence("headBranch", 0, 3, 12, true));
         assertThat(read.gaps())
                 .containsExactly(
@@ -105,8 +113,8 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
 
         var readable = issue(12, "Read a file twice", ada);
-        when(stored.closedBy(ITEM)).thenReturn(List.of(readable));
-        admits(ScmItemEvents.ISSUE, 12);
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(readable));
+        admits(MERGE, ScmItemEvents.WORK_ITEM, 12);
         listed = 1;
         assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
         listed = 3;
@@ -116,14 +124,14 @@ class LinkedIssuesTest extends BaseUnitTest {
 
         // The third issue is stored now, but this purpose may not read it.
         var refused = issue(13, "Confidential", ada);
-        when(stored.closedBy(ITEM)).thenReturn(List.of(readable, refused));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(readable, refused));
         assertThat(read(IdentityProviderType.GITLAB, true, true)).isEqualTo(unstored);
         assertThat(read(IdentityProviderType.GITLAB, false, true).gaps()).noneMatch(gap -> gap.contains("3"));
     }
 
     @Test
     void looksUpNoIssueForAReaderWhoMayNotReadIssues() {
-        when(stored.closedBy(ITEM)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
+        when(stored.closedBy(MERGE.item())).thenReturn(List.of(issue(12, "Read a file twice", ada)));
         names(new IssueMentions(numbers(20), List.of(), List.of(), true));
 
         var read = read(IdentityProviderType.GITLAB, false, true);
@@ -141,7 +149,7 @@ class LinkedIssuesTest extends BaseUnitTest {
     void knowsThatANumberIsAPullRequestWhereBothShareOneSequence() {
         names(new IssueMentions(numbers(12), List.of(), List.of(), true));
         when(stored.changesNumbered(REPOSITORY, List.of(12))).thenReturn(Map.of(12, 112L));
-        admits(ScmItemEvents.PULL_REQUEST, 12);
+        admits(PULL, ScmItemEvents.PULL_REQUEST, 12);
 
         var read = read(IdentityProviderType.GITHUB, true, true);
 
@@ -150,7 +158,7 @@ class LinkedIssuesTest extends BaseUnitTest {
             assertThat(item.title()).isNull();
         });
         assertThat(read.unresolved()).isEmpty();
-        assertThat(read.related()).containsExactly(4L, 1012L);
+        assertThat(read.related()).containsExactly(PARENT_ITEM, 1012L);
     }
 
     @Test
@@ -168,8 +176,8 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(refused.withClosingConfirmed()).isEqualTo(refused);
 
         // The mirror lost the commits, so the messages are not known.
-        when(items.issueMentions(PINNED, true)).thenReturn(Optional.empty());
-        when(items.issueMentions(PINNED, false))
+        when(items.issueMentions(any(ItemSnapshot.class), eq(true))).thenReturn(Optional.empty());
+        when(items.issueMentions(any(ItemSnapshot.class), eq(false)))
                 .thenReturn(Optional.of(new IssueMentions(Set.of(), List.of(), List.of(), false)));
         var withoutCommits = read(IdentityProviderType.GITHUB, true, true);
         assertThat(withoutCommits.withClosingConfirmed().gaps())
@@ -181,22 +189,23 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(synced.withClosingConfirmed()).isEqualTo(synced);
         listed = null;
 
-        when(items.issueMentions(PINNED, false)).thenReturn(Optional.empty());
+        when(items.issueMentions(any(ItemSnapshot.class), eq(false))).thenReturn(Optional.empty());
         assertThat(read(IdentityProviderType.GITHUB, true, true).gaps())
                 .contains("Issues that the words of this change name");
     }
 
     private LinkedIssues.Linked read(IdentityProviderType type, boolean issuesReadable, boolean codeReadable) {
         var provider = new IdentityProviderLookup.Provider(8, type, "https://code.example.test");
-        return linked.read(PINNED, change(), provider, PURPOSE, issuesReadable, codeReadable);
+        var pinned = type == IdentityProviderType.GITLAB ? MERGE : PULL;
+        return linked.read(pinned, change(), provider, PURPOSE, issuesReadable, codeReadable);
     }
 
     private void names(IssueMentions mentions) {
-        when(items.issueMentions(eq(PINNED), anyBoolean())).thenReturn(Optional.of(mentions));
+        when(items.issueMentions(any(ItemSnapshot.class), anyBoolean())).thenReturn(Optional.of(mentions));
     }
 
-    private void admits(ItemKind kind, int... numbers) {
-        when(discussions.admitted(eq(ITEM), eq(kind), anyLong(), any(), eq(PURPOSE)))
+    private void admits(ItemSnapshot pinned, ItemKind kind, int... numbers) {
+        when(discussions.admitted(eq(pinned.item()), eq(kind), eq(PARENT_ITEM), any(), eq(PURPOSE)))
                 .thenAnswer(call -> {
                     var admitted = new HashMap<Long, ItemRef>();
                     for (int number : numbers) admitted.put(100L + number, new ItemRef(1, 1000 + number, kind, 5L));

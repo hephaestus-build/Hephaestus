@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.Outline
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -111,6 +112,36 @@ class DocumentItemSourceTest extends BaseUnitTest {
         when(documents.findByWorkspaceIdAndIdForProjection(7L, connection, 19L)).thenReturn(Optional.of(document));
         when(permission.identities(7L, 19L)).thenReturn(List.of());
         when(permission.permits(7L, 19L)).thenReturn(true);
+    }
+
+    @Test
+    void pinsTheSameVersionFromTheStoredOutlineRevisionWithoutOpeningTheBody() {
+        readyDocument();
+        document.setOutlineRevision(3L);
+        when(documents.snapshot(7L, 21L, 19L)).thenReturn(Optional.of(OutlineDocumentSnapshot.of(document)));
+        var current = source.currentVersion(item);
+        assertThat(current).contains(source.pin(item, null).version());
+        assertThat(current.orElseThrow().value()).startsWith("outline:3:");
+    }
+
+    @Test
+    void archiveEndsWaitingReviewsWithoutGrantingARead() {
+        owningDocument();
+        document.setId(19L);
+        document.setDocumentId("native-document");
+        document.setCollectionId("selected");
+        document.setContentHash("hash");
+        when(documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(7L, 19L)).thenReturn(true);
+        var live = OutlineDocumentSnapshot.of(document);
+        document.setArchivedAt(Instant.EPOCH);
+        var archived = OutlineDocumentSnapshot.of(document);
+        when(documents.snapshot(7L, 21L, 19L)).thenReturn(Optional.of(live)).thenReturn(Optional.of(archived));
+        assertThat(catchThrowableOfType(ItemCaptureException.class, () -> source.currentVersion(item))
+                        .code())
+                .isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThat(source.currentVersion(item)).contains(archived.itemVersion("hash"));
+        assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
+        verifyNoInteractions(projection, activeServers);
     }
 
     @Test

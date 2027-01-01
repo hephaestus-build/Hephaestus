@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
@@ -313,7 +314,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         UUID owner = UUID.randomUUID();
         var address =
                 JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
-        address.putObject("address").put("item", "3").put("version", "v1");
+        address.putObject("address").put("item", "3").put("version", "v1").put("member", "docs/@author/README");
         address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
@@ -343,6 +344,9 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         .satisfies(
                                 row -> assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }
+            assertThat(records.page(workspace, after, new String[] {"other"}, false))
+                    .singleElement()
+                    .satisfies(copy -> assertThat(copy.members()).containsExactly("docs/@author/README"));
             assertThat(records.opened(workspace, "TRACE", owner)).containsExactly(object);
             assertThat(records.opened(workspace, "TRACE", UUID.randomUUID())).isEmpty();
             assertThat(records.projections(workspace, Set.of(object)))
@@ -353,7 +357,10 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         assertThat(input.path("connectionId").asLong()).isEqualTo(2);
                     });
             var changed = address.deepCopy();
-            var revised = changed.putObject("address").put("item", "3").put("version", "v2");
+            var revised = changed.putObject("address")
+                    .put("item", "3")
+                    .put("version", "v2")
+                    .put("member", "docs/@author/README");
             var second = UUID.randomUUID();
             assertThat(records.begin(workspace, "other", second, null, metadata))
                     .isTrue();
@@ -399,6 +406,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @UnboundEntryPoint
     void traceExpiryKeepsOnlyTheInputsOfTheFinding(
             @Autowired ReviewIntegrationData data,
             @Autowired ReviewAdmissionData admissions,

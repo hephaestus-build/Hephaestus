@@ -98,13 +98,7 @@ export const serverDocs: ReadonlySet<string> = new Set([
 ]);
 
 // The agents scope runs the tooling checks and tests, including the chart suites.
-const treesCheckedWithTooling = [
-	"docker/agents/",
-	"runtime/",
-	"figma-plugin/",
-	"evals/",
-	"deploy/chart/",
-];
+const treesCheckedWithTooling = ["runtime/", "figma-plugin/", "evals/", "deploy/chart/"];
 
 // Server files the tooling tests judge (`practice-catalog.test.ts`, `practice-guidance.test.ts`,
 // and `pull-request-policy.test.ts` for the modules).

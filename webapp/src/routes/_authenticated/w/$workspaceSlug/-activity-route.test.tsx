@@ -104,7 +104,7 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 }
 
 const thread = exampleReference({ provider: "SLACK", kind: "slack.thread", id: "301" });
-const guide = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "401" });
+const guide = exampleReference({ provider: "OUTLINE", kind: "outline.document", id: "401" });
 const workSources = [thread, guide];
 const codeSources = [
 	exampleReference({ provider: "GITLAB", kind: "gitlab.merge_request", id: "1219" }),
@@ -1154,11 +1154,11 @@ const OUTLINE_TOOL = {
 	...SLACK_TOOL,
 	key: "OUTLINE",
 	name: "Outline",
-	activities: [word("REVISED", "docs.document", "revised document")],
+	activities: [word("REVISED", "outline.document", "revised document")],
 	types: SLACK_TOOL.types.map((type) => ({
 		...type,
 		key: "outline.document",
-		kind: "docs.document",
+		kind: "outline.document",
 		name: { one: "document", many: "documents" },
 	})),
 } satisfies Wire<Tool>;

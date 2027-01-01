@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionTokenStateDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.Throttled;
 import de.tum.cit.aet.hephaestus.connections.integrations.StoredTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -52,7 +52,12 @@ public class OutlineStoredTokenCheck implements StoredTokenCheck {
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(connectionId)))
                 .token();
         try {
-            OutlineKeys.Attempt.call(resolver, grant, () -> apiClient.validateToken(serverUrl, token));
+            var identity = OutlineKeys.Attempt.call(resolver, grant, () -> apiClient.validateToken(serverUrl, token));
+            if (!grant.teamId().equals(identity.teamId()))
+                return new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null));
+            if (identity.activeOwner().isEmpty())
+                return new Answer.Unknown(
+                        new TokenCheck.Answer.Unanswered("Outline did not confirm an active account for this key"));
         } catch (OutlineApiException e) {
             log.debug("Outline did not confirm a stored key: connectionId={}, error={}", connectionId, e.toString());
             return refusesToken(e)

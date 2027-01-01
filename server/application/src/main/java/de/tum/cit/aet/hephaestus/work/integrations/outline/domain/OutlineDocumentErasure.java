@@ -22,12 +22,12 @@ public class OutlineDocumentErasure {
     private final OutlineDocumentRepository documents;
     private final ItemImports imports;
     private final List<ItemErasure> modules;
-    private final OutlineActivityService activity;
+    private final OutlineActivityRepository activity;
 
     public OutlineDocumentErasure(
             OutlineDocumentRepository documents,
             List<ItemErasure> modules,
-            OutlineActivityService activity,
+            OutlineActivityRepository activity,
             ItemImports imports) {
         this.imports = imports;
         this.activity = activity;

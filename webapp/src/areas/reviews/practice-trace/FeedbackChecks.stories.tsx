@@ -47,6 +47,16 @@ export const Stopped = meta.story({
 	},
 });
 
+export const VersionUnavailable = meta.story({
+	args: { checks: [{ ...deniedFeedbackCheck, reason: "UNCORROBORATED" }] },
+	play: async ({ canvas }) => {
+		await openCheck(canvas, /Final send/u);
+		await expect(
+			await canvas.findByText("Hephaestus could not check whether this version is still current."),
+		).toBeVisible();
+	},
+});
+
 export const Allowed = meta.story({
 	args: { checks: [allowedCheck] },
 	play: async ({ canvas }) => {

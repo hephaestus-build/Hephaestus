@@ -47,13 +47,14 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class OutlineActions {
+    private static final String DISCLOSURE = "This comment is AI-generated and can be inaccurate.";
     private static final Map<String, String> EMOJI =
             Map.of("thumbsup", "👍", "thumbsdown", "👎", "tada", "🎉", "heart", "❤️", "rocket", "🚀", "eyes", "👀");
     private final OutlineConversation conversation;
 
     public List<Act<?>> declarations() {
-        var reply = new ReversibleAction<>("outline.reply", Post.class, Absence.INCONCLUSIVE, new Comments(true));
-        var comment = new ReversibleAction<>("outline.comment", Post.class, Absence.INCONCLUSIVE, new Comments(false));
+        var reply = new ReversibleAction<>("reply", Post.class, Absence.INCONCLUSIVE, new Comments(true));
+        var comment = new ReversibleAction<>("comment", Post.class, Absence.INCONCLUSIVE, new Comments(false));
         return List.of(
                 new Act<>(
                         Operation.REPLY,
@@ -74,7 +75,7 @@ public class OutlineActions {
                 new Act<>(
                         Operation.EDIT,
                         new Edit<>(
-                                "outline.edit",
+                                "edit",
                                 Correction.class,
                                 Absence.INCONCLUSIVE,
                                 new Corrections(),
@@ -86,7 +87,7 @@ public class OutlineActions {
                                 (input, state) -> new Correction((ActionInput.Edit) input))),
                 new Act<>(
                         Operation.REACT,
-                        new ReversibleAction<>("outline.react", Mark.class, Absence.INCONCLUSIVE, new Reactions()),
+                        new ReversibleAction<>("react", Mark.class, Absence.INCONCLUSIVE, new Reactions()),
                         Set.of(REACT),
                         Set.of(UNREACT),
                         new Usage<>(
@@ -100,7 +101,7 @@ public class OutlineActions {
         return new Act<>(
                 resolve ? Operation.RESOLVE : Operation.REOPEN,
                 new Irreversible<>(
-                        resolve ? "outline.resolve" : "outline.reopen",
+                        resolve ? "resolve" : "reopen",
                         ActionInput.Address.class,
                         Absence.INCONCLUSIVE,
                         new Resolution(resolve)),
@@ -108,8 +109,8 @@ public class OutlineActions {
                 Set.of(),
                 new Usage<>(
                         resolve
-                                ? "Resolve the thread when the question has been answered."
-                                : "Reopen the thread when a question remains.",
+                                ? "Resolve a thread that Hephaestus started when the question has been answered."
+                                : "Reopen a thread that Hephaestus started when a question remains.",
                         (input, state) -> input.address()));
     }
 
@@ -161,7 +162,7 @@ public class OutlineActions {
         var lines = new ArrayList<>(
                 text.lines().map(String::strip).filter(line -> !line.isEmpty()).toList());
         if (lines.isEmpty() || text.length() > 32000) throw new IllegalArgumentException("Invalid Outline comment");
-        lines.add("This comment is AI-generated and can be inaccurate.");
+        lines.add(DISCLOSURE);
         return List.copyOf(lines);
     }
 
@@ -242,7 +243,10 @@ public class OutlineActions {
         public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
             return own(client, address, UUID.fromString(location.object()))
                     .filter(row -> location.equals(location(row)))
-                    .map(Comment::text);
+                    .map(Comment::text)
+                    .map(text -> text.endsWith("\n" + DISCLOSURE)
+                            ? text.substring(0, text.length() - DISCLOSURE.length() - 1)
+                            : text);
         }
 
         @Override
@@ -324,7 +328,8 @@ public class OutlineActions {
         private Optional<Comment> root(ReadClient client, ActionInput.Address target) {
             return target.thread()
                     .flatMap(id -> read(client, target, UUID.fromString(id)))
-                    .filter(c -> c.parentCommentId() == null);
+                    .filter(c -> c.parentCommentId() == null
+                            && client.principal().account().equals(c.createdById()));
         }
 
         @Override

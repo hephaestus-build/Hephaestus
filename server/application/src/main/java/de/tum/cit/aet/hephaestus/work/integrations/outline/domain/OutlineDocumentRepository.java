@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -65,8 +66,10 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             """)
     void detachDeleted(long workspaceId, long connectionId, Long[] ids);
 
+    @EntityGraph(attributePaths = "collaboratorSubjects")
     Optional<OutlineDocument> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
+    @EntityGraph(attributePaths = "collaboratorSubjects")
     List<OutlineDocument> findByWorkspaceId(Long workspaceId);
 
     /**
@@ -170,7 +173,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
           AND link.provider_user_key IN (:#{#reader.subjects()})
         """;
 
-    String SELECTED = """
+    String CURRENT_DOCUMENT = """
         AND d.connection_id=:#{#source.connectionId()}
         AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
         AND d.published_at <= :#{#reader.now()}
@@ -181,8 +184,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND c.archived_at IS NULL
               AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
               AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()})
-        AND EXISTS (SELECT 1
-        """ + DOCUMENT_USER + ") ";
+        """;
+
+    String SELECTED = CURRENT_DOCUMENT + " AND EXISTS (SELECT 1 " + DOCUMENT_USER + ") ";
 
     /** A direct document share discloses neither the collection name nor its members. */
     String COLLECTION = """
@@ -380,6 +384,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /** One mirrored document by its Outline id — the row a write transaction re-reads before mutating it. */
+    @EntityGraph(attributePaths = "collaboratorSubjects")
     Optional<OutlineDocument> findByWorkspaceIdAndConnectionIdAndDocumentId(
             Long workspaceId, Long connectionId, String documentId);
 

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -21,8 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.Fil
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaMembers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFiles.Access;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFiles.Selected;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members)
+record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members)
         implements Integration.Read<File, List<File>, Access>, ItemParts<Access> {
     @Override
     public ItemParts<Access> parts() {
@@ -68,6 +69,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                         Map.of(
                                 "metadata",
                                 "File name and the latest version seen in Work.",
+                                "content",
+                                "Frames and text in reading order. Open image at the frame ID for a picture.",
                                 "pages",
                                 "Pages and top-level frames or sections. Use the node ID to open a subtree.",
                                 "frame",
@@ -77,7 +80,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                                 "comments",
                                 "All comments or one thread by its root comment ID.",
                                 "versions",
-                                "Recent versions with their IDs and dates."),
+                                "Versions with their IDs and dates. Use the last ID as member for earlier versions."),
                         Map.of(
                                 "frames",
                                 "Frames and sections on a page.",
@@ -175,8 +178,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                             : "resolved")
                     .orElse("file");
             if (!selected.equals(files.shared(client.principal(), item))) return Optional.empty();
-            return Optional.of(
-                    new Integration.State(required(meta, "version"), file.projection(), discussion.revision(), state));
+            return Optional.of(new Integration.State(
+                    new ProviderVersion(required(meta, "version")), file.projection(), discussion.revision(), state));
         } catch (Failure failed) {
             if (failed.reason() == FigmaApi.Reason.REFUSED || failed.reason() == FigmaApi.Reason.MISSING)
                 return Optional.empty();
@@ -213,6 +216,14 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
         try {
             var client = client(access);
             var result = switch (address.part()) {
+                case "content" -> {
+                    if (address.member().isPresent()) yield Gap.UNSUPPORTED;
+                    var revision =
+                            new FigmaApi.Revision(file.key(), address.version().orElse(file.version()));
+                    var content = FigmaFileContent.content(file.item(), client.send(FigmaApi.CONTENT, revision));
+                    if (!revision.version().equals(content.version())) yield Gap.UNAVAILABLE;
+                    yield new Content(content, Set.of(), Optional.empty());
+                }
                 case "pages" -> {
                     if (address.member().isPresent()) yield Gap.UNSUPPORTED;
                     var pages = address.version()
@@ -237,7 +248,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                             .map(member -> all.discussion(file.item(), member))
                             .orElseGet(() -> all.content(file.item()));
                 }
-                case "versions" -> versions(client, file);
+                case "versions" -> versions(client, file, address.member());
                 default -> Gap.UNSUPPORTED;
             };
             if (result instanceof Content content
@@ -278,8 +289,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
         }
     }
 
-    private static Content versions(ConnectionClient client, Selected file) {
-        var response = client.send(FigmaApi.VERSIONS, file.key());
+    private static Content versions(ConnectionClient client, Selected file, Optional<String> before) {
+        var response = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), before));
         var versions = response.path("versions");
         if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
         var parts = new ArrayList<ItemContent.Part>();

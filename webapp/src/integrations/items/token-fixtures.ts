@@ -120,7 +120,7 @@ export const articleRef = {
 		sourceKey: "river",
 		host: "seminar.example.org",
 	},
-	kind: "docs.document",
+	kind: "outline.document",
 	noun: { one: "document", many: "documents" },
 	title: "Whose names appear on a map?",
 	path: "Field notes / Interviews",

@@ -14,5 +14,4 @@ public interface ApprovalRepository extends JpaRepository<Approval, Long> {
     @WorkspaceAgnostic("A proved sync or event, or the reader of an indexed item, names one merge request")
     @EntityGraph(attributePaths = {"user", "mergeRequest.author"})
     List<Approval> findByMergeRequest_Id(long mergeRequestId);
-
 }

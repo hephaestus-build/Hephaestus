@@ -6,7 +6,7 @@ import java.util.stream.Stream;
 
 /**
  * Ownership of physical tables, including join tables and tables that Hibernate does not map.
- * A mirror is shared by the instance. Its monitored read scope is a separate check (ADR 0084).
+ * A mirror is shared by the instance. Its monitored read scope is a separate check (ADR 0206).
  * Mixed forms name the possible owners of one row. The usage ledger also records personal calls.
  */
 enum TableScope {
@@ -265,7 +265,6 @@ enum TableScope {
                         "client_sign_in_handoff",
                         "identity",
                         "issued_jwt",
-                        "contact_settings",
                         "mentoring_plan_person_milestone",
                         "notification_subscription",
                         "passkey_credential",

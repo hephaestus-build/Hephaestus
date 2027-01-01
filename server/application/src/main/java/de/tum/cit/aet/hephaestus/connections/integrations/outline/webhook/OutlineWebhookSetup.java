@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.Throttle
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;

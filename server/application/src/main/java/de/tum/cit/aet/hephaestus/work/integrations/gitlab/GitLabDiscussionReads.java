@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -65,7 +65,8 @@ class GitLabDiscussionReads {
                     incomplete = true;
                     continue;
                 }
-                member(work, server, discussion.id(), note, member, times.get(member)).ifPresent(result::add);
+                member(work, server, discussion.id(), note, member, times.get(member))
+                        .ifPresent(result::add);
             }
         }
         if (!before.equals(client.send(GitLabWorkRequests.REVISION, subject)))
@@ -73,15 +74,21 @@ class GitLabDiscussionReads {
         return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
-    private Optional<Member> member(Work work, long server, String thread, GitLabNotes.Note note,
-            String member, GitLabSelection.@Nullable Times dates) {
+    private Optional<Member> member(
+            Work work,
+            long server,
+            String thread,
+            GitLabNotes.Note note,
+            String member,
+            GitLabSelection.@Nullable Times dates) {
         String author = Long.toString(note.author().id());
         if (removals.isRemoved(server, author, null)) return Optional.empty();
         var writer = new PersonIdentity(server, author, null);
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "thread", thread);
         Member.field(fields, "author", author);
-        if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
+        if (!work.writers().isEmpty())
+            Member.field(fields, "byAuthor", work.writers().contains(writer));
         // The reply may already be visible before the mirror has its timestamps.
         var created = note.createdAt() == null && dates != null ? dates.createdAt() : note.createdAt();
         Member.field(fields, "createdAt", created);
@@ -95,10 +102,13 @@ class GitLabDiscussionReads {
             return Optional.empty();
         var key = note.location(discussion.id()).object();
         var address = new Address(work.kind(), work.id(), "discussion", Optional.of(key), Optional.empty());
-        var value = member(work, server, discussion.id(), note, key, selection.times(work).get(key));
+        var value = member(
+                work, server, discussion.id(), note, key, selection.times(work).get(key));
         if (value.isEmpty()) return Optional.empty();
         var opened = new ItemMembers(List.of(value.orElseThrow()), Optional.empty()).open(address);
-        return opened instanceof Content content ? Optional.of(address.at(content.value().version())) : Optional.empty();
+        return opened instanceof Content content
+                ? Optional.of(address.at(content.value().version()))
+                : Optional.empty();
     }
 
     Answer open(Work work, Address address) {
@@ -110,7 +120,9 @@ class GitLabDiscussionReads {
     }
 
     private static Gap gap(RuntimeException failure) {
-        log.debug("Could not read the GitLab discussion: error={}", failure.getClass().getSimpleName());
+        log.debug(
+                "Could not read the GitLab discussion: error={}",
+                failure.getClass().getSimpleName());
         return ProviderReadFailure.gap(failure);
     }
 

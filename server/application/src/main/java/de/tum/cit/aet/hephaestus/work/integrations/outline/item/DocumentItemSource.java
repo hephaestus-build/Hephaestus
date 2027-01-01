@@ -160,6 +160,22 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         return mirrorId;
     }
 
+    /** A terminal state has no current listing. Its metadata can end a waiting Review without a content read. */
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    public Optional<ItemVersion> currentVersion(ItemRef item) {
+        long mirrorId = requireStored(item);
+        var snapshot = documents
+                .snapshot(item.workspaceId(), Objects.requireNonNull(item.connectionId()), mirrorId)
+                .filter(row -> !row.isDeleted())
+                .orElseThrow(DocumentItemSource::notAvailable);
+        if (snapshot.archivedAt() == null && !permission.permits(item.workspaceId(), mirrorId)) throw notAvailable();
+        var hash = snapshot.contentHash();
+        if (hash == null)
+            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document content is unavailable");
+        return Optional.of(snapshot.itemVersion(hash));
+    }
+
     /** The permission comes before the content: a refused document answers the same with and without its content. */
     private ItemSnapshot currentSnapshot(ItemRef item) {
         long mirrorId = requireStored(item);

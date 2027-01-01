@@ -126,6 +126,22 @@ public class TokenRenewer {
     }
 
     void check(long workspaceId, long connectionId, TokenRenewal renewal) {
+        check(workspaceId, connectionId, renewal, Duration.ZERO, null);
+    }
+
+    boolean refreshExpired(long workspaceId, ConnectionFencingToken grant, TokenRenewal renewal, Instant expiresAt) {
+        if (clock.instant().isBefore(expiresAt)) return false;
+        // Check and first sync can meet after downtime. Join the scheduled check on the same lock.
+        check(workspaceId, grant.connectionId(), renewal, renewal.rule().longest(), grant);
+        return true;
+    }
+
+    private void check(
+            long workspaceId,
+            long connectionId,
+            TokenRenewal renewal,
+            Duration wait,
+            @Nullable ConnectionFencingToken expected) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "A token check requires no active database transaction");
@@ -134,9 +150,9 @@ public class TokenRenewer {
         // answers that reuse by ending the whole token family. A process that dies drops the lock, and a request
         // can run at the provider after its answer is given up. The stored time of the request then keeps a successor
         // back.
-        locks.run(lockName(renewal.kind(), workspaceId), Duration.ZERO, () -> {
+        locks.run(lockName(renewal.kind(), workspaceId), wait, () -> {
             var snapshot = reads.execute(status -> snapshot(workspaceId, connectionId, renewal));
-            if (snapshot == null) return;
+            if (snapshot == null || (expected != null && !snapshot.fence().equals(expected))) return;
             if (Upkeep.renewalRuns(snapshot.renewalSentAt(), renewal.rule().longest(), clock.instant())) {
                 log.info(
                         "Token check waits for the end of a renewal that has no stored result: workspaceId={}",

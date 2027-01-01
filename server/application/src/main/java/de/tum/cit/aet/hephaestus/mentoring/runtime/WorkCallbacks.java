@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -231,7 +232,9 @@ class WorkCallbacks implements SessionCallbacks {
                 Long.parseLong(item),
                 session,
                 SessionCalls.text(body, "key"),
-                body.has("revision") ? SessionCalls.text(body, "revision") : null,
+                body.has("revision")
+                        ? new AnotherLook.Revision.Reviewed(new ItemVersion(SessionCalls.text(body, "revision"), null))
+                        : null,
                 SessionCalls.text(body, "question"),
                 SessionCalls.text(cause, first ? "id" : "root"));
         // The review checks the workspace again when it is recorded. The provider can answer slowly, so no transaction

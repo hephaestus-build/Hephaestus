@@ -17,6 +17,7 @@ import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /** The caller holds the exclusive copy fence. Each database page ends before any object read. */
 @Component
@@ -67,7 +68,15 @@ class EvidenceText implements TextErasure.Store {
                             body.content().parts().forEach(part -> words.accept(part.content()));
                             continue;
                         }
-                        var replacement = replace(body, Objects.requireNonNull(redact));
+                        // A changed locator no longer identifies the original passage.
+                        var matcher = Objects.requireNonNull(redact);
+                        if (copy.members().stream().anyMatch(member -> !member.equals(matcher.apply(member)))
+                                || body.content().parts().stream()
+                                        .anyMatch(part -> !part.place().equals(matcher.apply(part.place())))) {
+                            records.redact(workspace, row.id(), null);
+                            break;
+                        }
+                        var replacement = replace(body, matcher);
                         if (body.equals(replacement)) continue;
                         var kept = parts.keep(
                                 workspace,
@@ -78,6 +87,13 @@ class EvidenceText implements TextErasure.Store {
                                 meta.accounts(),
                                 () -> records.hold(workspace, row.id()));
                         records.redact(workspace, row.id(), kept.id());
+                    }
+                    case "receipt", "inventory" -> {
+                        if (redact == null) continue;
+                        var shared = new SharedParts(records, evidence.storage(), clock, meta.authority());
+                        var text = shared.decrypt(workspace, EvidenceQuery.text(meta.pin(), "identity"), row);
+                        if (!containsMatch(EvidenceService.JSON.readTree(text), redact)) continue;
+                        records.redact(workspace, row.id(), null);
                     }
                     case ArtifactIndex.DETAIL -> {
                         if (redact == null) continue;
@@ -116,6 +132,12 @@ class EvidenceText implements TextErasure.Store {
         }
     }
 
+    private static boolean containsMatch(JsonNode value, UnaryOperator<String> redact) {
+        if (value.isString()) return !value.asString().equals(redact.apply(value.asString()));
+        for (var child : value) if (containsMatch(child, redact)) return true;
+        return false;
+    }
+
     static ItemEvidence.Body replace(ItemEvidence.Body body, UnaryOperator<String> redact) {
         var old = body.content();
         var parts = old.parts().stream()
@@ -125,7 +147,8 @@ class EvidenceText implements TextErasure.Store {
                         redact.apply(part.content()),
                         part.links().stream()
                                 .filter(link -> link.toString().equals(redact.apply(link.toString())))
-                                .toList()))
+                                .toList(),
+                        part.byline()))
                 .toList();
         return new ItemEvidence.Body(
                 new ItemContent(old.item(), old.version(), parts), body.gap(), body.writers(), body.image());

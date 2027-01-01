@@ -1,22 +1,20 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.mock;
-import java.util.Set;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
-import de.tum.cit.aet.hephaestus.mentoring.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -26,10 +24,12 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** What stored feedback shows of its quotes before and after its reader loses access to the quoted pull request. */
@@ -61,11 +61,11 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         workspace = scenario.workspace().getId();
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace);
         assertThat(jdbc.sql("""
-                UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
-                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_observation_at = statement_timestamp(), %s
-                WHERE workspace_id = :ws
-                """.formatted(WITH_CURRENT_ACCESS))
+            UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                public_observation_at = statement_timestamp(), %s
+            WHERE workspace_id = :ws
+            """.formatted(WITH_CURRENT_ACCESS))
                         .param("ws", workspace)
                         .update())
                 .isOne();
@@ -82,26 +82,34 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         data.comment(check, finding);
         var id = finding.getId();
         var receipt = "comment:" + id;
-        var entry = new EntryKey(finding.requireProblemId(), Objects.requireNonNull(scenario.account().getId()).toString(), Place.WORK);
+        var entry = new EntryKey(
+                finding.requireProblemId(),
+                Objects.requireNonNull(scenario.account().getId()).toString(),
+                Place.WORK);
         var intent = mock(Intent.class);
         when(intent.covers()).thenReturn(List.of(entry));
         var original = mock(IntegrationActions.Original.class);
-        when(original.findings()).thenReturn(Set.of(new Finding(check.getId().toString(), id.toString(), "version-1")));
+        when(original.findings())
+                .thenReturn(
+                        Set.of(new Finding(check.getId().toString(), id.toString(), new ProviderVersion("version-1"))));
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
         when(comments.delivered(workspace, check.getItemId()))
                 .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));
-        var routes = List.of("/practices/reviews/feedback", "/practices/reviews/feedback/" + id,
-                "/practices/reviews/" + check.getReviewId() + "/trace", "/practices/feedback/practice-page");
+        var routes = List.of(
+                "/practices/reviews/feedback",
+                "/practices/reviews/feedback/" + id,
+                "/practices/reviews/" + check.getReviewId() + "/trace",
+                "/practices/feedback/practice-page");
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
         closeTheRepository();
         for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
     }
 
     private void closeTheRepository() {
-        assertThat(jdbc.sql(
-                                "UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
-                                        + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
-                                        + " public_observation_at = NULL WHERE workspace_id = :ws")
+        assertThat(jdbc.sql("UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state ="
+                                + " 'PENDING', proof_reason = 'LISTING_INCOMPLETE',"
+                                + " repository_visibility_confirmed_at = NULL, public_observation_at = NULL WHERE"
+                                + " workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
                 .isOne();

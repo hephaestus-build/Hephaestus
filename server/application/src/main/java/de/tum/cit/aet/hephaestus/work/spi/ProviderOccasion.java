@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -9,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 public record ProviderOccasion(
         ItemRef item,
         ItemEventName name,
-        @Nullable String nativeRevision,
+        @Nullable ProviderVersion nativeRevision,
         Instant occurredAt,
         FoundBy foundBy,
         @Nullable Long actorUserId,

@@ -6,10 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,9 +23,20 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class SlackPersonSourceIdentityContributor implements SourcePeople {
+public class SlackPersonSourceIdentityContributor implements SourcePeople.Indexed {
     private final SlackThreadRepository repository;
     private final SlackParticipantConsentRepository consent;
+
+    @Override
+    public Map<ItemRef, Long> selectedSources(long workspaceId, List<ItemRef> items) {
+        Map<ItemRef, Long> found = new LinkedHashMap<>();
+        for (var item : items) {
+            if (item.workspaceId() != workspaceId) continue;
+            var thread = repository.threadId(item);
+            if (thread != null) found.put(item, thread);
+        }
+        return found;
+    }
 
     @Override
     public boolean withholdsCopy(

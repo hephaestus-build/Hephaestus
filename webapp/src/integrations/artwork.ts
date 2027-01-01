@@ -4,6 +4,7 @@ import {
 	FileTextIcon,
 	FolderGit2Icon,
 	GitPullRequestIcon,
+	Layers2Icon,
 	LayoutDashboardIcon,
 	MessageSquareTextIcon,
 	MessagesSquareIcon,
@@ -76,8 +77,9 @@ const icons = new Map<string, Glyph>([
 	["scm.file", FileCodeIcon],
 	["github.repository", FolderGit2Icon],
 	["slack.thread", MessagesSquareIcon],
-	["docs.document", FileTextIcon],
+	["outline.document", FileTextIcon],
 	["design.board", LayoutDashboardIcon],
+	["figma.file", Layers2Icon],
 ]);
 
 export function workGlyph(kind: string) {

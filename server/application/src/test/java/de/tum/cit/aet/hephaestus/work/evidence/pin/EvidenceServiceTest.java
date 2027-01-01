@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -240,7 +242,7 @@ class EvidenceServiceTest {
     @Test
     void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
         var rows = mock(ArtifactRepository.class);
-        var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock());
+        var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock(), List.of());
         when(rows.release(7, "CASE", review)).thenReturn(true);
         records.removeCase(7, review, 4);
         verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
@@ -288,11 +290,11 @@ class EvidenceServiceTest {
 
     private void openedRecord() {
         var result = JSON.readTree("""
-                {"state":"opened","item":"4","part":"record","version":"a",
-                 "content":[{"place":"item/description.md","kind":"text","content":"old"}]}
+                {"state":"opened","item":"4","part":"record","version":"a","title":"A private title",
+                 "content":[{"place":"item/description.md","placeName":"An admitted name","kind":"text","content":"old"}]}
                 """);
         var id = part(List.of(new ItemContent.Part("item/description.md", ItemContent.Kind.TEXT, "old", List.of())));
-        when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
+        when(tools.pinned(any(), eq(review), eq(4L), eq(new ItemVersion("a", null)), eq("open"), eq(RECORD)))
                 .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("scm.record"), Optional.of(id)));
     }
 
@@ -304,12 +306,27 @@ class EvidenceServiceTest {
         else {
             var result = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
             result.putArray("items");
-            when(tools.pinned(reader, review, 4, "a", operation, RECORD))
+            when(tools.pinned(reader, review, 4, new ItemVersion("a", null), operation, RECORD))
                     .thenReturn(new WorkTools.Answer(result, List.of()));
         }
         var response = evidence.read(reader, review, run, operation, pin, RECORD);
         assertThat(response.at("/receipt/status").asString()).isEqualTo("complete");
-        when(tools.pinned(reader, review, 4, "a", operation, RECORD))
+        if (operation.equals("open")) {
+            assertThat(response.at("/result/title").asString()).isEqualTo("A private title");
+            var proof = copies.values().stream()
+                    .filter(row ->
+                            Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
+                    .findFirst()
+                    .orElseThrow();
+            var identity = Objects.requireNonNull(proof.metadata())
+                    .pin()
+                    .required("identity")
+                    .asString();
+            assertThat(new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC), "receipt")
+                            .decrypt(7, identity, proof))
+                    .doesNotContain("A private title", "An admitted name", "old");
+        }
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), operation, RECORD))
                 .thenThrow(new AssertionError("The provider is offline"));
         var closure = JSON.createObjectNode()
                 .put("review", review.toString())
@@ -445,14 +462,14 @@ class EvidenceServiceTest {
                 """);
         var listing = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
         listing.putArray("items").add(member);
-        when(tools.pinned(reader, review, 4, "a", "search", search))
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "search", search))
                 .thenReturn(new WorkTools.Answer(listing, List.of()));
         receipts.add(evidence.read(reader, review, run, "search", pin, search).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         var file = ((ObjectNode) member).deepCopy().put("state", "opened");
         file.putArray("content");
         var memberId = part(List.of());
-        when(tools.pinned(reader, review, 4, "a", "open", member))
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", member))
                 .thenReturn(new WorkTools.Answer(file, List.of(), new SourceKind("work.part"), Optional.of(memberId)));
         receipts.add(evidence.read(reader, review, run, "open", pin, member).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isPresent();
@@ -464,6 +481,97 @@ class EvidenceServiceTest {
         span.put("quote", "new");
         assertThat(evidence.verified(reader, review, run, closure.put("run", run.toString())))
                 .isEmpty();
+    }
+
+    @Test
+    void opensOnlyTheSubmittedDesignBoundToThisSenderAndManifest() {
+        var sender = new PinnedSources.Access(7, 3, "review", review.toString(), 2, "BOARD");
+        var runAccess = new PinnedSources.Access(7, 3, "run", run.toString(), 2, "BOARD");
+        prepare(sender);
+        var entries = IntStream.rangeClosed(1, 26)
+                .mapToObj(i -> new SourceOperations.Entry(
+                        "6:" + i,
+                        "a",
+                        "context/snapshot/main.txt",
+                        "Note " + i,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        new SourceKind("design.work.elements"),
+                        null,
+                        List.of()))
+                .toList();
+        var snapshot = new SourceOperations.Snapshot(
+                "a",
+                now,
+                now.plusSeconds(60),
+                List.of("origin"),
+                List.of(3L),
+                List.of(new SourceOperations.Section("record", "complete", entries, List.of())),
+                "proof");
+        when(sources.capture(sender.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        var pin = evidence.pin(sender, review, 4, "a");
+        var input = JSON.createObjectNode().put("item", "4").put("part", "content");
+        var opened = evidence.read(runAccess, review, run, "open", pin, input);
+        assertThat(opened.at("/result/kind").asString()).isEqualTo("design.board");
+        assertThat(opened.at("/result/common").asString()).isEqualTo("design");
+        assertThat(opened.at("/result/evidence")).isEqualTo(pin.at("/manifest/id"));
+        assertThat(opened.at("/result/image").isMissingNode()).isTrue();
+        assertThat(opened.at("/pages/0/path").asString()).isEqualTo("6:1");
+        assertThat(opened.at("/receipt/cursor").asString()).isEqualTo("25");
+        var last = evidence.read(
+                runAccess, review, run, "open", pin, input.deepCopy().put("cursor", "25"));
+        assertThat(last.at("/pages/0/text").asString()).isEqualTo("Note 26");
+        assertThat(last.at("/receipt/status").asString()).isEqualTo("complete");
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "checked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "design");
+        step.putArray("receipts").add(opened.path("receipt")).add(last.path("receipt"));
+        step.set("omitted", opened.at("/receipt/omitted"));
+        var span = JSON.createObjectNode()
+                .put("source", last.at("/pages/0/source").asString())
+                .put("revision", "a")
+                .put("from", 1)
+                .put("to", 1);
+        step.putArray("read").add(span.deepCopy());
+        step.putArray("presented").add(span.deepCopy());
+        var quote = span.put("quote", "Note 26");
+        closure.putArray("evidence")
+                .addObject()
+                .put("kind", "observed")
+                .putArray("quotes")
+                .add(quote);
+        assertThat(evidence.verified(runAccess, review, run, closure)).isPresent();
+        quote.put("quote", "Note 25");
+        assertThat(evidence.verified(runAccess, review, run, closure)).isEmpty();
+        var detail = SubmittedBoard.open(
+                runAccess,
+                new PinnedRead(pin, "binding", snapshot),
+                "open",
+                input.deepCopy().put("part", "record"));
+        assertThat(detail.source()).isEqualTo(new SourceKind("design.work.elements"));
+        assertThat(detail.object())
+                .contains(UUID.fromString(pin.at("/manifest/id").asString()));
+        for (var invalid : List.of(
+                input.deepCopy().put("version", "b"),
+                input.deepCopy().put("item", "7"),
+                input.deepCopy().put("part", "image"),
+                input.deepCopy().put("cursor", "-1"))) {
+            var gap = evidence.read(runAccess, review, run, "open", pin, invalid);
+            assertThat(gap.at("/result/state").asString()).isEqualTo("gap");
+            assertThat(gap.path("pages").isEmpty()).isTrue();
+        }
+        var another = new PinnedSources.Access(7, 5, "run", run.toString(), 2, "BOARD");
+        assertThatThrownBy(() -> evidence.read(another, review, run, "open", pin, input))
+                .isInstanceOf(SecurityException.class);
+        when(sources.permits(runAccess.authority(), "4", "a", List.of("origin")))
+                .thenReturn(false);
+        assertThatThrownBy(() -> evidence.read(runAccess, review, run, "open", pin, input))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -556,7 +664,8 @@ class EvidenceServiceTest {
         assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
         var input = JSON.createObjectNode().put("item", "4").put("part", "issues");
         var gap = JSON.createObjectNode().put("state", "gap").put("reason", "unavailable");
-        when(tools.pinned(reader, review, 4, "a", "open", input)).thenReturn(new WorkTools.Answer(gap, List.of()));
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", input))
+                .thenReturn(new WorkTools.Answer(gap, List.of()));
         assertThat(evidence.read(reader, review, run, "open", pin, input).toString())
                 .contains("unavailable")
                 .doesNotContain("acme/api#1", "PROVIDER_ERROR");

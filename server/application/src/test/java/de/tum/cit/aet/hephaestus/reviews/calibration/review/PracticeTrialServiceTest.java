@@ -71,7 +71,7 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
-    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("github.pull_request"), null);
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("github.pull_request"), 23L);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
@@ -173,9 +173,9 @@ class PracticeTrialServiceTest {
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 21L);
         when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
-        when(sources.document(document)).thenReturn(SourceSuppression.NONE);
+        when(sources.cause(document)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
-        when(sources.document(document)).thenReturn(SourceSuppression.NONE, SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(sources.cause(document)).thenReturn(SourceSuppression.NONE, SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
@@ -192,6 +192,7 @@ class PracticeTrialServiceTest {
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         when(trials.people(WORKSPACE, TRIAL)).thenReturn(List.of(colleague, person));
         when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
@@ -204,12 +205,12 @@ class PracticeTrialServiceTest {
 
         // An erasure of a person whom only the source of the work names.
         when(removals.removedAccounts(Set.of(person, colleague))).thenReturn(Set.of());
-        when(sources.isSuppressed(WORKSPACE, "github.pull_request", 9L)).thenReturn(true);
+        when(sources.cause(WORK)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
 
         // An erasure of a person whom only the report still names.
-        when(sources.isSuppressed(WORKSPACE, "github.pull_request", 9L)).thenReturn(false);
+        when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         when(removals.held(Removals.Held.TRIAL, Set.of(TRIAL))).thenReturn(Set.of(TRIAL));
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
@@ -238,6 +239,7 @@ class PracticeTrialServiceTest {
         assertThat(loaded.outcomeRemoved()).isFalse();
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
         when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         var fresh = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(fresh.mayReadDetail()).isTrue();
         assertThat(fresh.trial().outcomeRemoved()).isTrue();

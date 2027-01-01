@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCa
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.SlackThreadImports;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPersonalSources;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,7 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("database")
 class AgentPersonDataCatalogDatabaseTest {
     private static SourceItems sources(NamedParameterJdbcTemplate jdbc) {
-        return new SourceItemsAdapter(jdbc, new OutlineDocumentImportsAdapter(jdbc));
+        var client = JdbcClient.create(jdbc);
+        return new SourceItemsAdapter(client, new OutlineDocumentImportsAdapter(jdbc), new SlackThreadImports(client));
     }
 
     /** The request in the history fixture has a review that is no longer selected. Select it through the same connection. */

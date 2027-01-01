@@ -58,12 +58,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .anyMatch(dependency ->
                                         dependency.getTargetClass().isEquivalentTo(PersonDataCopyFence.Lease.class)));
 
-        /*
-         * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
-         * repository query rules can see. Configuration hands them to libraries. platform.persistence
-         * and the two named classes hold the schema infrastructure that has to run outside a
-         * repository's transaction, and the person-data boundary has its own guard.
-         */
+        // Configuration supplies library clients. Schema infrastructure and the person-data boundary
+        // have their own rules. The application connection checks JDBC and JPA statements alike.
         @Test
         void rawSqlLivesInRepositories() {
             noClasses()
@@ -75,13 +71,13 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .doNotBelongToAnyOf(EventPublicationStore.class)
                     .and()
                     .areNotAssignableTo(Repository.class)
+                    .and(DescribedPredicate.not(DeclaredSqlArchTest.JDBC_REPOSITORY))
                     .and(DescribedPredicate.not(CONFIGURATION))
                     .and(DescribedPredicate.not(PERSON_DATA_BOUNDARY))
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("org.springframework.jdbc.core..")
-                    .because("SQL belongs in a Spring Data repository method (JPQL or native @Query), where the "
-                            + "tenancy inspector and the repository rules apply to it")
+                    .because("SQL belongs in a Spring Data query or a JDBC repository")
                     .check(classes);
         }
     }

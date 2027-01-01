@@ -189,10 +189,11 @@ public class LinkedIssues {
         int leftOut = 0;
         long repositoryItem = index.parentId(item).orElseThrow();
         var ids = issues.values().stream().map(issue -> issue.work().id()).toList();
-        var admitted = discussions.admitted(item, ScmItemEvents.ISSUE, repositoryItem, ids, purpose);
+        var issueKind = ScmItemEvents.MERGE_REQUEST.equals(item.kind()) ? ScmItemEvents.WORK_ITEM : ScmItemEvents.ISSUE;
+        var admitted = discussions.admitted(item, issueKind, repositoryItem, ids, purpose);
         var changes = discussions.admitted(
                 item,
-                ScmItemEvents.PULL_REQUEST,
+                item.kind(),
                 repositoryItem,
                 found.values().stream().filter(id -> !ids.contains(id)).toList(),
                 purpose);

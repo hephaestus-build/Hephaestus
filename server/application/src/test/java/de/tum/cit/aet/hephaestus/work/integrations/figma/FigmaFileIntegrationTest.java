@@ -1,17 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationApp;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -26,16 +27,22 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaNotice;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import jakarta.persistence.EntityManager;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,20 +53,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Flux;
@@ -84,16 +95,13 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkReads reads;
 
     @Autowired
-    private TransactionTemplate transactions;
+    private FigmaFileReader cases;
 
     @Autowired
-    private JdbcClient jdbc;
+    private FigmaFileSource source;
 
     @Autowired
-    private EntityManager entities;
-
-    @Autowired
-    private SystemSecrets secrets;
+    private FigmaFileAuthors authors;
 
     @Autowired
     private IdentityRepository identities;
@@ -108,10 +116,23 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private FigmaEvents events;
 
     @Autowired
-    private Integration<File, List<File>, FigmaEvent, FigmaFiles.Access> integration;
+    private PublicApiUrls urls;
+
+    @Autowired
+    private Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> integration;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class RecordedFigma {
+        @Bean
+        @Primary
+        InMemoryEvidenceObjects evidenceObjects() {
+            return new InMemoryEvidenceObjects();
+        }
+
+        private final AtomicInteger renewals = new AtomicInteger();
+        private final AtomicInteger renewedReads = new AtomicInteger();
+        private volatile CountDownLatch refreshing = new CountDownLatch(0);
+        private volatile CountDownLatch release = new CountDownLatch(0);
         final AtomicBoolean denied = new AtomicBoolean();
         final AtomicInteger posted = new AtomicInteger();
 
@@ -145,6 +166,22 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .build());
                 }
                 if (!"api.figma.com".equals(uri.getHost())) return next.exchange(request);
+                if (uri.getPath().equals("/v1/oauth/refresh")) {
+                    renewals.incrementAndGet();
+                    refreshing.countDown();
+                    return Mono.fromCallable(() -> {
+                        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+                        return ClientResponse.create(HttpStatus.OK)
+                                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                                .body("""
+                                {"token_type":"bearer","access_token":"renewed","expires_in":7776000}
+                                """)
+                                .build();
+                    });
+                }
+                if (uri.getPath().equals("/v1/files/abc123/meta")
+                        && "Bearer renewed".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION)))
+                    renewedReads.incrementAndGet();
                 if (uri.getPath().equals("/v1/oauth/token")) {
                     assertThat(request.method().name()).isEqualTo("POST");
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -171,6 +208,20 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             """;
                     case "/v1/files/abc123/comments" ->
                         comments(request.method().name());
+                    case "/v1/files/abc123/versions" -> {
+                        if (uri.getQuery() == null) yield """
+                                {"versions":[{"id":"41","user":{"id":"writer","handle":"Writer"},"created_at":"2027-01-01T10:00:00Z"}],
+                                "pagination":{"next_page":"https://api.figma.com/v1/files/abc123/versions?before=41"}}
+                                """;
+                        assertThat(uri.getQuery()).isEqualTo("before=41");
+                        yield """
+                                {"versions":[{"id":"40","user":{"id":"writer","handle":"Writer"},"created_at":"2026-12-31T10:00:00Z"}]}
+                                """;
+                    }
+                    case "/v1/files/abc123" -> """
+                        {"version":"41","document":{"type":"DOCUMENT","id":"0:0","children":[
+                          {"id":"1:2","type":"CANVAS","name":"Checkout","children":[{"type":"FRAME","name":"Pay","id":"6:7"}]}]}}
+                        """;
                     case "/v1/files/abc123/nodes" -> FigmaCourseTest.NODE;
                     case "/v1/images/abc123" -> FigmaCourseTest.IMAGE;
                     default -> throw new AssertionError("Unexpected Figma request to " + uri.getPath());
@@ -183,13 +234,23 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private UUID registration() {
-        var app = IntegrationApp.offer(ProviderType.FIGMA, "https://www.figma.com");
-        app.setClientId("client");
-        app.replaceClientSecret(UUID.randomUUID().toString(), secrets);
-        app.setScopes("current_user:read file_metadata:read");
-        transactions.executeWithoutResult(status -> entities.persist(app));
-        return app.getId();
+    private UUID registration(long admin) {
+        var app = Objects.requireNonNull(http.post()
+                .uri("/workspaces/figma-file/integration-apps")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
+                .bodyValue(Map.of(
+                        "kind", "FIGMA",
+                        "serverUrl", "https://www.figma.com",
+                        "clientId", "client",
+                        "clientSecret", UUID.randomUUID().toString()))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(app.has("clientSecret")).isFalse();
+        return UUID.fromString(app.path("id").asString());
     }
 
     private JsonNode get(String path, long account) {
@@ -204,24 +265,115 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getResponseBody());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void checkAndFirstSyncShareOneRenewalAndNeverReviveADisconnectedGrant(boolean disconnect) throws Exception {
+        var owner = persistUser("testuser");
+        long workspace = createWorkspace("figma-file", "Figma", "figma-file", AccountType.ORG, owner)
+                .getId();
+        long admin = accountId(owner);
+        var app = registration(admin);
+        var opening = new Connection(workspace, IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
+        opening.setCredentials(
+                new OAuthToken(
+                        app,
+                        "expired",
+                        UUID.randomUUID().toString(),
+                        Instant.now().minusSeconds(60)),
+                converter);
+        var organization = fixtureSql.first();
+        organization.bind().run(() -> lifecycle.bindApp(opening));
+        // Simulate restart after expiry without publishing an activation event before the two callers start.
+        ConnectionFixtures.reachState(opening, ConnectionState.ACTIVE);
+        var connection = fixtureSql.read(jdbc -> connections.saveAndFlush(opening));
+        var receiver = new Receiver(workspace, connection.getId());
+        fixtureSql.write(jdbc -> PublicAddressRows.belongTo(jdbc, urls));
+        OrganizationJobs.workspace(workspace)
+                .run(() ->
+                        fixtureSql.write(jdbc -> jdbc.update("""
+                INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible)
+                VALUES (?,?,?,'file:abc123',true)
+                """, workspace, connection.getId(), UUID.randomUUID())));
+        SilentModeRows.turnOff(fixtureSql);
+        figma.renewals.set(0);
+        figma.renewedReads.set(0);
+        figma.refreshing = new CountDownLatch(1);
+        figma.release = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var check = executor.submit(() -> http.get()
+                    .uri("/workspaces/figma-file/connections/" + connection.getId() + "/figma/check?scope=file:abc123")
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
+                    .exchange());
+            try {
+                assertThat(figma.refreshing.await(10, TimeUnit.SECONDS)).isTrue();
+                var started = new CountDownLatch(1);
+                var sync = executor.submit(() -> organization
+                        .bind()
+                        .call(() -> OrganizationJobs.workspace(workspace).call(() -> {
+                            started.countDown();
+                            try {
+                                var run = clients.<File, List<File>>sync(
+                                        receiver,
+                                        SyncRun.Pass.FULL,
+                                        mock(),
+                                        family -> integration.read().coverage(receiver, family));
+                                integration.read().sync(run);
+                                return true;
+                            } catch (SecurityException refused) {
+                                return false;
+                            }
+                        })));
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                if (disconnect)
+                    organization
+                            .bind()
+                            .run(() -> OrganizationJobs.workspace(workspace)
+                                    .run(() -> ConnectionFixtures.end(lifecycle, connection)));
+                figma.release.countDown();
+                var response = check.get(20, TimeUnit.SECONDS);
+                if (disconnect) response.expectStatus().isForbidden();
+                else
+                    response.expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.name")
+                            .isEqualTo("Checkout");
+                assertThat(sync.get(20, TimeUnit.SECONDS)).isEqualTo(!disconnect);
+            } finally {
+                figma.release.countDown();
+            }
+        }
+        assertThat(figma.renewals.get()).isOne();
+        assertThat(figma.renewedReads.get()).isEqualTo(disconnect ? 0 : 2);
+        var current = fixtureSql.read(jdbc -> connections
+                .findByIdAndWorkspaceId(connection.getId(), workspace)
+                .orElseThrow());
+        assertThat(current.getState()).isEqualTo(disconnect ? ConnectionState.DISCONNECTED : ConnectionState.ACTIVE);
+        if (!disconnect)
+            assertThat(current.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration() + 1);
+    }
+
     @Test
     void checkSelectOpenAndWithdrawAFrameThroughWork() {
         var owner = persistUser("testuser");
         var other = persistUser("mentor");
         var workspace = createWorkspace("figma-file", "Figma", "figma-file", AccountType.ORG, owner);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
-        var app = registration();
+        long admin = accountId(owner);
+        long member = accountId(other);
+        var app = registration(admin);
         var opening =
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
         opening.allowActions(Set.of(Integration.Operation.COMMENT, Integration.Operation.REPLY));
-        lifecycle.bindApp(opening);
-        var connection = ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening));
+        fixtureSql.first().bind().run(() -> lifecycle.bindApp(opening));
+        var connection = fixtureSql
+                .first()
+                .bind()
+                .call(() -> ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening)));
         String setup = "/connections/" + connection.getId() + "/figma";
         String files = "/work/figma/files";
-        long admin = accountId(owner);
-        long member = accountId(other);
         assertThat(get(setup + "/check?scope=file:abc123", admin).path("name").asString())
                 .isEqualTo("Checkout");
         http.get()
@@ -251,25 +403,42 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(frame.at("/image/mimeType").asString()).isEqualTo("image/png");
         assertThat(frame.at("/image/data").asString()).isEqualTo(FigmaCourseTest.PNG);
         assertThat(frame.at("/image/sha256").asString()).hasSize(64);
-        var reader = reads.bind(workspace.getId(), connection.getId(), 0, Purpose.WORK);
+        String history = files + "/" + item + "?part=versions";
+        var recent = get(history, member);
+        assertThat(recent.at("/parts/0/place").asString()).isEqualTo("41");
+        assertThat(recent.path("gap").asString()).isEqualTo("INCOMPLETE");
+        var earlier = get(history + "&member=41", member);
+        assertThat(earlier.at("/parts/0/place").asString()).isEqualTo("40");
+        assertThat(earlier.hasNonNull("gap")).isFalse();
+        checkPersonalAndCase(workspace.getId(), connection, item, admin, member);
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
-        var target = reader.resolve(link).orElseThrow();
+
         var location = get("/work/links/resolve?url=" + link, member);
         assertThat(location.path("itemId").asString()).isEqualTo(item);
         assertThat(location.path("kind").asString()).isEqualTo("figma.file");
         assertThat(location.path("place").asString()).isEqualTo("6:7");
         assertThat(location.path("version").asString()).isEqualTo("41");
-        assertThat(target.address().item()).isEqualTo(item);
-        assertThat(reader.open(target.address()))
-                .isInstanceOfSatisfying(
-                        Content.class,
-                        content -> assertThat(content.value().parts().getLast().content())
-                                .contains("Button"));
-        linkedFrameAndDiscussion(
-                workspace.getId(),
-                connection.getId(),
-                link,
-                UUID.fromString(selection.path("id").asString()));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspace.getId()).run(() -> {
+                    var reader = reads.bind(workspace.getId(), connection.getId(), 0, Purpose.WORK);
+                    var target = reader.resolve(link).orElseThrow();
+                    assertThat(target.address().item()).isEqualTo(item);
+                    assertThat(reader.open(target.address()))
+                            .isInstanceOfSatisfying(
+                                    Content.class,
+                                    content -> assertThat(content.value()
+                                                    .parts()
+                                                    .getLast()
+                                                    .content())
+                                            .contains("Button"));
+                    linkedFrameAndDiscussion(
+                            workspace.getId(),
+                            connection.getId(),
+                            link,
+                            UUID.fromString(selection.path("id").asString()));
+                }));
         http.delete()
                 .uri("/workspaces/figma-file" + setup + "/selections/"
                         + selection.path("id").asString())
@@ -277,7 +446,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isNoContent();
-        assertThat(reader.match(link)).isEmpty();
+        assertHiddenFromSharedReader(workspace.getId(), connection.getId(), link);
         noLink(link, member);
         assertThat(get(files, member).path("content").size()).isZero();
         http.get()
@@ -286,6 +455,57 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+    }
+
+    private void linkReader(Connection connection, long member) {
+        fixtureSql.write(jdbc -> {
+            var identity = new Identity();
+            identity.setAccount(accountRepository.findById(member).orElseThrow());
+            identity.setProviderId(Objects.requireNonNull(connection.getServerId()));
+            identity.setProviderUserKey("reader");
+            identities.saveAndFlush(identity);
+        });
+    }
+
+    private void checkPersonalAndCase(long workspace, Connection connection, String item, long admin, long member) {
+        linkReader(connection, member);
+        fixtureSql.write(jdbc -> {
+            jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace);
+            jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id IN (?,?)", admin, member);
+        });
+        var ref = new ItemRef(workspace, Long.parseLong(item), FigmaFileDescriptor.FILE, connection.getId());
+        OrganizationJobs.workspace(workspace)
+                .run(() -> fixtureSql.write(jdbc -> jdbc.update("""
+            UPDATE figma.file SET version_author_subject='reader'
+            WHERE workspace_id=? AND connection_id=? AND item_id=?
+            """, workspace, connection.getId(), ref.itemId())));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+                    assertThat(authors.identitiesForSource(workspace, FigmaSync.KIND, ref.itemId()))
+                            .containsExactly(new PersonIdentity(
+                                    Objects.requireNonNull(connection.getServerId()), "reader", null));
+                    assertThat(authors.sourcesOfErasedAuthors(workspace, FigmaSync.KIND, List.of(ref.itemId())))
+                            .isEmpty();
+                    var snapshot = source.pin(ref, null);
+                    assertThat(cases.authorize(
+                                    new SourceOperations.Access(workspace, member, "case", "case1", 1, "OPERATIONAL"),
+                                    ref,
+                                    "41"))
+                            .isEmpty();
+                    for (var access : List.of(
+                            new SourceOperations.Access(workspace, admin, "case", "case1", 1, "OPERATIONAL"),
+                            new SourceOperations.Access(workspace, member, "personal", "chat1", 1, "PERSONAL"))) {
+                        assertThat(cases.authorize(access, ref, "40")).isEmpty();
+                        assertThat(cases.authorize(access, ref, "41")).isPresent();
+                        assertThat(cases.read(access, snapshot))
+                                .singleElement()
+                                .satisfies(section -> assertThat(
+                                                section.entries().getFirst().text())
+                                        .contains("FRAME Pay"));
+                    }
+                }));
     }
 
     private void linkedFrameAndDiscussion(long workspace, long connection, URI link, UUID selection) {
@@ -332,6 +552,13 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(observed.subject()).contains("author");
         assertThat(observed.item()).isEqualTo(frame.item());
         assertThat(observed.thread()).contains("100");
+        var question = observed.messageAddress().orElseThrow();
+        assertThat(question.member()).contains("101");
+        assertThat(reader.open(question))
+                .isInstanceOfSatisfying(
+                        Content.class,
+                        answer -> assertThat(answer.value().parts().getFirst().content())
+                                .contains("Which button?"));
         var thread = new ActionInput.Address(frame.item(), observed.thread());
         var reply = new ActionInput.Reply(thread, "Continue.");
         var current = integration.current(client, frame.item(), thread.thread()).orElseThrow();
@@ -355,18 +582,17 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long admin = accountId(owner);
         long member = accountId(other);
-        var app = registration();
+        var app = registration(admin);
         var opening =
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
-        lifecycle.bindApp(opening);
-        var connection = ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening));
-        var identity = new Identity();
-        identity.setAccount(accountRepository.findById(member).orElseThrow());
-        identity.setProviderId(Objects.requireNonNull(connection.getServerId()));
-        identity.setProviderUserKey("reader");
-        identities.saveAndFlush(identity);
+        fixtureSql.first().bind().run(() -> lifecycle.bindApp(opening));
+        var connection = fixtureSql
+                .first()
+                .bind()
+                .call(() -> ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening)));
+        linkReader(connection, member);
         String setup = "/workspaces/figma-file/connections/" + connection.getId() + "/figma";
         String files = "/work/figma/files";
         http.post()
@@ -417,9 +643,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         noLink(link, admin);
         assertThat(get("/work/links/resolve?url=" + link, member).path("itemId").asString())
                 .isEqualTo(item);
-        assertThat(reads.bind(workspace.getId(), connection.getId(), 0, Purpose.WORK)
-                        .match(link))
-                .isEmpty();
+        assertHiddenFromSharedReader(workspace.getId(), connection.getId(), link);
         Instant before = expiry(workspace.getId(), connection.getId());
         assertThat(get(path, member).at("/work/revision").asString()).isEqualTo("41");
         assertThat(expiry(workspace.getId(), connection.getId())).isEqualTo(before);
@@ -436,11 +660,11 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
         assertThat(get(files, member).path("content").size()).isZero();
         confirm(grant, member);
-        transactions.executeWithoutResult(status ->
-                jdbc.sql("""
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> fixtureSql.write(jdbc -> jdbc.update("""
                 UPDATE figma.file_access SET expires_at=statement_timestamp()-interval '1 second'
                 WHERE workspace_id=? AND connection_id=?
-                """).params(workspace.getId(), connection.getId()).update());
+                """, workspace.getId(), connection.getId())));
         assertThat(get(files, member).path("content").size()).isZero();
         confirm(grant, member);
         http.delete()
@@ -450,6 +674,16 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isNoContent();
         assertThat(get(files, member).path("content").size()).isZero();
+    }
+
+    private void assertHiddenFromSharedReader(long workspace, long connection, URI link) {
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspace)
+                        .run(() -> assertThat(reads.bind(workspace, connection, 0, Purpose.WORK)
+                                        .match(link))
+                                .isEmpty()));
     }
 
     private void noLink(URI link, long member) {
@@ -472,11 +706,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Instant expiry(long workspace, long connection) {
-        return Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> fixtureSql.read(jdbc -> Objects.requireNonNull(jdbc.queryForObject(
+                        """
                 SELECT expires_at FROM figma.file_access WHERE workspace_id=? AND connection_id=?
-                """)
-                .params(workspace, connection)
-                .query((row, index) -> row.getTimestamp(1).toInstant())
-                .single()));
+                """, (row, index) -> row.getTimestamp(1).toInstant(), workspace, connection))));
     }
 }

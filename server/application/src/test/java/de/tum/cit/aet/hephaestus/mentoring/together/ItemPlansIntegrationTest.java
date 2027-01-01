@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Look;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Start;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -901,14 +902,14 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         CountDownLatch start = new CountDownLatch(1);
         List<CompletableFuture<Answer<Intent>>> tries = List.of("w1", "w2").stream()
-                .map(key -> CompletableFuture.supplyAsync(() -> {
+                .map(key -> CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> {
                     try {
                         start.await();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                     return sends.send(ws, item, tell(key, seen, List.of(), key(P1, maya, Place.WORK)));
-                }))
+                })))
                 .toList();
         start.countDown();
 

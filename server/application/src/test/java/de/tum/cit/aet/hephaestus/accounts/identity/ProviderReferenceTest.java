@@ -44,7 +44,7 @@ class ProviderReferenceTest extends BaseUnitTest {
         var removed = new Visible(
                 "REMOVED",
                 "3",
-                "docs.document",
+                "outline.document",
                 FIRST,
                 new Noun("document", "documents"),
                 null,

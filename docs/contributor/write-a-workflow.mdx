@@ -55,7 +55,7 @@ A missing record cannot prove that the author left something out.
 | --- | --- |
 | `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
 | `scm.issue` | `record` |
-| `docs.document` | `record`, `body` |
+| `document` | `record`, `body` |
 | `conversation` | `record` with its messages |
 | `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
 
@@ -82,7 +82,7 @@ For **Say what else you considered**, read the whole body.
 Another section can explain why an option lost.
 
 ```ts
-const lines = await work.as("docs.document").body();
+const lines = await work.as("document").body();
 const heading = lines?.find((line) => line.text === "## Decision");
 const choice = heading && lines?.find((line) => line.number === heading.number + 1);
 const decision = choice?.text === "Use PostgreSQL." ? choice.evidence : null;

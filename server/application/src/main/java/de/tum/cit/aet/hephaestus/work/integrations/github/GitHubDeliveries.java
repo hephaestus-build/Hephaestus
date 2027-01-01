@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
@@ -35,7 +37,7 @@ public class GitHubDeliveries {
     private final GitHubSubjects subjects;
     private final GitHubDiscussion discussion;
     private final Integration<?, ?, Change, ?> integration;
-    private final IntegrationEvents.Routing routing;
+    private final EventRouter.Routing routing;
     private final TransactionTemplate transactions;
 
     public void pull(Event event, GitHubPullRequestEventDTO payload, EventSteps steps) {
@@ -60,7 +62,7 @@ public class GitHubDeliveries {
                 subject.itemId(),
                 kind,
                 state,
-                pull.head().sha(),
+                new ProviderVersion(pull.head().sha()),
                 pull.author(),
                 pull.updatedAt(),
                 null,

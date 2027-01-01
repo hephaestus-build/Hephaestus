@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
@@ -22,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 class SlackQuestions {
     private final Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> integration;
-    private final IntegrationEvents.Routing routing;
+    private final EventRouter.Routing routing;
     private final TransactionTemplate transactions;
     private final SlackAccess access;
 
@@ -57,7 +58,11 @@ class SlackQuestions {
                         SlackTs.toInstant(source.path("edited").path("ts").asString("")))) return;
         IntegrationEvents.deliver(
                 integration,
-                new SlackMessageEvents.Channel(event, principal.account(), selected.item(), state.version()),
+                new SlackMessageEvents.Channel(
+                        event,
+                        principal.account(),
+                        selected.item(),
+                        state.version().value()),
                 delivery,
                 steps,
                 transactions,

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -185,6 +186,9 @@ class FigmaCourseTest {
                 {"type":"STICKY","id":"5:6","characters":"Confirm receipt"}]}]}]}}
                 """);
         var parts = FigmaFileContent.pages("11", file).parts();
+        var content = FigmaFileContent.content("11", file);
+        assertThat(content.parts()).extracting(part -> part.place()).containsExactly("2:3", "3:4", "4:5", "5:6");
+        assertThat(content.parts().getFirst().kind()).isEqualTo(Kind.FRAME);
         assertThat(parts)
                 .extracting(part -> part.content().strip())
                 .containsSubsequence("STICKY Wait for delivery", "CONNECTOR 3:4 → 5:6 Then", "STICKY Confirm receipt");
@@ -233,7 +237,7 @@ class FigmaCourseTest {
 
     private UnconfirmedAction<?> action(
             ActionDispatcher dispatcher, ConnectionClient client, String name, ActionInput input) {
-        var state = new Integration.State("41", "workspace", "", "");
+        var state = new Integration.State(new ProviderVersion("41"), "workspace", "", "");
         return new UnconfirmedAction<>(
                 client.principal(),
                 name,
@@ -270,6 +274,14 @@ class FigmaCourseTest {
         var comments = FigmaFileComments.read(client, "abc123");
         var thread = comments.thread("100").content("9");
         var objection = comments.discussion("9", "101");
+        var unrelated = new FigmaFileComments(
+                1,
+                List.of(
+                        comments.get("100").orElseThrow(),
+                        comments.get("101").orElseThrow(),
+                        json.readTree(ROOT.replace("100", "200"))));
+        assertThat(unrelated.discussion("9", "101").value().version())
+                .isEqualTo(objection.value().version());
         assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
         assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
         assertThat(objection.writers()).hasSize(1);

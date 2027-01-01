@@ -9,7 +9,9 @@ import {
 	validators,
 	type ReadInput,
 	type ReadName,
+	type ReadResult,
 } from "#src/contract/work.ts";
+import { readText } from "#src/reads.ts";
 
 void test("the server and all callers use the same generated input schemas", () => {
 	const file = new URL(
@@ -92,4 +94,42 @@ void test("follow distinguishes the destination from the places that refer to it
 	assert.ok(check(page()));
 	assert.ok(check(page(["introduction", "summary"])));
 	assert.ok(!check(page(["introduction", 42])));
+});
+
+void test("people can cite a named item and passage while the next read keeps the exact reference", () => {
+	const item = {
+		item: "item:42",
+		title: "Retry requests",
+		nativeKey: "#18",
+		link: "https://example.test/pulls/18",
+		kind: "pull_request",
+		common: "change",
+		part: "change",
+		version: "head",
+		instructions: "",
+		filterHelp: "",
+		parts: {},
+		relations: {},
+	};
+	const source = { place: "opaque", placeName: "retry.ts, line 18" };
+	const passage = { ...source, kind: "code" as const, content: "maxAttempts = 3" };
+	const result = {
+		...item,
+		state: "opened",
+		evidence: "receipt",
+		content: [passage],
+	} satisfies ReadResult<"open">;
+	assert.ok(compile(readResults.open).check(result));
+	assert.deepEqual(JSON.parse(readText(result)), result);
+	for (const name of ["find", "search", "follow"] as const) {
+		const candidates = {
+			state: "candidates",
+			items: [{ ...item, ...source }],
+		} satisfies ReadResult<typeof name>;
+		const { check } = compile(readResults[name]);
+		assert.ok(check(candidates));
+		assert.deepEqual(JSON.parse(readText(candidates)), candidates);
+		assert.ok(!check({ state: "candidates", items: [{ ...item, placeName: 2 }] }));
+	}
+	assert.ok(!compile(readResults.open).check({ ...result, title: [] }));
 });

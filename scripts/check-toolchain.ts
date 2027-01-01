@@ -239,18 +239,6 @@ for (const name of installPolicy) {
 		throw new Error(`pnpm-workspace.yaml must set ${name}: it is part of the install policy`);
 	}
 }
-// The workflow toolkit is its own pnpm project: nothing the root sets reaches it unless it is restated.
-const imageWorkspaceFiles = ["docker/agents/practice-scripts/pnpm-workspace.yaml"];
-for (const file of imageWorkspaceFiles) {
-	const imageWorkspace = asRecord(parse(readFileSync(file, "utf8")), file);
-	for (const name of installPolicy) {
-		if (!isDeepStrictEqual(imageWorkspace[name], workspace[name])) {
-			throw new Error(
-				`${file} ${name} must be ${JSON.stringify(workspace[name])}, as pnpm-workspace.yaml sets it`,
-			);
-		}
-	}
-}
 expectConfig("allowBuilds", {
 	workerd: false,
 	protobufjs: false,
@@ -390,16 +378,6 @@ if (!Number.isInteger(trustPolicy.trustPolicyIgnoreAfter)) {
 for (const name of Object.keys(trustPolicy)) {
 	if (workspace[name] !== undefined) {
 		throw new Error(`pnpm-workspace.yaml must not set ${name}: CI's verifying install sets it`);
-	}
-}
-for (const file of imageWorkspaceFiles) {
-	const imageWorkspace = asRecord(parse(readFileSync(file, "utf8")), file);
-	for (const [name, value] of Object.entries(trustPolicy)) {
-		if (imageWorkspace[name] !== value) {
-			throw new Error(
-				`${file} ${name} must be ${JSON.stringify(value)}, as setup-toolchain sets it`,
-			);
-		}
 	}
 }
 // Every expression below is derived from the id of the step it reads, so renaming a step is not a
@@ -613,7 +591,6 @@ const isHistorical = (file: string): boolean =>
 const isImageBuild = (file: string): boolean => file.endsWith("Dockerfile");
 // A bundled practice names the lockfiles of the projects that it reviews, not of this repository.
 const isBundledPractice = (file: string): boolean =>
-	file.startsWith("server/application/src/main/resources/workflows/bundled/") ||
 	file === "runtime/src/catalog/workflows/changes-dependencies-deliberately.ts";
 // The GitLab schema lists the package managers that GitLab can report for a project.
 const gitLabSchema =

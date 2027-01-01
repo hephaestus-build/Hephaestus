@@ -51,7 +51,7 @@ export function presentation(to: Visible, adapter?: Artwork) {
 	return {
 		mark,
 		icon:
-			(to.kind === "chat.message" || to.kind === "message" || to.kind === "docs.document") &&
+			(to.kind === "chat.message" || to.kind === "message" || to.kind === "outline.document") &&
 			specific
 				? specific
 				: (definition?.icon ?? fallback),

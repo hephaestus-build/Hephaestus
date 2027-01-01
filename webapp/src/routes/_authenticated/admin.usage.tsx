@@ -7,6 +7,9 @@ import { panelState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
+	adminClearInstallationLlmBudgetMutation,
+	adminUpdateInstallationLlmBudgetMutation,
+	getPersonalAiReadinessQueryKey,
 	adminGetLlmUsageReportOptions,
 	adminGetLlmUsageReportQueryKey,
 	adminUpdateWorkspaceLlmBudgetMutation,
@@ -16,6 +19,7 @@ import {
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
 import { AdminInstanceLlmUsageTable } from "@/areas/ai/admin/usage/AdminInstanceLlmUsageTable";
 import { AdminSetBudgetDialog } from "@/areas/ai/admin/usage/AdminSetBudgetDialog";
+import { InstallationBudget } from "@/areas/ai/admin/usage/InstallationBudget";
 import { MonthNavigator } from "@/areas/ai/admin/usage/MonthNavigator";
 import {
 	type AdminInstanceUsageView,
@@ -107,6 +111,26 @@ function AdminInstanceUsagePage() {
 		},
 	});
 
+	const [editingInstallation, setEditingInstallation] = useState(false);
+	const installationSaved = async () => {
+		setEditingInstallation(false);
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminGetLlmUsageReportQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey() }),
+		]);
+		toast.success("Installation budget updated");
+	};
+	const setInstallation = useMutation({
+		...adminUpdateInstallationLlmBudgetMutation(),
+		onSuccess: installationSaved,
+	});
+	const clearInstallation = useMutation({
+		...adminClearInstallationLlmBudgetMutation(),
+		onSuccess: installationSaved,
+		onError: (error) =>
+			toast.error("We could not clear the budget", { description: problemDetailOf(error) }),
+	});
+
 	const canGoNext = canStepForwardFrom(month);
 	const isCurrentMonth = isCurrentMonthUtc(month);
 	const now = new Date(useNow());
@@ -143,6 +167,31 @@ function AdminInstanceUsagePage() {
 				}
 			/>
 
+			{listQuery.data && !listQuery.isPlaceholderData && !listQuery.isError && (
+				<InstallationBudget
+					installation={listQuery.data.installation}
+					organizations={listQuery.data.organizations}
+					fx={fx}
+					current={isCurrentMonth}
+					editing={editingInstallation}
+					pending={setInstallation.isPending || clearInstallation.isPending}
+					serverError={
+						setInstallation.error
+							? problemDetailOf(setInstallation.error, "We could not save the budget")
+							: undefined
+					}
+					onClear={() => clearInstallation.mutate({})}
+					onEdit={(open) => {
+						setEditingInstallation(open);
+						if (!open) setInstallation.reset();
+					}}
+					onSubmit={(monthlyBudgetUsd) =>
+						setInstallation.mutate({
+							body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
+						})
+					}
+				/>
+			)}
 			<AdminInstanceLlmUsageTable
 				usage={panelState(listQuery, (data) => ({
 					status: "ready" as const,

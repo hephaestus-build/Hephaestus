@@ -25,6 +25,7 @@ public record ConfigAuditEntryViewDTO(
         ConfigAuditAction action,
         ConfigAuditActorKind actorKind,
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean elevatedViaInstanceAdmin,
+        @Nullable Long emergencyAccessId,
         @Nullable Long actorAccountId,
         @Nullable Long actingAccountId,
         @Nullable ConfigAuditActorRefDTO actor,

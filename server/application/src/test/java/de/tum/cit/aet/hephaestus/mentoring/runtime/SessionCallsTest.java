@@ -174,7 +174,12 @@ class SessionCallsTest {
     void shouldCountTheEndOfATurnAlsoForASessionThatMayNotGoOn(String end, String kind) {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
 
-        work.invoke(WORK, "ended", json.createObjectNode().put("turn", UUID.randomUUID().toString()).put("end", end));
+        work.invoke(
+                WORK,
+                "ended",
+                json.createObjectNode()
+                        .put("turn", UUID.randomUUID().toString())
+                        .put("end", end));
 
         assertThat(meters.get("mentoring.events").tag("kind", kind).counter().count())
                 .isEqualTo(1);
@@ -186,7 +191,12 @@ class SessionCallsTest {
 
     @Test
     void shouldTellThePlanWhyNothingWasDecidedOnlyWhenTheSessionDoesNotTryAgain() {
-        work.invoke(WORK, "ended", json.createObjectNode().put("turn", UUID.randomUUID().toString()).put("end", "failed"));
+        work.invoke(
+                WORK,
+                "ended",
+                json.createObjectNode()
+                        .put("turn", UUID.randomUUID().toString())
+                        .put("end", "failed"));
         verify(together, never()).unfinished(anyLong(), any(), any(), any());
 
         work.invoke(WORK, "ended", json.readTree("""

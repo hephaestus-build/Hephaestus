@@ -37,9 +37,11 @@ import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authent
 import { Route as AuthenticatedAdminFailedEventsRouteImport } from './routes/_authenticated/admin.failed-events'
 import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
 import { Route as AuthenticatedAdminGithubInstallationsRouteImport } from './routes/_authenticated/admin.github-installations'
+import { Route as AuthenticatedAdminIntegrationAppsRouteImport } from './routes/_authenticated/admin.integration-apps'
 import { Route as AuthenticatedAdminLoginProvidersRouteImport } from './routes/_authenticated/admin.login-providers'
 import { Route as AuthenticatedAdminModelsRouteImport } from './routes/_authenticated/admin.models'
 import { Route as AuthenticatedAdminPersonDataRouteImport } from './routes/_authenticated/admin.person-data'
+import { Route as AuthenticatedAdminPersonalAiRouteImport } from './routes/_authenticated/admin.personal-ai'
 import { Route as AuthenticatedAdminProviderResourceCleanupRouteImport } from './routes/_authenticated/admin.provider-resource-cleanup'
 import { Route as AuthenticatedAdminResearchRouteImport } from './routes/_authenticated/admin.research'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
@@ -248,6 +250,12 @@ const AuthenticatedAdminGithubInstallationsRoute =
     path: '/github-installations',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedAdminIntegrationAppsRoute =
+  AuthenticatedAdminIntegrationAppsRouteImport.update({
+    id: '/integration-apps',
+    path: '/integration-apps',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
 const AuthenticatedAdminLoginProvidersRoute =
   AuthenticatedAdminLoginProvidersRouteImport.update({
     id: '/login-providers',
@@ -264,6 +272,12 @@ const AuthenticatedAdminPersonDataRoute =
   AuthenticatedAdminPersonDataRouteImport.update({
     id: '/person-data',
     path: '/person-data',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminPersonalAiRoute =
+  AuthenticatedAdminPersonalAiRouteImport.update({
+    id: '/personal-ai',
+    path: '/personal-ai',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminProviderResourceCleanupRoute =
@@ -658,9 +672,11 @@ export interface FileRoutesByFullPath {
   '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
+  '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
   '/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
+  '/admin/personal-ai': typeof AuthenticatedAdminPersonalAiRoute
   '/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/admin/research': typeof AuthenticatedAdminResearchRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -747,9 +763,11 @@ export interface FileRoutesByTo {
   '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
+  '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
   '/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
+  '/admin/personal-ai': typeof AuthenticatedAdminPersonalAiRoute
   '/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/admin/research': typeof AuthenticatedAdminResearchRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -838,9 +856,11 @@ export interface FileRoutesById {
   '/_authenticated/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/_authenticated/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
+  '/_authenticated/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
   '/_authenticated/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/_authenticated/admin/models': typeof AuthenticatedAdminModelsRoute
   '/_authenticated/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
+  '/_authenticated/admin/personal-ai': typeof AuthenticatedAdminPersonalAiRoute
   '/_authenticated/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/_authenticated/admin/research': typeof AuthenticatedAdminResearchRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -933,9 +953,11 @@ export interface FileRouteTypes {
     | '/admin/failed-events'
     | '/admin/feedback'
     | '/admin/github-installations'
+    | '/admin/integration-apps'
     | '/admin/login-providers'
     | '/admin/models'
     | '/admin/person-data'
+    | '/admin/personal-ai'
     | '/admin/provider-resource-cleanup'
     | '/admin/research'
     | '/admin/settings'
@@ -1022,9 +1044,11 @@ export interface FileRouteTypes {
     | '/admin/failed-events'
     | '/admin/feedback'
     | '/admin/github-installations'
+    | '/admin/integration-apps'
     | '/admin/login-providers'
     | '/admin/models'
     | '/admin/person-data'
+    | '/admin/personal-ai'
     | '/admin/provider-resource-cleanup'
     | '/admin/research'
     | '/admin/settings'
@@ -1112,9 +1136,11 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/failed-events'
     | '/_authenticated/admin/feedback'
     | '/_authenticated/admin/github-installations'
+    | '/_authenticated/admin/integration-apps'
     | '/_authenticated/admin/login-providers'
     | '/_authenticated/admin/models'
     | '/_authenticated/admin/person-data'
+    | '/_authenticated/admin/personal-ai'
     | '/_authenticated/admin/provider-resource-cleanup'
     | '/_authenticated/admin/research'
     | '/_authenticated/admin/settings'
@@ -1396,6 +1422,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminGithubInstallationsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/admin/integration-apps': {
+      id: '/_authenticated/admin/integration-apps'
+      path: '/integration-apps'
+      fullPath: '/admin/integration-apps'
+      preLoaderRoute: typeof AuthenticatedAdminIntegrationAppsRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
     '/_authenticated/admin/login-providers': {
       id: '/_authenticated/admin/login-providers'
       path: '/login-providers'
@@ -1415,6 +1448,13 @@ declare module '@tanstack/react-router' {
       path: '/person-data'
       fullPath: '/admin/person-data'
       preLoaderRoute: typeof AuthenticatedAdminPersonDataRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/personal-ai': {
+      id: '/_authenticated/admin/personal-ai'
+      path: '/personal-ai'
+      fullPath: '/admin/personal-ai'
+      preLoaderRoute: typeof AuthenticatedAdminPersonalAiRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/provider-resource-cleanup': {
@@ -1867,9 +1907,11 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminFailedEventsRoute: typeof AuthenticatedAdminFailedEventsRoute
   AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
   AuthenticatedAdminGithubInstallationsRoute: typeof AuthenticatedAdminGithubInstallationsRoute
+  AuthenticatedAdminIntegrationAppsRoute: typeof AuthenticatedAdminIntegrationAppsRoute
   AuthenticatedAdminLoginProvidersRoute: typeof AuthenticatedAdminLoginProvidersRoute
   AuthenticatedAdminModelsRoute: typeof AuthenticatedAdminModelsRoute
   AuthenticatedAdminPersonDataRoute: typeof AuthenticatedAdminPersonDataRoute
+  AuthenticatedAdminPersonalAiRoute: typeof AuthenticatedAdminPersonalAiRoute
   AuthenticatedAdminProviderResourceCleanupRoute: typeof AuthenticatedAdminProviderResourceCleanupRoute
   AuthenticatedAdminResearchRoute: typeof AuthenticatedAdminResearchRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
@@ -1886,9 +1928,12 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,
   AuthenticatedAdminGithubInstallationsRoute:
     AuthenticatedAdminGithubInstallationsRoute,
+  AuthenticatedAdminIntegrationAppsRoute:
+    AuthenticatedAdminIntegrationAppsRoute,
   AuthenticatedAdminLoginProvidersRoute: AuthenticatedAdminLoginProvidersRoute,
   AuthenticatedAdminModelsRoute: AuthenticatedAdminModelsRoute,
   AuthenticatedAdminPersonDataRoute: AuthenticatedAdminPersonDataRoute,
+  AuthenticatedAdminPersonalAiRoute: AuthenticatedAdminPersonalAiRoute,
   AuthenticatedAdminProviderResourceCleanupRoute:
     AuthenticatedAdminProviderResourceCleanupRoute,
   AuthenticatedAdminResearchRoute: AuthenticatedAdminResearchRoute,

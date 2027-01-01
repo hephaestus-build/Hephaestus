@@ -1185,7 +1185,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-25T11:25:00Z",
 		person: barbara,
-		event: "docs.document.published",
+		event: "outline.document.published",
 		checks: [
 			{
 				id: "11111111-5555-5555-5555-555555555555",

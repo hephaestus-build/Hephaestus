@@ -47,7 +47,7 @@ class ConfigAuditRecorderTest {
     private final ConfigAuditRecorder recorder = new ConfigAuditRecorder(
             repository,
             Clock.fixed(Instant.parse("2026-07-16T10:15:30Z"), ZoneOffset.UTC),
-            _ -> false,
+            _ -> null,
             Optional.empty(),
             Optional.empty());
 

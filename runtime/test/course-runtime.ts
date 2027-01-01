@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { json } from "node:stream/consumers";
@@ -49,11 +49,16 @@ export async function startCourseRuntime(
 		process.off("SIGTERM", stop);
 	});
 	const model = "answer" in example ? example : new CourseModel(example);
+	const stages = path.join(env.HEPHAESTUS_E2E_RUNTIME_STATE, "model.jsonl");
 	const provider = workers.use(
 		createServer((req, res) => {
 			async function respond() {
 				try {
 					assert.equal(req.url, "/v1/chat/completions");
+					appendFileSync(
+						stages,
+						`${JSON.stringify({ at: new Date().toISOString(), stage: model.stage })}\n`,
+					);
 					const answer = model.answer(await json(req));
 					res.writeHead(200, { "content-type": answer.type }).end(answer.body);
 				} catch {

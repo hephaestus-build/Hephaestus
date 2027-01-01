@@ -121,6 +121,69 @@ beforeEach(() => {
 	);
 });
 
+it("waits for Show earlier, retries the same cursor and appends the remaining history", async () => {
+	const cursors: (string | null)[] = [];
+	const occurredAt = new Date("2026-10-19T12:55:00Z");
+	const responses = [
+		HttpResponse.json({
+			content: [{ kind: "COMMENTED", occurredAt, text: "Can you check this?" }],
+			nextCursor: "2",
+		}),
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+		HttpResponse.json({ content: [{ kind: "COMMENTED", occurredAt, text: "The first report." }] }),
+	];
+	server.use(
+		http.get(path, () => HttpResponse.json({ ...detail, earlier: true, relations: [] })),
+		http.get(`${path}/history`, ({ request: read }) => {
+			cursors.push(new URL(read.url).searchParams.get("cursor"));
+			return responses.shift();
+		}),
+	);
+	const user = userEvent.setup();
+	renderRouteAt(page);
+	const more = await screen.findByRole("button", { name: "Show earlier" }, ROUTE_RENDER_WAIT);
+	expect(cursors).toStrictEqual([]);
+	await user.click(more);
+	await screen.findByText("Can you check this?");
+	await user.click(screen.getByRole("button", { name: "Show earlier" }));
+	await waitFor(() => expect(cursors).toStrictEqual(["1", "2"]));
+	const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Can you check this?")).not.toBeNull();
+	await user.click(retry);
+	await screen.findByText("The first report.");
+	expect(cursors).toStrictEqual(["1", "2", "2"]);
+	expect(screen.queryByRole("button", { name: "Show earlier" })).toBeNull();
+	expect(screen.getAllByText("Can you check this?")).toHaveLength(1);
+});
+
+it("clears earlier pages when the next history read is refused", async () => {
+	const responses = [
+		HttpResponse.json({
+			content: [
+				{
+					kind: "COMMENTED",
+					occurredAt: new Date("2026-10-19T12:55:00Z"),
+					text: "A comment in the earlier page.",
+				},
+			],
+			nextCursor: "2",
+		}),
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	];
+	server.use(
+		http.get(path, () => HttpResponse.json({ ...detail, earlier: true, relations: [] })),
+		http.get(`${path}/history`, () => responses.shift()),
+	);
+	const user = userEvent.setup();
+	renderRouteAt(page);
+	await user.click(await screen.findByRole("button", { name: "Show earlier" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("A comment in the earlier page.");
+	await user.click(screen.getByRole("button", { name: "Show earlier" }));
+	await waitFor(() => expect(screen.queryByText("A comment in the earlier page.")).toBeNull());
+	expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Show earlier" })).toBeNull();
+});
+
 it("reads each item once when the reader opens a linked item, and opens its review", async () => {
 	const reads: string[] = [];
 	server.use(readItems(reads));
@@ -339,7 +402,7 @@ it("opens the exact heading of a document and returns to the full text", async (
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({
 		provider: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		id: "guide",
 		title: "Travel guide",
 	});

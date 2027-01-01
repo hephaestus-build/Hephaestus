@@ -229,9 +229,9 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
         LEFT JOIN "user" a ON a.id = e.actor_id AND a.provider_id = w.provider_id
           AND NOT public.person_identity_erased(a.provider_id, CAST(a.native_id AS text), '')
         WHERE e.at IS NOT NULL AND (a.id IS NOT NULL OR e.target IN ('issue', 'pull_request'))
-        ORDER BY e.at DESC, e.target DESC, e.id DESC, e.kind DESC LIMIT :maximum
+        ORDER BY e.at DESC, e.target DESC, e.id DESC, e.kind DESC LIMIT :maximum OFFSET :offset
         """)
-    List<EventRow> history(String type, Collection<Long> sourceIds, int maximum);
+    List<EventRow> history(String type, Collection<Long> sourceIds, int offset, int maximum);
 
     record ReplyRow(
             @Nullable String threadId,

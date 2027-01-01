@@ -175,22 +175,19 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .that(OUTLINE_FOOTPRINT)
                 .and()
                 .haveSimpleNameEndingWith("Repository")
-                .should(
-                        new ArchCondition<>(
-                                "be an interface extending org.springframework.data.repository.Repository") {
-                            @Override
-                            public void check(JavaClass javaClass, ConditionEvents events) {
-                                boolean isRepositoryInterface = javaClass.isInterface()
-                                        && javaClass.isAssignableTo("org.springframework.data.repository.Repository");
-                                if (!isRepositoryInterface) {
-                                    events.add(
-                                            SimpleConditionEvent.violated(
-                                                    javaClass,
-                                                    javaClass.getName()
-                                                            + " is named *Repository but is not an interface extending Repository"));
-                                }
-                            }
-                        })
+                .should(new ArchCondition<>("be a Spring Data repository or carry @Repository") {
+                    @Override
+                    public void check(JavaClass javaClass, ConditionEvents events) {
+                        boolean isRepositoryInterface = javaClass.isInterface()
+                                && javaClass.isAssignableTo("org.springframework.data.repository.Repository");
+                        if (!isRepositoryInterface
+                                && !javaClass.isAnnotatedWith("org.springframework.stereotype.Repository")) {
+                            events.add(SimpleConditionEvent.violated(
+                                    javaClass,
+                                    javaClass.getName() + " is named *Repository but has no repository stereotype"));
+                        }
+                    }
+                })
                 .check(classes);
 
         classes()

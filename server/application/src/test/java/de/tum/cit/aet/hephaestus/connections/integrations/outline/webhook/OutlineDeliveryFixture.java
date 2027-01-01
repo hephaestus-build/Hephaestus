@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -16,7 +12,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.mockito.Mockito;
 import tools.jackson.databind.json.JsonMapper;
 
 public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceId, Outline access) {
@@ -54,10 +49,6 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
         var event = new ProviderEvent(subject, subscription(route, List.of()), payload, Instant.now());
         var connection = prove(event);
         if (connection == null) return new EventHandler.Answer.Skipped();
-        var steps = mock(EventSteps.class);
-        when(steps.eventId()).thenReturn(1L);
-        Mockito.lenient().when(steps.claim(anyString())).thenReturn(true);
-        Mockito.lenient().when(steps.claimEvent()).thenReturn(true);
         return handler.handle(
                 new Event(
                         handler.tool(),
@@ -67,6 +58,6 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
                         event.contentAsText(),
                         connection,
                         OutlineDeliveryProof.resolve(connection).source().connectionId()),
-                steps);
+                EventSteps.untracked());
     }
 }

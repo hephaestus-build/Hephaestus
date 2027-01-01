@@ -191,3 +191,34 @@ export const LatestUnavailable = meta.story({
 		await expect(args.onChange).toHaveBeenCalledWith(false);
 	},
 });
+
+export const OutlinePermission = meta.story({
+	args: {
+		source: "Outline",
+		permission: { status: "ready", reviewsEnabled: false, enabled: false },
+	},
+	play: async ({ canvas, args }) => {
+		await expect(
+			canvas.getByRole("group", { name: "May Hephaestus comment in these collections?" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/resolve and reopen threads it started/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Yes, allow comments" }));
+		await expect(args.onChange).toHaveBeenCalledWith(true);
+	},
+});
+export const OutlineReviews = meta.story({
+	args: {
+		source: "Outline",
+		permission: { status: "ready", reviewsEnabled: true, enabled: true },
+		latest: {
+			status: "ready",
+			change: { title: "Queue limits", seenAt: change.seenAt, status: "COMPLETE" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Last document seen/u)).toBeVisible();
+		await expect(canvas.getByRole("switch")).toHaveAccessibleDescription(
+			/resolve and reopen threads it started/u,
+		);
+	},
+});

@@ -347,10 +347,10 @@ export const DocumentLink = meta.story({
 				...review,
 				item: {
 					...review.item,
-					kind: "docs.document",
+					kind: "outline.document",
 					reference: exampleReference({
 						id: "architecture",
-						kind: "docs.document",
+						kind: "outline.document",
 						provider: "OUTLINE",
 						title: "Architecture notes",
 						url: "https://example.com/documents/architecture",

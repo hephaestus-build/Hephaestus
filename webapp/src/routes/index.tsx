@@ -16,7 +16,7 @@ export const Route = createFileRoute("/")({
 	staticData: { surface: "bleed" },
 	beforeLoad: async ({ context, location, search: { settings, sendFeedback } }) => {
 		const user = await resolveCurrentUser(context.queryClient);
-		if (!user) {
+		if (!user || user.organizationSuspended) {
 			return;
 		}
 		if (await consentIsPending(context.queryClient)) {

@@ -15,13 +15,16 @@ import org.springframework.transaction.annotation.Transactional;
 public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
     String IMPORTED = """
         FROM outline.document d JOIN item i ON i.workspace_id=d.workspace_id
-          AND i.id=d.item_id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
+          AND i.id=d.item_id AND i.source_tool='OUTLINE' AND i.kind='outline.document'
           AND i.removed_at IS NULL
         """;
 
-    String SELECTED = """
+    String SELECTED =
+            """
         WHERE d.workspace_id=:workspaceId AND (:item=0 OR i.id=:item)
-        """ + OutlineDocumentRepository.SELECTED;
+        """ + OutlineDocumentRepository.CURRENT_DOCUMENT + """
+        AND (i.id=:#{#reader.sharedItem()} OR EXISTS (SELECT 1
+        """ + OutlineDocumentRepository.DOCUMENT_USER + ")) ";
 
     String WRITERS = """
         SELECT d.connection_id, d.created_by_subject AS subject
@@ -221,6 +224,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             String id,
             @Nullable String parent,
             String author,
+            @Nullable String authorName,
             Instant created,
             Instant updated,
             String body,
@@ -229,8 +233,10 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Nullable String resolver) {}
 
     @NativeQuery("""
-        SELECT e.comment_id,e.parent_comment_id,e.author_subject,e.created_at,
-               e.updated_at,e.body,e.anchor_text,
+        SELECT e.comment_id,e.parent_comment_id,e.author_subject,
+               CASE WHEN e.author_subject=d.created_by_subject THEN d.created_by_name
+                    WHEN e.author_subject=d.updated_by_subject THEN d.updated_by_name END AS author_name,
+               e.created_at,e.updated_at,e.body,e.anchor_text,
                e.resolved_at,e.resolver_subject
         """ + IMPORTED + """
         JOIN outline.comment e ON e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id
@@ -276,7 +282,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           ORDER BY parent DESC,d.id LIMIT 100
         ) link
         WHERE root.workspace_id=:workspaceId AND root.id IN (:roots) AND root.removed_at IS NULL
-          AND root.source_tool='OUTLINE' AND root.kind='docs.document'
+          AND root.source_tool='OUTLINE' AND root.kind='outline.document'
           AND r.outline_revision IS NOT NULL AND r.deleted_at IS NULL
         ORDER BY root.id,link.parent DESC,link.document_id
         """)

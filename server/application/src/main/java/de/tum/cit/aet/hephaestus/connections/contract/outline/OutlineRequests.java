@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.contract.outline;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -22,7 +24,11 @@ public final class OutlineRequests {
     public static final Read<UUID, List<DocumentUser>> USERS = new Read<>("documents.users");
     public static final Read<UUID, Optional<Comment>> COMMENT = new Read<>("comments.info");
     public static final Read<UUID, List<OutlineContent.Comment>> COMMENTS = new Read<>("comments.list");
-    public static final Set<Read<?, ?>> READS = Set.of(AUTH, DOCUMENT, USERS, COMMENT, COMMENTS);
+
+    public record Attachment(UUID id, ConnectionVersion version) {}
+
+    public static final Read<Attachment, ImageRead> IMAGE = new Read<>("attachments.redirect");
+    public static final Set<Read<?, ?>> READS = Set.of(AUTH, DOCUMENT, USERS, COMMENT, COMMENTS, IMAGE);
 
     public static final Change<Create, Boolean> CREATE = new Change<>("comments.create");
     public static final Change<Update, Boolean> UPDATE = new Change<>("comments.update");

@@ -26,6 +26,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 class FigmaControllerAdvice {
     private final Clock clock;
 
+    @ExceptionHandler(SecurityException.class)
+    ProblemDetail accessChanged() {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "Figma access changed. Check the connection and try again.");
+    }
+
     @ExceptionHandler(FigmaApi.Failure.class)
     ProblemDetail unavailable(FigmaApi.Failure failure) {
         return switch (failure.reason()) {

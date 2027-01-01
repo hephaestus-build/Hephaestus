@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
@@ -35,7 +35,7 @@ class QuestionActions implements IntegrationActions.Authority {
         var owner = source.owner();
         return deliveries.answering(
                 owner.workspace(),
-                Long.parseLong(source.item()),
+                Long.parseLong(source.requireItem()),
                 owner.connection(),
                 UUID.fromString(source.decision()),
                 source.cause().id());
@@ -45,7 +45,7 @@ class QuestionActions implements IntegrationActions.Authority {
     public boolean hold(Source source) {
         if (source.undo()) return true;
         var owner = source.owner();
-        long item = Long.parseLong(source.item());
+        long item = Long.parseLong(source.requireItem());
         return items.holdForAction(owner, item) && answering(source);
     }
 }

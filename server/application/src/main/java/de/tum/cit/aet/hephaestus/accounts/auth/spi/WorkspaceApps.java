@@ -7,6 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 /** Credentials for server-side exchanges after the caller has authorized the workspace operation. */
 public interface WorkspaceApps {
+    /** Recheck a pinned registration without opening its secrets. Withdrawal never changes the pin. */
+    boolean available(long workspaceId, UUID appId);
+
     /** Start authorization with the closest unambiguous registration. */
     Optional<Registration> select(long workspaceId, IntegrationKind kind);
 

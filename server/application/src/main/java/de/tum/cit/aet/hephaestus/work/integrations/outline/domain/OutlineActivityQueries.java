@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService.Activity;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityRepository.Activity;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import java.util.List;
 import java.util.Optional;

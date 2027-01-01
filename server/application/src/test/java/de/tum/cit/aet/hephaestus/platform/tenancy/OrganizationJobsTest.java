@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -18,6 +20,26 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 class OrganizationJobsTest {
     private static final OrganizationContext FIRST = new OrganizationContext(11, "first.example", true);
     private static final OrganizationContext SECOND = new OrganizationContext(22, "second.example", false);
+
+    @Test
+    void shouldDeliverAnInstallationChangeWithoutThePublisherAndReportFailureAfterTheLastVisit() {
+        var calls = new ArrayList<Long>();
+        var jobs = spy(new OrganizationJobs(mock()));
+        doReturn(List.of(FIRST, SECOND)).when(jobs).active();
+        FIRST.bind()
+                .run(() -> OrganizationJobs.workspace(21L).run(() -> {
+                    assertThatThrownBy(() -> jobs.onInstallationChange(() -> {
+                                assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+                                var organization = OrganizationJobs.requireCurrent();
+                                calls.add(organization.id());
+                                if (organization.first()) throw new IllegalStateException("first failed");
+                            }))
+                            .hasRootCauseMessage("first failed");
+                    assertThat(calls).containsExactly(11L, 22L);
+                    assertThat(OrganizationJobs.requireCurrent()).isEqualTo(FIRST);
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(21L);
+                }));
+    }
 
     @Test
     void shouldRunEveryOrganizationEvenAfterFailureAndNeverLeaveItOnTheThread() {
@@ -57,6 +79,31 @@ class OrganizationJobsTest {
             });
             assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
         });
+    }
+
+    @Test
+    void shouldCarryTheWorkspaceAcrossAllTaskTypesAndRefuseAnotherScope() throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            FIRST.bind()
+                    .call(() -> OrganizationJobs.workspace(21L).call(() -> {
+                        Runnable task = OrganizationJobs.capture(() ->
+                                assertThat(OrganizationJobs.currentWorkspace()).contains(21L));
+                        var call = OrganizationJobs.captureCall(OrganizationJobs::currentWorkspace);
+                        var credentials = OrganizationJobs.captureSupplier(OrganizationJobs::currentWorkspace);
+                        pool.submit(task).get();
+                        assertThat(pool.submit(call).get()).contains(21L);
+                        assertThat(pool.submit(credentials::get).get()).contains(21L);
+                        assertThat(pool.submit(OrganizationJobs::currentWorkspace)
+                                        .get())
+                                .isEmpty();
+                        return null;
+                    }));
+        }
+        var task = FIRST.bind()
+                .call(() -> OrganizationJobs.workspace(21L)
+                        .call(() -> OrganizationJobs.captureSupplier(OrganizationJobs::currentWorkspace)));
+        assertThatThrownBy(() -> OrganizationJobs.workspace(22L).call(task::get))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private static Worker worker(List<Long> calls) {

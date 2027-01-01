@@ -17,6 +17,14 @@ const meta = preview.meta({
 	args: { entry: { displayName: "Slack", kind: "SLACK" } },
 });
 
+export const AppUnavailable = meta.story({
+	args: { entry: { displayName: "Slack", kind: "SLACK", noActionReason: "APP_UNAVAILABLE" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The Slack app is unavailable")).toBeVisible();
+		await expect(canvas.getByText(/allow the same app/)).toBeVisible();
+	},
+});
+
 const GITLAB = { entry: { displayName: "GitLab", kind: "GITLAB" } };
 
 /** No webhook of the connection is confirmed, so it is live but changes wait for a sync. */

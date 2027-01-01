@@ -17,6 +17,7 @@ export type Session = "loading" | "signed-in" | "signed-out" | "unavailable" | "
 
 export interface AuthContextType {
 	isAuthenticated: boolean;
+	organizationSuspended?: boolean;
 	isLoading: boolean;
 	isError: boolean;
 	/** Unchecked means the public page skips the identity read. Unavailable means the server could not answer. */
@@ -130,6 +131,7 @@ export function AuthProvider({ children, identifySession = true }: AuthProviderP
 
 	const value: AuthContextType = {
 		isAuthenticated: user !== null,
+		organizationSuspended: user?.organizationSuspended,
 		isLoading,
 		isError,
 		session,

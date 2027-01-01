@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.Slack
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -194,8 +195,10 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
     /** The item kinds that can receive feedback on the work. */
-    private static final Set<String> ON_WORK_SURFACES =
-            Set.of(WORK_ITEMS + "PullRequestItemDescriptor", WORK_ITEMS + "PullRequestReviewItemDescriptor");
+    private static final Set<String> ON_WORK_SURFACES = Set.of(
+            GitLabMergeRequestDescriptor.class.getName(),
+            WORK_ITEMS + "PullRequestItemDescriptor",
+            WORK_ITEMS + "PullRequestReviewItemDescriptor");
 
     private static final Set<String> ON_WORK_COPIES =
             Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());

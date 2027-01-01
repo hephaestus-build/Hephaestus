@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -158,8 +159,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var state = revision.merged() ? "merged" : revision.draft() ? "draft" : revision.state();
         var version = revision.version(pull);
         if (version.isEmpty()) return Optional.empty();
-        return Optional.of(
-                new Integration.State(version.orElseThrow(), "github:" + subject.nodeId(), conversation.hex(), state));
+        return Optional.of(new Integration.State(
+                new ProviderVersion(version.orElseThrow()), "github:" + subject.nodeId(), conversation.hex(), state));
     }
 
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {

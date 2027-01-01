@@ -92,12 +92,16 @@ public class ItemSends {
      */
     @Transactional
     public Answer<Intent> send(long workspaceId, long itemId, Send request) {
-        return send(workspaceId, itemId, request, Map.of());
+        return claimSend(workspaceId, itemId, request, Map.of());
     }
 
     /** Pin each shared Finding when its entry is claimed, before any provider write. */
     @Transactional
     public Answer<Intent> send(long workspaceId, long itemId, Send request, Map<EntryKey, UUID> findings) {
+        return claimSend(workspaceId, itemId, request, findings);
+    }
+
+    private Answer<Intent> claimSend(long workspaceId, long itemId, Send request, Map<EntryKey, UUID> findings) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent known = intentRows.find(workspaceId, itemId, request.key()).orElse(null);
         if (known != null) {

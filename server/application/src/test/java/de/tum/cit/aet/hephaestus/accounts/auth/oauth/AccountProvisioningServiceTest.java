@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -117,6 +118,26 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 AuthPropertiesFixture.defaults(),
                 mock(FirstAdministrator.class));
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
+    }
+
+    @Test
+    void suspensionAllowsOnlyAnExistingSignInAndRefusesAPendingLink() {
+        var existing = accountWithId(42L);
+        when(identityRepository.findActiveByProviderSubject(PROVIDER_ID, "sub-1", null))
+                .thenReturn(Optional.of(linkOn(existing)));
+        new OrganizationContext(2, "second.example", false, true).bind().run(() -> {
+            var intent = AuthIntentCookie.Intent.login(null, null);
+            assertThat(service.resolveOrProvision("github", "sub-1", principal(), intent)
+                            .account())
+                    .isSameAs(existing);
+            assertThatThrownBy(() -> service.resolveOrProvision("github", "new", principal(), intent))
+                    .isInstanceOf(OAuth2AuthenticationException.class);
+            assertThatThrownBy(() -> service.resolveOrProvision(
+                            "github", "new", principal(), AuthIntentCookie.Intent.link(42L, null)))
+                    .isInstanceOf(OAuth2AuthenticationException.class);
+        });
+        verifyNoInteractions(accountJitCreator, people);
+        verify(identityRepository, never()).save(any());
     }
 
     @Test

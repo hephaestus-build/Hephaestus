@@ -21,10 +21,11 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.HashMap;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.time.Instant;
@@ -121,8 +122,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         receipt(workspace, otherWork, "note:109", false);
         receipt(elsewhere, work, "note:209", false);
 
-        var recorded = reads.measure(
-                () -> lookup.findForPullRequest(workspace.getId(), work.id()));
+        var recorded = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
         // The item, the receipts, and the comments and line comments of each source-control tool.
         assertThat(recorded.cost().statements()).isEqualTo(6);
         assertThat(recorded.value())
@@ -196,8 +196,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             general(work, 104, marker + "\nPlease try again.");
             inline(work, 203, "A reply below the answer");
             general(work, 105, marker(provider, 301));
-            var found = reads.measure(
-                    () -> lookup.findForPullRequest(workspace.getId(), work.id()));
+            var found = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
             assertThat(found.value()).isEqualTo(new CommentIds(Set.of(102L), Set.of(202L), Set.of(), Set.of()));
             assertThat(found.cost().statements()).isEqualTo(6);
             assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
@@ -331,7 +330,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         var cause = new Cause(new Receiver(workspaceId, connection), Optional.empty(), "opened", Instant.now());
         var id = UUID.randomUUID();
         var key = id.toString();
-        var state = new Integration.State("v1", "team", "latest", "open");
+        var state = new Integration.State(new ProviderVersion("v1"), "team", "latest", "open");
         var source = new IntegrationActions.Source(owner, cause, "session", key, Long.toString(item),
                 Optional.empty(), state, "comment", key, undo, List.of(Set.of()));
         var part = Map.of("location", new Location(reference, "body"), "findings", Set.of());

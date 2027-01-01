@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -238,7 +239,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input) {
         var query = PartReceipt.query(operation, input);
         return use(access, reviewId, runId, pin, work -> {
-            var receipts = new StoredReceipts(access.workspaceId(), work, index, storage(), clock);
+            var receipts = new StoredReceipts(access, work, index, storage(), clock);
             try {
                 var answer = read(access, access.evidenceOwner(reviewId), work, query);
                 return receipts.keep(reviewId, query, answer);
@@ -253,13 +254,15 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var operation = EvidenceQuery.text(request, "op");
         var input = request.deepCopy();
         input.remove("op");
-        return tools.pinned(
-                access,
-                cause,
-                Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
-                work.snapshot().revision(),
-                operation,
-                input);
+        return access.audience().equals("BOARD")
+                ? SubmittedBoard.open(access, work, operation, input)
+                : tools.pinned(
+                        access,
+                        cause,
+                        Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
+                        new ItemVersion(work.snapshot().revision(), null),
+                        operation,
+                        input);
     }
 
     @Override
@@ -281,8 +284,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (!runId.toString().equals(closure.path("run").asString(""))
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();
         return use(access, reviewId, runId, closure.path("pin"), work -> {
-            var coverage =
-                    new EvidenceCoverage(work, new StoredReceipts(access.workspaceId(), work, index, storage(), clock));
+            var coverage = new EvidenceCoverage(work, new StoredReceipts(access, work, index, storage(), clock));
             return coverage.verifies(closure)
                     ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings()))
                     : Optional.empty();
@@ -368,7 +370,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     access,
                     access.evidenceOwner(review),
                     Long.parseLong(EvidenceQuery.text(pin, "work")),
-                    EvidenceQuery.text(pin, "revision"),
+                    new ItemVersion(EvidenceQuery.text(pin, "revision"), null),
                     viewer,
                     inputs);
     }

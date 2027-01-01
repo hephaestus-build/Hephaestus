@@ -60,7 +60,14 @@ export const validators = {
 	follow: compile(readSchemas.follow),
 };
 
-const gap = oneOf(["unavailable", "refused", "too_large", "unsupported", "incomplete"]);
+const gap = oneOf([
+	"unavailable",
+	"refused",
+	"too_large",
+	"unsupported",
+	"incomplete",
+	"unresolved",
+]);
 const refused = obj({
 	state: lit("gap"),
 	reason: gap,
@@ -68,6 +75,9 @@ const refused = obj({
 	valid: opt(arr(str())),
 });
 const item = {
+	title: opt(str()),
+	nativeKey: opt(str()),
+	link: opt(str()),
 	item: str(),
 	kind: str(),
 	common: str(),
@@ -78,6 +88,7 @@ const item = {
 	part: str(),
 	member: opt(str()),
 	place: opt(str()),
+	placeName: opt(str()),
 };
 const candidates = obj({
 	state: lit("candidates"),
@@ -114,6 +125,7 @@ const opened = obj({
 	content: arr(
 		obj({
 			place: str(),
+			placeName: opt(str()),
 			byline: opt(byline),
 			kind: oneOf(["text", "code", "table", "image", "file", "frame", "unreadable"]),
 			content: str(),

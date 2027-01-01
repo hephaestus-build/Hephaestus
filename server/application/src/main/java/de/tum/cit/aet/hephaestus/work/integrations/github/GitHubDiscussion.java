@@ -17,9 +17,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -129,7 +129,8 @@ public class GitHubDiscussion {
         try {
             return read(work, search.root()).search(search);
         } catch (RuntimeException failure) {
-            return new Candidates(List.of(), Optional.of(ProviderReadFailure.gap(failure)), Optional.empty(), Optional.empty());
+            return new Candidates(
+                    List.of(), Optional.of(ProviderReadFailure.gap(failure)), Optional.empty(), Optional.empty());
         }
     }
 }

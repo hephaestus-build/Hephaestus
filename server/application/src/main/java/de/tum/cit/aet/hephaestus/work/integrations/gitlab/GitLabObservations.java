@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.StoredVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import java.time.Instant;
@@ -21,9 +23,20 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
 
     record Merge(long item, Actor actor, StoredVersion version, GitLabMergeRequestEventDTO payload) implements Change {}
 
-    record Message(long item, Kind kind, String state, String version, String thread, String message,
-            Optional<String> parent, Actor actor, long author, Optional<Instant> at, Address address,
-            ItemParts.Address messageAddress) implements Change {}
+    record Message(
+            long item,
+            Kind kind,
+            String state,
+            ProviderVersion version,
+            String thread,
+            String message,
+            Optional<String> parent,
+            Actor actor,
+            long author,
+            Optional<Instant> at,
+            Address address,
+            ItemParts.Address messageAddress)
+            implements Change {}
 
     @Override
     public Set<Kind> reports() {
@@ -33,15 +46,27 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
     @Override
     public List<Observation> translate(Change verified) {
         if (verified instanceof Message note) {
-            return List.of(new Observation(note.kind(), Long.toString(note.item()), note.state(), Optional.of(note.version()),
-                    Optional.of(note.thread()), Optional.of(note.message()), note.parent(), note.actor(),
-                    Optional.of(Long.toString(note.author())), note.at(), note.address(), Optional.of(note.messageAddress())));
+            return List.of(new Observation(
+                    note.kind(),
+                    Long.toString(note.item()),
+                    note.state(),
+                    Optional.of(note.version()),
+                    Optional.of(note.thread()),
+                    Optional.of(new MessageId(note.message())),
+                    note.parent().map(MessageId::new),
+                    note.actor(),
+                    Optional.of(Long.toString(note.author())),
+                    note.at(),
+                    note.address(),
+                    Optional.of(note.messageAddress())));
         }
         var change = (Merge) verified;
         var payload = change.payload();
         var attributes = payload.objectAttributes();
         var version = change.version();
-        if (attributes == null || attributes.lastCommit() == null || version.head() == null
+        if (attributes == null
+                || attributes.lastCommit() == null
+                || version.head() == null
                 || !version.head().equals(attributes.lastCommit().id())
                 || !Objects.equals(attributes.id(), version.nativeId())) return List.of();
         var kind = switch (payload.actionType()) {
@@ -52,8 +77,17 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
         };
         if (kind == null) return List.of();
         var state = attributes.draft() ? "draft" : Objects.requireNonNullElse(attributes.state(), "opened");
-        return List.of(new Observation(kind, Long.toString(change.item()), state, Optional.of(version.head()),
-                Optional.empty(), Optional.empty(), Optional.empty(), change.actor(),
-                Optional.of(Long.toString(attributes.authorId())), Optional.ofNullable(version.updatedAt()), Address.SHARED));
+        return List.of(new Observation(
+                kind,
+                Long.toString(change.item()),
+                state,
+                Optional.of(new ProviderVersion(version.head())),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                change.actor(),
+                Optional.of(Long.toString(attributes.authorId())),
+                Optional.ofNullable(version.updatedAt()),
+                Address.SHARED));
     }
 }
