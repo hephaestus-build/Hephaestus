@@ -259,6 +259,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         var items = List.of(ROOT, theirs, alsoTheirs, ofOthers);
+        fixture.store(theirs);
+        fixture.store(alsoTheirs);
+        fixture.store(ofOthers);
 
         assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.PROCESSING))
                 .containsExactlyInAnyOrder(theirs, alsoTheirs);
@@ -277,6 +280,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
         var fixture = fixture();
         var theirs = pull(5);
+        fixture.store(theirs);
         var author = new PersonIdentity(7, "author", null);
         when(fixture.contributors().changeSubjects(1, "github.pull_request", Set.of(6L)))
                 .thenReturn(Map.of(6L, List.of(author)));
@@ -422,7 +426,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                         .when(index.parentId(item))
                         .thenReturn(Optional.of(item.kind().isChange() ? ROOT.itemId() : 10L));
             }
-            when(index.find(item.workspaceId(), item.itemId()))
+            lenient().when(index.find(item.workspaceId(), item.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         }
     }
