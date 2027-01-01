@@ -76,6 +76,9 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                     List.of("origin/item", "origin/thread"),
                     review);
             assertThat(records.begin(left, key, id, expiry, metadata)).isTrue();
+            assertThat(records.inWorkspace(left, () -> jdbc.queryForObject(
+                    "SELECT octet_length(object_key) FROM artifact WHERE workspace_id=? AND id=?",
+                    Integer.class, left, id))).isEqualTo(65);
             assertThat(records.begin(left, key, UUID.randomUUID(), expiry, metadata))
                     .isFalse();
             assertThat(records.begin(right, key, id, expiry, metadata)).isTrue();
