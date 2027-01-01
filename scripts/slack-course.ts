@@ -212,7 +212,7 @@ export function recordSlack(port: number) {
 		});
 		const personal = { channel: dm, user: FAKE_MEMBER, ts: timestamp(), text: direct };
 		messages.push(personal);
-		await deliver({ type: "message", channel_type: "im", ...personal });
+		await deliver({ type: "message", channel_type: "im", ...personal }, 2);
 		const answer = await eventually("personal answer in Slack", async () => {
 			const seen = await calls();
 			return seen
@@ -221,19 +221,55 @@ export function recordSlack(port: number) {
 		});
 		assert.match(answer.text ?? "", /smaller/iu);
 		assert.equal(answer.text?.includes(permalink), true);
+		async function present(words: string) {
+			const query = new URLSearchParams({ conversation: "main", query: words });
+			const page = asRecord(
+				await owner.json("GET", `${place}/conversations/search?${query}`),
+				"personal conversation",
+			);
+			return asArray(page.content, "matches").some(
+				(m) => asRecord(m, "match").conversation === "main",
+			);
+		}
 		for (const words of [direct, "smaller"]) {
-			await eventually("the same exchange in the app", async () => {
-				const query = new URLSearchParams({ conversation: "main", query: words });
-				const page = asRecord(
-					await owner.json("GET", `${place}/conversations/search?${query}`),
-					"personal conversation",
-				);
-				return asArray(page.content, "matches").find(
-					(m) => asRecord(m, "match").conversation === "main",
-				);
-			});
+			await eventually("the same exchange in the app", async () =>
+				(await present(words)) ? true : undefined,
+			);
+		}
+		assert.notEqual(answer.ts, null);
+		messages.splice(messages.indexOf(personal), 1);
+		await deliver(
+			{
+				type: "message",
+				channel_type: "im",
+				channel: dm,
+				subtype: "message_deleted",
+				deleted_ts: personal.ts,
+				previous_message: personal,
+				event_ts: timestamp(),
+			},
+			2,
+		);
+		await eventually("the answer to the deleted question was removed from Slack", async () => {
+			const removed = await calls();
+			return removed.find(
+				(c) =>
+					c.method === "chat.delete" && c.channel === dm && c.ts === answer.ts && c.error === null,
+			);
+		});
+		for (const words of [direct, "smaller"]) {
+			await eventually("the deleted exchange disappeared from the app", async () =>
+				(await present(words)) ? undefined : true,
+			);
 		}
 		const seen = await calls();
+		const personalWrites = seen
+			.slice(first)
+			.filter((c) => c.channel === dm && c.method.startsWith("chat."));
+		assert.deepEqual(
+			personalWrites.map((c) => c.method),
+			["chat.postMessage", "chat.delete"],
+		);
 		const writes = seen.slice(first).filter((c) => c.channel === FAKE_CHANNEL);
 		assert.equal(
 			writes.filter((c) => c.method === "chat.postMessage").length,
