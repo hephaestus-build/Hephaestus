@@ -546,7 +546,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         try {
             consumer.handle(event);
             assertThat(exists(event.id())).isFalse();
-            assertThat(store.hasStep(event.id(), "slack.channel.erase")).isFalse();
+            assertThat(fixtureSql.asCaller(store).hasStep(event.id(), "slack.channel.erase"))
+                    .isFalse();
             assertThat(registry.get(InboxMetricNames.EVENT_PROCESS_DURATION)
                             .tag("kind", "slack")
                             .tag("outcome", "completed")

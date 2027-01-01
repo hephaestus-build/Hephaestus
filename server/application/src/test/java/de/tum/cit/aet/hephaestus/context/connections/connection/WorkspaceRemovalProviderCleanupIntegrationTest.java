@@ -309,7 +309,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
                     .put(hook.getValue(), hookUrl());
         }
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+        var setup = fixtureSql.asCaller(new TransactionTemplate(transactionManager));
+        return Objects.requireNonNull(setup.execute(status -> {
             Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
             connection.setCredentials(new BearerToken("removal-token-" + workspace.getId(), null), converter);

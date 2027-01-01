@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeAdminCont
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -246,7 +247,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 () -> fixtureRows.update(
                         "UPDATE silent_mode SET reason = NULL WHERE organization_id = current_organization()"));
 
-        var on = CompletableFuture.runAsync(() -> silentMode.turnOn("Incident", adminId));
+        var on = CompletableFuture.runAsync(OrganizationJobs.capture(() -> silentMode.turnOn("Incident", adminId)));
         other.commitAfter(on);
         on.get();
 
