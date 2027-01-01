@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -49,11 +48,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -69,6 +71,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -153,13 +156,24 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Autowired
     private SourceOperations sources;
 
-    /** A saved case also keeps the whole work. The tests of the work tools prove that copy. */
+    /** A saved case also keeps the whole work. The tests of the work tools prove that copy, so here it only names
+     * the messages that it read. */
     @MockitoSpyBean
     private WorkTools tools;
 
     @BeforeEach
     void openEveryWork() {
-        doNothing().when(tools).saveCase(any(), any(), anyLong(), any());
+        doAnswer(call -> {
+                    PinnedSources.Access access = call.getArgument(0);
+                    jdbc.queryForList(
+                                    "SELECT id FROM slack.message WHERE workspace_id=?",
+                                    Long.class,
+                                    access.workspaceId())
+                            .forEach(id -> CapturedReferences.include(DiscussionEntries.Kind.MESSAGE, id));
+                    return null;
+                })
+                .when(tools)
+                .saveCase(any(), any(), anyLong(), any());
         doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
         when(sources.permits(any(), any(), any(), any())).thenReturn(true);
         when(sources.captureCase(any(), any(), any()))
@@ -378,16 +392,20 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
         var saved = save(tried);
         var act = PersonActFixture.self(tried.admin());
-        assertThat(cases.list(act, tried.workspace(), null, 10).content())
+        assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
+                        .content())
                 .extracting(SavedCaseDTO::caseRef)
                 .containsExactly(saved.caseRef());
         endAccess(kind, tried);
-        assertThat(cases.list(act, tried.workspace(), null, 10).content()).isEmpty();
+        assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
+                        .content())
+                .isEmpty();
         if (kind == Kind.THREAD) {
             purge();
             assertThat(storedCases(tried)).isOne();
             jdbc.update("UPDATE slack.channel SET consent_state='ACTIVE' WHERE workspace_id=?", tried.workspace());
-            assertThat(cases.list(act, tried.workspace(), null, 10).content())
+            assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
+                            .content())
                     .extracting(SavedCaseDTO::caseRef)
                     .containsExactly(saved.caseRef());
             jdbc.update("UPDATE slack.channel SET consent_state='REVOKED' WHERE workspace_id=?", tried.workspace());
@@ -404,14 +422,18 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var saved = save(tried);
         var act = PersonActFixture.self(tried.admin());
         var ids = List.of(saved.caseRef(), UUID.randomUUID());
-        assertThat(openCases.among(act, tried.workspace(), ids)).containsExactly(saved.caseRef());
+        assertThat(inWorkspace(tried, () -> openCases.among(act, tried.workspace(), ids)))
+                .containsExactly(saved.caseRef());
 
         doReturn(false)
                 .when(opens())
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
-        assertThat(openCases.among(act, tried.workspace(), ids)).isEmpty();
-        assertThat(cases.list(act, tried.workspace(), null, 10).content()).containsExactly(saved.withoutWork());
+        assertThat(inWorkspace(tried, () -> openCases.among(act, tried.workspace(), ids)))
+                .isEmpty();
+        assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
+                        .content())
+                .containsExactly(saved.withoutWork());
         for (var path : List.of("", "/cases"))
             client.post()
                     .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
@@ -509,7 +531,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         assertThat(available(trials, trial)).isFalse();
     }
 
-    /** A call of a trial comes in the workspace of the trial. */
+    /** A request comes in its workspace. */
+    private static <T> T inWorkspace(Tried tried, Supplier<T> call) {
+        return OrganizationJobs.workspace(tried.workspace()).call(call::get);
+    }
+
     private static boolean available(SavedTrialInputs trials, Review trial) {
         return OrganizationJobs.workspace(trial.getWorkspaceId()).call(() -> trials.available(trial));
     }
@@ -536,7 +562,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 "UPDATE slack.message SET text=NULL, deleted_at=now() WHERE workspace_id=? AND slack_ts=?",
                 tried.workspace(),
                 REPLY_TS);
-        assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
+        assertThat(inWorkspace(
+                                tried,
+                                () -> cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10))
                         .content())
                 .isEmpty();
         purge();
