@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -44,7 +45,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     static final DescribedPredicate<JavaClass> CONSUMER = MentoringModules.CODE
-            .or(resideInAnyPackage("..mentoring.conversations.."))
+            // Feedback and provenance moved under conversations. They produce the assessment that a conversation reads.
+            .or(resideInAnyPackage("..conversation..", "..mentoring.conversations..")
+                    .and(not(resideInAnyPackage(
+                            "..mentoring.conversations.feedback..", "..mentoring.conversations.provenance.."))))
             .or(assignableTo(ItemParts.class));
 
     private static final Pattern READ = Pattern.compile("\\b(?:from|join|table|update)\\b", Pattern.CASE_INSENSITIVE);

@@ -129,6 +129,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .dependOnClassesThat()
                     .resideInAnyPackage(
                             "..activity..",
+                            "..conversation..",
                             "..mentoring.conversations..",
                             "..notifications..",
                             "de.tum.cit.aet.hephaestus.accounts",
