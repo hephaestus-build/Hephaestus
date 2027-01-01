@@ -101,7 +101,7 @@ const scope = {
 	selectedPractice: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
 	itemKind: workKindFilter,
 	itemId: positiveIdParam,
-	// Only `true`: the record above was picked with a crosshair, not filtered by (`review-selection.ts`).
+	// Only `true`: the record above was tracked from the menu of a row, not filtered by (`review-selection.ts`).
 	selected: z.literal(true).optional().catch(undefined),
 	from: day,
 	to: day,

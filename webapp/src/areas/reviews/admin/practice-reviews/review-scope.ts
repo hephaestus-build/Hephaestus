@@ -20,7 +20,7 @@ export interface ReviewScope {
 	feedbackId?: string;
 	/** A tracked practice: every list narrows to it, whatever the practice filter holds. */
 	selectedPractice?: string;
-	/** The record above was picked with a row's crosshair, not filtered by (`review-selection.ts`). */
+	/** The record above was tracked from the menu of a row, not filtered by (`review-selection.ts`). */
 	selected?: true;
 	/**
 	 * The time order every list shares. It orders and does not narrow, so it is no scope facet: the

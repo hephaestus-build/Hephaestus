@@ -26,9 +26,9 @@ import { formatDayTime } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 
 export interface ReviewSelectionRead {
-	/** The record the scope narrows to, picked with a crosshair or filtered by. */
+	/** The record the scope narrows to, tracked from the menu of a row or filtered by. */
 	selection: ReviewSelection | undefined;
-	/** It was picked with a crosshair: the selection bar shows it, not a filter pill. */
+	/** It was tracked from the menu of a row: the selection bar shows it, not a filter pill. */
 	picked: boolean;
 	/** What the selection bar calls it. */
 	name: ReviewSelectionName;

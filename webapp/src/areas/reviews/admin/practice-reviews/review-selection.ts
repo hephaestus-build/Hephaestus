@@ -43,7 +43,7 @@ type RecordScope = Pick<
 	"reviewId" | "checkId" | "feedbackId" | "selectedPractice" | "itemId" | "selected"
 >;
 
-/** The selection the scope holds: its record, when a crosshair picked it (`selected`). */
+/** The selection the scope holds: its record, when Track in the menu of a row picked it (`selected`). */
 export function readSelection(scope: RecordScope): ReviewSelection | undefined {
 	return scope.selected === true ? readScopedRecord(scope) : undefined;
 }

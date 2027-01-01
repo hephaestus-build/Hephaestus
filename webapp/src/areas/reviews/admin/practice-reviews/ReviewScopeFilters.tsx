@@ -41,7 +41,7 @@ export interface ScopeFiltersProps {
 	practices: FacetSource<PracticeFacetOption>;
 	/**
 	 * The one review, item or check the scope is filtered to, by name — set by a "See
-	 * all" link or a link from before. A record picked with a crosshair is the selection bar's instead,
+	 * all" link or a link from before. A record tracked from the menu of a row is the selection bar's instead,
 	 * so it is left out here.
 	 */
 	record?: ScopeRecordFilter;
