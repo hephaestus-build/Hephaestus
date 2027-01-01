@@ -338,9 +338,21 @@ Use `PageBackLink` with a router link when the destination stays the same regard
 A sidebar entry that has two or more pages with a `tab` shows them as tabs under the name of the entry.
 `PageSectionContainer` gives the name and the tabs to `PageHeader` through `PageSectionContext`.
 Show the tabs on each of these pages, so that the reader can go in both directions.
-A page that sets its own `PageSectionContext` passes the tabs on, as `-PeopleScreen.tsx` does, or gives a control that does the same, as `-WorkHead.tsx` does.
+A page that sets its own `PageSectionContext` gives a control that does the same, as `-WorkHead.tsx` does.
 A page that another page opens has Back and no tabs (`my-reviews.tsx`).
 A reader who can open only one page of the entry sees no tabs.
+
+Tabs choose what the reader sees. The `ViewManageSwitch` chooses what the reader does.
+Use it where some readers only read a thing and other readers also manage it, such as People.
+**View** is the page that each reader gets, and the sidebar always opens it. **Manage** is a page with its own address.
+
+The switch is at the end of the title line on the two pages.
+It replaces a button to the Manage page, and Back on that page.
+Do not use the two-part form in a page header for a different choice.
+
+Add the pair of pages to `MANAGED` in `-PageSectionContainer.tsx`. The switch shows only when the entry of the reader has the two pages.
+Thus, a reader who cannot manage sees no switch, and an instance admin who is not a member gets the Manage page without one.
+The other page keeps the part of the address that the two pages share, such as the search text.
 
 For a long settings page, pass the available sections to `SettingsSections` in reading order.
 Keep each section ID stable so links still work after sign-in. Use `cards` when the sections have their own borders.

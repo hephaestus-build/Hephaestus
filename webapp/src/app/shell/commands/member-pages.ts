@@ -43,9 +43,8 @@ function sharedAdminPages(workspaceSlug: string) {
 		people: [
 			{
 				id: "members",
-				tab: "Members",
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
-				keywords: ["people", "roles"],
+				keywords: ["members", "roles", "invite"],
 			},
 		],
 	} satisfies Record<string, NavigationPage[]>;
@@ -131,7 +130,6 @@ export function memberEntries({
 		pages: [
 			{
 				id: "teams",
-				tab: "Directory",
 				link: people,
 				keywords: ["directory", ...teamNames.map(({ many }) => many), "members"],
 			},

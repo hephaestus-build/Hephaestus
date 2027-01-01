@@ -29,7 +29,7 @@ export const PAGE_LABELS = {
 	"practice-setup": "Practice setup",
 	"create-practice": "Create practice",
 	teams: people,
-	members: `${people}: Members`,
+	members: `${people}: Manage`,
 	"practice-reviews": "Overview",
 	"all-reviews": `${reviews}: All reviews`,
 	"review-checks": `${reviews}: Checks`,

@@ -51,6 +51,11 @@ async function tabsOf(entry: string) {
 	return within(tabs).getAllByRole("link");
 }
 
+async function switchLinks() {
+	const part = await screen.findByRole("navigation", { name: "View or manage" }, ROUTE_RENDER_WAIT);
+	return within(part).getAllByRole("link");
+}
+
 async function workScope() {
 	return within(await screen.findByRole("radiogroup", { name: "Whose work" }, ROUTE_RENDER_WAIT));
 }
@@ -224,23 +229,66 @@ describe("switching views", () => {
 		);
 	});
 
-	it("shows a member the directory without tabs", async () => {
+	it("shows a member People without tabs, without a switch and without Invite", async () => {
 		openAs("MEMBER", PEOPLE);
 		await screen.findByRole("heading", { level: 1, name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
+		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Invite" })).toBeNull();
 	});
 
-	it("leads an admin from the directory to Members, beside Invite", async () => {
-		openAs("ADMIN", PEOPLE);
-		expect(textOf(await tabsOf("People"))).toStrictEqual(["Directory", "Members"]);
-		expect(screen.getByRole("link", { name: "Invite" }).getAttribute("href")).toBe(
-			"/w/acme/admin/members#invite",
+	it("gives an admin the switch on People, in place of tabs and Invite", async () => {
+		openAs("ADMIN", `${PEOPLE}?q=ada`);
+		const [view, manage] = await switchLinks();
+		expect(view?.getAttribute("aria-current")).toBe("page");
+		expect(view?.getAttribute("href")).toBe("/w/acme/people?q=ada");
+		expect(manage?.getAttribute("aria-current")).toBeNull();
+		// The search stays. What only People has, such as an open person, does not reach Manage.
+		expect(manage?.getAttribute("href")).toBe("/w/acme/admin/members?q=ada");
+		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Invite" })).toBeNull();
+	});
+
+	it("heads Manage as People for an admin and leads back with the search and the team", async () => {
+		openAs("ADMIN", "/w/acme/admin/members?q=ada&team=42&page=1");
+		const [view, manage] = await switchLinks();
+		screen.getByRole("heading", { level: 1, name: "People" });
+		expect(manage?.getAttribute("aria-current")).toBe("page");
+		// The open page keeps its whole address.
+		expect(manage?.getAttribute("href")).toContain("page=1");
+		expect(view?.getAttribute("aria-current")).toBeNull();
+		expect(view?.getAttribute("href")).toBe("/w/acme/people?q=ada&tool=GITHUB&team=42");
+	});
+
+	it("keeps keyboard focus on the part of the switch that the reader pressed", async () => {
+		const user = userEvent.setup();
+		const { router } = openAs("ADMIN", PEOPLE);
+		const [, manage] = await switchLinks();
+		manage?.focus();
+		await user.keyboard("{Enter}");
+		await waitFor(
+			() => expect(router.state.resolvedLocation?.pathname).toBe("/w/acme/admin/members"),
+			ROUTE_RENDER_WAIT,
 		);
+		await waitFor(async () => {
+			const [, current] = await switchLinks();
+			expect(current?.getAttribute("aria-current")).toBe("page");
+			expect(current).toBe(document.activeElement);
+		}, ROUTE_RENDER_WAIT);
 	});
 
-	it("keeps the directory reachable from Members for admins", async () => {
-		openAs("ADMIN", "/w/acme/admin/members");
-		const links = await tabsOf("People");
-		expect(textOf(links)).toStrictEqual(["Directory", "Members"]);
+	it("gives an instance admin who is not a member Manage without a switch or a link to People", async () => {
+		openAs(
+			"ADMIN",
+			"/w/tutors/admin/members",
+			// The server answers a non-member with 400, not 403.
+			http.get("*/workspaces/tutors/members/me", () =>
+				HttpResponse.json({ status: 400, title: "Bad Request" }, { status: 400 }),
+			),
+		);
+		await screen.findByRole("heading", { level: 1, name: "People: Manage" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
+		const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+		expect(links.filter((href) => href?.startsWith("/w/tutors/people") === true)).toStrictEqual([]);
 	});
 });
