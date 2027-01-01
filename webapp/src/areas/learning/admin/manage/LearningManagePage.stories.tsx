@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import type { ManagedEntry } from "./learning-api";
 import { entryByKey, managedEntries } from "./learning-fixtures";
@@ -17,6 +18,8 @@ const meta = preview.meta({
 	args: {
 		state: { status: "ready", entries: managedEntries },
 		pending: idle,
+		nameFilter: "",
+		onNameFilterChange: fn(),
 		entryLink: (entry) => <a href={`?entry=${entry.key}`} />,
 		releasesLink: <a href="?page=releases" />,
 		catalogLink: <a href="?page=catalog" />,
@@ -125,6 +128,78 @@ export const MoveAPractice = meta.story({
 				],
 			},
 		);
+	},
+});
+
+function FilteringPage(args: Parameters<typeof LearningManagePage>[0]) {
+	return (
+		<Stateful initial={args.nameFilter}>
+			{(nameFilter, setNameFilter) => (
+				<LearningManagePage
+					{...args}
+					nameFilter={nameFilter}
+					onNameFilterChange={(next) => {
+						args.onNameFilterChange(next);
+						setNameFilter(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	);
+}
+
+/**
+ * The filter shows each competency and practice with the typed letters in its name, once, with its
+ * place. The order is not shown while the filter is set. Clear brings the list back.
+ */
+export const FilterByName = meta.story({
+	render: (args) => <FilteringPage {...args} />,
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		const filter = canvas.getByRole("searchbox", { name: "Filter by name" });
+		await userEvent.type(filter, " KEEP ");
+		await expect(canvas.getByRole("status")).toHaveTextContent("4 found.");
+		const rows = canvas.getAllByRole("listitem");
+		await expect(rows).toHaveLength(4);
+		await expect(rows[0]).toHaveTextContent(
+			/Keep each commit to one logical change.*Practice under Limiting work to one thing\..*Draft saved .* by Ada Lovelace.*Changed here/u,
+		);
+		await expect(rows[1]).toHaveTextContent(
+			"Practice under Limiting work to one thing and Writing maintainable code.",
+		);
+		await expect(
+			canvas.getByRole("link", { name: "Keep functions small and single-purpose" }),
+		).toHaveAttribute("href", "?entry=keep-functions-small");
+		await expect(competencyNames(canvasElement)).toHaveLength(0);
+		await expect(canvas.queryByRole("button", { name: /^Reorder/u })).toBeNull();
+
+		await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
+		await expect(competencyNames(canvasElement)).toHaveLength(4);
+		await expect(canvas.queryByRole("status")).toBeNull();
+		await expect(filter).toHaveFocus();
+	},
+});
+
+/** A competency is found by its name too, and stands before the practices. */
+export const FilterFindsACompetency = meta.story({
+	args: { nameFilter: "test" },
+	play: async ({ canvas }) => {
+		const rows = canvas.getAllByRole("listitem");
+		await expect(rows).toHaveLength(2);
+		await expect(rows[0]).toHaveTextContent(
+			/Testing your changes.*Competency with 1 practice\..*Archived/u,
+		);
+		await expect(rows[1]).toHaveTextContent(/Test what you change.*Archived/u);
+	},
+});
+
+/** Nothing has the typed letters in its name. */
+export const FilterFindsNothing = meta.story({
+	args: { nameFilter: "deploy" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			"No competency or practice has this in its name.",
+		);
+		await expect(canvas.queryByRole("list")).toBeNull();
 	},
 });
 

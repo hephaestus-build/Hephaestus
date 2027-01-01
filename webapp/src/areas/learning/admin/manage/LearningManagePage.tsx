@@ -31,7 +31,8 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { SearchInput } from "@/components/ui/input-group";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { accountName } from "@/domain/people/account-name";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
@@ -39,7 +40,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { andList, nameOrder } from "@/lib/text";
 
 import type { LearningRef, ManagedEntry } from "./learning-api";
-import { LEARNING_STATE_DEFS } from "./learning-words";
+import { LEARNING_STATE_DEFS, learningPlace } from "./learning-words";
 import { type ListChange, MaterialCompetenciesDialog } from "./MaterialCompetenciesDialog";
 
 export interface LearningManagePending {
@@ -52,6 +53,9 @@ export interface LearningManagePending {
 export interface LearningManagePageProps {
 	state: PanelState<{ entries: readonly ManagedEntry[] }>;
 	pending: LearningManagePending;
+	/** What the admin typed to find a competency or a practice by its name. The route keeps it in the address. */
+	nameFilter: string;
+	onNameFilterChange: (nameFilter: string) => void;
 	/** A link without content to the Manage page of one competency or practice. */
 	entryLink: (entry: LearningRef) => ReactElement;
 	/** A link without content to the page that compares each new text of the catalog with ours. */
@@ -161,6 +165,8 @@ const keyOf = ({ key }: LearningRef) => key;
 function ManageList({
 	entries,
 	pending,
+	nameFilter,
+	onNameFilterChange,
 	removedFocusId,
 	entryLink,
 	releasesLink,
@@ -219,6 +225,13 @@ function ManageList({
 	const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
 	const competencyKeys = competencies.map(keyOf);
 	const offered = entries.filter((entry) => entry.releaseOffered);
+	const sought = nameFilter.trim().toLocaleLowerCase();
+	const found = [
+		...competencies,
+		...entries
+			.filter((entry) => !isCompetency(entry))
+			.sort((a, b) => nameOrder.compare(a.name, b.name)),
+	].filter(({ name }) => name.toLocaleLowerCase().includes(sought));
 
 	return (
 		<div className="space-y-4">
@@ -234,108 +247,110 @@ function ManageList({
 					</AlertAction>
 				</Alert>
 			)}
-			<SortableCatalogTree
-				groups={groups}
-				entries={rows}
-				groupNoun="competency"
-				unassignedLabel="Other"
-				groupReorderDisabled={pending.competencyOrder}
-				disabledGroupSlugs={pending.keys}
-				disabledEntrySlugs={
-					new Set(
-						rows
-							.filter(
-								({ entry, competency }) =>
-									pending.keys.has(entry.key) ||
-									(competency !== null && pending.keys.has(competency.key)),
-							)
-							.map(({ slug }) => slug),
-					)
-				}
-				blockedEntryOrderBuckets={pending.keys}
-				// Other has no order of its own: it is sorted by name.
-				canOrderUnassigned={false}
-				// A drag sets the order under one competency. The dialog chooses the competencies, because a
-				// practice can stand under several, and a drop could mean "also here" or "no longer there".
-				blockedMoveDestinationSlugs={new Set([UNASSIGNED_CATALOG_BUCKET, ...competencyKeys])}
-				showEntryReorderHandles
-				onReorderGroups={(to) => onOrderCompetencies({ from: competencyKeys, to })}
-				onPlaceEntry={(slug, _competencyKey, position) => {
-					const row = rowBySlug.get(slug);
-					if (row?.competency == null) {
-						return;
-					}
-					const from = row.competency.material.map(keyOf);
-					const to = from.filter((key) => key !== row.entry.key);
-					to.splice(position, 0, row.entry.key);
-					onOrderMaterial(row.competency, { from, to });
-				}}
-				renderGroupLeading={({ entry }) => (
-					<GroupVisualPicker
-						name={entry.name}
-						icon={entry.icon}
-						color={entry.color}
-						savesOnChange
-						onChange={(look) => onSetLook(entry, look)}
-						disabled={pending.keys.has(entry.key)}
-					/>
-				)}
-				renderGroupMeta={({ entry }) => <EntryBadges entry={entry} />}
-				renderGroupActions={({ entry }, move) => (
-					<EntryActions
-						entry={entry}
-						move={move}
-						pending={pending.keys.has(entry.key)}
-						removedFocusId={removedFocusId}
-						editLink={entryLink(entry)}
-						onSetState={onSetState}
-						onDelete={onDelete}
-					/>
-				)}
-				renderEntryContent={({ entry, competency }) => (
-					<ItemContent className="min-w-0">
-						<ItemTitle className="w-full min-w-0">
-							<InlineLink tone="inherit" render={entryLink(entry)}>
-								{entry.name}
-							</InlineLink>
-						</ItemTitle>
-						<ItemDescription>
-							<MetaRow
-								captions={[
-									alsoUnder(entry, competency),
-									entry.draft !== null && (
-										<span key="draft">
-											Draft saved <RelativeTime value={entry.draft.updatedAt} />
-											{entry.draft.updatedBy !== null &&
-												` by ${accountName(entry.draft.updatedBy)}`}
-										</span>
-									),
-								]}
-								badges={<EntryBadges entry={entry} />}
-							/>
-						</ItemDescription>
-					</ItemContent>
-				)}
-				renderEntryActions={({ entry, competency }, move) => (
-					<EntryActions
-						entry={entry}
-						move={competency === null ? { ...move, canMoveUp: false, canMoveDown: false } : move}
-						pending={pending.keys.has(entry.key)}
-						removedFocusId={removedFocusId}
-						editLink={entryLink(entry)}
-						onChooseCompetencies={
-							competencies.length === 0
-								? undefined
-								: () => setChoosing({ key: entry.key, open: true })
-						}
-						onSetState={onSetState}
-						onDelete={onDelete}
-					/>
-				)}
-				getEmptyLabel={(competencyKey) =>
-					competencyKey === null ? "Every practice has a competency" : "No practices here yet"
-				}
+			<SearchInput
+				aria-label="Filter by name"
+				placeholder="Filter by name"
+				value={nameFilter}
+				onChange={(event) => onNameFilterChange(event.target.value)}
+				className="sm:max-w-xs"
 			/>
+			{sought === "" ? (
+				<SortableCatalogTree
+					groups={groups}
+					entries={rows}
+					groupNoun="competency"
+					unassignedLabel="Other"
+					groupReorderDisabled={pending.competencyOrder}
+					disabledGroupSlugs={pending.keys}
+					disabledEntrySlugs={
+						new Set(
+							rows
+								.filter(
+									({ entry, competency }) =>
+										pending.keys.has(entry.key) ||
+										(competency !== null && pending.keys.has(competency.key)),
+								)
+								.map(({ slug }) => slug),
+						)
+					}
+					blockedEntryOrderBuckets={pending.keys}
+					// Other has no order of its own: it is sorted by name.
+					canOrderUnassigned={false}
+					// A drag sets the order under one competency. The dialog chooses the competencies, because a
+					// practice can stand under several, and a drop could mean "also here" or "no longer there".
+					blockedMoveDestinationSlugs={new Set([UNASSIGNED_CATALOG_BUCKET, ...competencyKeys])}
+					showEntryReorderHandles
+					onReorderGroups={(to) => onOrderCompetencies({ from: competencyKeys, to })}
+					onPlaceEntry={(slug, _competencyKey, position) => {
+						const row = rowBySlug.get(slug);
+						if (row?.competency == null) {
+							return;
+						}
+						const from = row.competency.material.map(keyOf);
+						const to = from.filter((key) => key !== row.entry.key);
+						to.splice(position, 0, row.entry.key);
+						onOrderMaterial(row.competency, { from, to });
+					}}
+					renderGroupLeading={({ entry }) => (
+						<GroupVisualPicker
+							name={entry.name}
+							icon={entry.icon}
+							color={entry.color}
+							savesOnChange
+							onChange={(look) => onSetLook(entry, look)}
+							disabled={pending.keys.has(entry.key)}
+						/>
+					)}
+					renderGroupMeta={({ entry }) => <EntryBadges entry={entry} />}
+					renderGroupActions={({ entry }, move) => (
+						<EntryActions
+							entry={entry}
+							move={move}
+							pending={pending.keys.has(entry.key)}
+							removedFocusId={removedFocusId}
+							editLink={entryLink(entry)}
+							onSetState={onSetState}
+							onDelete={onDelete}
+						/>
+					)}
+					renderEntryContent={({ entry, competency }) => (
+						<ItemContent className="min-w-0">
+							<ItemTitle className="w-full min-w-0">
+								<InlineLink tone="inherit" render={entryLink(entry)}>
+									{entry.name}
+								</InlineLink>
+							</ItemTitle>
+							<ItemDescription>
+								<MetaRow
+									captions={[alsoUnder(entry, competency), draftSaved(entry)]}
+									badges={<EntryBadges entry={entry} />}
+								/>
+							</ItemDescription>
+						</ItemContent>
+					)}
+					renderEntryActions={({ entry, competency }, move) => (
+						<EntryActions
+							entry={entry}
+							move={competency === null ? { ...move, canMoveUp: false, canMoveDown: false } : move}
+							pending={pending.keys.has(entry.key)}
+							removedFocusId={removedFocusId}
+							editLink={entryLink(entry)}
+							onChooseCompetencies={
+								competencies.length === 0
+									? undefined
+									: () => setChoosing({ key: entry.key, open: true })
+							}
+							onSetState={onSetState}
+							onDelete={onDelete}
+						/>
+					)}
+					getEmptyLabel={(competencyKey) =>
+						competencyKey === null ? "Every practice has a competency" : "No practices here yet"
+					}
+				/>
+			) : (
+				<FoundEntries entries={found} entryLink={entryLink} />
+			)}
 			<MaterialCompetenciesDialog
 				material={(choosing && byKey.get(choosing.key)) ?? null}
 				competencies={competencies}
@@ -353,6 +368,57 @@ function namesOf(entries: readonly LearningRef[]) {
 	const names = entries.map(({ name }) => name);
 	return andList.format(
 		names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names,
+	);
+}
+
+function draftSaved({ draft }: ManagedEntry) {
+	return (
+		draft !== null && (
+			<span key="draft">
+				Draft saved <RelativeTime value={draft.updatedAt} />
+				{draft.updatedBy !== null && ` by ${accountName(draft.updatedBy)}`}
+			</span>
+		)
+	);
+}
+
+/**
+ * The competencies and practices that the filter found, each once. A row opens the page of its entry,
+ * where every action is. The order is not shown, so it cannot change here.
+ */
+function FoundEntries({
+	entries,
+	entryLink,
+}: Pick<LearningManagePageProps, "entryLink"> & { entries: readonly ManagedEntry[] }) {
+	return (
+		<>
+			<p role="status" className="text-sm text-muted-foreground">
+				{entries.length === 0
+					? "No competency or practice has this in its name."
+					: `${entries.length} found.`}
+			</p>
+			{entries.length > 0 && (
+				<ItemGroup role="list" variant="outline">
+					{entries.map((entry) => (
+						<Item key={entry.key} role="listitem" variant="row">
+							<ItemContent>
+								<ItemTitle>
+									<InlineLink tone="inherit" render={entryLink(entry)}>
+										{entry.name}
+									</InlineLink>
+								</ItemTitle>
+								<ItemDescription>
+									<MetaRow
+										captions={[<span key="place">{learningPlace(entry)}</span>, draftSaved(entry)]}
+										badges={<EntryBadges entry={entry} />}
+									/>
+								</ItemDescription>
+							</ItemContent>
+						</Item>
+					))}
+				</ItemGroup>
+			)}
+		</>
 	);
 }
 
