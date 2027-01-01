@@ -89,6 +89,7 @@ class WorkspaceSubdomainDatabaseTest {
     }
 
     private static Connection connect() throws SQLException {
-        return DriverManager.getConnection(NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
     }
 }

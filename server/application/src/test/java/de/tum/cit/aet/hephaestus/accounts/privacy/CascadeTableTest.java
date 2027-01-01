@@ -297,7 +297,9 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("Product feedback model provider", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(
                     "GitHub product feedback repositories, public and private", EnumSet.noneOf(CascadeDependent.class)),
-            Map.entry("GitHub/GitLab/Slack/Figma delivery destination", EnumSet.of(CascadeDependent.POSTED_SLACK_MESSAGE)),
+            Map.entry(
+                    "GitHub/GitLab/Slack/Figma delivery destination",
+                    EnumSet.of(CascadeDependent.POSTED_SLACK_MESSAGE)),
             Map.entry("Application metrics", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Optional trace export and log collection", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("External avatar hosts and browser caches", EnumSet.noneOf(CascadeDependent.class)),

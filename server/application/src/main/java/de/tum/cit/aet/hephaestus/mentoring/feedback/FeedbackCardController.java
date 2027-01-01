@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -51,19 +51,23 @@ public class FeedbackCardController {
             description = "No practice feedback of yours with a copy on the work has this ID",
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<FeedbackCardDTO> getFeedbackCard(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        long reader = currentDeveloper.currentDeveloperId()
+        long reader = currentDeveloper
+                .currentDeveloperId()
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
         var card = delivered.read(workspace.id(), reader).stream()
                 .filter(row -> row.id().equals(feedbackId))
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
         if (!card.onWork()) return ResponseEntity.ok(new FeedbackCardDTO.NoCopy(card.item()));
-        var copyId = UUID.nameUUIDFromBytes((workspace.id() + "/" + card.delivery().item() + "/"
-                + card.delivery().receipt()).getBytes(StandardCharsets.UTF_8));
+        var copyId = UUID.nameUUIDFromBytes((workspace.id() + "/"
+                        + card.delivery().item() + "/" + card.delivery().receipt())
+                .getBytes(StandardCharsets.UTF_8));
         var copy = new OwnFeedbackCopyRefDTO(copyId, FeedbackCopyKind.SUMMARY, null, card.at());
         var summary = card.check().summary();
-        var problems = summary == null ? List.<FeedbackCardDTO.CardProblemDTO>of()
-                : List.of(new FeedbackCardDTO.CardProblemDTO(card.delivery().key().problem(), summary));
+        var problems = summary == null
+                ? List.<FeedbackCardDTO.CardProblemDTO>of()
+                : List.of(
+                        new FeedbackCardDTO.CardProblemDTO(card.delivery().key().problem(), summary));
         return ResponseEntity.ok(new FeedbackCardDTO.Posted(card.item(), card.at(), List.of(copy), null, problems));
     }
 }

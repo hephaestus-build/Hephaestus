@@ -137,6 +137,7 @@ class ConsentLedgerMigrationIntegrationTest {
     }
 
     private static Connection connect() throws Exception {
-        return DriverManager.getConnection(NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
     }
 }

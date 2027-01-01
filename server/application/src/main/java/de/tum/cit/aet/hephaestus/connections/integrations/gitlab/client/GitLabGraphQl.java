@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.Counter;
 import java.net.URI;
 import java.time.Duration;
@@ -16,8 +18,6 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlRequest;
@@ -45,7 +45,10 @@ final class GitLabGraphQl {
     }
 
     /** @param seen what the transport saw of the answer, once there is one */
-    private record Attempt(GitLabCredential credential, TokenObserver observer, AtomicReference<ProviderReply.@Nullable Exchange> seen) {}
+    private record Attempt(
+            GitLabCredential credential,
+            TokenObserver observer,
+            AtomicReference<ProviderReply.@Nullable Exchange> seen) {}
 
     private final HttpGraphQlClient base;
     private final GitLabLimits limits;
@@ -64,7 +67,9 @@ final class GitLabGraphQl {
             TokenObserver observer) {
         this.base = HttpGraphQlClient.builder(
                         // Supply the absolute URI before the shared request filters inspect the destination.
-                        http.mutate().filters(filters -> filters.addFirst(GitLabGraphQl::authorize)).build())
+                        http.mutate()
+                                .filters(filters -> filters.addFirst(GitLabGraphQl::authorize))
+                                .build())
                 .url(PATH)
                 .documentSource(model.documents())
                 .build();
@@ -83,8 +88,10 @@ final class GitLabGraphQl {
             @Nullable Consumer<Instant> answeredAt) {
         var bound = OrganizationJobs.captureSupplier(credentials);
         var organization = OrganizationContext.current();
-        TokenObserver scoped = organization.<TokenObserver>map(owner -> (credential, at, refused) ->
-                owner.bind().run(() -> observer.observed(credential, at, refused))).orElse(observer);
+        TokenObserver scoped = organization
+                .<TokenObserver>map(owner ->
+                        (credential, at, refused) -> owner.bind().run(() -> observer.observed(credential, at, refused)))
+                .orElse(observer);
         GraphQlClientInterceptor calls = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {

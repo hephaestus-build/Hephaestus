@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Image;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Image;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -55,8 +55,15 @@ public class GitFiles {
     }
 
     private static boolean image(byte[] bytes) {
-        return (bytes.length >= 8 && bytes[0] == (byte) 0x89 && bytes[1] == 'P' && bytes[2] == 'N'
-                        && bytes[3] == 'G' && bytes[4] == 13 && bytes[5] == 10 && bytes[6] == 26 && bytes[7] == 10)
+        return (bytes.length >= 8
+                        && bytes[0] == (byte) 0x89
+                        && bytes[1] == 'P'
+                        && bytes[2] == 'N'
+                        && bytes[3] == 'G'
+                        && bytes[4] == 13
+                        && bytes[5] == 10
+                        && bytes[6] == 26
+                        && bytes[7] == 10)
                 || (bytes.length >= 3 && bytes[0] == (byte) 0xff && bytes[1] == (byte) 0xd8 && bytes[2] == (byte) 0xff);
     }
 
@@ -68,8 +75,12 @@ public class GitFiles {
         try {
             return Objects.requireNonNull(git.<ImageRead>read(tree.key(), repo -> {
                 try (var revisions = new RevWalk(repo);
-                        var entry = TreeWalk.forPath(repo, path,
-                                revisions.parseCommit(ObjectId.fromString(tree.head())).getTree())) {
+                        var entry = TreeWalk.forPath(
+                                repo,
+                                path,
+                                revisions
+                                        .parseCommit(ObjectId.fromString(tree.head()))
+                                        .getTree())) {
                     if (entry == null || !path.equals(entry.getPathString())) return Gap.UNAVAILABLE;
                     if (!file(entry)) return Gap.UNSUPPORTED;
                     var blob = repo.open(entry.getObjectId(0), Constants.OBJ_BLOB);
@@ -91,8 +102,12 @@ public class GitFiles {
         try {
             return Objects.requireNonNull(git.<Answer>read(tree.key(), repo -> {
                 try (var revisions = new RevWalk(repo);
-                        var entry = TreeWalk.forPath(repo, path,
-                                revisions.parseCommit(ObjectId.fromString(tree.head())).getTree())) {
+                        var entry = TreeWalk.forPath(
+                                repo,
+                                path,
+                                revisions
+                                        .parseCommit(ObjectId.fromString(tree.head()))
+                                        .getTree())) {
                     if (entry == null || !path.equals(entry.getPathString())) return Gap.UNAVAILABLE;
                     if (!file(entry)) return Gap.UNSUPPORTED;
                     var blob = repo.open(entry.getObjectId(0), Constants.OBJ_BLOB);
@@ -101,8 +116,10 @@ public class GitFiles {
                         if (image(input.readNBytes(8))) {
                             if (blob.getSize() > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
                             var part = new ItemContent.Part(path, ItemContent.Kind.IMAGE, path, List.of());
-                            return new Content(new ItemContent(address.item(), tree.head(), List.of(part)),
-                                    tree.writers(), Optional.empty());
+                            return new Content(
+                                    new ItemContent(address.item(), tree.head(), List.of(part)),
+                                    tree.writers(),
+                                    Optional.empty());
                         }
                     }
                     var bytes = blob.getBytes(MAX_BYTES);
@@ -110,7 +127,9 @@ public class GitFiles {
                     String text = new String(bytes, StandardCharsets.UTF_8);
                     if (!Arrays.equals(bytes, text.getBytes(StandardCharsets.UTF_8))) return Gap.UNSUPPORTED;
                     var part = new ItemContent.Part(path, ItemContent.Kind.CODE, text, List.of());
-                    return new Content(new ItemContent(address.item(), tree.head(), List.of(part)), tree.writers(),
+                    return new Content(
+                            new ItemContent(address.item(), tree.head(), List.of(part)),
+                            tree.writers(),
                             Optional.empty());
                 }
             }));
@@ -143,7 +162,8 @@ public class GitFiles {
         boolean incomplete = page.offset() != 0 && root.version().isEmpty();
         int skip = page.offset();
         int remaining = MAX_BYTES;
-        try (var revisions = new RevWalk(repo); var entries = new TreeWalk(repo)) {
+        try (var revisions = new RevWalk(repo);
+                var entries = new TreeWalk(repo)) {
             entries.addTree(revisions.parseCommit(ObjectId.fromString(head)).getTree());
             entries.setRecursive(true);
             while (entries.next()) {
@@ -180,7 +200,10 @@ public class GitFiles {
                 found.add(new Address(root.kind(), root.item(), root.part(), Optional.of(path), Optional.of(head)));
             }
         }
-        return new Candidates(found, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty(), next,
+        return new Candidates(
+                found,
+                incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty(),
+                next,
                 incomplete ? Optional.empty() : Optional.of(head));
     }
 }

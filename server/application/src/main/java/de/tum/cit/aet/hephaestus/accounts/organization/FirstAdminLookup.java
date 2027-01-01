@@ -44,14 +44,16 @@ class FirstAdminLookup {
                     .timeout(Duration.ofSeconds(5))
                     .block();
         } catch (WebClientResponseException.NotFound missing) {
-            throw missingUser();
+            throw missingUser(missing);
         } catch (RuntimeException failure) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY, "We could not read this account. Check the server address and try again.");
+                    HttpStatus.BAD_GATEWAY,
+                    "We could not read this account. Check the server address and try again.",
+                    failure);
         }
-        if (response == null) throw missingUser();
+        if (response == null) throw missingUser(null);
         if (type == ProviderType.GITLAB) {
-            if (!response.isArray() || response.size() != 1) throw missingUser();
+            if (!response.isArray() || response.size() != 1) throw missingUser(null);
             response = response.path(0);
         }
         var id = response.path("id");
@@ -60,7 +62,7 @@ class FirstAdminLookup {
         if (!id.isIntegralNumber()
                 || !id.canConvertToLong()
                 || id.longValue() <= 0
-                || !username.equalsIgnoreCase(login)) throw missingUser();
+                || !username.equalsIgnoreCase(login)) throw missingUser(null);
         String name = response.path("name").asString("");
         return new FirstAdminCandidateDTO(
                 Long.toString(id.longValue()),
@@ -92,7 +94,8 @@ class FirstAdminLookup {
         }
     }
 
-    private static ResponseStatusException missingUser() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "We could not find this username on that server.");
+    private static ResponseStatusException missingUser(@Nullable Throwable cause) {
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "We could not find this username on that server.", cause);
     }
 }

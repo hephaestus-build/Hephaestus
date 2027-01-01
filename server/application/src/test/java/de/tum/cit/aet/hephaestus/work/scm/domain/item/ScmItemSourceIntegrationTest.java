@@ -950,7 +950,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         item.workspaceId(),
                         item.itemId()))
                 .containsExactlyInAnyOrder(
-                        "github.pull_request.opened|none|SYNC", "github.pull_request.opened|" + captured.value() + "|SYNC");
+                        "github.pull_request.opened|none|SYNC",
+                        "github.pull_request.opened|" + captured.value() + "|SYNC");
     }
 
     @Autowired

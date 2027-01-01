@@ -50,8 +50,8 @@ class GitLabDiscussionReads {
         for (var discussion : client.send(GitLabNotes.DISCUSSIONS, subject)) {
             if (!discussion.visible(work.nativeId())) {
                 // A purely internal or system thread is outside the shared discussion.
-                if (discussion.notes().isEmpty() || discussion.notes().stream().anyMatch(n -> !n.internal() && !n.system()))
-                    incomplete = true;
+                if (discussion.notes().isEmpty()
+                        || discussion.notes().stream().anyMatch(n -> !n.internal() && !n.system())) incomplete = true;
                 continue;
             }
             for (var note : discussion.notes()) {
@@ -67,7 +67,8 @@ class GitLabDiscussionReads {
                 var fields = new ArrayList<ItemContent.Part>();
                 Member.field(fields, "thread", discussion.id());
                 Member.field(fields, "author", author);
-                if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
+                if (!work.writers().isEmpty())
+                    Member.field(fields, "byAuthor", work.writers().contains(writer));
                 var dates = times.get(member);
                 if (dates != null) {
                     Member.field(fields, "createdAt", dates.createdAt());
@@ -78,7 +79,8 @@ class GitLabDiscussionReads {
                         .authored(writer, dates == null ? null : dates.createdAt()));
             }
         }
-        if (!before.equals(client.send(GitLabWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");
+        if (!before.equals(client.send(GitLabWorkRequests.REVISION, subject)))
+            throw new IllegalStateException("The selected work changed");
         return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
@@ -91,8 +93,11 @@ class GitLabDiscussionReads {
     }
 
     private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
+        return failure instanceof SecurityException
+                        || failure instanceof WebClientResponseException.Forbidden
+                        || failure instanceof WebClientResponseException.Unauthorized
+                ? Gap.REFUSED
+                : Gap.UNAVAILABLE;
     }
 
     Candidates search(Work work, Search search) {

@@ -56,8 +56,11 @@ public class GitCommits {
                 ) people ON true
                 JOIN public."user" u ON u.id=people.user_id
                 WHERE c.repository_id=? AND c.sha=ANY(?)
-                """).params(key.repositoryId(), new SqlArrayValue("text", commits.stream()
-                        .map(CommitDetails::sha).toArray()))
+                """)
+                .params(
+                        key.repositoryId(),
+                        new SqlArrayValue(
+                                "text", commits.stream().map(CommitDetails::sha).toArray()))
                 .query((row, index) -> {
                     String sha = row.getString("sha");
                     if (row.getBoolean("erased")) erased.add(sha);
@@ -68,7 +71,8 @@ public class GitCommits {
                         if (row.getBoolean("primary_author")) authors.put(sha, new Authors(writer, people));
                     }
                     return sha;
-                }).list();
+                })
+                .list();
         erased.forEach(authors::remove);
         return authors;
     }
@@ -126,7 +130,8 @@ public class GitCommits {
 
     public Answer open(Range range, Address address) {
         var members = read(range);
-        if (members.members().isEmpty() && members.gap().isPresent()) return members.gap().orElseThrow();
+        if (members.members().isEmpty() && members.gap().isPresent())
+            return members.gap().orElseThrow();
         return members.open(address, Optional.of(range.head()));
     }
 

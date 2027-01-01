@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,7 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -162,7 +162,9 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         // An unclaimed account cannot sign in. Plant an old row to check the foreign key before deletion.
         var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        long item = WorkFixtures.supply(link.workspace(), WorkFixtures.active(link.workspace(), selectedKind), selectedKind, "1", null).itemId();
+        long item = WorkFixtures.supply(
+                        link.workspace(), WorkFixtures.active(link.workspace(), selectedKind), selectedKind, "1", null)
+                .itemId();
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
                 INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)

@@ -56,8 +56,6 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
     List<FeedbackResponse> findCurrentForFeedbackIds(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
 
-
-
     /** When the developer first marked each feedback addressed or not applicable, at or before {@code until}. */
     @Query(value = """
         SELECT feedback_id AS feedbackId,min(created_at) AS createdAt FROM feedback_response

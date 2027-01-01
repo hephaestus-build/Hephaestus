@@ -290,7 +290,8 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                         workspace, negative.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                 .orElseThrow();
         var responseAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var inserted = fixtureRows.update("""
+        var inserted =
+                fixtureRows.update("""
             INSERT INTO feedback_response (id,workspace_id,feedback_id,resolution,comment,created_at)
             SELECT ?,workspace_id,id,'ADDRESSED','Added the purpose.',?
               FROM finding WHERE workspace_id=? AND check_id=?

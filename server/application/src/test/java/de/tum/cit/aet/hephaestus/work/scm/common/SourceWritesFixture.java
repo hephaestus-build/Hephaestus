@@ -74,7 +74,8 @@ public final class SourceWritesFixture {
         lenient().when(grants.share(anyLong(), any())).thenAnswer(call -> holds.test(call.getArgument(1)));
         var workspaceLocks = mock(WorkspaceLocks.class);
         lenient().when(workspaceLocks.holdActive(anyLong())).thenReturn(true);
-        return new SourceWrites(sources, workspaces, grants, workspaceLocks, transactions, mock(SyncRunFence.class), mock());
+        return new SourceWrites(
+                sources, workspaces, grants, workspaceLocks, transactions, mock(SyncRunFence.class), mock());
     }
 
     public static SourceGrant grant(long workspaceId, IntegrationKind kind) {

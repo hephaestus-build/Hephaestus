@@ -28,9 +28,10 @@ class PracticeSchemaDatabaseTest {
                                         + " table_name IN"
                                         + " ('item','item_event','review','review_practice','review_item','review_check','problem','check_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
                 .containsExactly("18");
-        assertThat(PracticeDatabase.column(
-                        database,
-                        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='public.review_check'::regclass AND contype='f' AND confrelid='public.practice_version'::regclass"))
+        assertThat(
+                        PracticeDatabase.column(
+                                database,
+                                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='public.review_check'::regclass AND contype='f' AND confrelid='public.practice_version'::regclass"))
                 .containsExactly(
                         "FOREIGN KEY (practice_version_id, practice_id, workspace_id) REFERENCES practice_version(id,"
                                 + " practice_id, workspace_id) ON DELETE RESTRICT");

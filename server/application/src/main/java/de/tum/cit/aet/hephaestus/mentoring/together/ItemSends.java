@@ -202,8 +202,10 @@ public class ItemSends {
         locks.bind(workspaceId);
         return intentRows.of(workspaceId, itemId).stream()
                 .map(SendIntent::intent)
-                .filter(intent -> intent.state() == Intent.State.CONFIRMED && intent.receipt() != null
-                        && intent.by().equals(Sessions.shared(itemId)) && intent.kind() == Intent.Kind.TELL
+                .filter(intent -> intent.state() == Intent.State.CONFIRMED
+                        && intent.receipt() != null
+                        && intent.by().equals(Sessions.shared(itemId))
+                        && intent.kind() == Intent.Kind.TELL
                         && !intent.covers().isEmpty())
                 .toList();
     }

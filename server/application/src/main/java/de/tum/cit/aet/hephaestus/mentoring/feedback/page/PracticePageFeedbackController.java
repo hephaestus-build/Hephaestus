@@ -24,7 +24,6 @@ public class PracticePageFeedbackController {
 
     private final PracticePageFeedbackService feedback;
 
-
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,7 @@ public final class PracticeDatabase {
             } catch (Exception failure) {
                 try {
                     PostgreSQLTestContainer.dropDatabase(name);
-                } catch (java.sql.SQLException cleanup) {
+                } catch (SQLException cleanup) {
                     failure.addSuppressed(cleanup);
                 }
                 throw failure;

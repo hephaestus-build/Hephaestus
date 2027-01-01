@@ -19,14 +19,14 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,31 +49,51 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "change",
                             "Open the description or search the changed files.",
                             "Search by title, repository or #number.",
-                            Map.of("description", "Title and description", "change", "File patches at a head commit",
-                                    "commits", "Read the commits from base to head, or open one by SHA",
-                                    "repository", "Search files at the head commit and open one by path",
-                                    "reviews", "Read the visible review decisions in submission order",
-                                    "discussion", "Search comments or open one issue: or review: member"),
-                            Map.of("closes", "Issues this pull request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "discussion"), Set.of("discussion", "reviews", "commits")),
+                            Map.of(
+                                    "description",
+                                    "Title and description",
+                                    "change",
+                                    "File patches at a head commit",
+                                    "commits",
+                                    "Read the commits from base to head, or open one by SHA",
+                                    "repository",
+                                    "Search files at the head commit and open one by path",
+                                    "reviews",
+                                    "Read the visible review decisions in submission order",
+                                    "discussion",
+                                    "Search comments or open one issue: or review: member"),
+                            Map.of(
+                                    "closes",
+                                    "Issues this pull request closes",
+                                    "mentions",
+                                    "Follow references in the title and description"),
+                            Set.of("description", "reviews", "discussion"),
+                            Set.of("discussion", "reviews", "commits")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
                             "Open the issue or follow its closing pull requests.",
                             "Search by title, repository or #number.",
                             Map.of("description", "Title and description", "discussion", "Issue comments"),
-                            Map.of("closes", "Pull requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion"), Set.of("discussion")));
+                            Map.of(
+                                    "closes",
+                                    "Pull requests that close this issue",
+                                    "mentions",
+                                    "Follow references in the title and description"),
+                            Set.of("discussion"),
+                            Set.of("discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitHubSelection selection;
 
     private static GitCommits.Range range(Work row) {
-        return new GitCommits.Range(new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()),
-                row.base(), row.version());
+        return new GitCommits.Range(
+                new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()), row.base(), row.version());
     }
 
     private static GitFiles.Tree tree(Work row) {
-        return new GitFiles.Tree(new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()),
-                row.version(), row.writers());
+        return new GitFiles.Tree(
+                new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()), row.version(), row.writers());
     }
 
     private final GitHubSubjects subjects;
@@ -138,8 +158,13 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         boolean comments = address.part().equals("discussion");
-        boolean needsFiles = Set.of("commits", "repository", "reviews", "change").contains(address.part()) || (comments && address.kind().equals(GITHUB_PULL_REQUEST)
-                && address.member().map(member -> !member.startsWith("issue:")).orElse(true));
+        boolean needsFiles =
+                Set.of("commits", "repository", "reviews", "change").contains(address.part())
+                        || (comments
+                                && address.kind().equals(GITHUB_PULL_REQUEST)
+                                && address.member()
+                                        .map(member -> !member.startsWith("issue:"))
+                                        .orElse(true));
         if (!needsFiles && !comments && address.member().isPresent()) return Optional.empty();
         return selection
                 .one(access, address.item(), needsFiles)
@@ -159,21 +184,33 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     private static ItemContent root(Work row) {
         if (!GITHUB_PULL_REQUEST.equals(row.kind())) return description(row);
-        return new ItemContent(row.id(), row.version(), List.of(
-                new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
+        return new ItemContent(
+                row.id(),
+                row.version(),
+                List.of(new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
     }
 
     private static ItemContent description(Work row) {
         var parts = new ArrayList<ItemContent.Part>();
         parts.add(new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()));
         parts.add(new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of()));
-        if (row.state() != null) parts.add(new ItemContent.Part("state", ItemContent.Kind.TEXT, row.state(), List.of()));
-        if (row.createdAt() != null) parts.add(new ItemContent.Part("createdAt", ItemContent.Kind.TEXT, row.createdAt().toString(), List.of()));
-        if (row.closedAt() != null) parts.add(new ItemContent.Part("closedAt", ItemContent.Kind.TEXT, row.closedAt().toString(), List.of()));
+        if (row.state() != null)
+            parts.add(new ItemContent.Part("state", ItemContent.Kind.TEXT, row.state(), List.of()));
+        if (row.createdAt() != null)
+            parts.add(new ItemContent.Part(
+                    "createdAt", ItemContent.Kind.TEXT, row.createdAt().toString(), List.of()));
+        if (row.closedAt() != null)
+            parts.add(new ItemContent.Part(
+                    "closedAt", ItemContent.Kind.TEXT, row.closedAt().toString(), List.of()));
         if (row.mergedAt() != null) {
-            parts.add(new ItemContent.Part("mergedAt", ItemContent.Kind.TEXT, row.mergedAt().toString(), List.of()));
-            if (row.mergedByAuthor() != null) parts.add(new ItemContent.Part(
-                    "mergedByAuthor", ItemContent.Kind.TEXT, row.mergedByAuthor().toString(), List.of()));
+            parts.add(new ItemContent.Part(
+                    "mergedAt", ItemContent.Kind.TEXT, row.mergedAt().toString(), List.of()));
+            if (row.mergedByAuthor() != null)
+                parts.add(new ItemContent.Part(
+                        "mergedByAuthor",
+                        ItemContent.Kind.TEXT,
+                        row.mergedByAuthor().toString(),
+                        List.of()));
         }
         return new ItemContent(row.id(), row.updated(), parts);
     }
@@ -261,7 +298,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (row == null) return gap(Gap.REFUSED);
         if (query instanceof Search search && root.part().equals("commits")) return commits.search(range(row), search);
         if (query instanceof Search search && root.part().equals("repository")) return files.search(tree(row), search);
-        if (query instanceof Search search && root.part().equals("reviews")) return selection.reviews(row).search(search);
+        if (query instanceof Search search && root.part().equals("reviews"))
+            return selection.reviews(row).search(search);
         if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
         if (query instanceof Search search && root.part().equals("change"))
             return changes.search(row.pull(root.version().orElse(row.version())), search);
@@ -291,7 +329,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         // A missing local issue cannot disprove a link to a repository outside the selection.
         var items = linked.stream().limit(page.limit()).map(Work::address).toList();
         var places = new LinkedHashMap<Address, List<String>>();
-        for (var item : items) places.put(item, List.of(follow.incoming() ? "closedByPullRequestsReferences" : "closingIssuesReferences"));
+        for (var item : items)
+            places.put(item, List.of(follow.incoming() ? "closedByPullRequestsReferences" : "closingIssuesReferences"));
         return new Candidates(items, Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty(), places);
     }
 
@@ -316,8 +355,12 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             var key = item.repository().toLowerCase(Locale.ROOT) + "#" + item.number();
             places.put(item.address(), Objects.requireNonNull(keys.get(key)));
         }
-        return new Candidates(List.copyOf(places.keySet()), Optional.of(Gap.INCOMPLETE),
-                next(page, items.size()), Optional.empty(), places);
+        return new Candidates(
+                List.copyOf(places.keySet()),
+                Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()),
+                Optional.empty(),
+                places);
     }
 
     @Override

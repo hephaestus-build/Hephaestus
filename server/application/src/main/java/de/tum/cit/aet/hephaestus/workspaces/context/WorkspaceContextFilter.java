@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -267,15 +267,15 @@ public class WorkspaceContextFilter implements Filter {
             WorkspaceContextHolder.setContext(context);
 
             OrganizationJobs.workspace(context.id()).call(() -> {
-            var actor = actorSelector.select(
-                    workspace.getId(),
-                    membership.actors().stream().map(ActorProfile::actorId).toList());
-            CurrentScmIdentityHolder.set(actor.orElse(null), membership.actors());
+                var actor = actorSelector.select(
+                        workspace.getId(),
+                        membership.actors().stream().map(ActorProfile::actorId).toList());
+                CurrentScmIdentityHolder.set(actor.orElse(null), membership.actors());
 
-            log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
+                log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
 
-            chain.doFilter(request, response);
-            return null;
+                chain.doFilter(request, response);
+                return null;
             });
         } catch (IOException | ServletException | RuntimeException error) {
             throw error;

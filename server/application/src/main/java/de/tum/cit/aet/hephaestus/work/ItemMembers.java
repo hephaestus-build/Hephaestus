@@ -36,12 +36,18 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
             var digest = new CanonicalDigest().add(key).add(author.subject()).add(time.toString());
             for (var field : fields) digest.add(field.place()).add(field.content());
             var byline = new ItemContent.Byline(author, null, time, digest.hex());
-            return new Member(key, fields.stream().map(field -> new ItemContent.Part(
-                    field.place(), field.kind(), field.content(), field.links(), byline)).toList(), writers);
+            return new Member(
+                    key,
+                    fields.stream()
+                            .map(field -> new ItemContent.Part(
+                                    field.place(), field.kind(), field.content(), field.links(), byline))
+                            .toList(),
+                    writers);
         }
 
         public static void field(List<ItemContent.Part> fields, String place, @Nullable Object value) {
-            if (value != null) fields.add(new ItemContent.Part(place, ItemContent.Kind.TEXT, value.toString(), List.of()));
+            if (value != null)
+                fields.add(new ItemContent.Part(place, ItemContent.Kind.TEXT, value.toString(), List.of()));
         }
 
         @Override
@@ -51,11 +57,14 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
     }
 
     private List<Member> selected(Address address) {
-        return address.member().map(key -> members.stream().filter(m -> m.key().equals(key)).toList()).orElse(members);
+        return address.member()
+                .map(key -> members.stream().filter(m -> m.key().equals(key)).toList())
+                .orElse(members);
     }
 
     private static String version(Address address, List<Member> selected) {
-        var digest = new CanonicalDigest().add(address.kind()).add(address.item()).add(address.part());
+        var digest =
+                new CanonicalDigest().add(address.kind()).add(address.item()).add(address.part());
         for (var member : selected) {
             digest.add(member.key());
             for (var field : member.fields()) digest.add(field.place()).add(field.content());
@@ -78,8 +87,15 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
         for (var member : selected) {
             writers.addAll(member.writers());
             for (var field : member.fields()) {
-                fields.add(whole ? new ItemContent.Part(member.key() + ":" + field.place(), field.kind(),
-                        field.content(), field.links(), field.byline()) : field);
+                fields.add(
+                        whole
+                                ? new ItemContent.Part(
+                                        member.key() + ":" + field.place(),
+                                        field.kind(),
+                                        field.content(),
+                                        field.links(),
+                                        field.byline())
+                                : field);
             }
         }
         return new Content(new ItemContent(address.item(), version, fields), writers, whole ? gap : Optional.empty());
@@ -97,15 +113,27 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
         if (root.version().filter(v -> !version.equals(v)).isPresent())
             return new Candidates(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
         String text = search.text().toLowerCase(Locale.ROOT);
-        var items = selected.stream().filter(m -> m.fields().stream()
+        var items = selected.stream()
+                .filter(m -> m.fields().stream()
                         .anyMatch(f -> f.content().toLowerCase(Locale.ROOT).contains(text)))
-                .skip(page.offset()).limit(page.limit() + 1L)
-                .map(m -> new Address(root.kind(), root.item(), root.part(), Optional.of(m.key()),
-                        Optional.of(revision.orElseGet(() -> version(root, List.of(m)))))).toList();
-        var next = items.size() <= page.limit() ? Optional.<Page>empty()
+                .skip(page.offset())
+                .limit(page.limit() + 1L)
+                .map(m -> new Address(
+                        root.kind(),
+                        root.item(),
+                        root.part(),
+                        Optional.of(m.key()),
+                        Optional.of(revision.orElseGet(() -> version(root, List.of(m))))))
+                .toList();
+        var next = items.size() <= page.limit()
+                ? Optional.<Page>empty()
                 : Optional.of(new Page(page.offset() + page.limit(), page.limit()));
-        var missing = next.isPresent() || (page.offset() > 0 && root.version().isEmpty()) ? Optional.of(Gap.INCOMPLETE) : gap;
-        return new Candidates(items.stream().limit(page.limit()).toList(), missing, next,
+        var missing =
+                next.isPresent() || (page.offset() > 0 && root.version().isEmpty()) ? Optional.of(Gap.INCOMPLETE) : gap;
+        return new Candidates(
+                items.stream().limit(page.limit()).toList(),
+                missing,
+                next,
                 missing.isEmpty() ? Optional.of(version) : Optional.empty());
     }
 }

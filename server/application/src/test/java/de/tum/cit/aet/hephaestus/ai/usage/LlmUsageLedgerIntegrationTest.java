@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -18,7 +16,9 @@ import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -157,8 +157,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The open call of a review names a review that is there. */
     private UUID review(long workspaceId) {
         var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        long item = WorkFixtures.supply(workspaceId, WorkFixtures.active(workspaceId, kind), kind,
-                Long.toString(++reviews), null).itemId();
+        long item = WorkFixtures.supply(
+                        workspaceId, WorkFixtures.active(workspaceId, kind), kind, Long.toString(++reviews), null)
+                .itemId();
         return Objects.requireNonNull(fixtureRows.queryForObject("""
                 INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
                     version_kind, audience)

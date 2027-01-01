@@ -960,6 +960,7 @@ export const AuthEventEventTypeSchema = {
 		"APP_ROLE_CHANGED",
 		"ORGANIZATION_ROLE_CHANGED",
 		"ORGANIZATION_CREATED",
+		"FIRST_ADMIN_ASSIGNED",
 		"ACCOUNT_STATUS_CHANGED",
 		"RESEARCH_CONSENT_REVOKED",
 		"WORKSPACE_ELEVATION",
@@ -1889,7 +1890,7 @@ export const CatalogPracticeInputSchema = {
 			maxLength: 64,
 			minLength: 0,
 			pattern:
-				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+				"^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
 		useStandard: {
 			type: "boolean",
@@ -3914,7 +3915,7 @@ export const ConnectionReviewsSchema = {
 		enabled: {
 			type: "boolean",
 			description:
-				"Allow Hephaestus to use the comment, reply, reaction and editing actions that this connection supports.",
+				"Allow Hephaestus to comment, reply, react, edit its comments, and resolve or reopen its own threads where supported.",
 		},
 	},
 	required: ["enabled"],
@@ -5198,6 +5199,11 @@ export const CreateMentoringPlanRequestSchema = {
 export const CreateOrganizationRequestSchema = {
 	type: "object",
 	properties: {
+		firstAdminSubject: {
+			type: "string",
+			maxLength: 255,
+			minLength: 0,
+		},
 		host: {
 			type: "string",
 			maxLength: 253,
@@ -5208,8 +5214,11 @@ export const CreateOrganizationRequestSchema = {
 			maxLength: 255,
 			minLength: 0,
 		},
+		signIn: {
+			$ref: "#/components/schemas/CreateLoginProviderRequest",
+		},
 	},
-	required: ["host", "name"],
+	required: ["firstAdminSubject", "host", "name", "signIn"],
 } as const;
 
 export const CreatePracticeGroupRequestSchema = {
@@ -5275,7 +5284,7 @@ export const CreatePracticeRequestSchema = {
 			maxLength: 64,
 			minLength: 0,
 			pattern:
-				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+				"^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
 	},
 	required: ["definition", "groupSlug", "kind", "position", "slug"],
@@ -9094,6 +9103,37 @@ export const FilingRepositoryCheckSchema = {
 		"NOT_PUBLIC",
 		"DIFFERENT_OWNER",
 	],
+} as const;
+
+export const FirstAdminCandidateSchema = {
+	type: "object",
+	properties: {
+		avatarUrl: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+		subject: {
+			type: "string",
+		},
+		username: {
+			type: "string",
+		},
+	},
+	required: ["subject", "username"],
+} as const;
+
+export const FirstAdminRequestSchema = {
+	type: "object",
+	properties: {
+		subject: {
+			type: "string",
+			maxLength: 255,
+			minLength: 0,
+		},
+	},
+	required: ["subject"],
 } as const;
 
 export const FirstLoginConsentSchema = {
@@ -15156,6 +15196,19 @@ export const PasskeyStatusSchema = {
 	],
 } as const;
 
+export const PendingFirstAdminSchema = {
+	type: "object",
+	properties: {
+		baseUrl: {
+			type: "string",
+		},
+		type: {
+			$ref: "#/components/schemas/LoginProviderProviderType",
+		},
+	},
+	required: ["baseUrl", "type"],
+} as const;
+
 export const PersonSchema = {
 	type: "object",
 	description:
@@ -17293,7 +17346,7 @@ export const PracticeReleaseTargetSchema = {
 			maxLength: 64,
 			minLength: 0,
 			pattern:
-				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+				"^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
 		reason: {
 			type: "string",
@@ -17550,7 +17603,7 @@ export const PracticeTargetSchema = {
 			maxLength: 64,
 			minLength: 0,
 			pattern:
-				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+				"^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
 		versionId: {
 			type: "string",
@@ -19194,7 +19247,7 @@ export const PublishTargetSchema = {
 			maxLength: 64,
 			minLength: 0,
 			pattern:
-				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+				"^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
 		reason: {
 			type: "string",
@@ -25178,7 +25231,7 @@ export const SharedWorkflowTargetSchema = {
 			maxLength: 64,
 			minLength: 0,
 			pattern:
-				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+				"^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
 	},
 	required: ["expectedVersionId", "practiceSlug"],

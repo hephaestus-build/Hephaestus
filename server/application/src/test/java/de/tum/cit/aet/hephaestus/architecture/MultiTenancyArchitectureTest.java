@@ -894,7 +894,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             // The same role on a workspace route still needs that workspace's scope.
                             if (method.getOwner().isAnnotatedWith(RequireOrganizationAdmin.class)
                                     && !method.isAnnotatedWith(PreAuthorize.class)
-                                    && method.getOwner().tryGetAnnotationOfType(RequestMapping.class)
+                                    && method.getOwner()
+                                            .tryGetAnnotationOfType(RequestMapping.class)
                                             .map(mapping -> mapping.value().length > 0
                                                     && Arrays.stream(mapping.value())
                                                             .allMatch(path -> path.startsWith("/admin/")))

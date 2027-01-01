@@ -89,19 +89,21 @@ class OrganizationBindingDatabaseTest {
                             jdbc.execute("EXECUTE visible");
                         }));
                 HOST.bind().run(() -> {
-                    OrganizationJobs.workspace(90).run(() -> transactions.executeWithoutResult(status -> {
-                        assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
-                                .isEqualTo(90L);
-                        var nested = new TransactionTemplate(manager);
-                        nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                        nested.executeWithoutResult(inner -> {
-                            assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
-                                    .isEqualTo(90L);
-                            inner.setRollbackOnly();
-                        });
-                    }));
+                    OrganizationJobs.workspace(90)
+                            .run(() -> transactions.executeWithoutResult(status -> {
+                                assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
+                                        .isEqualTo(90L);
+                                var nested = new TransactionTemplate(manager);
+                                nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                                nested.executeWithoutResult(inner -> {
+                                    assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
+                                            .isEqualTo(90L);
+                                    inner.setRollbackOnly();
+                                });
+                            }));
                     transactions.executeWithoutResult(status -> assertThat(jdbc.queryForObject(
-                            "SELECT nullif(current_setting('hephaestus.owner_workspace',true),'')", String.class))
+                                    "SELECT nullif(current_setting('hephaestus.owner_workspace',true),'')",
+                                    String.class))
                             .isNull());
                 });
                 refused(jdbc, "EXECUTE visible");

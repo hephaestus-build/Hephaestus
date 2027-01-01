@@ -2548,7 +2548,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         jdbc.update(installationRow, 991002L, 4242L, "target-github", "USER", "ADOPTED", null);
         jdbc.update(installationRow, 991003L, 7777L, "decided-org", "ORGANIZATION", "DECLINED", targetAccount.getId());
         jdbc.update(installationRow, 991004L, 8484L, "other-github", "USER", "PENDING", null);
-        var figma = providers.findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
+        var figma = providers
+                .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
         String figmaSubject = "figma-42";
