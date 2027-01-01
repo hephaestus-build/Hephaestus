@@ -300,22 +300,18 @@ Copy an address only if you trust it.
 
 ## Use Hephaestus in Slack
 
-To talk to Hephaestus in Slack, your workspace needs a Slack connection, and you must have connected your Slack account.
+Connect your Slack account to the same Slack workspace that your team uses in Hephaestus.
 
-1. Open a direct message to Hephaestus in that Slack workspace.
-2. Send your question.
+- **In a channel**, mention Hephaestus in a thread. Hephaestus answers in that thread.
+  Everyone who can open the thread can read your question and the answer.
+  A workspace admin must first connect the channel. Hephaestus announces when it starts reading the channel.
+- **In a direct message**, send your question to Hephaestus. You can ask without giving Hephaestus permission to message you first.
+  This is your personal conversation. You can continue it in the app or in Slack.
+  Hephaestus can use what you told it in the app when it answers in Slack.
 
-Along with your conversation in Slack, Hephaestus uses your workspace's practices and your workspace's name.
-It does not look at your work, your feedback or your Checks from Slack. To talk about those, ask in the app.
-[Your personal context in Slack direct messages](./user-settings#your-personal-context-in-slack-direct-messages) says what happens to a consent that you gave earlier.
-
-What you write to Hephaestus in Slack is part of your main conversation.
-Hephaestus answers where you asked: in the direct message, or in its thread if you wrote there.
-Its first answer in your direct message says:
-
-> Hephaestus is an AI system that the *workspace name* workspace in Hephaestus uses. Its answers can be wrong.
-
-The **Home** tab of the app shows the same line.
+Hephaestus answers where you asked. An answer to a question you ask in the app stays in the app.
+If you correct a question in Slack, Hephaestus can update its answer in place.
+If you delete the question, Hephaestus removes it from the conversation and asks Slack to delete its answer.
 
 Hephaestus is not a crisis service.
 If a Slack direct message uses clear English words about self-harm, Hephaestus sends a fixed reply that points to human help.
@@ -323,51 +319,18 @@ If your instance admin added help text under **Who runs this server**, the reply
 Hephaestus does not add that message to your conversation, and no AI model reads it.
 
 If you edit an earlier message and the new text uses such words, you get the same reply.
-You normally get it once for each message, also when Hephaestus handles the message late.
-If the original message was in your conversation, the edited text replaces it.
-Hephaestus can read that text when it answers a later question.
-
-Hephaestus does not read files.
-If your direct message has text and a file, Hephaestus answers the text and says that it did not read the file.
-If your message has only a file, Hephaestus replies with what you can ask instead.
-
-A reply longer than Slack can show ends with a note, and the full answer is in Hephaestus.
-If an answer does not fully reach Slack, the app shows *Not fully delivered to Slack. The full answer is here.* under it.
-To stop an answer that Hephaestus writes in Slack, use [Stop answer](#stop-an-answer) in the app.
-
-The app shows the whole conversation.
-Messages written in Slack carry a **Slack** marker there.
-Questions you ask in the app are never posted to Slack.
-When you ask in the app, Hephaestus reads the whole conversation, your Slack messages included.
-When you ask in Slack, Hephaestus reads only the Slack part of your conversation.
-It does not read what you asked in the app, its answers there, or the feedback words that it showed you there.
-
-If you edit a message in Slack, Hephaestus stores the new text and the app marks it *(edited)*.
-Hephaestus does not answer the edited message again.
-
-If you delete a message in Slack, Hephaestus erases it too, and stops any answer to it.
-The same happens if you remove all the words of a message and keep only its file.
-The same happens to each later answer that used the message.
-
-If an answer is already in Slack and less than 24 hours old, Hephaestus deletes it there too. An older answer stays.
-The age counts when Hephaestus erases your message.
-Hephaestus tries for about a day if Slack cannot be reached.
-
-Workspace admins can separately enable monitored channels as context.
-Monitoring starts only after Hephaestus posts a visible announcement.
-[Slack messages](./user-settings.mdx#slack) in your settings has the Slack privacy controls.
+Hephaestus removes the earlier question from the conversation.
 
 ## Notifications
 
-Hephaestus messages you in Slack only when you wrote to it in Slack.
-Questions you ask in the app get their answers only in the app.
-It sends no other notification.
+To let Hephaestus start a direct message, turn on [Hephaestus can message me first](./user-settings#direct-messages-in-slack).
+This is off until you turn it on.
 
 ## What Hephaestus can use as context
 
 Hephaestus does not have a complete or live view of your project.
 What it can use depends on how your workspace is set up.
-This list is for questions that you ask in the app. In Slack, Hephaestus uses only what [Use Hephaestus in Slack](#use-hephaestus-in-slack) names.
+This list applies to your personal conversation in the app and in [Slack direct messages](#use-hephaestus-in-slack).
 Check the current status on GitHub or GitLab before you act on an answer.
 
 - **Recent work.** Your recent pull requests, merge requests, and issues, and how much you reviewed. For open work, it also sees the latest check result, reviews, and comments, as Hephaestus last recorded them.
