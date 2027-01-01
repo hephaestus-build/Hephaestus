@@ -287,7 +287,6 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         String slug = "instance-" + UUID.randomUUID();
         var response = client.post()
                 .uri("/admin/practice-catalog/practices")
-                .header("Host", "workspace.example.test")
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CatalogPracticeInputDTO(

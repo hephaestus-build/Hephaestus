@@ -52,7 +52,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
                 slug, new CatalogPracticeUpdateDTO("change", null, DefinitionTestFixtures.authoring(definition), 2)));
         var row = entries.findById(new CatalogEntry.Id(CatalogEntryType.PRACTICE, slug))
                 .orElseThrow();
-        assertThat(row.getKind()).isEqualTo(new ItemKind("github.pull_request"));
+        assertThat(row.getKind()).isEqualTo(new PracticeKind("change"));
         assertThat(created.state()).isEqualTo(CatalogEntryState.YOURS);
         assertThat(created.shipped()).isNull();
         assertThat(created.base()).isNull();
@@ -337,7 +337,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var current = catalog.practice(original.slug());
         assertThatThrownBy(() -> customization.reset(CatalogEntryType.PRACTICE, original.slug(), tag(current.etag())))
                 .isInstanceOf(CatalogConflictException.class);
-        assertThat(entries.findById(row.getId()).orElseThrow().getKind()).isEqualTo(kind);
+        assertThat(entries.findById(row.getId()).orElseThrow().getKind()).isEqualTo(PracticeKind.of(kind));
         assertThat(catalog.practice(original.slug()).effective().definition()).isEqualTo(local);
     }
 

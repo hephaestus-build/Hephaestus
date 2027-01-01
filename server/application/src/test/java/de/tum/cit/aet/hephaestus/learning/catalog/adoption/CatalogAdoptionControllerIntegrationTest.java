@@ -289,7 +289,10 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .header("If-Match", EntityTagPrecondition.format(shown.etag()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CatalogPracticeUpdateDTO(
-                        kind.value(), group, DefinitionTestFixtures.authoring(definition), shown.position()))
+                        PracticeKind.of(kind).value(),
+                        group,
+                        DefinitionTestFixtures.authoring(definition),
+                        shown.position()))
                 .exchange()
                 .expectStatus()
                 .isOk()

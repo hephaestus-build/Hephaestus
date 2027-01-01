@@ -33,6 +33,15 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
+        // The workspace reads GitHub, so only a member with a linked GitHub account is eligible.
+        jdbc.sql("""
+                INSERT INTO identity(account_id, server_id, provider_user_key, linked_via)
+                SELECT :account, id, :user, 'SIGN_IN' FROM integration_server
+                WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                """)
+                .param("account", scenario.account().getId())
+                .param("user", "coverage-" + scenario.account().getId())
+                .update();
     }
 
     String root() {

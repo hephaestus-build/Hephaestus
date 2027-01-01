@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.practice.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.learning.practice.GroupAttributes;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -60,7 +62,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldKeepReviewEligibilityWhenFeedbackIsOff() {
         var owner = persistUser("mode-owner");
-        var workspace = createWorkspace("mode-off", "Modes", "mode-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("mode-off", "Modes", "mode-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "off-review",
@@ -79,7 +81,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldListAPracticeAsReviewedOnlyWhileItIsNotStopped() {
         var owner = persistUser("stopped-owner");
-        var workspace = createWorkspace("stopped-list", "Stopped", "stopped-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("stopped-list", "Stopped", "stopped-org", AccountType.ORG, owner);
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
@@ -104,7 +106,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldApplyAndClearEveryModeOverrideWithoutChangingThePracticeVersion() {
         var owner = persistUser("mode-owner");
-        var workspace = createWorkspace("mode-inherit", "Modes", "mode-inherit-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("mode-inherit", "Modes", "mode-inherit-org", AccountType.ORG, owner);
         PracticeSettingsFixtures.defaultMode(workspace.getId(), "AUTOMATIC");
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
@@ -145,7 +147,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldSetOnRequestOnAPracticeAndItsGroupCountItAndReturnToTheInheritedMode() {
         var owner = persistUser("mode-owner");
-        var workspace = createWorkspace("mode-on-request", "Modes", "mode-on-request-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("mode-on-request", "Modes", "mode-on-request-org", AccountType.ORG, owner);
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var group = groups.createGroup(ctx, "asked", new GroupAttributes("Asked", null, null, null, null), true);
         var practice = versions.create(new PracticeVersionService.NewPractice(
@@ -193,5 +195,13 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(recorded.getOutcome()).isEqualTo(CheckOutcome.NOT_MET);
         assertThat(service.getPractice(ctx, scenario.practice().getSlug()).getFeedbackMode())
                 .isEqualTo(FeedbackMode.OFF);
+    }
+
+    /** A practice can name only a kind of work that a connected tool of its workspace offers. */
+    private Workspace connectedWorkspace(
+            String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
+        var workspace = createWorkspace(slug, displayName, accountLogin, accountType, owner);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        return workspace;
     }
 }
