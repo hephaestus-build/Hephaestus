@@ -977,6 +977,7 @@ mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.CommentRem
 mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.EntryKey | Mentoring
 mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.Intent | Mentoring
 mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.ItemPlans | Mentoring
+mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.ItemSends | Mentoring
 mentoring.conversations.feedback.CheckFeedbackQuery -> mentoring.together.ItemPlans | Mentoring
 mentoring.conversations.feedback.CommentRemoval -> mentoring.spi.FeedbackStopReason | Mentoring
 mentoring.conversations.feedback.CommentRequests -> mentoring.together.ItemPlans | Mentoring

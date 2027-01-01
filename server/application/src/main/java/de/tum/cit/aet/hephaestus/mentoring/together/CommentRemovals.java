@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,31 +24,45 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CommentRemovals {
+    private static final String COMMENT = "comment:";
+
     private final PlanLock locks;
     private final SendIntentRepository intentRows;
 
     /**
      * @param told for each entry the key of the last send that told it on the work
-     * @param asked for each entry the last removal that the author asked for
+     * @param asked for each comment the last removal that the author asked for, by its id in the tool
+     * @param receipts for each confirmed send on the work the id of its comment in the tool, the oldest send first
+     * @param gone the ids of the comments whose removal the tool confirmed
      */
-    public record Comments(Map<EntryKey, String> told, Map<EntryKey, Intent> asked) {}
+    public record Comments(
+            Map<EntryKey, String> told, Map<String, Intent> asked, Map<String, String> receipts, Set<String> gone) {}
 
     @Transactional(readOnly = true)
     public Comments of(long workspaceId, long itemId) {
         locks.bind(workspaceId);
         Map<EntryKey, String> told = new LinkedHashMap<>();
-        Map<EntryKey, Intent> asked = new LinkedHashMap<>();
+        Map<String, Intent> asked = new HashMap<>();
+        Map<String, String> receipts = new LinkedHashMap<>();
+        Set<String> gone = new HashSet<>();
         intentRows.of(workspaceId, itemId).stream()
                 .map(SendIntent::intent)
                 .sorted(Comparator.comparingLong(Intent::seen))
                 .forEach(intent -> {
-                    for (EntryKey key : intent.covers()) {
-                        if (intent.by().equals(Sessions.AUTHOR)) asked.put(key, intent);
-                        else if (intent.kind() == Intent.Kind.TELL && intent.state() == Intent.State.CONFIRMED)
-                            told.put(key, intent.key());
+                    boolean confirmed = intent.state() == Intent.State.CONFIRMED;
+                    boolean author = intent.by().equals(Sessions.AUTHOR);
+                    if (author || intent.by().equals(Sessions.ERASURE)) {
+                        for (String ground : intent.dependsOn()) {
+                            String comment = ground.substring(COMMENT.length());
+                            if (author) asked.put(comment, intent);
+                            if (confirmed) gone.add(comment);
+                        }
+                    } else if (confirmed && intent.kind() == Intent.Kind.TELL) {
+                        intent.covers().forEach(key -> told.put(key, intent.key()));
+                        if (intent.receipt() != null) receipts.put(intent.key(), intent.receipt());
                     }
                 });
-        return new Comments(told, asked);
+        return new Comments(told, asked, receipts, gone);
     }
 
     /**
@@ -137,7 +152,7 @@ public class CommentRemovals {
 
     /** What a removal names as the comment that it takes back. {@code person_resting_comments} reads it too. */
     private static String comment(String receipt) {
-        return "comment:" + receipt;
+        return COMMENT + receipt;
     }
 
     private List<String> comments(long workspaceId, long itemId, List<EntryKey> covers) {

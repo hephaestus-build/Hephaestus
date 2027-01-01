@@ -27,7 +27,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -287,30 +289,41 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
-        return queue(source, map(source, input), account, recipient, expiresAt, false);
+        return queue(source, source.id(source.undo()), map(source, input), account, recipient, expiresAt, false);
+    }
+
+    @Override
+    public Set<String> removable(long workspaceId, String item) {
+        return reversible(workspaceId, item).keySet();
+    }
+
+    /** What the session wrote on the item and its tool can remove, by the id of the message in the tool. */
+    private Map<String, Source> reversible(long workspaceId, String item) {
+        Map<String, Source> messages = new LinkedHashMap<>();
+        for (var raw : rows.receiptsOn(workspaceId, List.of(item))) {
+            var receipt = mapper.readValue(raw, Receipt.class);
+            var source = receipt.source();
+            if (!source.authority().equals("session") || receipt.parts().size() != 1) continue;
+            // An edit has the same receipt as the message that it changed, and only the message can be removed.
+            if (dispatcher(source).declaration(source.action()).binding() instanceof ActionHandler.ReversibleAction<?>)
+                messages.putIfAbsent(receipt.parts().getFirst().location().object(), source);
+        }
+        return messages;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Override
     public TakeBack takeBack(long workspaceId, String item, String nativeId, String decision, Instant now) {
-        var written = rows.receiptsOn(workspaceId, List.of(item)).stream()
-                .map(raw -> mapper.readValue(raw, Receipt.class))
-                .filter(receipt -> receipt.source().authority().equals("session")
-                        && receipt.parts().size() == 1
-                        && receipt.parts().getFirst().location().object().equals(nativeId)
-                        // An edit has the same receipt as the message that it changed.
-                        && dispatcher(receipt.source())
-                                        .declaration(receipt.source().action())
-                                        .operation()
-                                != Operation.EDIT)
-                .map(Receipt::source)
-                .findFirst()
-                .orElse(null);
-        if (written == null
-                || !(dispatcher(written).declaration(written.action()).binding()
-                        instanceof ActionHandler.ReversibleAction<?>)) return TakeBack.IMPOSSIBLE;
-        var earlier = actions.byKeys(workspaceId, List.of(written.id(true))).get(written.id(true));
-        if (earlier != null) return earlier.state() == ActionState.DONE ? TakeBack.GONE : TakeBack.IMPOSSIBLE;
+        var written = reversible(workspaceId, item).get(nativeId);
+        if (written == null) return TakeBack.IMPOSSIBLE;
+        // Each try has a key of its own. It waits in the lane of the message until an earlier one has ended.
+        String removal = written.id(true);
+        for (int again = 2; ; again++) {
+            var earlier = actions.byKeys(workspaceId, List.of(removal)).get(removal);
+            if (earlier == null) break;
+            if (earlier.state() == ActionState.DONE) return TakeBack.GONE;
+            removal = written.id(true) + "." + again;
+        }
         var source = new Source(
                 written.owner(),
                 new Cause(written.cause().receiver(), Optional.empty(), decision, now),
@@ -323,12 +336,14 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 written.key(),
                 true,
                 written.findings());
-        enqueue(
+        queue(
                 source,
-                new ActionInput.Remove(new ActionInput.Address(item, written.thread()), written.key()),
+                removal,
+                map(source, new ActionInput.Remove(new ActionInput.Address(item, written.thread()), written.key())),
                 null,
                 null,
-                now.plus(REMOVAL));
+                now.plus(REMOVAL),
+                false);
         return TakeBack.QUEUED;
     }
 
@@ -367,6 +382,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 account);
         queue(
                 source,
+                source.id(false),
                 target,
                 account,
                 PersonIdentity.of(owner.server(), target.subject(), owner.team()),
@@ -402,12 +418,13 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 || declaration.undo().isEmpty())
             throw new IllegalArgumentException("Only a reaction that can be removed can acknowledge a question");
         var reaction = map(source, input);
-        queue(source, reaction, account, recipient, expiresAt, true);
-        queue(source.withdrawal(), reaction, account, recipient, null, true);
+        queue(source, source.id(false), reaction, account, recipient, expiresAt, true);
+        queue(source.withdrawal(), source.id(true), reaction, account, recipient, null, true);
     }
 
     private UUID queue(
             Source source,
+            String idempotencyKey,
             ActionHandler.Destination target,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
@@ -423,7 +440,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 KIND,
                 source.owner().workspace(),
                 source.id(false),
-                source.id(source.undo()),
+                idempotencyKey,
                 mapper.valueToTree(new Payload(source, mapper.valueToTree(target), acknowledgement, timesOff(source))),
                 new ActionRequest.Options(
                         account,

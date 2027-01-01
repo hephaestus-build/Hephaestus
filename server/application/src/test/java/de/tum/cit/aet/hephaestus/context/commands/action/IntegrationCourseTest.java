@@ -515,6 +515,50 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(last.expiresAt()).isNull();
     }
 
+    /** The author of the work and the erasure of a person know only the work and the id of the comment in the tool. */
+    @Test
+    void shouldTakeBackACommentByItsPlaceUntilTheToolConfirmsIt() {
+        open();
+        String comment = confirmed("comment");
+        String resolution = confirmed("resolve");
+        when(rows.receiptsOn(1, List.of("7"))).thenReturn(List.of(resolution, comment));
+        String place = receiptOf(comment);
+        var written = source("comment", false);
+        String first = written.id(true);
+        assertThat(actions.removable(1, "7")).containsExactly(place);
+
+        assertThat(actions.takeBack(1, "7", place, "removal:1", AT)).isEqualTo(IntegrationActions.TakeBack.QUEUED);
+
+        var earlier = mock(LaneAction.class);
+        when(queue.byKeys(1, List.of(first))).thenReturn(Map.of(first, earlier));
+        when(earlier.state()).thenReturn(ActionState.FAILED, ActionState.DONE);
+        assertThat(actions.takeBack(1, "7", place, "removal:2", AT)).isEqualTo(IntegrationActions.TakeBack.QUEUED);
+        assertThat(actions.takeBack(1, "7", place, "removal:3", AT)).isEqualTo(IntegrationActions.TakeBack.GONE);
+        assertThat(actions.takeBack(1, "7", receiptOf(resolution), "removal:4", AT))
+                .as("the tool has no undo for it")
+                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+        assertThat(actions.takeBack(1, "7", "unknown", "removal:5", AT))
+                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+
+        var removals = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(queue, times(2)).enqueue(removals.capture());
+        assertThat(removals.getAllValues())
+                .extracting(ActionRequest::idempotencyKey)
+                .containsExactly(first, first + ".2");
+        assertThat(removals.getAllValues()).allSatisfy(removal -> {
+            assertThat(removal.wanted()).isEqualTo(Wanted.GONE);
+            assertThat(removal.laneKey()).isEqualTo(written.id(false));
+        });
+    }
+
+    private String receiptOf(String confirmed) {
+        return mapper.readValue(confirmed, IntegrationOutbox.Receipt.class)
+                .parts()
+                .getFirst()
+                .location()
+                .object();
+    }
+
     @Test
     void rejectsAnotherOperationAndRemovalOfAnotherMessage() {
         var source = source("comment", false);
