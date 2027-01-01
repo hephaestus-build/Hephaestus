@@ -50,7 +50,7 @@ public interface ScmManifest extends IntegrationManifest {
 
     static WorkType issues(ItemKind issue) {
         return new WorkType(
-                issue.equals(ScmItemEvents.WORK_ITEM) ? "work_item" : "issue",
+                "issue",
                 issue,
                 List.of(
                         Status.open("no_reply", "No reply yet", WaitsFor.ASSIGNEE),
