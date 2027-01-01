@@ -486,7 +486,7 @@ public class PracticesPersonDataCatalog
                             @Override
                             public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<String, JsonNode> proofs =
-                                        querySelected(PROOF_OF_CHECK, "check t", selection).stream()
+                                        querySelected(PROOF_OF_CHECK, "review_check t", selection).stream()
                                                 .collect(Collectors.toMap(
                                                         proof ->
                                                                 proof.path("id").asString(),

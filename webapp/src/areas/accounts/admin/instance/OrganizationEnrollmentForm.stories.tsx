@@ -1,5 +1,6 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { deferred } from "@/test/async";
 import { OrganizationEnrollmentForm } from "./OrganizationEnrollmentForm";
 
 const candidate = { username: "ada", name: "Ada Lovelace", subject: "631" };
@@ -39,7 +40,7 @@ export const NewOrganization = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Find account" }));
 		await expect(await canvas.findByText("Ada Lovelace")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Create organization" }));
-		if (args.action.mode === "create")
+		if (args.action.mode === "create") {
 			await expect(args.action.onCreate).toHaveBeenCalledWith(
 				expect.objectContaining({
 					firstAdminSubject: "631",
@@ -47,6 +48,7 @@ export const NewOrganization = meta.story({
 					name: "North College",
 				}),
 			);
+		}
 	},
 });
 export const ChangeAdministrator = meta.story({
@@ -63,8 +65,9 @@ export const ChangeAdministrator = meta.story({
 		await userEvent.type(user, "ada");
 		await userEvent.click(canvas.getByRole("button", { name: "Find account" }));
 		await userEvent.click(await canvas.findByRole("button", { name: "Change administrator" }));
-		if (args.action.mode === "assign")
+		if (args.action.mode === "assign") {
 			await expect(args.action.onAssign).toHaveBeenCalledWith("631");
+		}
 	},
 });
 export const OpenIdConnect = meta.story({
@@ -77,12 +80,13 @@ export const OpenIdConnect = meta.story({
 	play: async ({ canvas, args }) => {
 		await userEvent.type(canvas.getByLabelText("Subject"), "account-5");
 		await userEvent.click(canvas.getByRole("button", { name: "Change administrator" }));
-		if (args.action.mode === "assign")
+		if (args.action.mode === "assign") {
 			await expect(args.action.onAssign).toHaveBeenCalledWith("account-5");
+		}
 	},
 });
 export const Checking = meta.story({
-	args: { action: assignment, onLookup: fn(() => new Promise<never>(() => {})) },
+	args: { action: assignment, onLookup: fn(async () => deferred<never>().promise) },
 	play: async ({ canvas }) => {
 		await userEvent.type(canvas.getByLabelText("Username"), "ada");
 		await userEvent.click(canvas.getByRole("button", { name: "Find account" }));

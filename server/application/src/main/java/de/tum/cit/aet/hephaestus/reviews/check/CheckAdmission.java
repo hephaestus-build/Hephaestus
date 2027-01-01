@@ -99,9 +99,13 @@ public class CheckAdmission {
      *     can tell
      */
     public record Admitted(
-            ReviewCheck check, @Nullable NoLongerHolds lapsed, List<ChecksAdmitted.ProblemNews> problems) {
+            ReviewCheck check,
+            @Nullable NoLongerHolds lapsed,
+            List<ChecksAdmitted.ProblemNews> problems,
+            List<UUID> findings) {
         public Admitted {
             problems = List.copyOf(problems);
+            findings = List.copyOf(findings);
         }
     }
 
@@ -215,7 +219,8 @@ public class CheckAdmission {
                         lapsed == null ? null : lapsed.name(),
                         news)),
                 List.of()));
-        return new Admitted(check, lapsed, news);
+        return new Admitted(
+                check, lapsed, news, written.stream().map(Finding::getId).toList());
     }
 
     record Resolved(

@@ -401,7 +401,7 @@ class DatabaseReaderDatabaseTest {
             var asReader = jdbc(connection);
             assertThat(asReader.queryForObject("SHOW statement_timeout", String.class))
                     .isEqualTo("30s");
-            asReader.queryForObject("SELECT count(*) FROM public.item WHERE kind = '" + canary + "'", Long.class);
+            asReader.queryForObject("SELECT count(*) FROM diagnosis.item WHERE kind = '" + canary + "'", Long.class);
         }
         // log_statement = all for this role: every statement of the reader reaches the server log. The container's
         // log stream is read asynchronously, so the line can arrive a moment after the query returns.

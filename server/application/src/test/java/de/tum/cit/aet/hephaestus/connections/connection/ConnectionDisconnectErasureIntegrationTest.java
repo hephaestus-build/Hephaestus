@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -420,6 +421,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isEqualTo(old);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEraseAnExpiredCredentialWithoutReleasingItsUnresolvedIdentity() {
         disconnect();
@@ -434,6 +436,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(ownedOperationCount()).isOne();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEraseTheOtherExpiredCredentialsWhenOneConnectionCannotBeErased() {
         disconnect(connection);
@@ -465,6 +468,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     /** An older server reads a connection of a tool that a later one added. */
+    @UnboundEntryPoint
     @Test
     void shouldEraseTheOtherExpiredCredentialsWhenOneConnectionCannotBeRead() {
         disconnect();
@@ -652,6 +656,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(ownedOperationCount()).isOne();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
         disconnect();

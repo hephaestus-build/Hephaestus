@@ -1,7 +1,6 @@
 import type { OrganizationView } from "@/api/types.gen";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
-import type { OrganizationEnrollmentFormProps } from "./OrganizationEnrollmentForm";
 
 import { Building2 } from "lucide-react";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
@@ -10,7 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { OrganizationEnrollmentForm } from "./OrganizationEnrollmentForm";
+import {
+	OrganizationEnrollmentForm,
+	type OrganizationEnrollmentFormProps,
+} from "./OrganizationEnrollmentForm";
 
 export interface OrganizationsCardProps {
 	state: PanelState<MorePages & { organizations: OrganizationView[] }>;

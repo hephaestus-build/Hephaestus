@@ -388,7 +388,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             fixtureRows.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                            + " public_check_at=now(), "
+                            + " public_observation_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);
             var previous = SecurityContextHolder.getContext();
@@ -439,7 +439,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             assertThat(detail.runs()).isEmpty();
             fixtureRows.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                            + " public_check_at=now(), "
+                            + " public_observation_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);
             var previous = SecurityContextHolder.getContext();

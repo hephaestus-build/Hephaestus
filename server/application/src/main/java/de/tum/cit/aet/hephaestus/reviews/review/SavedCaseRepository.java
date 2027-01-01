@@ -98,6 +98,12 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             "SELECT CAST(runtime_case AS text) FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id")
     Optional<String> material(long workspaceId, long accountId, UUID id);
 
+    @NativeQuery("""
+            SELECT note FROM calibration_capture
+             WHERE workspace_id=:workspaceId AND account_id=:accountId AND note IS NOT NULL
+            """)
+    List<String> notes(long workspaceId, long accountId);
+
     String DETAILS = " c.note,c.note_edited_at ";
 
     @NativeQuery("SELECT" + DETAILS + """

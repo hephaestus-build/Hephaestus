@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -340,6 +341,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 .containsExactly(kept(delivery));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldApplyADeliveryOnceWhenTheServerStopsBeforeItRecordsTheEnd() {
         databaseTestUtils.cleanDatabase();
@@ -367,6 +369,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(change.stored()).as("the event is not applied again").isEqualTo(before);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldApplyAReplayedDeliveryOnceUnderItsFirstIdentity() {
         databaseTestUtils.cleanDatabase();
@@ -393,6 +396,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(change.stored()).isEqualTo(before);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheNewerStateWhenAnOlderDeliveryIsReplayedUnlessNoVersionIsStored() {
         databaseTestUtils.cleanDatabase();

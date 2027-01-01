@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -233,6 +234,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         SilentModeRows.remove(fixtureSql);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldEveryClaimAndCheckEachPendingActionWhileTheBarrierIsUp() {
         UUID found = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
@@ -263,6 +265,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(executed).containsExactly(absent);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindAConfirmedDeclaredActionAgainAfterARestoreFromBeforeItWasSent() {
         long workspaceId = workspace(997_963L);
@@ -279,6 +282,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(stamps.writes).hasValue(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveADeclaredActionUncertainAfterARestoreWhenItsLostWriteIsNotFound() {
         long workspaceId = workspace(997_964L);
@@ -365,6 +369,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .runDue();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldGiveTheStoredDeliveryKeyToBothTheCheckAndTheAttempt() {
         String identity = UUID.randomUUID().toString();
@@ -394,6 +399,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(seenDeliveryKeys).containsExactly(key, key);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCheckTwoPendingActionsOfOneLaneAtOnce() {
         String lane = "lane:" + UUID.randomUUID();
@@ -409,6 +415,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(second)).containsEntry("restore_outcome", "FOUND").containsEntry("state", "DONE");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAnUnreadableCheckPendingWithoutSpendingAnAttempt() {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "unreadable");
@@ -450,6 +457,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     /** The check can have found a part of the effect, and the effect that repeats was not looked for. */
+    @UnboundEntryPoint
     @Test
     void shouldNotSayNotSentForAnActionThatTheBarrierMarked() {
         String checked = "lane:" + UUID.randomUUID();
@@ -490,6 +498,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSuppressAnEmailThatWasLiveAtTheRestore() {
         UUID id = enqueue(EmailAdapter.KIND, "lane:" + UUID.randomUUID(), "email");
@@ -505,6 +514,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .anyMatch(ended -> ended.id().equals(id) && ended.reason() == ActionStopReason.RESTORE_UNPROVEN);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSendAnEmailThatWasCreatedWhileTheBarrierWasUpAfterTheLift() {
         raise(List.of());
@@ -529,6 +539,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     /** An action that its caller enqueued while the lift ran commits pending after it, and is still checked. */
+    @UnboundEntryPoint
     @Test
     void shouldCheckAnActionThatCommitsPendingAfterTheLift() {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
@@ -547,6 +558,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "DONE").containsEntry("restore_outcome", "FOUND");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCheckAnEarlierSourceAfterTheLiftWithoutChangingTheLift() {
         Instant heldSince = raiseAndLift();
@@ -909,6 +921,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .containsEntry("restore_reason", RestoreChecks.FOLLOW_UP_UNSUPPORTED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAnUnprovableCheckImmediatelyWithItsReason() {
         Instant heldSince = raiseAndLift();
@@ -942,6 +955,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isBetween(before.plusSeconds(600), after.plusSeconds(600));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReportTheOldestPendingCheckAgeAfterTheLiftEvenDuringBackoff() {
         raiseAndLift();
@@ -971,6 +985,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     /** A second removal finds nothing, so it needs no provider check. */
+    @UnboundEntryPoint
     @Test
     void shouldRepeatARemovalOnlyAfterTheLift() {
         UUID id = enqueueIn(workspace(), FeedbackSendAction.RETRACT, "lane:" + UUID.randomUUID(), "repeats");
@@ -1019,6 +1034,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 null);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLiftWhenAnErasureDeletesAPendingAction() {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "unreadable");
@@ -1088,6 +1104,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isInstanceOf(DataAccessException.class);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSettleFoundWhenAWriteStartedBeforeTheRaiseSucceeds() {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
@@ -1256,6 +1273,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(ends).filteredOn(ended -> ended.id().equals(id)).hasSize(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCheckALeaseThatTheRestoreBroughtBackOnlyOnceItRunsOut() {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
@@ -1281,6 +1299,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(executed).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCheckARereadOnlyAfterItsWait() {
         UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
@@ -1305,6 +1324,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .containsEntry("checks", 1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSuppressAnEmailUnderALiveLeaseOnlyOnceTheLeaseRunsOut() {
         UUID id = enqueue(EmailAdapter.KIND, "lane:" + UUID.randomUUID(), "email");

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 
 @Tag("database")
 class ConnectionWebhookDatabaseTest {
@@ -38,10 +39,12 @@ class ConnectionWebhookDatabaseTest {
                         NativeOrganization.otherApplication(owner),
                         "SELECT connection_id FROM public.connection_webhook_holders('PROJECT', '5')"))
                 .isEmpty();
-        assertThat(PracticeDatabase.column(app, "SELECT id FROM connection_webhook"))
-                .isEmpty();
-        assertThat(PracticeDatabase.column(app, "SELECT id FROM connection_webhook_registration"))
-                .isEmpty();
+        assertThatThrownBy(() -> PracticeDatabase.column(app, "SELECT id FROM connection_webhook"))
+                .isInstanceOf(PermissionDeniedDataAccessException.class)
+                .hasMessageContaining("no workspace is bound");
+        assertThatThrownBy(() -> PracticeDatabase.column(app, "SELECT id FROM connection_webhook_registration"))
+                .isInstanceOf(PermissionDeniedDataAccessException.class)
+                .hasMessageContaining("no workspace is bound");
     }
 
     @ParameterizedTest(name = "{0}: {1}")
@@ -103,7 +106,7 @@ class ConnectionWebhookDatabaseTest {
         }
         assertRefused(owner, "UPDATE connection SET server_url = ' ' WHERE id = 971901", "ck_connection_server_url");
         assertRefused(owner, """
-                UPDATE connection SET kind = 'FIGMA', config = '{"mode":"FIGMA"}' WHERE id = 971901
+                UPDATE connection SET kind = 'FIGMA', origin = 'https://www.figma.com', config = '{"mode":"FIGMA"}' WHERE id = 971901
                 """, "ck_connection_server_url");
         assertRefused(owner, """
                 UPDATE connection SET state = 'DISCONNECTED', kind = 'SLACK', config = '{"mode":"SLACK"}', provider_team_id = 'T1',

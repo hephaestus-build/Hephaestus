@@ -24,6 +24,9 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
 import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
@@ -43,11 +46,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import jakarta.persistence.Entity;
-import java.nio.charset.StandardCharsets;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
@@ -55,6 +55,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -123,7 +124,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .or(assignableTo(AccountAbsorptionContributor.class));
     // The ledger subscriber uses a JDBC statement for LISTEN and a ping. It does not fetch rows.
     private static final ArchRule DECLARED_SQL = DeclaredSqlArchTest.checkedSqlOnly(
-            CONSUMER.and(not(PRIVACY_ADAPTER).or(assignableTo(ContentSource.class))),
+            CONSUMER.and(not(PRIVACY_ADAPTER).or(assignableTo(ItemParts.class))),
             assignableTo(PreparedStatement.class).or(assignableTo(ResultSet.class)));
     private static final ArchRule RAW_METHODS = noClasses()
             .that(CONSUMER)
@@ -196,7 +197,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         var fixture = new ClassFileImporter()
                 .importClasses(
                         AssessmentReadFixture.class,
-                        DirectContentSource.class,
+                        DirectPartReader.class,
                         JdbcReader.class,
                         DeclaredReader.class,
                         DirectReviewRepository.class,
@@ -208,13 +209,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         for (var rawType : rawTypes) {
             assertReader(failures, AssessmentReadFixture.class, rawType);
         }
-        assertReader(failures, DirectContentSource.class, JdbcReader.class);
-        assertReader(failures, DirectContentSource.class, DeclaredReader.class);
-        assertReader(failures, DirectContentSource.class, DirectReviewRepository.class);
+        assertReader(failures, DirectPartReader.class, JdbcReader.class);
+        assertReader(failures, DirectPartReader.class, DeclaredReader.class);
+        assertReader(failures, DirectPartReader.class, DirectReviewRepository.class);
     }
 
     @Test
-    void shouldRejectRuntimeSqlAssemblyInAContentSource() {
+    void shouldRejectRuntimeSqlAssemblyInAPartReader() {
         var fixture = new ClassFileImporter().importClasses(FormattedSqlSource.class);
         assertReader(
                 DECLARED_SQL.evaluate(fixture).getFailureReport().getDetails(),
@@ -283,7 +284,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldRejectRawCheckReadsFromAContentSource() {
+    void shouldRejectRawCheckReadsFromAPartReader() {
         var fixture = new ClassFileImporter()
                 .importClasses(
                         LeakySource.class,
@@ -568,6 +569,23 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         record Work(ItemRef item) {}
     }
 
+    private interface PartReader extends ItemParts<AccessParameters> {
+        @Override
+        default Map<String, Kind> kinds() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        default Candidates query(ItemAccess<AccessParameters> access, ItemParts.Query query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        default Optional<String> visibility(ItemAccess<AccessParameters> access, Address address) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
     private record LeakySource(
             History typed,
             EntryText text,
@@ -583,33 +601,28 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             DigestText digest,
             RawStatus rawStatus,
             ReviewRepository reviews)
-            implements ContentSource {
+            implements PartReader {
         @Override
-        public boolean supports(ConversationContextRequest request) {
-            return true;
-        }
-
-        @Override
-        public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-            typed.latest(request.workspaceId(), request.developerId());
+        public Answer open(ItemAccess<AccessParameters> access, Address address) {
+            var reviewId = UUID.randomUUID();
+            typed.latest(1L, 2L);
             text.summary();
-            count.count(request.workspaceId(), request.developerId());
-            wrapped.latest(request.workspaceId(), request.developerId());
-            metadata.text(request.workspaceId());
-            jdbc.text(request.workspaceId());
-            jdbcFacade.text(request.workspaceId());
-            derived.findByWorkspaceId(request.workspaceId())
-                    .forEach(found -> files.put(
-                            "derived.json", found.getReport().toString().getBytes(StandardCharsets.UTF_8)));
-            repository.findByWorkspaceId(request.workspaceId());
+            count.count(1L, 2L);
+            wrapped.latest(1L, 2L);
+            metadata.text(1L);
+            jdbc.text(1L);
+            jdbcFacade.text(1L);
+            if (derived.findByWorkspaceId(1L).stream()
+                    .anyMatch(found -> found.getReport().isObject())) return Gap.INCOMPLETE;
+            repository.findByWorkspaceId(1L);
             reviewRows.count();
             reviewCount.count();
             digest.render();
-            rawStatus.count(request.workspaceId(), request.developerId(), request.threadId());
-            reviews.findByIdAndWorkspaceId(request.threadId(), request.workspaceId())
+            rawStatus.count(1L, 2L, reviewId);
+            if (reviews.findByIdAndWorkspaceId(reviewId, 1L)
                     .map(Review::getReport)
-                    .ifPresent(
-                            report -> files.put("review.json", report.toString().getBytes(StandardCharsets.UTF_8)));
+                    .isPresent()) return Gap.INCOMPLETE;
+            return Gap.REFUSED;
         }
     }
 
@@ -626,29 +639,21 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         List<String> read();
     }
 
-    private record DirectContentSource(JdbcReader reader, DeclaredReader declared, DirectReviewRepository reviews)
-            implements ContentSource {
+    private record DirectPartReader(JdbcReader reader, DeclaredReader declared, DirectReviewRepository reviews)
+            implements PartReader {
         @Override
-        public boolean supports(ConversationContextRequest request) {
-            return true;
-        }
-
-        @Override
-        public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
+        public Answer open(ItemAccess<AccessParameters> access, Address address) {
             reader.read();
             declared.read();
+            return Gap.REFUSED;
         }
     }
 
-    private record FormattedSqlSource(JdbcOperations jdbc) implements ContentSource {
+    private record FormattedSqlSource(JdbcOperations jdbc) implements PartReader {
         @Override
-        public boolean supports(ConversationContextRequest request) {
-            return true;
-        }
-
-        @Override
-        public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
+        public Answer open(ItemAccess<AccessParameters> access, Address address) {
             jdbc.queryForList("SELECT j.%s FROM %s j".formatted("report", "review"), String.class);
+            return Gap.REFUSED;
         }
     }
 }

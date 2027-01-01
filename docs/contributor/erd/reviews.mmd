@@ -189,6 +189,7 @@ erDiagram
     }
 
     ReviewAssignment {
+        INTEGER start_attempts "NOT NULL"
         UUID run_id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID review_id FK,UK "NOT NULL"

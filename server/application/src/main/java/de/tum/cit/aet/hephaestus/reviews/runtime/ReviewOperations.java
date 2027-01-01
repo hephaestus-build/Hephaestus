@@ -107,10 +107,14 @@ class ReviewOperations {
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(Map.of(), accounts, sections, CapturedTextProbe.NONE)
+                        ? new RunJudgment(Map.of(), accounts, sections, CapturedTextProbe.NONE, List.of())
                         : evidence.verified(id.access(), id.review(), binding.run(), body)
                                 .map(read -> new RunJudgment(
-                                        read.cited(), accounts, sections, new PinnedTextProbe(read.sections())))
+                                        read.cited(),
+                                        accounts,
+                                        sections,
+                                        new PinnedTextProbe(read.sections()),
+                                        read.findings()))
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     check(locked, body, true);

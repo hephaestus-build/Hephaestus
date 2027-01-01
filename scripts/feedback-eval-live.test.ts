@@ -15,7 +15,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 			assert.equal(new Headers(init?.headers).get("Authorization"), null);
 			throw new TypeError("The synthetic endpoint could not be reached.");
 		}
-		let answer: unknown = { text: "Record the retry outcome.", results: ["work-retry"], notes: [] };
+		let answer: unknown = { text: "Record the retry outcome.", checks: ["work-retry"], notes: [] };
 		if (body.includes("cache-checkpoint")) {
 			assert.doesNotMatch(body, /violet|The public retry queue/u);
 			assert.match(body, /onWork.*Record the retry outcome/u);
@@ -26,7 +26,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 						practice: "keep-checkpoint-identities",
 						title: "Keep one identity",
 						text: "The marigold reset and Cache cleanup #31 both disconnect the recorded events.",
-						results: ["cache-checkpoint"],
+						checks: ["cache-checkpoint"],
 					},
 				],
 			};
@@ -40,7 +40,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 						practice: "verify-checksums",
 						title: "Check before loading",
 						text: "The violet import and Send reports #18 both use the artifact before validating it.",
-						results: ["report-import"],
+						checks: ["report-import"],
 					},
 				],
 			};
@@ -53,7 +53,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 						title: "Check what each retry record says",
 						text: "The queue omits the outcome. Reminder reporting #19 stores a full name in reminders/audit.ts. Ticket events #16 uses the planned time in tickets/record.ts.",
 						nextStep: "Check one retry record against the completed operation.",
-						results: ["repeated-missing-outcome"],
+						checks: ["repeated-missing-outcome"],
 					},
 				],
 			};
@@ -69,7 +69,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 						practice: "record-retry-outcomes",
 						title: "Keep the last outcome",
 						text: "The Welcome handler and Reminder delivery #9 both lose the last outcome.",
-						results: ["retry-notification"],
+						checks: ["retry-notification"],
 					},
 				],
 			};
@@ -77,7 +77,7 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 			assert.match(body, /commentAtPlace/u);
 			answer = {
 				text: "Record the final failure in finishWelcomeRetry.",
-				results: ["retry-notification"],
+				checks: ["retry-notification"],
 				notes: [],
 			};
 		} else {

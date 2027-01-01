@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -193,6 +194,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      * content is never listed for convenience: it is probed.
      */
     private static final Map<String, String> NOT_PROBED = Map.ofEntries(
+            Map.entry(
+                    "/admin/organizations/first-admin/lookup",
+                    "Only an instance administrator can look up an account on the sign-in server."),
+            Map.entry(
+                    W + "/connections/{connectionId}/figma/check",
+                    "Checks a file selection with Figma before the workspace imports the file."),
             Map.entry(
                     "/admin/login-providers/{registrationId}/dependent-accounts",
                     "Instance admin only: no reader of this sweep reaches it."),
@@ -491,6 +498,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private OpenWork openWork;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -1427,7 +1435,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
         long connectionId = Objects.requireNonNull(work.item().getActingConnectionId());
         jdbc.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
                 ws,
                 connectionId);

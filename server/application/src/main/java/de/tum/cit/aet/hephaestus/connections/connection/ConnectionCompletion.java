@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.integrations.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -168,8 +169,7 @@ public class ConnectionCompletion {
                     .ifPresent(conflict -> {
                         throw new InstanceConnectedElsewhereException(conflict, null);
                     });
-            return connectionRepository.save(
-                    new Connection(attempt.workspaceId(), strategy.kind(), Objects.requireNonNull(completed.config())));
+            return create(attempt.workspaceId(), strategy.kind(), Objects.requireNonNull(completed.config()));
         });
     }
 
@@ -256,7 +256,9 @@ public class ConnectionCompletion {
         Connection current = registrations.prepareCredentialCompletion(
                 row, completed.config() == null ? row.getConfig() : completed.config(), completed.credentials());
         Connection connection = resolveCompletionTarget(strategy, current, completed);
+        var app = connection.getAppId();
         applyVendorMetadata(strategy, connection, completed);
+        if (!Objects.equals(app, connection.getAppId())) connectionLifecycle.bindApp(connection);
         return storedCredentials.store(
                 connection, completed.credentials(), Cause.credentialReplaced(connection.getId(), actorAccountId));
     }
@@ -311,10 +313,16 @@ public class ConnectionCompletion {
         if (providerAccountId.isBlank()
                 || connection.getProviderAccountId() == null
                 || providerAccountId.equals(connection.getProviderAccountId())) return connection;
-        return connectionRepository.save(new Connection(
+        return create(
                 connection.getWorkspaceId(),
                 connection.getKind(),
-                completed.config() == null ? connection.getConfig() : completed.config()));
+                completed.config() == null ? connection.getConfig() : completed.config());
+    }
+
+    private Connection create(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
+        var fresh = new Connection(workspaceId, kind, config);
+        connectionLifecycle.bindApp(fresh);
+        return connectionRepository.save(fresh);
     }
 
     private static void applyVendorMetadata(

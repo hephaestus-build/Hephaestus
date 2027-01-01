@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
@@ -272,6 +273,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** A sync that ran keeps its success when its progress and its outcome had to wait for a table lock. */
+    @UnboundEntryPoint
     @Test
     void shouldRecordASuccessThatATableLockKeptFromBeingWrittenAsASuccess() throws Exception {
         var started = request(reconciliation());

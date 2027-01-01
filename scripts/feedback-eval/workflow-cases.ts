@@ -5,8 +5,8 @@ import type { CompositionCase, Review } from "./compositions.ts";
 
 const work = z.object({
 	text: z.string(),
-	results: z.array(z.string()),
-	notes: z.array(z.object({ result: z.string(), evidence: z.int(), text: z.string() })),
+	checks: z.array(z.string()),
+	notes: z.array(z.object({ check: z.string(), evidence: z.int(), text: z.string() })),
 });
 const page = z.object({
 	cards: z.array(
@@ -15,7 +15,7 @@ const page = z.object({
 			title: z.string(),
 			text: z.string(),
 			nextStep: z.string().optional(),
-			results: z.array(z.string()),
+			checks: z.array(z.string()),
 		}),
 	),
 });
@@ -88,17 +88,17 @@ export function checkWork(item: CompositionCase, answer: Json): string | undefin
 	}
 	const parsed = work.safeParse(answer);
 	const results = new Map(item.results.map((result) => [result.id, result]));
-	if (!parsed.success || parsed.data.results.some((id) => !results.has(id))) {
-		return "Choose results from this reader.";
+	if (!parsed.success || parsed.data.checks.some((id) => !results.has(id))) {
+		return "Choose Checks from this reader.";
 	}
-	for (const { result: id, evidence } of parsed.data.notes) {
+	for (const { check: id, evidence } of parsed.data.notes) {
 		const result = results.get(id);
 		if (
-			!parsed.data.results.includes(id) ||
+			!parsed.data.checks.includes(id) ||
 			result === undefined ||
 			anchors(result)[evidence]?.citation.anchorable !== true
 		) {
-			return "Choose notes.evidence on a changed line of a selected result.";
+			return "Choose notes.evidence on a changed line of a selected Check.";
 		}
 	}
 	return undefined;
@@ -109,11 +109,11 @@ export function workReview(item: CompositionCase, answer: Json): Review {
 	return {
 		decisions: item.results.map(({ id }) => ({
 			resultId: id,
-			disposition: parsed?.results.includes(id) === true ? "RAISE" : "BELOW_BAR",
+			disposition: parsed?.checks.includes(id) === true ? "RAISE" : "BELOW_BAR",
 		})),
-		summary: parsed === undefined ? null : { body: parsed.text, basedOn: parsed.results },
+		summary: parsed === undefined ? null : { body: parsed.text, basedOn: parsed.checks },
 		inline:
-			parsed?.notes.flatMap(({ result: id, evidence, text }) => {
+			parsed?.notes.flatMap(({ check: id, evidence, text }) => {
 				const result = item.results.find(({ id: key }) => id === key);
 				const anchor = result && anchors(result)[evidence];
 				return anchor
@@ -202,9 +202,9 @@ export function checkPage(reader: Reader, answer: Json): string | undefined {
 	);
 	if (
 		!parsed.success ||
-		parsed.data.cards.some((card) => card.results.some((id) => results.get(id) !== card.practice))
+		parsed.data.cards.some((card) => card.checks.some((id) => results.get(id) !== card.practice))
 	) {
-		return "Choose results from this reader's practice.";
+		return "Choose Checks from this reader's practice.";
 	}
 	return undefined;
 }
