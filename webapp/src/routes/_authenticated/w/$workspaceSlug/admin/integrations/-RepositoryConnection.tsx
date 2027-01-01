@@ -6,6 +6,7 @@ import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	getConnectionReviewsOptions,
+	getLastChangeReviewOptions,
 	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
 	listWorkspacesQueryKey,
@@ -13,6 +14,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { ConnectionReviews } from "@/areas/connections/admin/integrations/ConnectionReviews";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { panelState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -111,6 +113,36 @@ function ReviewSetup({
 	const permissionOptions = getConnectionReviewsOptions({ path });
 	const permission = useQuery({ ...permissionOptions, refetchOnMount: "always" });
 	useQueryReadRefusal(permissionOptions.queryKey, permission.isError, permission.error);
+	const latestOptions = getLastChangeReviewOptions({ path: { workspaceSlug, connectionId } });
+	const latest = useQuery({
+		...latestOptions,
+		select: ({ change }) => {
+			if (!change) {
+				return change;
+			}
+			if (change.title === undefined || change.seenAt === undefined) {
+				throw new Error("Missing change title or time");
+			}
+			return {
+				title: change.title,
+				url: change.url,
+				seenAt: change.seenAt,
+				status: change.status,
+				explanation: change.explanation?.text,
+			};
+		},
+		refetchOnMount: "always",
+		refetchInterval: ({ state }) => {
+			if (state.status === "error") {
+				return false;
+			}
+			const change = state.data?.change;
+			return syncPollInterval(
+				change?.status === "QUEUED" || change?.status === "RUNNING" || change?.reason === "WAITING",
+			);
+		},
+	});
+	useQueryReadRefusal(latestOptions.queryKey, latest.isError, latest.error);
 	const choice = useMutation({
 		...setConnectionReviewsMutation(),
 		onError: (error) => {
@@ -125,6 +157,7 @@ function ReviewSetup({
 			await Promise.all(
 				[
 					permissionOptions.queryKey,
+					latestOptions.queryKey,
 					getWorkspaceQueryKey({ path: { workspaceSlug } }),
 					getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
 					listWorkspacesQueryKey(),
@@ -142,6 +175,11 @@ function ReviewSetup({
 					permission={panelState(permission, ({ enabled }) =>
 						permission.isFetchedAfterMount
 							? { status: "ready" as const, enabled, reviewsEnabled }
+							: { status: "loading" as const },
+					)}
+					latest={panelState(latest, (change) =>
+						latest.isFetchedAfterMount
+							? { status: "ready" as const, change }
 							: { status: "loading" as const },
 					)}
 					saving={choice.isPending ? saving : undefined}

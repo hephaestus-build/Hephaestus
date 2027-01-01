@@ -105,6 +105,9 @@ function mockIntegrationPage(entry = SLACK) {
 			HttpResponse.json({ channels: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/opt-outs", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/connections/7/last-change", () =>
+			HttpResponse.json({}),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/reviews", () =>
 			HttpResponse.json({ enabled: false }),
 		),
@@ -219,6 +222,21 @@ describe("integration connection outcome", () => {
 				http.get("*/workspaces/intro-course", () =>
 					HttpResponse.json({ ...workspace, practicesEnabled: writes.length > 0 }),
 				),
+				http.get("*/workspaces/intro-course/practices/reviews/connections/7/last-change", () =>
+					HttpResponse.json({
+						change: {
+							itemId: 7,
+							event: "opened",
+							title: "Keep the editor draft",
+							seenAt: "2026-07-12T10:43:10Z",
+							reason: "NO_MATCHING_PRACTICE",
+							explanation: {
+								code: "review.change.noMatchingPractice",
+								text: "No practice applies to this pull request.",
+							},
+						},
+					}),
+				),
 				http.get("*/workspaces/intro-course/connections/7/reviews", () =>
 					HttpResponse.json(storedPermission(writes)),
 				),
@@ -232,6 +250,8 @@ describe("integration connection outcome", () => {
 				"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
 			);
 			await screen.findByText("Ready to read", undefined, ROUTE_RENDER_WAIT);
+			await screen.findByText("Keep the editor draft");
+			await screen.findByText("No practice applies to this pull request.");
 			await user.click(
 				await screen.findByRole("button", {
 					name,
