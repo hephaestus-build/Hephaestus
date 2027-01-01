@@ -1,4 +1,8 @@
 BEGIN;
+SELECT set_config('hephaestus.organization_id', (SELECT id::text FROM organization WHERE first_organization), true);
+INSERT INTO integration_server (type, server_url)
+VALUES ('GITHUB', 'https://github.com')
+ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING;
 
 INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
@@ -15,11 +19,13 @@ VALUES (1, 'e2e-gateway', 'E2E LLM Gateway', 'https://llm-gateway.example/api', 
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, created_at)
-VALUES (1, 1, 'claude-sonnet-4-5', 'Claude Sonnet 4.5', 'claude-sonnet-4-5', 200000, 64000, 'PUBLIC', true, now())
+SELECT 1, 1, 'claude-sonnet-4-5', 'Claude Sonnet 4.5', 'claude-sonnet-4-5', 200000, 64000, 'PUBLIC', true, now()
+WHERE NOT EXISTS (SELECT FROM llm_model WHERE id = 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, created_at)
-VALUES (2, 1, 'gpt-oss-120b', 'GPT-OSS 120B', 'openai/gpt-oss-120b', 128000, 32000, 'PUBLIC', true, now())
+SELECT 2, 1, 'gpt-oss-120b', 'GPT-OSS 120B', 'openai/gpt-oss-120b', 128000, 32000, 'PUBLIC', true, now()
+WHERE NOT EXISTS (SELECT FROM llm_model WHERE id = 2)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO workspace_model_assignment (id, workspace_id, purpose, instance_model_id, enabled, timeout_seconds, created_at, updated_at)
@@ -32,7 +38,8 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Model 3 is the only declared conversation model in the packaged suite. `scripts/e2e-runtime.ts` stands in for it.
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, operated_by, created_at)
-VALUES (3, 1, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now())
+SELECT 3, 1, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now()
+WHERE NOT EXISTS (SELECT FROM llm_model WHERE id = 3)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO workspace_model_assignment (id, workspace_id, purpose, data_handling_tier, instance_model_id, enabled, timeout_seconds, created_at, updated_at)
 VALUES (3, 1, 'CONVERSATION', 'IN_HOUSE', 3, true, 300, now(), now())
@@ -46,14 +53,14 @@ WHERE m.id IN (1, 2, 3) AND NOT EXISTS (SELECT 1 FROM llm_model_price p WHERE p.
 
 INSERT INTO "user" (id, native_id, provider_id, login, type, avatar_url, html_url, created_at, updated_at)
 SELECT 900001, 900001, id, 'e2e', 'USER', '', 'https://github.com/e2e', now(), now()
-FROM identity_provider
-WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+FROM integration_server
+WHERE organization_id = current_organization() AND workspace_id IS NULL AND type = 'GITHUB' AND server_url = 'https://github.com'
 ON CONFLICT (id) DO NOTHING;
 -- Resolve the account created by dev-login without assuming its generated ID.
 INSERT INTO identity (account_id, provider_id, provider_user_key, linked_at, linked_via)
 SELECT a.id, p.id, '900001', now(), 'SIGN_IN'
 FROM account a
-JOIN identity_provider p ON p.type = 'GITHUB' AND p.server_url = 'https://github.com'
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITHUB' AND p.server_url = 'https://github.com'
 WHERE a.primary_email = 'e2e@dev.invalid'
 ON CONFLICT DO NOTHING;
 INSERT INTO membership (workspace_id, account_id, role)
@@ -76,13 +83,13 @@ ON CONFLICT DO NOTHING;
 -- Hephaestus answers only a person with a linked identity.
 INSERT INTO "user" (id, native_id, provider_id, login, type, avatar_url, html_url, created_at, updated_at)
 SELECT 900002, 900002, id, 'e2e-asker', 'USER', '', 'https://github.com/e2e-asker', now(), now()
-FROM identity_provider
-WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+FROM integration_server
+WHERE organization_id = current_organization() AND workspace_id IS NULL AND type = 'GITHUB' AND server_url = 'https://github.com'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO identity (account_id, provider_id, provider_user_key, linked_at, linked_via)
 SELECT a.id, p.id, '900002', now(), 'SIGN_IN'
 FROM account a
-JOIN identity_provider p ON p.type = 'GITHUB' AND p.server_url = 'https://github.com'
+JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITHUB' AND p.server_url = 'https://github.com'
 WHERE a.primary_email = 'e2e-asker@dev.invalid'
 ON CONFLICT DO NOTHING;
 

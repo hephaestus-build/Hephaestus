@@ -327,7 +327,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private double oldest(String gauge, IntegrationKind provider) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
+        new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
         gauges.sample();
         return meters.get(gauge)
                 .tag("provider", provider.name().toLowerCase(Locale.ROOT))
@@ -752,7 +752,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         // New gauges have no memory of the failed event, as after a restart or on a second server.
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges, TestTool.tools());
+        new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
         gauges.sample();
         assertThat(newestFailed(meters, "github")).isEqualTo(endedAt);
         assertThat(newestFailed(meters, "gitlab")).isZero();

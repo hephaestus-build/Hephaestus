@@ -90,7 +90,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
                 SELECT w.id,w.change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
                 FROM (SELECT id,false AS change,authored_text_erased,repository_id FROM github.issue
                     UNION ALL SELECT id,true,authored_text_erased,repository_id FROM github.pull_request) w
-                JOIN github.repository r ON r.id=w.repository_id JOIN identity_provider_view s ON s.id=r.provider_id
+                JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.provider_id
                 WHERE w.id=ANY(?)
                 """,
                 (rs, row) -> new StoredWork(

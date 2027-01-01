@@ -59,6 +59,10 @@ public class GitHubInstallationBinding {
     private final ConnectionProblemRecorder recorder;
     private final InstalledAccounts installedAccounts;
 
+    void pending(long id, @Nullable Long accountId, @Nullable String login, GitHubAccountType type) {
+        gitHubInstallations.pending(id, accountId, login, type);
+    }
+
     /** What a report led to. An installation that the organization filter excludes is not looked at further. */
     public record Reported(boolean filtered, @Nullable Long workspaceId) {
         private static final Reported UNBOUND = new Reported(false, null);

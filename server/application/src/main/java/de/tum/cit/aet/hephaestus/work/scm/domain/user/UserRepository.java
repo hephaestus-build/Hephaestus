@@ -114,7 +114,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @NativeQuery("""
         SELECT u.id, p.id, p.type, p.server_url, CAST(u.native_id AS text), u.login, COALESCE(u.name, u.login), true
         FROM standing_link_view l
-        JOIN identity_provider_view p ON p.id = l.provider_id
+        JOIN integration_server_view p ON p.id = l.provider_id
         JOIN "user" u ON u.provider_id = l.provider_id
             AND u.native_id = CASE
                 WHEN l.provider_user_key ~ '^[0-9]+$' AND length(l.provider_user_key) <= 18

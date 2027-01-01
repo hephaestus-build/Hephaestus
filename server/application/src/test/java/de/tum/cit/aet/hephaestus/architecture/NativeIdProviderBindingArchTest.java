@@ -65,12 +65,8 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final Pattern AND = Pattern.compile("And(?=[A-Z])");
     private static final Set<String> QUERY_ANNOTATIONS = Set.of("Query", "NativeQuery");
 
-    // The one predicate that compares a copied identity's subject binds its provider by type and
-    // origin, which
-    // identity_provider holds unique together. It reads them from JSON keys, which the normalization
-    // blanks, so the
-    // rule for type and origin cannot see them. Pin its text so a change to it needs a review of this
-    // test.
+    // Normalization blanks the JSON keys that bind a copied subject by type and origin.
+    // Pin the predicate so that a change to it needs a review of this test.
     private static final String COPIED_IDENTITY = normalized(CopiedIdentityMatch.PERSON);
     private static final boolean REVIEWED_COPIED_IDENTITY = fingerprint(CopiedIdentityMatch.PERSON)
             .equals("db29d77dff2751abdf8f70804e13c02c6605966663916fe3fb478f779feb24e3");
@@ -434,7 +430,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                 });
     }
 
-    /** {@code identity_provider} holds the type and the origin unique together, so both name one provider. */
+    /** Type and origin identify the provider within its owner scope. */
     private static boolean isBoundByTypeAndOrigin(Match match, List<SamePart> sameParts) {
         String left = match.left();
         String right = match.right();

@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Get the instance-wide silent mode
+ * Get the silent mode of this organization
  */
 export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetSilentModeData, ThrowOnError>,

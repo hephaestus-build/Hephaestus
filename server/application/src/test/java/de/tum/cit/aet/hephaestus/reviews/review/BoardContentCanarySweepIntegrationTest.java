@@ -1453,7 +1453,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private void identity(long account) {
         int rows = jdbc.update(
                 "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
-                        + " SELECT ?, id, ?, 'MANUAL' FROM identity_provider WHERE type = 'GITHUB' ORDER BY id LIMIT 1",
+                        + " SELECT ?, id, ?, 'MANUAL' FROM integration_server WHERE type = 'GITHUB' ORDER BY id LIMIT 1",
                 account,
                 // A provider identity's key is the provider's numeric user id.
                 Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));

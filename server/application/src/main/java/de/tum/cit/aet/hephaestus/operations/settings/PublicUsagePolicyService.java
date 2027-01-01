@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,7 +33,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     private final AuditLog audit;
     private final boolean configuredDefault;
 
-    private volatile boolean lastKnownAllowed;
+    private final ConcurrentHashMap<OrganizationContext, Boolean> lastKnownAllowed = new ConcurrentHashMap<>();
 
     PublicUsagePolicyService(
             PublicUsageChoiceRepository choices,
@@ -47,22 +49,23 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     @Override
     @Transactional(readOnly = true)
     public boolean allowed() {
-        return choices.findById(PublicUsageChoice.SINGLETON_ID)
+        return choices.findById(OrganizationContext.current().orElseThrow().id())
                 .map(PublicUsageChoice::getPublicUsageAllowed)
                 .orElse(configuredDefault);
     }
 
     @Override
     public boolean lastKnownAllowed() {
-        return lastKnownAllowed;
+        return OrganizationContext.current().map(lastKnownAllowed::get).orElse(false);
     }
 
     /** Reads the switch for {@link #lastKnownAllowed()}; each replica keeps its own copy in memory. */
     @Scheduled(fixedDelayString = "PT30S")
     void refreshLastKnownAllowed() {
         try {
-            lastKnownAllowed =
-                    Optional.ofNullable(choices.readPublicUsageAllowed()).orElse(configuredDefault);
+            lastKnownAllowed.put(
+                    OrganizationContext.current().orElseThrow(),
+                    Optional.ofNullable(choices.readPublicUsageAllowed()).orElse(configuredDefault));
         } catch (DataAccessException | TransactionException unavailable) {
             log.debug("Could not read whether the Statistics page is on", unavailable);
         }
@@ -71,8 +74,9 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     @Transactional
     public boolean update(boolean allowed) {
         lockActingAdmin();
-        choices.insertSingletonIfMissing();
-        var row = choices.lockById(PublicUsageChoice.SINGLETON_ID).orElseThrow();
+        choices.insertIfMissing();
+        var row = choices.lockById(OrganizationContext.current().orElseThrow().id())
+                .orElseThrow();
         row.setPublicUsageAllowed(allowed);
         choices.saveAndFlush(row);
         // A change that cannot be audited does not commit.

@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +49,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static final Recipient FIRST = new Recipient(7, 11, "https://gitlab.example.test", 3);
     private static final Recipient SECOND = new Recipient(8, 12, "https://other.example.test", 5);
 
+    private static final OrganizationContext HOST = new OrganizationContext(1, "host.example", true);
+    private final ProviderEventReceiver.InstallationOwner installations =
+            mock(ProviderEventReceiver.InstallationOwner.class);
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final InboxArrivals inboxArrivals = mock(InboxArrivals.class);
     private final ProviderEventHandlerResolver resolver = mock(ProviderEventHandlerResolver.class);
@@ -99,17 +105,47 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreAnEventAboutAnInstallationOnceAndForNoWorkspace() {
-        when(connections.recipients(eq(KIND), any()))
-                .thenReturn(new Recipients.Installation("https://gitlab.example.test"));
+    void routesInstallationsByTheirVerifiedIdInsteadOfTheReceivingHost() {
+        var owner = new OrganizationContext(2, "team.example", false);
+        when(installations.kind()).thenReturn(KIND);
+        when(installations.find("42")).thenAnswer(invocation -> {
+            assertThat(InstallationWork.active()).isTrue();
+            assertThat(OrganizationContext.current()).isEmpty();
+            return Optional.of(owner);
+        });
+        when(connections.recipients(eq(KIND), any())).thenAnswer(invocation -> {
+            assertThat(OrganizationContext.current()).contains(owner);
+            return new Recipients.Installation("https://gitlab.example.test");
+        });
         when(store.store(anyList())).thenReturn(1);
-
-        assertThat(receive(receiver(), List.of())).isEqualTo(new Stored(1));
-
+        assertThat(installation(null)).isEqualTo(new Stored(1));
         assertThat(arrivals()).singleElement().satisfies(arrival -> {
             assertThat(arrival.workspaceId()).isNull();
             assertThat(arrival.details().sourceServerUrl()).isEqualTo("https://gitlab.example.test");
         });
+    }
+
+    @Test
+    void unknownInstallationWaitsOutsideTheHostAndCannotDeliverWork() {
+        when(installations.kind()).thenReturn(KIND);
+        when(installations.find("42")).thenReturn(Optional.empty());
+        assertThat(installation(new VerifiedEvent.Work("team", "repo"))).isEqualTo(new Stored(0));
+        verifyNoInteractions(connections, store);
+        when(connections.recipients(eq(KIND), any()))
+                .thenReturn(new Recipients.Installation("https://gitlab.example.test"));
+        when(store.store(anyList())).thenAnswer(invocation -> {
+            assertThat(InstallationWork.active()).isTrue();
+            assertThat(OrganizationContext.current()).isEmpty();
+            return 1;
+        });
+        assertThat(installation(null)).isEqualTo(new Stored(1));
+    }
+
+    private Reception installation(VerifiedEvent.@Nullable Work work) {
+        var sender = new VerifiedEvent.Installation("https://gitlab.example.test", "42", work);
+        return HOST.bind()
+                .call(() -> receiver()
+                        .receive(KIND, new VerifiedEvent(SUBJECT, sender, false, List.of()), "delivery", BODY));
     }
 
     @Test
@@ -118,7 +154,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
         var webhook = new VerifiedEvent.Webhook(
                 "https://gitlab.example.test", 7L, 11L, 42L, UUID.randomUUID(), UUID.randomUUID(), null);
-        receiver().receive(KIND, new VerifiedEvent(SUBJECT, webhook, false, List.of()), "delivery", BODY);
+        HOST.bind()
+                .run(() -> receiver()
+                        .receive(KIND, new VerifiedEvent(SUBJECT, webhook, false, List.of()), "delivery", BODY));
 
         assertThat(arrivals())
                 .singleElement()
@@ -194,7 +232,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     private static Reception receive(ProviderEventReceiver receiver, List<String> resources) {
-        return receiver.receive(KIND, new VerifiedEvent(SUBJECT, null, false, resources), "delivery", BODY);
+        return HOST.bind()
+                .call(() ->
+                        receiver.receive(KIND, new VerifiedEvent(SUBJECT, null, false, resources), "delivery", BODY));
     }
 
     private ProviderEventReceiver receiver(EventAdmission... admissions) {
@@ -209,7 +249,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 meters,
                 mock(EventTraceContext.class),
                 new TransactionTemplate(manager),
-                List.of(admissions));
+                List.of(admissions),
+                List.of(installations));
         receivers.add(receiver);
         return receiver;
     }

@@ -50,7 +50,7 @@ public abstract class ItemTextErasureParity {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             jdbc.execute("SET session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
-            rows.insert("identity_provider", Map.of("id", PROVIDER, "type", tool, "server_url", "https://tool.p6208"));
+            rows.insert("integration_server", Map.of("id", PROVIDER, "type", tool, "server_url", "https://tool.p6208"));
             rows.insert(
                     "user",
                     Map.of(

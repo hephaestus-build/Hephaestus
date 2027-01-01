@@ -91,6 +91,7 @@ public class PeopleRegistryService implements PeopleRegistry {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public boolean isErasing(long accountId) {
         return accounts.findStatuses(List.of(accountId)).stream()
                 .allMatch(row -> "DELETING".equals(row.getStatus()) || "DELETED".equals(row.getStatus()));
