@@ -3,13 +3,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -23,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
@@ -149,16 +149,20 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var member = members.getFirst();
         String account = Long.toString(reader.getNativeId());
         assertThat(member.member().orElseThrow()).isNotEqualTo(account);
-        assertThat(view.search(new ItemParts.Search(decisions, account, page)).items()).isEmpty();
+        assertThat(view.search(new ItemParts.Search(decisions, account, page)).items())
+                .isEmpty();
         var references = new CapturedReferences();
         var cited = (ItemParts.Content) references.during(() -> view.open(member));
-        assertThat(references.entries()).containsExactly(new DiscussionEntries.Entry(
-                DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(member.member().orElseThrow())));
+        assertThat(references.entries())
+                .containsExactly(new DiscussionEntries.Entry(
+                        DiscussionEntries.Kind.REVIEW_DECISION,
+                        Long.parseLong(member.member().orElseThrow())));
         assertThat(cited.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
         assertThat(cited.value().parts()).allMatch(field -> field.byline() != null);
-        var parentPage = new ItemParts.Address(
-                member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
-        var pageLink = view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
+        var parentPage =
+                new ItemParts.Address(member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
+        var pageLink =
+                view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
         assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).contains("/pull/");
         var find = new ItemParts.Find(change.kind().value(), "restore", page);

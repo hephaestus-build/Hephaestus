@@ -3,13 +3,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -21,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.api.ItemText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -148,15 +148,23 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var page = new ItemParts.Page(0, 10);
         fixtureRows.update(
                 "INSERT INTO gitlab.reviewer (merge_request_id,user_id,state,state_changed_at) VALUES (?,?,?,?)",
-                pull.id(), id(reviewer), "REQUESTED_CHANGES", Timestamp.from(MERGED.minusSeconds(1)));
+                pull.id(),
+                id(reviewer),
+                "REQUESTED_CHANGES",
+                Timestamp.from(MERGED.minusSeconds(1)));
         var previous = view.search(new ItemParts.Search(reviews, "REQUESTED_CHANGES", page))
-                .items().getFirst();
+                .items()
+                .getFirst();
         String account = Long.toString(reviewer.getNativeId());
         assertThat(previous.member().orElseThrow()).isNotEqualTo(account);
-        assertThat(view.search(new ItemParts.Search(reviews, account, page)).items()).isEmpty();
+        assertThat(view.search(new ItemParts.Search(reviews, account, page)).items())
+                .isEmpty();
         var approval = fixtureRows.queryForObject(
                 "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) VALUES(?,?,?) RETURNING id",
-                Long.class, pull.id(), id(reviewer), Timestamp.from(MERGED));
+                Long.class,
+                pull.id(),
+                id(reviewer),
+                Timestamp.from(MERGED));
         var all = view.search(new ItemParts.Search(reviews, "APPROVED", page)).items();
         assertThat(all).hasSize(1);
         var member = all.getFirst();
@@ -164,14 +172,19 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.open(previous)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var references = new CapturedReferences();
         var opened = (ItemParts.Content) references.during(() -> view.open(member));
-        assertThat(references.entries()).containsExactly(
-                new DiscussionEntries.Entry(DiscussionEntries.Kind.REVIEW_DECISION, Objects.requireNonNull(approval)));
+        assertThat(references.entries())
+                .containsExactly(new DiscussionEntries.Entry(
+                        DiscussionEntries.Kind.REVIEW_DECISION, Objects.requireNonNull(approval)));
         assertThat(opened.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
-        assertThat(opened.value().parts()).extracting(ItemContent.Part::content).contains("APPROVED").doesNotContain(account);
+        assertThat(opened.value().parts())
+                .extracting(ItemContent.Part::content)
+                .contains("APPROVED")
+                .doesNotContain(account);
         assertThat(opened.value().parts()).allMatch(part -> part.byline() != null);
-        var parentPage = new ItemParts.Address(
-                member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
-        var pageLink = view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
+        var parentPage =
+                new ItemParts.Address(member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
+        var pageLink =
+                view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
         assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).endsWith("/-/merge_requests/42");
         listed(workspace, project);
