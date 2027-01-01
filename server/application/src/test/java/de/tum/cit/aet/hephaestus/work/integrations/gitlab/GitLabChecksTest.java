@@ -165,6 +165,40 @@ class GitLabChecksTest extends BaseUnitTest {
     }
 
     @Test
+    void keepsJobsWithTheSameNameSeparateOnAMergeTrain() {
+        var summary = summary(2, Optional.empty());
+        summary.setMergeRequestEventType(GLPipelineMergeRequestEventType.MERGE_TRAIN);
+        summary.getTestReportSummary().getTestSuites().getNodes().getFirst().setBuildIds(List.of("88", "89"));
+        serve(FIRST, summary);
+        serve(JOB, cases(Optional.empty()));
+        var other = new Report(WORK.path(), WORK.iid(), Optional.of("89"), Optional.empty());
+        var next = cases(Optional.empty());
+        next.getJob().setId(other.jobId());
+        next.getJob().setWebPath("/group/project/-/jobs/89");
+        serve(other, next);
+
+        var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
+        assertThat(answer.gap()).isEmpty();
+        var parts = answer.value().parts();
+        assertThat(parts).hasSize(3);
+        assertThat(parts.getFirst().content()).contains("MERGE_TRAIN", "merge-sha", "source-sha");
+        assertThat(parts.get(1).content()).contains("verify", JOB.jobId());
+        assertThat(parts.get(2).content()).contains("verify", other.jobId());
+        assertThat(parts.get(2).links()).containsExactly(ORIGIN.resolve("/group/project/-/jobs/89"));
+    }
+
+    @Test
+    void aRetriedAttemptDoesNotSupplyTheCurrentFailure() {
+        serve(FIRST, summary(1, Optional.empty()));
+        var attempt = cases(Optional.empty());
+        attempt.getJob().setRetried(true);
+        serve(JOB, attempt);
+        var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
+        assertThat(answer.gap()).contains(Gap.INCOMPLETE);
+        assertThat(answer.value().parts()).hasSize(1);
+    }
+
+    @Test
     void aDetachedPipelineForAnotherHeadIsNotCurrent() {
         var source = summary(0, Optional.empty());
         source.setMergeRequestEventType(GLPipelineMergeRequestEventType.DETACHED);
