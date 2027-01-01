@@ -33,12 +33,7 @@ public class ItemImports {
         long workspace = source.workspaceId();
         long connection = source.connectionId();
         String tool = source.kind().name();
-        boolean matches = switch (kind.value()) {
-            case ItemKind.DOCUMENT -> tool.equals("OUTLINE");
-            case "chat.thread" -> tool.equals("SLACK");
-            default -> !kind.isCapturedWork() && kind.value().startsWith(source.kind().path() + ".");
-        };
-        if (nativeId.isBlank() || !matches)
+        if (nativeId.isBlank() || !kind.belongsTo(tool))
             throw new IllegalArgumentException("Invalid native item");
         long server = jdbc.sql("""
                 SELECT server_id FROM connection

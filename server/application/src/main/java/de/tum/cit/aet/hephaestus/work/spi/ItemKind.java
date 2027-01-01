@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.Locale;
 import java.util.Objects;
 
 public record ItemKind(String value) {
@@ -29,6 +30,15 @@ public record ItemKind(String value) {
     public static final String GITLAB_PROJECT = "gitlab.project";
     public static final String GITLAB_WORK_ITEM = "gitlab.work_item";
     public static final String GITLAB_MERGE_REQUEST = "gitlab.merge_request";
+
+    public boolean belongsTo(String tool) {
+        return switch (value) {
+            case DOCUMENT -> tool.equals("OUTLINE");
+            case "chat.thread" -> tool.equals("SLACK");
+            case CAPTURED_BOARD -> false;
+            default -> tool.equals(value.substring(0, value.indexOf('.')).toUpperCase(Locale.ROOT));
+        };
+    }
 
     public boolean isRepositoryWork() {
         return switch (value) {

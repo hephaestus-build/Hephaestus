@@ -17,14 +17,14 @@ public record ItemRef(
         Objects.requireNonNull(kind);
         if (workspaceId <= 0
                 || itemId <= 0
-                || (parentId != null && (parentId <= 0 || parentId == itemId))
+                || (parentId != null && (parentId <= 0 || parentId == itemId || importId == null))
                 || (connectionId == null) != (importId == null)
                 || (connectionId != null && connectionId <= 0)
                 || (importId != null && importId <= 0)
-                || (sourceTool != null && sourceTool.isBlank())
+                || (sourceTool != null && !kind.belongsTo(sourceTool))
                 || (sourceTool == null) != (submissionId != null)
                 || kind.isCapturedWork() != (submissionId != null)
-                || (submissionId != null && (submissionId <= 0 || parentId != null || importId != null)))
+                || (submissionId != null && (submissionId <= 0 || importId != null)))
             throw new IllegalArgumentException("Invalid item reference");
     }
 
