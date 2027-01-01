@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -281,7 +282,14 @@ public class ProviderEventStore {
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public boolean complete(long id, int leaseEpoch) {
-        return changed(events.complete(id, leaseEpoch));
+        return changed(events.complete(id, leaseEpoch, null));
+    }
+
+    /** {@link #complete} for a message to Hephaestus that got no answer. */
+    @Transactional
+    @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
+    public boolean completeUnanswered(long id, int leaseEpoch, Unanswered reason) {
+        return changed(events.complete(id, leaseEpoch, reason.name()));
     }
 
     /**

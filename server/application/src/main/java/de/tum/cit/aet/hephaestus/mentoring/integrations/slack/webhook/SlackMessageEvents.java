@@ -105,6 +105,11 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
         return value.isString() ? value.asString() : null;
     }
 
+    /** Quoting a mention or discussing the app with another person must not prompt a public reply. */
+    static boolean isMention(JsonNode message, String bot) {
+        return message.path("text").asString("").stripLeading().startsWith("<@" + bot + ">");
+    }
+
     static boolean validTimestamp(String ts) {
         return TIMESTAMP.matcher(ts).matches();
     }
@@ -229,12 +234,8 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                 item = Long.toString(selected.item());
                 version = Optional.of(selected.version());
                 thread = root;
-                // Quoting a mention or discussing the app with another person must not prompt a public reply.
                 address = !deletion
-                                && source.path("text")
-                                        .asString("")
-                                        .stripLeading()
-                                        .startsWith("<@" + selected.bot() + ">")
+                                && isMention(source, selected.bot())
                         ? Address.MENTION
                         : Address.SHARED;
             }

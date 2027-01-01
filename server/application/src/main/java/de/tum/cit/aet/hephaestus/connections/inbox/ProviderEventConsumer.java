@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException.WorkspacePaused;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.annotation.PreDestroy;
@@ -267,10 +268,12 @@ public class ProviderEventConsumer {
             if (!store.release(claimed.id(), claimed.leaseEpoch())) dropIfFenced(claimed, start);
             return;
         }
-        if (!result.erased() && !store.complete(claimed.id(), claimed.leaseEpoch())) {
+        if (!result.erased() && !complete(claimed, result.unanswered())) {
             waitForResume(claimed, start);
             return;
         }
+        var unanswered = result.unanswered();
+        if (unanswered != null) metrics.unanswered(event, unanswered);
         if (!result.handled()) {
             metrics.handled(event, ProviderEventMetrics.Outcome.SKIPPED, System.nanoTime() - start);
             return;
@@ -304,6 +307,12 @@ public class ProviderEventConsumer {
         }
     }
 
+    private boolean complete(ProviderEventStore.Claimed claimed, @Nullable Unanswered unanswered) {
+        return unanswered == null
+                ? store.complete(claimed.id(), claimed.leaseEpoch())
+                : store.completeUnanswered(claimed.id(), claimed.leaseEpoch(), unanswered);
+    }
+
     private ProviderEventDispatch.@Nullable Outcome dispatch(ProviderEventStore.Claimed claimed) {
         ProviderEvent event = claimed.event();
         return new DispatchWorkspaceLog(claimed.workspaceId()).call(() -> {
@@ -319,7 +328,7 @@ public class ProviderEventConsumer {
                     .orElse(null);
             Event.Connection connection = proof == null ? null : proof.prove(claimed.workspaceId(), event);
             var outcome = proof != null && connection == null
-                    ? new ProviderEventDispatch.Outcome(resolved, false, false)
+                    ? new ProviderEventDispatch.Outcome(resolved, false, false, null)
                     : inbox.dispatch(claimed, resolved, connection);
             if (!outcome.handled()) {
                 log.info(

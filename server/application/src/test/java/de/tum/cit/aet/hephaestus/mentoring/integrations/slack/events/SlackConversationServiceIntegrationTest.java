@@ -1054,7 +1054,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
         age(hours);
 
-        handleNext(question);
+        handleStored(question);
+
+        assertThat(unanswered(question)).isEqualTo(answered ? null : "TOO_LATE");
 
         assertThat(ephemeralReplies).isEmpty();
         if (answered) assertThat(question("100.1").text()).isEqualTo("How is my review practice?");
@@ -1591,8 +1593,44 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("Can you review my PR practice?", "100.1", "100.1"),
                 EventSteps.untracked());
 
-        assertNotice("100.1", null, SlackConversationService.NOT_LINKED, true);
+        assertNotice("link:1970-01-01", null, SlackConversationService.NOT_LINKED, true);
         assertNothingAsked("100.1");
+    }
+
+    @Test
+    void shouldSayOnceHowToLinkTheAccountAndRecordWhyTheNextMessageGetsNoAnswer() {
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.empty());
+        long first = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        handleStored(first);
+        long second = storedMessageEvent("slack.T1.U1.message_im", QUESTION.replace("100.1", "101.1"));
+        handleStored(second);
+
+        assertThat(countNotices()).isOne();
+        assertThat(unanswered(first)).isNull();
+        assertThat(unanswered(second)).isEqualTo("NOT_LINKED");
+        assertSubmissions(0);
+    }
+
+    /** Ends the event as the consumer does, with the reason that its handler gave. */
+    private void handleStored(long expected) {
+        var claimed = claimNext();
+        assertThat(claimed.id()).isEqualTo(expected);
+        var handler = new SlackConversationDmMessageHandler(service, storedEvents, mapper, questions);
+        var reason = StoredEventHandling.unanswered(inbox, claimed, handler, mapper, transactionTemplate);
+        assertThat(
+                        reason == null
+                                ? providerEvents.complete(claimed.id(), claimed.leaseEpoch())
+                                : providerEvents.completeUnanswered(claimed.id(), claimed.leaseEpoch(), reason))
+                .isTrue();
+    }
+
+    private @Nullable String unanswered(long event) {
+        return fixtureRows.queryForObject(
+                "SELECT unanswered FROM provider_event WHERE workspace_id = ? AND id = ?",
+                String.class,
+                workspace.getId(),
+                event);
     }
 
     @ParameterizedTest

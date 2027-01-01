@@ -254,6 +254,23 @@ The column `state` of `provider_event` and the label `state` of `integration_inb
 | `DONE` | The handling of the event ended, its message, document or work item was deleted, or an erasure ended it. No server handles it again. The payload has no content. |
 | `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
 
+## Why a message got no answer
+
+A message to Hephaestus can end as `DONE` without an answer. The column `unanswered` of `provider_event` then has the reason.
+It is empty if the person got an answer, or if the event is not such a message.
+The meter `integration_event_unanswered_total` counts these messages by `kind` and `reason`. The label has the same values in lower case.
+
+| Reason | Meaning |
+| --- | --- |
+| `TOO_LATE` | The message waited so long that an answer would surprise the person. Hephaestus still reads a message on the work. |
+| `OLD_VERSION` | The message is about a version of the work that is no longer the current one. |
+| `NOT_LINKED` | The Slack account of the person is not linked. Hephaestus already said on that day how to link it. |
+| `NOT_AVAILABLE` | Hephaestus does not follow the place of the message, or cannot open it. |
+| `BEFORE_CONNECTION` | The person wrote the message before the current connection to the tool. |
+| `INSULT` | The message contains an insult. |
+
+If Hephaestus wrote an answer and then did not send it, the reason is in the column `stop_reason` of `agent_action`.
+
 ## When an event waits for a handler
 
 A server can accept an event that another server cannot handle.

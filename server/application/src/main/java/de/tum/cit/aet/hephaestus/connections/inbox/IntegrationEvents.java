@@ -115,8 +115,10 @@ public final class IntegrationEvents<E> {
         if (observed.stream().anyMatch(source -> source.event().address() == Observation.Address.DIRECT)) {
             if (observed.size() != 1) throw new IllegalStateException("A direct message needs its own delivery");
             var source = observed.getFirst();
-            var routes = Objects.requireNonNull(transactions.execute(
-                    ignored -> EventRouter.decide(source, routing.facts(source, principal, Optional.empty()), late)));
+            var facts = Objects.requireNonNull(
+                    transactions.execute(ignored -> routing.facts(source, principal, Optional.empty())));
+            var routes = EventRouter.decide(source, facts, late);
+            EventRouter.unanswered(source, facts, late).ifPresent(steps::unanswered);
             // A session call can outlive the connection lock. The inbox retries the same cause until it has a receipt.
             for (var route : routes) {
                 if (route.to() != EventRouter.Destination.PERSONAL)
@@ -138,7 +140,9 @@ public final class IntegrationEvents<E> {
             for (int index = 0; index < observed.size(); index++) {
                 var source = observed.get(index);
                 var state = current.get(index);
-                EventRouter.decide(source, routing.facts(source, principal, state), late)
+                var facts = routing.facts(source, principal, state);
+                EventRouter.unanswered(source, facts, late).ifPresent(steps::unanswered);
+                EventRouter.decide(source, facts, late)
                         .forEach(route -> routing.apply(route, principal, state));
             }
         });

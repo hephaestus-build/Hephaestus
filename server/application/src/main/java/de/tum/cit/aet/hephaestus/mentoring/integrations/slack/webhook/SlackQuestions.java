@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -91,11 +92,18 @@ public class SlackQuestions {
         }
         var principal = client.principal();
         if (!principal.team().equals(SlackEventHandler.teamId(envelope))) return;
+        boolean asked =
+                !deletion && !source.has("bot_id") && SlackMessageEvents.isMention(source, principal.account());
         var selected = access.addressed(principal, 0, channel, root).orElse(null);
-        if (selected == null) return;
-        var item = Long.toString(selected.item());
-        var state = integration.current(client, item, Optional.of(root)).orElse(null);
-        if (state == null) return;
+        var state = selected == null
+                ? null
+                : integration
+                        .current(client, Long.toString(selected.item()), Optional.of(root))
+                        .orElse(null);
+        if (selected == null || state == null) {
+            if (asked) steps.unanswered(Unanswered.NOT_AVAILABLE);
+            return;
+        }
         if (!deletion
                 && !access.stored(
                         principal,

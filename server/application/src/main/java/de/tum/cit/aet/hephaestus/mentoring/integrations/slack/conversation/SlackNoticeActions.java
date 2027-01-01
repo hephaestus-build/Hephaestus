@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +59,25 @@ public class SlackNoticeActions {
                 request(workspaceId, teamId, userId, null, notice.answering(messageTs), source),
                 Duration.ZERO,
                 Set.of(ActionState.FAILED, ActionState.CANCELLED));
+    }
+
+    /**
+     * The notice that says how to link an account. It says the same to every message, so a person gets it once on the
+     * UTC day of the message, unless the earlier one failed.
+     *
+     * @return whether it goes out
+     */
+    @Transactional
+    public boolean howToLink(long workspaceId, String teamId, String userId, SlackNotice notice) {
+        var day = LocalDate.ofInstant(
+                Objects.requireNonNullElse(SlackTs.toInstant(notice.messageTs()), Instant.EPOCH), ZoneOffset.UTC);
+        String source = teamId + ":" + notice.channelId() + ":link:" + day;
+        return revisions
+                .enqueueAgain(
+                        request(workspaceId, teamId, userId, null, notice, source),
+                        Duration.ZERO,
+                        Set.of(ActionState.FAILED, ActionState.CANCELLED))
+                .isPresent();
     }
 
     /** @param source what the notice answers. A second notice with the same source is not sent. */

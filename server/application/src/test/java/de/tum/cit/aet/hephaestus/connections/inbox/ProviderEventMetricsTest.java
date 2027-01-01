@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -47,6 +48,17 @@ class ProviderEventMetricsTest extends BaseUnitTest {
         metrics.received(stored(Duration.ofMinutes(7)), 2);
 
         assertThat(registry.find(InboxMetricNames.EVENT_LAG).timer()).isNull();
+    }
+
+    @Test
+    void shouldCountAMessageWithoutAnAnswerByItsReason() {
+        metrics.unanswered(stored(Duration.ZERO), Unanswered.TOO_LATE);
+
+        assertThat(registry.get(InboxMetricNames.EVENT_UNANSWERED)
+                        .tags("kind", "github", "reason", "too_late")
+                        .counter()
+                        .count())
+                .isOne();
     }
 
     @Test

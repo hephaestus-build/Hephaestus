@@ -32,6 +32,9 @@ public interface EventSteps {
      */
     boolean isTooLateToRespond();
 
+    /** Says why the person who wrote the message of this event gets no answer. It is stored when the handling ends. */
+    void unanswered(Unanswered reason);
+
     /** Whether another counted failure would hold the event for replay. */
     boolean isLastCounted();
 
@@ -62,6 +65,9 @@ public interface EventSteps {
             public boolean isTooLateToRespond() {
                 return false;
             }
+
+            @Override
+            public void unanswered(Unanswered reason) {}
 
             @Override
             public boolean isLastCounted() {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Destination;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Facts;
@@ -102,6 +103,38 @@ class EventRouterTest {
         var routes = EventRouter.decide(event(Actor.PERSON, Address.MENTION), facts(false, Set.of()), true);
         assertThat(routes).extracting(EventRouter.Route::to).containsExactly(Destination.SHARED, Destination.PERSONAL);
         assertThat(routes).allMatch(route -> route.effect() == Effect.NOTE && !route.acknowledge());
+    }
+
+    @Test
+    void shouldSayWhyAQuestionGetsNoAnswer() {
+        var mention = event(Actor.PERSON, Address.MENTION);
+        var open = facts(false, Set.of());
+        assertThat(EventRouter.unanswered(mention, open, false)).isEmpty();
+        assertThat(EventRouter.unanswered(mention, open, true)).contains(Unanswered.TOO_LATE);
+        assertThat(EventRouter.unanswered(mention, known(false, true), false)).contains(Unanswered.OLD_VERSION);
+        assertThat(EventRouter.unanswered(mention, known(false, false), true)).contains(Unanswered.NOT_AVAILABLE);
+        assertThat(EventRouter.unanswered(event(Actor.PERSON, Address.DIRECT), known(true, false), false))
+                .contains(Unanswered.NOT_LINKED);
+    }
+
+    @Test
+    void shouldSayNothingAboutAMessageThatAskedNothing() {
+        var unreadable = known(false, false);
+        assertThat(EventRouter.unanswered(event(Actor.PERSON, Address.SHARED), unreadable, true))
+                .isEmpty();
+        assertThat(EventRouter.unanswered(event(Actor.BOT, Address.MENTION), unreadable, true))
+                .isEmpty();
+        assertThat(EventRouter.unanswered(
+                        event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.DIRECT), unreadable, true))
+                .isEmpty();
+        assertThat(EventRouter.unanswered(
+                        event(Kind.REACTION_ADDED, Actor.PERSON, Address.REPLY_TO_US), unreadable, true))
+                .isEmpty();
+    }
+
+    private static Facts known(boolean current, boolean readable) {
+        return new Facts(
+                current, readable, false, false, false, false, false, Optional.empty(), Set.of(), Set.of());
     }
 
     @Test

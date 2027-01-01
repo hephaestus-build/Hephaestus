@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -131,6 +132,11 @@ public class ProviderEventRow extends OrganizationOwned {
 
     @Column(name = "error_class")
     private @Nullable String errorClass;
+
+    /** Why a message to Hephaestus got no answer. Null if it got one, or if the event is no such message. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "unanswered", length = 32)
+    private @Nullable Unanswered unanswered;
 
     @Column(name = "replayed_at")
     private @Nullable Instant replayedAt;

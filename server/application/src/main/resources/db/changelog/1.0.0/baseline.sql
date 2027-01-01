@@ -7462,6 +7462,8 @@ CREATE TABLE public.provider_event (
     about text[] DEFAULT '{}'::text[] NOT NULL,
     trace_context jsonb,
     connection_id bigint,
+    unanswered character varying(32),
+    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT'))),
     CONSTRAINT ck_provider_event_counts CHECK (((attempt >= 0) AND (failures >= 0) AND (lease_epoch >= 0))),
     CONSTRAINT ck_provider_event_dead CHECK ((((state)::text = 'DEAD'::text) = (error_class IS NOT NULL))),
     CONSTRAINT ck_provider_event_ended CHECK ((((state)::text = ANY (ARRAY[('DONE'::character varying)::text, ('DEAD'::character varying)::text])) = (ended_at IS NOT NULL))),

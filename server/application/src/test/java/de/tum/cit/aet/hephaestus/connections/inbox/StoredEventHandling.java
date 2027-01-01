@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -131,6 +132,17 @@ public final class StoredEventHandling {
             TransactionTemplate transactions) {
         TestEventAttempt.configure(handler, transactions, mapper);
         return dispatch(inbox, claimed, handler);
+    }
+
+    /** As {@link #dispatch}. Returns why the message of the event got no answer, or null. */
+    public static @Nullable Unanswered unanswered(
+            ProviderEventDispatch inbox,
+            ProviderEventStore.Claimed claimed,
+            EventHandler handler,
+            ObjectMapper mapper,
+            TransactionTemplate transactions) {
+        TestEventAttempt.configure(handler, transactions, mapper);
+        return inbox.dispatch(claimed, handler, null).unanswered();
     }
 
     public static boolean dispatch(

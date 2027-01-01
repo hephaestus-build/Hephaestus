@@ -12,6 +12,7 @@ public final class InboxMetricNames {
     public static final String EVENT_DROPPED = "integration.event.dropped";
     public static final String EVENT_LAG = "integration.event.lag";
     public static final String EVENT_PROCESS_DURATION = "integration.event.process.duration";
+    public static final String EVENT_UNANSWERED = "integration.event.unanswered";
     public static final String WEBHOOK_REJECTED = "webhook.rejected";
 
     private InboxMetricNames() {}

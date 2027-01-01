@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
@@ -111,11 +112,20 @@ public class SlackConversationService {
         }
         Source source = connected.get();
         long workspaceId = source.workspaceId();
-        if (isForEarlierConnection(source, messageTs)) return false;
+        if (isForEarlierConnection(source, messageTs)) {
+            attempt.unanswered(Unanswered.BEFORE_CONNECTION);
+            return false;
+        }
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
         Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
         if (account.isEmpty()) {
-            reply(source, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null, attempt);
+            var notice = new SlackNotice(channelId, replyTs, messageTs, NOT_LINKED, true);
+            writes.write(source, () -> {
+                if (!attempt.claim(SUBMISSION_RECEIPT)) return false;
+                if (!notices.howToLink(workspaceId, teamId, slackUserId, notice))
+                    attempt.unanswered(Unanswered.NOT_LINKED);
+                return true;
+            });
             return false;
         }
         // A person who asks for human help gets this one reply also when the message waited for long.
@@ -127,7 +137,7 @@ public class SlackConversationService {
         }
         // The question is not stored either: a person who got no answer for this long asks again.
         if (attempt.isTooLateToRespond()) {
-            log.info("Slack DM not answered: workspace={} reason=too_late", workspaceId);
+            attempt.unanswered(Unanswered.TOO_LATE);
             return false;
         }
         SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
@@ -144,7 +154,7 @@ public class SlackConversationService {
                         false,
                         null,
                         attempt);
-            }
+            } else attempt.unanswered(Unanswered.INSULT);
             log.info("Slack DM diverted by input guard: workspace={} action={}", workspaceId, verdict.action());
             return false;
         }

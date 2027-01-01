@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
@@ -82,6 +83,22 @@ public final class EventRouter {
         public Optional<Finding> finding() {
             return findings.size() == 1 ? findings.stream().findFirst() : Optional.empty();
         }
+    }
+
+    /** Why a message to Hephaestus gets no answer. Empty if it gets one, or if nobody asked anything. */
+    public static Optional<Unanswered> unanswered(Observed source, Facts facts, boolean late) {
+        var event = source.event();
+        boolean asked = switch (event.kind()) {
+            case MESSAGE_ADDED -> event.address() != Address.SHARED && event.address() != Address.PRIVATE_DRAFT;
+            case MESSAGE_EDITED -> event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
+            default -> false;
+        };
+        if (!asked || event.actor() != Actor.PERSON || facts.ownMessage()) return Optional.empty();
+        if (!facts.readable())
+            return Optional.of(
+                    event.address() == Address.DIRECT ? Unanswered.NOT_LINKED : Unanswered.NOT_AVAILABLE);
+        if (late) return Optional.of(Unanswered.TOO_LATE);
+        return facts.current() ? Optional.empty() : Optional.of(Unanswered.OLD_VERSION);
     }
 
     public static List<Route> decide(Observed source, Facts facts) {

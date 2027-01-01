@@ -41,7 +41,7 @@ class ProviderEventNotificationsTest extends BaseUnitTest {
                 mock(WorkspaceLocks.class));
         var claimer = mock(Runnable.class);
         notifications.subscribe(claimer);
-        when(events.complete(41L, 2)).thenReturn(1);
+        when(events.complete(41L, 2, null)).thenReturn(1);
         TransactionSynchronizationManager.initSynchronization();
 
         assertThat(store.complete(41L, 1)).isFalse();

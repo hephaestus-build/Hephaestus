@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -196,6 +197,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         var note = Objects.requireNonNull(event.objectAttributes());
         if (attempt.isTooLateToRespond()) {
             log.info("Skipped review command: reason=tooLate, workspaceId={}", context.workspaceId());
+            attempt.unanswered(Unanswered.TOO_LATE);
             return;
         }
         // A command without a named author cannot be authorized downstream.

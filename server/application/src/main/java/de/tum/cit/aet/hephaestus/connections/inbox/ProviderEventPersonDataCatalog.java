@@ -41,7 +41,7 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
                             JOIN integration_server p ON p.id=i."serverId"
                             WHERE p.id=t.server_id AND lower(p.type)=t.provider AND
                         """ + namedInDelivery() + ")",
-                        "id,workspace_id,provider,state,error_class,received_at,ended_at",
+                        "id,workspace_id,provider,state,error_class,unanswered,received_at,ended_at",
                         ""),
                 // The account that replayed a failed event. The event stays; only the attribution goes.
                 eventStore(

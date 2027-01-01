@@ -348,13 +348,13 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Modifying
     @Query(value = """
             UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL,
-                   lock_wait_started_at = NULL, ended_at = clock_timestamp()
+                   lock_wait_started_at = NULL, ended_at = clock_timestamp(), unanswered = :unanswered
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
               AND NOT EXISTS (SELECT 1 FROM workspace_standing w
                               WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """
               )
             """, nativeQuery = true)
-    int complete(@Param("id") long id, @Param("epoch") int epoch);
+    int complete(@Param("id") long id, @Param("epoch") int epoch, @Param("unanswered") @Nullable String unanswered);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")

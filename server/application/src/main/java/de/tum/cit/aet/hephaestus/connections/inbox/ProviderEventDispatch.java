@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedJson;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -80,6 +81,12 @@ public class ProviderEventDispatch {
             return Boolean.TRUE.equals(inbox.transactions.execute(ignored -> inbox.store.isOlderThan(eventId, limit)));
         }
 
+        @Override
+        public void unanswered(Unanswered reason) {
+            requireCurrent();
+            status.unanswered = reason;
+        }
+
         @SuppressWarnings("ReferenceEquality") // An equal record can be another attempt.
         private void requireCurrent() {
             if (CURRENT.get() != this) throw new IllegalStateException("The event is not handled on this thread");
@@ -89,6 +96,7 @@ public class ProviderEventDispatch {
     private static final class DispatchStatus {
         private @Nullable RuntimeException rejectedWrite;
         private boolean erasedByHandler;
+        private @Nullable Unanswered unanswered;
     }
 
     private final ProviderEventStore store;
@@ -169,7 +177,7 @@ public class ProviderEventDispatch {
         TransactionCallbacks.afterCommit(() -> context.status().erasedByHandler = true);
     }
 
-    record Outcome(EventHandler handler, boolean handled, boolean erased) {}
+    record Outcome(EventHandler handler, boolean handled, boolean erased, @Nullable Unanswered unanswered) {}
 
     /** Runs the handler for a proved event with its lease fence. */
     Outcome dispatch(ProviderEventStore.Claimed claimed, EventHandler handler, Event.@Nullable Connection connection) {
@@ -201,7 +209,7 @@ public class ProviderEventDispatch {
         }
         RuntimeException rejected = context.status().rejectedWrite;
         if (rejected != null) throw rejected;
-        return new Outcome(handler, handled, context.status().erasedByHandler);
+        return new Outcome(handler, handled, context.status().erasedByHandler, context.status().unanswered);
     }
 
     private static boolean handle(

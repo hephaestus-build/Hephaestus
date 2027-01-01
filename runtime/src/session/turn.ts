@@ -70,7 +70,7 @@ async function finishShared(desk: Desk, turn: Turn) {
 			desk.storage.transactionSync(() =>
 				desk.conversations.finish(turn, {
 					state: "quiet",
-					reason: "The model ended without a reason",
+					reason: "Nothing is left to say",
 				}),
 			);
 		}

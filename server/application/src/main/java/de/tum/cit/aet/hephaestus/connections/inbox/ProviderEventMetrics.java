@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -121,6 +123,16 @@ public class ProviderEventMetrics {
             log.debug(
                     "Skipped a handling time: error.type={}", failure.getClass().getName());
         }
+    }
+
+    /** A message to Hephaestus that got no answer. */
+    void unanswered(ProviderEvent event, Unanswered reason) {
+        Counter.builder(InboxMetricNames.EVENT_UNANSWERED)
+                .description("Messages to Hephaestus that got no answer")
+                .tag("kind", subjects.kindTag(event.subject()))
+                .tag("reason", reason.name().toLowerCase(Locale.ROOT))
+                .register(registry)
+                .increment();
     }
 
     void dropped(ProviderEvent event, ProviderEventFenceException.Reason reason, long nanos) {

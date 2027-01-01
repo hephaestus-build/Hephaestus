@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderEventHandling;
@@ -110,6 +111,9 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     public boolean completed(String step) {
         return false;
     }
+
+    @Override
+    public void unanswered(Unanswered reason) {}
 
     @Override
     public boolean isLastCounted() {
