@@ -1,12 +1,19 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import type { Dispute, DisputeRequest } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { deferred } from "@/test/async";
+import {
+	loadRouteCode,
+	renderRouteAt,
+	ROUTE_RENDER_WAIT,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const REVIEW = "00000000-0000-4000-8000-000000000001";
 const path = `/w/acme/reviews/${REVIEW}`;
@@ -16,7 +23,10 @@ beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 const missing = () => HttpResponse.json({ status: 404 }, { status: 404 });
 
 /** The server of a review with one answer. It keeps what a reader says against it. */
-function reviewWithAnAnswer(answers: () => Response | undefined = () => undefined) {
+function reviewWithAnAnswer(
+	answers: () => Response | undefined | Promise<Response> = () => undefined,
+	client = testQueryClient(),
+) {
 	const disputes: Dispute[] = [];
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
@@ -26,8 +36,8 @@ function reviewWithAnAnswer(answers: () => Response | undefined = () => undefine
 		http.get("*/workspaces/acme/my-reviews/:review", missing),
 		http.get("*/workspaces/acme/practice-profile/reviews/:review", missing),
 		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practices/reviews/:review/answers", () => {
-			const refused = answers();
+		http.get("*/workspaces/acme/practices/reviews/:review/answers", async () => {
+			const refused = await answers();
 			return (
 				refused ??
 				HttpResponse.json({
@@ -91,7 +101,7 @@ function reviewWithAnAnswer(answers: () => Response | undefined = () => undefine
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
-	renderRouteAt(path);
+	renderRouteAt(path, client);
 	return userEvent.setup();
 }
 
@@ -117,4 +127,49 @@ it("says that the answers could not be loaded, and never that there are none", a
 	reviewWithAnAnswer(() => HttpResponse.json({ status: 400 }, { status: 400 }));
 	await screen.findByText("We could not load the answers of this review", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("This review recorded no Check.")).toBeNull();
+});
+
+it("shows no quote from an earlier visit when the server then refuses the reader", async () => {
+	// As in the app: a read counts as fresh for 30 seconds, and the cache keeps an answer for minutes.
+	const client = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
+	const later = deferred<Response>();
+	const answers = vi
+		.fn<() => Response | undefined | Promise<Response>>()
+		.mockReturnValueOnce(undefined)
+		.mockReturnValueOnce(later.promise);
+	reviewWithAnAnswer(answers, client);
+	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+
+	// The reader leaves and comes back at once. Meanwhile they lost access to the work.
+	cleanup();
+	renderRouteAt(path, client);
+	await waitFor(() => expect(answers).toHaveBeenCalledTimes(2), ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Fix this.")).toBeNull();
+	later.resolve(missing());
+	await waitFor(() => expect(client.isFetching()).toBe(0));
+	expect(screen.queryByText("Fix this.")).toBeNull();
+	expect(screen.queryByText("We could not load the answers of this review")).toBeNull();
+});
+
+it("reads the answers again when a write is refused, because the answer can have changed", async () => {
+	const answers = vi.fn<() => undefined>();
+	const user = reviewWithAnAnswer(answers);
+	server.use(
+		http.post(
+			"*/workspaces/acme/practices/reviews/disputes",
+			() => HttpResponse.json({ status: 409 }, { status: 409 }),
+			{ once: true },
+		),
+	);
+	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+	expect(answers).toHaveBeenCalledOnce();
+
+	await user.click(screen.getByRole("button", { name: "Dispute" }));
+	const form = within(screen.getByRole("form", { name: /^Dispute:/u }));
+	await user.type(form.getByRole("textbox", { name: "Why?" }), "It names the line.");
+	await user.click(form.getByRole("button", { name: "Dispute" }));
+
+	await waitFor(() => expect(answers).toHaveBeenCalledTimes(2));
+	// The reason is still in its field for the next try.
+	expect(form.getByRole("textbox", { name: "Why?" })).toHaveProperty("value", "It names the line.");
 });

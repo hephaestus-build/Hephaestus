@@ -781,6 +781,21 @@ It shows the skeleton instead in three cases:
 - The earlier list had no rows. Its empty text would make a claim about filters that nobody has read.
 - A read of these filters failed. Rows must not come back after a refusal.
 
+### An answer with quotes
+
+A quote from a person's work shows only while the reader can open that work. The server checks this on each read.
+Thus, read each answer that can hold a quote with `useEvidenceRead`, or `useEvidenceReads` for a list (`@/runtime/tanstack-query/use-evidence-read`).
+
+- Each mount reads again, also when the cache holds an answer that looks fresh. Until that read succeeds, the part shows its loading state.
+- The cache keeps nothing after the reader leaves the page.
+- A failed read shows no earlier answer. A refusal also removes the answer from the cache.
+- Nothing reads again in the background. Thus, a form in the part keeps its text.
+  To read again, mount the part again with a `key`, such as the state of a Review that completes.
+  After a write, invalidate the query.
+- A refused write also reads again: the answer can have changed.
+
+Do not spread the options of this policy by hand.
+
 ### A value that arrives later
 
 A value that arrives after the page is on screen keeps its place.

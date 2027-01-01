@@ -27,6 +27,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { additionalEvidence } from "@/domain/evidence/CitationEvidence";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
 
@@ -91,14 +92,10 @@ export function LiveReviewRecord({
 /** What the page does not hold of a recorded result: its other evidence, and where its feedback went. */
 function Delivery({ workspaceSlug, reviewId, own, checkId }: Address & { checkId: string }) {
 	const path = { workspaceSlug, checkId };
-	const personal = useQuery({ ...getOwnCheckOptions({ path }), retry: false, enabled: own });
-	const operational = useQuery({
-		...getReviewCheckOptions({ path }),
-		retry: false,
-		enabled: !own,
-	});
+	const personal = useEvidenceRead({ ...getOwnCheckOptions({ path }), enabled: own });
+	const operational = useEvidenceRead({ ...getReviewCheckOptions({ path }), enabled: !own });
 	if (own) {
-		const result = personal.data;
+		const result = personal.status === "ready" ? personal.data : undefined;
 		if (result?.reviewId !== reviewId) {
 			return null;
 		}
@@ -122,7 +119,7 @@ function Delivery({ workspaceSlug, reviewId, own, checkId }: Address & { checkId
 			</InlineLink>
 		);
 	}
-	const result = operational.data;
+	const result = operational.status === "ready" ? operational.data : undefined;
 	if (result?.reviewId !== reviewId) {
 		return null;
 	}
@@ -166,16 +163,13 @@ function ReadRecord({
 	run: string;
 	target: string;
 }) {
-	const evidence = useQuery({
-		...getEvidenceOptions({ path: { workspaceSlug, run, id: target } }),
-		gcTime: 0,
-		staleTime: 0,
-		retry: false,
-	});
-	if (evidence.isPending) {
+	const evidence = useEvidenceRead(
+		getEvidenceOptions({ path: { workspaceSlug, run, id: target } }),
+	);
+	if (evidence.status === "loading") {
 		return <p role="status">Loading evidence…</p>;
 	}
-	const detail = evidence.data;
+	const detail = evidence.status === "ready" ? evidence.data : undefined;
 	return (
 		<RunEvidence
 			coverage={

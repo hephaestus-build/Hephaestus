@@ -28,6 +28,7 @@ import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { EvidenceReaderContext } from "@/lib/hooks/use-evidence";
 import { readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** A check link opens the check and filters the practice level to its work. */
@@ -194,20 +195,15 @@ function OwnFollowUp({
 	reader: string;
 	fromReview: boolean;
 }) {
-	const options = getOwnCheckOptions({ path: { workspaceSlug, checkId: props.link.checkId } });
 	// A cached check from another row cannot answer whether this reader can still open the link.
-	const query = useQuery({
-		...options,
+	const read = useEvidenceRead({
+		...getOwnCheckOptions({ path: { workspaceSlug, checkId: props.link.checkId } }),
 		queryKeyHashFn: (key) => hashKey([key, reader, "follow-up"]),
-		gcTime: 0,
-		refetchOnMount: "always",
-		retry: false,
 	});
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	if (!query.isSuccess || !query.isFetchedAfterMount) {
+	if (read.status !== "ready") {
 		return null;
 	}
-	const later = query.data;
+	const later = read.data;
 	return (
 		<ProblemFollowUp
 			{...props}

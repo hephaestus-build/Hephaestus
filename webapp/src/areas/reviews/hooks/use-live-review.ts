@@ -15,6 +15,7 @@ import {
 import type { LiveReviewState } from "@/areas/reviews/runs/live-review/LiveReview";
 import { runGraph, workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
 import { problemKeepsLastRead } from "@/lib/problem-detail";
+import { useEvidenceReads } from "@/runtime/tanstack-query/use-evidence-read";
 import { useRunJournals } from "./use-run-journal";
 
 export interface LiveReviewAddress {
@@ -89,23 +90,22 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 	);
 
 	const recorded = [...new Set((review?.outcomes ?? []).flatMap((item) => item.checkId ?? []))];
-	const ownChecks = useQueries({
-		queries: recorded.map((checkId) => ({
+	// A recorded Check holds quotes from the work.
+	const ownChecks = useEvidenceReads(
+		recorded.map((checkId) => ({
 			...getOwnCheckOptions({ path: { workspaceSlug, checkId } }),
 			enabled: own,
-			retry: false,
 		})),
-	});
-	const reviewChecks = useQueries({
-		queries: recorded.map((checkId) => ({
+	);
+	const reviewChecks = useEvidenceReads(
+		recorded.map((checkId) => ({
 			...getReviewCheckOptions({ path: { workspaceSlug, checkId } }),
 			enabled: !own,
-			retry: false,
 		})),
-	});
+	);
 	const checks = new Map<string, RecordedResult>();
 	for (const [index, checkId] of recorded.entries()) {
-		const result = (own ? ownChecks : reviewChecks)[index]?.data;
+		const result = (own ? ownChecks : reviewChecks)[index];
 		if (result?.reviewId === reviewId) {
 			checks.set(checkId, result);
 		}

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -13,8 +13,9 @@ import { ReviewAnswers } from "@/areas/reviews/checks/ReviewAnswers";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 interface ReviewAnswersSectionProps {
 	workspaceSlug: string;
@@ -29,32 +30,37 @@ export function ReviewAnswersSection({ workspaceSlug, reviewId }: ReviewAnswersS
 	const client = useQueryClient();
 	const { isAdmin } = useWorkspaceAccess();
 	const path = { workspaceSlug, reviewId };
-	const answers = useQuery({ ...getReviewAnswersOptions({ path }), retry: false });
+	// An answer holds quotes from the work.
+	const answers = useEvidenceRead(getReviewAnswersOptions({ path }));
+	const readAgain = async () =>
+		client.invalidateQueries({ queryKey: getReviewAnswersQueryKey({ path }) });
 	const settled = {
-		onSuccess: async () =>
-			client.invalidateQueries({ queryKey: getReviewAnswersQueryKey({ path }) }),
+		onSuccess: readAgain,
 		onError: (error: unknown) => {
 			toast.error("We could not save this", { description: problemDetailOf(error) });
+			// A refused write says that the answer or the Finding changed, or that the reader lost access.
+			if (!problemIsRetryable(error)) {
+				void readAgain();
+			}
 		},
 	};
 	const dispute = useMutation({ ...disputeReviewAnswerMutation(), ...settled });
 	const withdraw = useMutation({ ...withdrawReviewDisputeMutation(), ...settled });
 	const decide = useMutation({ ...decideReviewDisputeMutation(), ...settled });
 
-	if (answers.data === undefined) {
-		return answers.isError && problemStatusOf(answers.error) !== 404 ? (
+	if (answers.status === "error") {
+		return problemStatusOf(answers.error) === 404 ? null : (
 			<QueryErrorAlert
+				{...answers}
 				className="mt-8 max-w-3xl"
 				title="We could not load the answers of this review"
-				error={answers.error}
-				pending={answers.isFetching}
-				onRetry={() => {
-					void answers.refetch();
-				}}
 			/>
-		) : null;
+		);
 	}
-	if (answers.data.criteria.length === 0 && answers.data.findings.length === 0) {
+	if (
+		answers.status === "loading" ||
+		(answers.data.criteria.length === 0 && answers.data.findings.length === 0)
+	) {
 		return null;
 	}
 	return (
