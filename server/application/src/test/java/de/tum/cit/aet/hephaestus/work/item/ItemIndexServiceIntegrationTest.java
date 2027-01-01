@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
@@ -215,48 +216,50 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var second = new ItemRelations.Target(target, Optional.of("body"), "body");
         long from = github.getId();
         long to = gitlab.getId();
-        writer.replace(ws, from, source, "mentions", List.of(mention, second, mention));
-        var readers = mock(ItemReaders.class);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("readers", readers);
-        var relations = new ItemRelations(rows, beans.getBeanProvider(ItemReaders.class));
-        PartReads<?> left = mock(PartReads.class);
-        PartReads<?> right = mock(PartReads.class);
-        when(left.workspaceId()).thenReturn(ws);
-        when(right.workspaceId()).thenReturn(ws);
-        when(left.connectionId()).thenReturn(from);
-        when(right.connectionId()).thenReturn(to);
-        when(left.visibility(source)).thenReturn(Optional.of("source"));
-        when(right.visibility(target)).thenReturn(Optional.of("destination"));
-        when(readers.linked(left)).thenReturn(List.of(right));
-        when(readers.linked(right)).thenReturn(List.of(left));
-        var page = new Page(0, 10);
-        var outgoing = new Follow(source, "mentions", false, page);
-        var incoming = new Follow(target, "mentions", true, page);
-        assertThat(relations.follow(left, outgoing).items()).isEmpty();
-        when(right.covers(target)).thenReturn(true);
-        assertThat(relations.follow(left, outgoing).items())
-                .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
-        assertThat(relations.follow(right, incoming).items()).isEmpty();
-        when(left.covers(source)).thenReturn(true);
-        assertThat(relations.follow(right, incoming).items()).extracting(Located::address)
-                .containsExactly(source, source);
-
         var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
         var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
         var outside = new Address(elsewhere.kind().value(), Long.toString(elsewhere.itemId()), "description",
                 Optional.empty(), Optional.empty());
-        assertThatThrownBy(() -> writer.replace(ws, from, source, "mentions",
-                List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(relations.follow(left, outgoing).items()).hasSize(1);
-        writer.replace(ws, from, source.at("v2"), "mentions", List.of());
-        assertThat(relations.follow(right, incoming).items()).isEmpty();
-        writer.replace(ws, from, source, "mentions", List.of(mention));
-        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
-        assertThat(relations.follow(right, incoming).items()).isEmpty();
-        when(right.visibility(target)).thenReturn(Optional.empty());
-        assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);
+        OrganizationJobs.workspace(ws).run(() -> {
+            writer.replace(ws, from, source, "mentions", List.of(mention, second, mention));
+            var readers = mock(ItemReaders.class);
+            var beans = new StaticListableBeanFactory();
+            beans.addBean("readers", readers);
+            var relations = new ItemRelations(rows, beans.getBeanProvider(ItemReaders.class));
+            PartReads<?> left = mock(PartReads.class);
+            PartReads<?> right = mock(PartReads.class);
+            when(left.workspaceId()).thenReturn(ws);
+            when(right.workspaceId()).thenReturn(ws);
+            when(left.connectionId()).thenReturn(from);
+            when(right.connectionId()).thenReturn(to);
+            when(left.visibility(source)).thenReturn(Optional.of("source"));
+            when(right.visibility(target)).thenReturn(Optional.of("destination"));
+            when(readers.linked(left)).thenReturn(List.of(right));
+            when(readers.linked(right)).thenReturn(List.of(left));
+            var page = new Page(0, 10);
+            var outgoing = new Follow(source, "mentions", false, page);
+            var incoming = new Follow(target, "mentions", true, page);
+            assertThat(relations.follow(left, outgoing).items()).isEmpty();
+            when(right.covers(target)).thenReturn(true);
+            assertThat(relations.follow(left, outgoing).items())
+                    .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
+            assertThat(relations.follow(right, incoming).items()).isEmpty();
+            when(left.covers(source)).thenReturn(true);
+            assertThat(relations.follow(right, incoming).items()).extracting(Located::address)
+                    .containsExactly(source, source);
+
+            assertThatThrownBy(() -> writer.replace(ws, from, source, "mentions",
+                    List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(relations.follow(left, outgoing).items()).hasSize(1);
+            writer.replace(ws, from, source.at("v2"), "mentions", List.of());
+            assertThat(relations.follow(right, incoming).items()).isEmpty();
+            writer.replace(ws, from, source, "mentions", List.of(mention));
+            transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
+            assertThat(relations.follow(right, incoming).items()).isEmpty();
+            when(right.visibility(target)).thenReturn(Optional.empty());
+            assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);
+        });
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
