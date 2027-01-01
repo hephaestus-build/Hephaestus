@@ -19,12 +19,12 @@ public record WorkspaceSlackPreferencesDTO(
         @Nullable String slackTeamName,
         boolean channelMessagesAllowed,
         long activeMonitoredChannelCount,
-        @NonNull SlackPersonalContextDTO personalContext,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean directMessagesAllowed,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean removed,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean slackAccountConnected,
 
         @Schema(
                 description =
-                        "Send this value when you allow channel messages or grant personal context. Reload if it changes.")
+                        "Send this value when you allow channel messages or let Hephaestus message you first. Reload if it changes.")
         @Nullable
         String bindingRevision) {}

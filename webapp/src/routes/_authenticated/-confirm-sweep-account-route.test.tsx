@@ -76,7 +76,7 @@ const CONSENTS = [
 	"Public GitHub issues",
 	"Mention @octocat on public issues",
 	"Use your channel messages in Acme",
-	"Use my personal context in Slack DMs with Acme Slack",
+	"Hephaestus can message me first in Acme Slack",
 ];
 
 describe("consents, grants and the AI choice", () => {

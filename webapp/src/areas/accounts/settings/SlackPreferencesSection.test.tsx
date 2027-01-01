@@ -15,7 +15,7 @@ const workspace: WorkspaceSlackPreferences = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
-	personalContext: { granted: false, termsVersion: 1 },
+	directMessagesAllowed: false,
 	removed: false,
 	slackAccountConnected: true,
 	bindingRevision: "revision-1",
@@ -38,7 +38,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
-				onRevokePersonalContext={vi.fn()}
+				onToggleDirectMessages={vi.fn()}
 			/>,
 		);
 
@@ -66,7 +66,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
-				onRevokePersonalContext={vi.fn()}
+				onToggleDirectMessages={vi.fn()}
 			/>,
 		);
 
@@ -95,7 +95,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
-				onRevokePersonalContext={vi.fn()}
+				onToggleDirectMessages={vi.fn()}
 			/>
 		);
 		const { rerender } = render(section(true));
@@ -112,32 +112,36 @@ describe("SlackPreferencesSection", () => {
 		expect(onToggleChannelMessages).toHaveBeenCalledOnce();
 	});
 
-	it("offers the personal context only to a person who allowed it, to turn it off", () => {
-		const onRevokePersonalContext = vi.fn();
+	it("lets the owner withdraw permission even after a disconnect", () => {
+		const onToggleDirectMessages = vi.fn();
 		const section = (granted: boolean, connection?: Partial<WorkspaceSlackPreferences>) => (
 			<SlackPreferencesSection
 				state={{ status: "ready", pending: false, onReload: vi.fn() }}
-				workspaces={[
-					{ ...workspace, ...connection, personalContext: { granted, termsVersion: 1 } },
-				]}
+				workspaces={[{ ...workspace, ...connection, directMessagesAllowed: granted }]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={vi.fn()}
-				onRevokePersonalContext={onRevokePersonalContext}
+				onToggleDirectMessages={onToggleDirectMessages}
 			/>
 		);
 		const { rerender } = render(section(false));
-		expect(screen.queryByRole("switch", { name: /personal context/iu })).toBeNull();
+		expect(
+			screen.getByRole("switch", { name: /message me first/iu }).getAttribute("aria-checked"),
+		).toBe("false");
 
 		rerender(section(true));
-		fireEvent.click(screen.getByRole("switch", { name: /personal context/iu }));
-		expect(onRevokePersonalContext).toHaveBeenCalledExactlyOnceWith("hephaestustest");
+		fireEvent.click(screen.getByRole("switch", { name: /message me first/iu }));
+		expect(onToggleDirectMessages).toHaveBeenCalledExactlyOnceWith(
+			"hephaestustest",
+			false,
+			undefined,
+		);
 
 		// Also after a disconnect.
 		rerender(section(true, { slackAccountConnected: false, bindingRevision: undefined }));
-		fireEvent.click(screen.getByRole("switch", { name: /personal context/iu }));
-		expect(onRevokePersonalContext).toHaveBeenCalledTimes(2);
+		fireEvent.click(screen.getByRole("switch", { name: /message me first/iu }));
+		expect(onToggleDirectMessages).toHaveBeenCalledTimes(2);
 	});
 
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
@@ -149,7 +153,7 @@ describe("SlackPreferencesSection", () => {
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>()}
-				onRevokePersonalContext={vi.fn()}
+				onToggleDirectMessages={vi.fn()}
 			/>,
 		);
 

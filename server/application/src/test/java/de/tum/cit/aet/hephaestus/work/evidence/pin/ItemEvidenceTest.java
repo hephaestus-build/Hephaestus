@@ -636,6 +636,29 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void acceptsLinksAcrossConnectionsOnlyWhileBothEndsAreVisible() throws IOException {
+        var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
+        var right = bound(7, "9", "referenced");
+        var readers = List.of(left.reader(), right.reader());
+        when(bindings.linked(any())).thenReturn(readers);
+        var items = mock(WorkItems.class);
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        when(bindings.shared(1, 2, "note", "3"))
+                .thenReturn(new ItemReaders.Destination(left.reader(), ADDRESS.at("v1")));
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock());
+        var url = "https://notes7.example/9?v1#paragraph";
+        var links = Set.of(url, "https://notes7.example/9?v1#missing", "https://notes7.example.invalid/9", "https://[");
+        assertThat(tools.readableLinks(1, 3, 2, links)).containsExactly(url);
+        assertThat(tools.readableLinks(1, 3, 7, links)).isEmpty();
+        for (long connection : List.of(2L, 7L)) {
+            unavailable.add(connection);
+            assertThat(tools.readableLinks(1, 3, 2, links)).isEmpty();
+            unavailable.remove(connection);
+        }
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
     void allFourOperationsNameOnlyWorkVisibleOnThisConnection() throws IOException {
         var nativeKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         var name = nativeKind.value();

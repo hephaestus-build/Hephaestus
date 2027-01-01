@@ -35,9 +35,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,7 +57,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final SlackReplyRemoval removals;
     private final SlackChannelActivation activation;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
-    private static final Duration TOKEN_REFUSED = Duration.ofMinutes(5);
 
     /** The recorded address of the first attempt, even if the person has moved to another DM. */
     private record Destination(String channelId, @Nullable String threadTs, String oldestTs) {}
@@ -90,7 +87,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         if (kind.equals(SlackMessageAdapter.NOTICE)) {
             if (writeStarted) return true;
             requireWriteAllowed();
-            return notices.mayGo(workspaceId, mapper.treeToValue(body, SlackNotice.class));
+            return true;
         }
         var payload = replies.payload(body);
         // Nothing takes a person's erasure back.
@@ -121,18 +118,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var notice = mapper.treeToValue(attempt.payload(), SlackNotice.class);
         var refusal = notices.refusal(attempt, notice);
         if (refusal != null) return new Finished(unavailable(attempt, refusal));
-        // A later answer of Slack can allow the token again. The expiry of the action ends the wait.
-        if (!attempt.writeStarted() && notices.waitsForToken(attempt, notice))
-            return new Finished(new ActionResult.Defer(TOKEN_REFUSED));
         // Only an earlier notice can be older than the edit that asks for this one.
         String oldestTs = attempt.lookFirst() ? notice.postedAfter() : notice.messageTs();
-        var shown = notices.shown(attempt, notice);
-        return noticePost(
-                attempt,
-                new Destination(notice.channelId(), notice.threadTs(), oldestTs),
-                shown,
-                Set.of(),
-                () -> notices.heldBack(attempt, notice));
+        var shown = notices.shown(notice);
+        return noticePost(attempt, new Destination(notice.channelId(), notice.threadTs(), oldestTs), shown, Set.of());
     }
 
     private Plan announcement(ActionAttempt attempt) {
@@ -159,16 +148,11 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 new SlackNoticeContent.Shown(
                         SlackConsentBlocks.announcement(request.forReaders()),
                         SlackConsentBlocks.announcementFallbackText(request.forReaders())),
-                request.retry() ? activation.announcementKeys(workspace, request) : Set.of(),
-                () -> null);
+                request.retry() ? activation.announcementKeys(workspace, request) : Set.of());
     }
 
     private Plan noticePost(
-            ActionAttempt attempt,
-            Destination destination,
-            SlackNoticeContent.Shown shown,
-            Set<String> earlierKeys,
-            Supplier<@Nullable ActionResult> lastLook) {
+            ActionAttempt attempt, Destination destination, SlackNoticeContent.Shown shown, Set<String> earlierKeys) {
         String key = attempt.deliveryKey();
         if (!key.startsWith("notify:v1:") && !key.startsWith("channel:v1:"))
             return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
@@ -181,9 +165,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         Predicate<Message> matches = message -> SlackConversationPosts.isNoticeOf(message, key)
                 || earlierKeys.stream().anyMatch(earlier -> SlackConversationPosts.isNoticeOf(message, earlier));
         return new Post(
-                pages -> read(attempt, destination, matches, pages),
-                !earlierKeys.isEmpty(),
-                () -> send(attempt, post, lastLook));
+                pages -> read(attempt, destination, matches, pages), !earlierKeys.isEmpty(), () -> send(attempt, post));
     }
 
     @Override
@@ -299,26 +281,15 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         }
     }
 
-    /**
-     * @param lastLook what stops the post after its write is marked, or null. A change of the source before this look
-     *     stops the post. One after it finds the mark, so the answer is taken out of Slack.
-     */
-    private ActionResult send(
-            ActionAttempt attempt, SlackMessageService.Outgoing post, Supplier<@Nullable ActionResult> lastLook) {
+    private ActionResult send(ActionAttempt attempt, SlackMessageService.Outgoing post) {
         var client = slack.getIfAvailable();
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         if (client == null) return notConnected(attempt, workspace);
-        var stopped = new AtomicReference<@Nullable ActionResult>();
         try {
-            var posted = client.postAdmitted(workspace, post, () -> {
-                if (!attempt.fence().beginWrite()) return false;
-                stopped.set(lastLook.get());
-                return stopped.get() == null;
-            });
+            var posted = client.postAdmitted(workspace, post, attempt.fence()::beginWrite);
             return new Receipt(posted.channelId(), posted.ts(), null).confirmed(mapper);
         } catch (SlackSendException failed) {
-            if ("not_admitted".equals(failed.slackError()))
-                return Objects.requireNonNullElseGet(stopped.get(), ActionResult.Abandoned::new);
+            if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
             if (failed.isNotConnected()) return notConnected(attempt, workspace);
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
@@ -383,10 +354,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     @Override
     public void ended(ActionEnded ended) {
         if (ended.wanted() == Wanted.GONE) return;
-        if (ended.kind().equals(SlackMessageAdapter.NOTICE)) {
-            notices.ended(ended);
-            return;
-        }
         if (!ended.kind().equals(SlackMessageAdapter.CONSENT)) return;
         Long micros = ended.state() == ActionState.DONE && ended.readbackRef() != null
                 ? Long.valueOf(ended.readbackRef())

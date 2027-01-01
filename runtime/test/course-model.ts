@@ -230,16 +230,20 @@ export class CourseModel {
 
 type Turn = string | { name: string; args: object };
 
-export function recordedSession(raw: unknown, respond: (prompt: string) => Turn) {
+export function recordedSession(
+	raw: unknown,
+	respond: (prompt: string, lastTool: string | undefined) => Turn,
+) {
 	const { messages, tools, stream } = request.parse(raw);
 	assert.ok(stream);
+	const text = ({ content }: (typeof messages)[number]) =>
+		typeof content === "string" ? content : (content?.map((part) => part.text).join("\n") ?? "");
 	const prompt = messages
 		.filter((m) => m.role === "user" || m.role === "tool")
-		.map(({ content }) =>
-			typeof content === "string" ? content : content?.map((part) => part.text).join("\n"),
-		)
+		.map(text)
 		.join("\n");
-	return completion(stream, tools, respond(prompt));
+	const latest = messages.findLast((m) => m.role === "tool");
+	return completion(stream, tools, respond(prompt, latest && text(latest)));
 }
 
 function completion(stream: boolean, tools: z.infer<typeof request>["tools"], turn: Turn) {

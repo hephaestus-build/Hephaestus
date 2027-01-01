@@ -113,6 +113,11 @@ class SlackFiles {
         if (listing == null || listing.shared().size() != 1) return Gap.UNAVAILABLE;
         var file = listing.shared().getFirst();
         if (file.part().kind() != ItemContent.Kind.IMAGE) return Gap.UNSUPPORTED;
-        return calls.image(listing.grant(), file.source());
+        var source = file.source();
+        if (source.getUrlPrivate() == null
+                || source.getFiletype() == null
+                || source.getSize() == null
+                || !listing.grant().teamId().equals(source.getUserTeam())) return Gap.REFUSED;
+        return calls.image(listing.grant(), source.getUrlPrivate(), source.getFiletype(), source.getSize());
     }
 }

@@ -137,7 +137,6 @@ function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map
 			"slack_channel_consent_event",
 			"slack_message",
 			"slack_participant_consent",
-			"slack_personal_context_grant",
 			"slack_thread",
 		]) {
 			renamed.set(name, name.replace("_", "."));

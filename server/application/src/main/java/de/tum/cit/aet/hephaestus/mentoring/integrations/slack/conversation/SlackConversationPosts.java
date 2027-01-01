@@ -8,12 +8,15 @@ import com.slack.api.model.block.composition.PlainTextObject;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.WritePermit;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** What Hephaestus's Slack messages look like: answer blocks, notification text, feedback buttons and post metadata. */
@@ -81,12 +84,26 @@ public final class SlackConversationPosts {
         return List.of(MarkdownBlock.builder().text(shown).build());
     }
 
+    /** Keep generated links and Slack mentions inert in the blocks and the notification. */
+    public static SlackRequests.Write reply(
+            SlackRequests.Destination destination,
+            String stamp,
+            String text,
+            String marker,
+            Set<String> hosts,
+            WritePermit permit) {
+        var blocks = Stream.concat(answer(text, hosts).stream(), aiLabelBlocks(null).stream())
+                .toList();
+        return new SlackRequests.Write(
+                destination, stamp, notification(ModelLinks.neutralize(text, hosts)), marker, blocks, permit);
+    }
+
     /**
      * A personal answer as one Markdown block under the model link rule. A longer answer is cut before the rule applies,
      * because a cut through a code span would leave its address open. A line after the block then says where the whole
      * answer is, so an open code block cannot take it in.
      */
-    static List<LayoutBlock> answer(String text, Set<String> linkHosts) {
+    public static List<LayoutBlock> answer(String text, Set<String> linkHosts) {
         String shown = ModelLinks.neutralize(text, linkHosts);
         int room = Math.min(text.length(), MAX_MARKDOWN_CHARS);
         boolean cut = false;
@@ -142,8 +159,7 @@ public final class SlackConversationPosts {
     /**
      * Says that the reader talks with an AI system (EU AI Act Art. 50(1); 50(5) asks for it clearly, at the first
      * interaction at the latest). It also names the Hephaestus workspace that uses it, so the reader knows which
-     * workspace's work it answers about. It shows on the App Home and on the first answer of each DM and thread; Slack shows Hephaestus
-     * as an app, so later answers do not repeat it. "Workspace" alone would read as the Slack workspace, so the label
+     * workspace's work it answers about. It shows on the App Home and with each answer in Slack. "Workspace" alone would read as the Slack workspace, so the label
      * says "in Hephaestus". The web app's disclosure under the conversation says the same.
      *
      * @param workspaceName the Hephaestus workspace's name; {@code null} when it cannot be read

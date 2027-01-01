@@ -93,15 +93,28 @@ final class SessionEnds {
     }
 
     private static Input forget(ForgetTool event) {
-        return new Input(event.id().toString(), event.at(), body("forget").put("connection", event.connection()));
+        return new Input(
+                event.id().toString(),
+                event.at(),
+                body("forget")
+                        .put(
+                                "connection",
+                                PersonalMessagePlaces.conversation(event.workspaceId(), event.connection())
+                                        .toString()));
     }
 
     private static Input unsaid(ForgetMessage event) {
-        var body = body("unsaid").put("nativeId", event.message());
+        var place = PersonalMessagePlaces.address(
+                        event.workspaceId(), event.connection(), event.channel(), event.message())
+                .toString();
+        var body = body("unsaid").put("nativeId", place);
         body.putObject("surface")
                 .put("kind", "tool")
-                .put("connection", event.connection())
-                .put("channel", event.channel());
+                .put(
+                        "conversation",
+                        PersonalMessagePlaces.conversation(event.workspaceId(), event.connection())
+                                .toString())
+                .put("place", place);
         return new Input(event.id().toString(), event.at(), body);
     }
 

@@ -24,6 +24,7 @@ export const FAKE_CHANNEL = "C0TURNROLL";
 
 const member = {
 	id: FAKE_MEMBER,
+	profile: { display_name: "Lee" },
 	team_id: FAKE_TEAM.id,
 	deleted: false,
 	is_restricted: false,
@@ -34,6 +35,10 @@ const member = {
 const channel = {
 	id: FAKE_CHANNEL,
 	name: "decisions",
+	context_team_id: FAKE_TEAM.id,
+	is_group: false,
+	is_im: false,
+	is_mpim: false,
 	is_member: true,
 	is_private: false,
 	is_channel: true,
@@ -661,6 +666,7 @@ export class RecordedSlackLogin {
 export function slackFake(
 	messages: RecordedMessage[] = [],
 	login?: RecordedSlackLogin,
+	probe?: (body: string) => unknown,
 ): { server: Server; token: string } {
 	const token = `xoxb-${randomUUID()}`;
 	const received: ReceivedCall[] = [];
@@ -681,24 +687,35 @@ export function slackFake(
 		}
 		answer(response, received.slice(after));
 	};
+	async function setup(path: string, request: IncomingMessage, response: ServerResponse) {
+		if (login && request.method === "GET" && path === "/model/v1/models") {
+			answer(response, { object: "list", data: [{ id: "stand-in", object: "model" }] });
+		} else if (probe && request.method === "POST" && path === "/model/v1/chat/completions") {
+			answer(response, probe(await readBody(request)));
+		} else if (
+			login &&
+			[
+				"/openid/connect/keys",
+				"/api/openid.connect.token",
+				"/api/openid.connect.userInfo",
+			].includes(path)
+		) {
+			const fields = new URLSearchParams(await readBody(request));
+			answer(response, login.answer(path, request.headers.authorization, fields.get("code")));
+		} else {
+			return false;
+		}
+		return true;
+	}
 	const server = createServer((request, response) => {
 		void (async () => {
 			try {
 				const url = new URL(request.url ?? "/", "http://fake");
 				const path = url.pathname;
-				if (login && request.method === "GET" && path === "/model/v1/models") {
-					answer(response, { object: "list", data: [{ id: "stand-in", object: "model" }] });
-				} else if (
-					login &&
-					[
-						"/openid/connect/keys",
-						"/api/openid.connect.token",
-						"/api/openid.connect.userInfo",
-					].includes(path)
-				) {
-					const fields = new URLSearchParams(await readBody(request));
-					answer(response, login.answer(path, request.headers.authorization, fields.get("code")));
-				} else if (request.method === "GET" && path === "/health") {
+				if (await setup(path, request, response)) {
+					return;
+				}
+				if (request.method === "GET" && path === "/health") {
 					response.end("ok");
 				} else if (request.method === "GET" && path === "/received") {
 					await listFrom(

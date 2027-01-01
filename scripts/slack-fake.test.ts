@@ -17,6 +17,7 @@ import {
 	FAKE_CHANNEL,
 	FAKE_BOT_USER,
 	FAKE_INSTALL_CODE,
+	FAKE_MEMBER,
 	RecordedSlackLogin,
 	FAKE_TEAM,
 	postRefusal,
@@ -98,6 +99,30 @@ await test("the fake installs the app for its code only, and hands out one token
 		});
 	}
 	assert.equal(tokens.size, 2);
+});
+
+await test("the channel and sender belong to the same Slack workspace", async () => {
+	await withFake(async (base, token) => {
+		const read = async (method: string, fields: Record<string, string>) => {
+			const result = await fetch(`${base}/api/${method}`, {
+				method: "POST",
+				headers: { authorization: `Bearer ${token}`, "content-type": FORM },
+				body: new URLSearchParams(fields),
+			});
+			return asRecord(await json(result), method);
+		};
+		const profile = await read("users.info", { user: FAKE_MEMBER });
+		const sender = asRecord(profile.user, "sender");
+		assert.equal(sender.team_id, FAKE_TEAM.id);
+		assert.equal(asRecord(sender.profile, "profile").display_name, "Lee");
+		const info = await read("conversations.info", { channel: FAKE_CHANNEL });
+		const channel = asRecord(info.channel, "channel");
+		assert.equal(channel.context_team_id, sender.team_id);
+		assert.equal(channel.is_channel, true);
+		for (const flag of ["is_im", "is_mpim", "is_group", "is_private"]) {
+			assert.equal(channel[flag], false);
+		}
+	});
 });
 
 await test("the fake names the bot of the install for its own token only", async () => {

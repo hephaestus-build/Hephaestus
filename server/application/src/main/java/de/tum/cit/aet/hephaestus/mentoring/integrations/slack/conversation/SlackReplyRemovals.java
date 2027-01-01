@@ -11,10 +11,8 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -36,9 +34,6 @@ public class SlackReplyRemovals {
 
     private static final Set<ActionState> ENDED =
             Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED);
-
-    /** About a day of attempts under the outbox's backoff. */
-    private static final int MAX_DELETE_ATTEMPTS = 30;
 
     /** Enough attempts at the longest backoff to last until the removal for a person's erasure expires. */
     private static final int MAX_ERASURE_ATTEMPTS = 1_000;
@@ -120,46 +115,6 @@ public class SlackReplyRemovals {
                 null,
                 MAX_ERASURE_ATTEMPTS,
                 expiresAt);
-    }
-
-    /**
-     * Takes a personal session's answer out of Slack after the person deleted the question. The id of its action names the answer,
-     * as in the locator that a person's erasure uses.
-     *
-     * @param removal names the answer by its Slack timestamp, or has none when Slack did not confirm the answer
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void removeMentorAnswer(long workspaceId, long accountId, UUID answer, Removal removal) {
-        if (removal.ts() != null && !removal.reaches(removal.ts())) return;
-        String key = replyKey(answer);
-        // A removal is asked for once.
-        if (actions.byKeys(workspaceId, List.of(key)).containsKey(key)) return;
-        remove(workspaceId, key, key, new Payload(answer, removal, null), accountId, MAX_DELETE_ATTEMPTS, null);
-    }
-
-    /**
-     * Refuses an answer that the session removed before it arrived. The removal of an answer that never comes has nothing
-     * to do, so it ends at once. Its row says that the answer is gone.
-     *
-     * @param name {@code SlackNoticeActions.answerName}
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void refuseMentorAnswer(long workspaceId, long accountId, String name) {
-        var id = unknownAnswer(workspaceId, name);
-        String key = replyKey(id);
-        if (actions.byKeys(workspaceId, List.of(key)).containsKey(key)) return;
-        remove(workspaceId, key, key, new Payload(id, null, null), accountId, 1, null);
-        actions.withdrawWithKeyPrefix(workspaceId, key);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean refusesMentorAnswer(long workspaceId, String name) {
-        String key = replyKey(unknownAnswer(workspaceId, name));
-        return actions.byKeys(workspaceId, List.of(key)).containsKey(key);
-    }
-
-    private static UUID unknownAnswer(long workspaceId, String name) {
-        return UUID.nameUUIDFromBytes((workspaceId + "/" + name).getBytes(StandardCharsets.UTF_8));
     }
 
     private void remove(

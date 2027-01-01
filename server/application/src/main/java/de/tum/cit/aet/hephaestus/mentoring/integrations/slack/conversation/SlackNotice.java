@@ -15,21 +15,7 @@ public record SlackNotice(
         String messageTs,
         String text,
         boolean linkAccount,
-        @Nullable String originalTs,
-        @Nullable ConversationSource personal) {
-    /** Hephaestus's answer to a direct message. {@code key} is the key that the session wrote before the call. */
-    public record ConversationSource(String team, String user, long account, String key) {}
-
-    public SlackNotice(
-            String channelId,
-            @Nullable String threadTs,
-            String messageTs,
-            String text,
-            boolean linkAccount,
-            @Nullable String originalTs) {
-        this(channelId, threadTs, messageTs, text, linkAccount, originalTs, null);
-    }
-
+        @Nullable String originalTs) {
     public SlackNotice(
             String channelId, @Nullable String threadTs, String messageTs, String text, boolean linkAccount) {
         this(channelId, threadTs, messageTs, text, linkAccount, null);

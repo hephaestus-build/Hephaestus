@@ -41,6 +41,11 @@ The manifest sets these addresses:
 
 ## Check that it worked
 
+In the workspace, open **Admin → AI models** and [choose the models](/user/ai-models).
+Select a model for **Ask Hephaestus** for direct messages.
+Select a model for **Practice reviews** for answers in channel threads.
+The setup summary shows if the review model is missing.
+
 1. In a workspace, open **Admin → Integrations**.
    The page lists **Slack**.
 2. Under **Slack**, select **Connect**, then **Connect Slack workspace**.
@@ -56,7 +61,7 @@ The manifest sets these addresses:
 5. Activate one channel, as [Integrations](/user/integrations) describes.
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
-   Then Hephaestus reads its messages, and the channel shows **Active** after the first import.
+   The channel shows **Importing** while Hephaestus reads the messages, then **Active**.
    It also reads earlier messages within the history period.
    Hephaestus keeps each thread for that period after its last message.
    A shorter period on the connection takes precedence.
