@@ -363,3 +363,33 @@ export const ReviewsSettingRefused = meta.story({
 		await expectSettledVisible(detail.getByText("step_up_required"));
 	},
 });
+
+export const IntegrationAppSettings = meta.story({
+	args: {
+		state: loaded([
+			{
+				id: 25,
+				occurredAt: minutesBefore(15),
+				eventType: "INTEGRATION_APP_CHANGED",
+				result: "SUCCESS",
+				elevatedViaInstanceAdmin: false,
+				accountId: 7,
+				workspaceId: 12,
+			},
+			{
+				id: 24,
+				occurredAt: minutesBefore(18),
+				eventType: "INTEGRATION_APP_CHANGED",
+				result: "FAILURE",
+				elevatedViaInstanceAdmin: false,
+				accountId: 7,
+				workspaceId: 12,
+				failureReason: "step_up_required",
+			},
+		]),
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Integration app settings changed");
+		canvas.getByText("Integration app change refused");
+	},
+});

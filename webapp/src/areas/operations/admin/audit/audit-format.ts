@@ -10,6 +10,9 @@ const HIGH_RISK_EVENTS = new Set([
 	"IMPERSONATION_BEGIN",
 	"WORKSPACE_ELEVATION",
 	"APP_ROLE_CHANGED",
+	"INTEGRATION_APP_CHANGED",
+	"EMERGENCY_ACCESS_CHANGED",
+	"ORGANIZATION_CHANGED",
 	"ACCOUNT_STATUS_CHANGED",
 	"ACCOUNT_DELETED",
 	"JWT_REVOKED",
@@ -36,9 +39,12 @@ export type AuthEventType = NonNullable<
 >[number];
 
 const labels = {
+	EMERGENCY_ACCESS_CHANGED: "Emergency access changed",
+	ORGANIZATION_CHANGED: "Organization changed",
 	ORGANIZATION_CREATED: "Organization created",
 	FIRST_ADMIN_ASSIGNED: "First administrator assigned",
 	WORKSPACE_REVIEW_PERMISSION: "Reviews setting change refused",
+	INTEGRATION_APP_CHANGED: "Integration app settings changed",
 	ORGANIZATION_ROLE_CHANGED: "Organization role changed",
 	PASSKEY_CHANGED: "Passkey changes",
 	PASSKEY_VERIFIED: "Passkey verification",
@@ -104,13 +110,19 @@ const labels = {
 
 export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = labels;
 
+const refusals = new Map([
+	["ORGANIZATION_CREATED", "Organization creation refused"],
+	["FIRST_ADMIN_ASSIGNED", "First administrator assignment refused"],
+	["ORGANIZATION_CHANGED", "Organization change refused"],
+	["EMERGENCY_ACCESS_CHANGED", "Emergency access change refused"],
+	["INTEGRATION_APP_CHANGED", "Integration app change refused"],
+]);
+
 export function eventLabel(eventType: string, result?: string): string {
 	if (result === "FAILURE") {
-		if (eventType === "ORGANIZATION_CREATED") {
-			return "Organization creation refused";
-		}
-		if (eventType === "FIRST_ADMIN_ASSIGNED") {
-			return "First administrator assignment refused";
+		const refusal = refusals.get(eventType);
+		if (refusal !== undefined) {
+			return refusal;
 		}
 	}
 	const known = (EVENT_TYPE_LABELS as Record<string, string | undefined>)[eventType];

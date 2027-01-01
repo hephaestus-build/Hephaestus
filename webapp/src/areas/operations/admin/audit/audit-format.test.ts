@@ -4,7 +4,11 @@ import { EVENT_TYPE_LABELS, eventLabel, eventSeverity } from "./audit-format";
 
 describe("audit events", () => {
 	it.each([
+		["INTEGRATION_APP_CHANGED", "Integration app settings changed"],
+		["EMERGENCY_ACCESS_CHANGED", "Emergency access changed"],
+		["ORGANIZATION_CHANGED", "Organization changed"],
 		["ORGANIZATION_CREATED", "Organization created"],
+		["FIRST_ADMIN_ASSIGNED", "First administrator assigned"],
 		["WORKSPACE_REVIEW_PERMISSION", "Reviews setting change refused"],
 		["RESEARCH_DATASET_RELEASED", "Research dataset released"],
 		["RESEARCH_REMOVAL_RECORDED", "Research removal recorded"],
@@ -23,18 +27,24 @@ describe("audit events", () => {
 		"RESEARCH_REMOVAL_RECORDED",
 		"RESEARCH_RESERVED_DAYS_CHANGED",
 		"ACCOUNT_STATUS_CHANGED",
+		"FIRST_ADMIN_ASSIGNED",
+		"INTEGRATION_APP_CHANGED",
+		"EMERGENCY_ACCESS_CHANGED",
+		"ORGANIZATION_CHANGED",
 	])("marks a successful %s as a warning, because it is a high-risk change", (eventType) => {
 		expect(eventSeverity(eventType, "SUCCESS")).toBe("warning");
 		expect(eventSeverity(eventType, "FAILURE")).toBe("error");
 	});
 
-	it("distinguishes refused requests from completed organization changes", () => {
-		expect(eventLabel("ORGANIZATION_CREATED", "FAILURE")).toBe("Organization creation refused");
-		expect(eventLabel("FIRST_ADMIN_ASSIGNED", "FAILURE")).toBe(
-			"First administrator assignment refused",
-		);
-		expect(eventLabel("FIRST_ADMIN_ASSIGNED", "SUCCESS")).toBe("First administrator assigned");
-		expect(eventSeverity("FIRST_ADMIN_ASSIGNED", "SUCCESS")).toBe("warning");
+	it.each([
+		["INTEGRATION_APP_CHANGED", "Integration app change refused"],
+		["EMERGENCY_ACCESS_CHANGED", "Emergency access change refused"],
+		["ORGANIZATION_CHANGED", "Organization change refused"],
+		["ORGANIZATION_CREATED", "Organization creation refused"],
+		["FIRST_ADMIN_ASSIGNED", "First administrator assignment refused"],
+	] as const)("distinguishes refused %s requests from completed changes", (eventType, refusal) => {
+		expect(eventLabel(eventType, "FAILURE")).toBe(refusal);
+		expect(eventLabel(eventType, "SUCCESS")).toBe(EVENT_TYPE_LABELS[eventType]);
 	});
 
 	it("keeps a routine event informational", () => {
