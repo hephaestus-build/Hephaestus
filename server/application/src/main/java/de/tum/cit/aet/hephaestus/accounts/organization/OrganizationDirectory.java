@@ -53,10 +53,17 @@ class OrganizationDirectory implements ApplicationRunner {
     }
 
     Optional<OrganizationContext> active(String host) {
-        return jdbc.sql("SELECT id, host, first_organization FROM organization WHERE host = ? AND state = 'ACTIVE'")
+        return forRequest(host).filter(context -> !context.suspended());
+    }
+
+    Optional<OrganizationContext> forRequest(String host) {
+        return jdbc.sql("SELECT id, host, first_organization, state FROM organization WHERE host = ?")
                 .param(host)
                 .query((row, index) -> new OrganizationContext(
-                        row.getLong("id"), row.getString("host"), row.getBoolean("first_organization")))
+                        row.getLong("id"),
+                        row.getString("host"),
+                        row.getBoolean("first_organization"),
+                        !"ACTIVE".equals(row.getString("state"))))
                 .optional();
     }
 }

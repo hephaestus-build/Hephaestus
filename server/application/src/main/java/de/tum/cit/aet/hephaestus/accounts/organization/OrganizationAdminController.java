@@ -21,8 +21,10 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -84,9 +86,21 @@ public class OrganizationAdminController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean first,
 
-            Organization.@NonNull State state) {
+            Organization.@NonNull State state,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long version,
+
+            @Nullable Instant eraseAfter) {
         static OrganizationViewDTO from(Organization row) {
-            return new OrganizationViewDTO(row.getId(), row.getName(), row.getHost(), row.isFirst(), row.getState());
+            return new OrganizationViewDTO(
+                    row.getId(),
+                    row.getName(),
+                    row.getHost(),
+                    row.isFirst(),
+                    row.getState(),
+                    row.getVersion(),
+                    row.getEraseAfter());
         }
     }
 
@@ -97,6 +111,30 @@ public class OrganizationAdminController {
             @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(
                 OffsetPageDTO.from(administration.list(page, size).map(OrganizationViewDTO::from)));
+    }
+
+    public enum OrganizationAction {
+        RENAME,
+        SUSPEND,
+        RESUME,
+        REQUEST_ERASURE,
+        CANCEL_ERASURE
+    }
+
+    public record ChangeOrganizationRequestDTO(
+            @NotNull @Min(0) Long version,
+            @NotNull OrganizationAction action,
+            @Nullable @Size(max = 255) String name) {}
+
+    @PutMapping("/{id}")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "ORGANIZATION_CHANGED")
+    @Operation(
+            operationId = "changeOrganization",
+            summary = "Rename, suspend, resume or schedule the erasure of an organization")
+    public ResponseEntity<OrganizationViewDTO> change(
+            @PathVariable long id, @Valid @RequestBody ChangeOrganizationRequestDTO body) {
+        return ResponseEntity.ok(OrganizationViewDTO.from(administration.change(CurrentAccount.requireId(), id, body)));
     }
 
     @PutMapping("/{id}/first-admin")

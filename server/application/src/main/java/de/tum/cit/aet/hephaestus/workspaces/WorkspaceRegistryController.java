@@ -28,6 +28,7 @@ public class WorkspaceRegistryController {
 
     @GetMapping
     @Operation(summary = "List all workspaces")
+    @ApiResponse(responseCode = "404", description = "The organization is unavailable at this address")
     @ApiResponse(
             responseCode = "200",
             description = "Workspace list",

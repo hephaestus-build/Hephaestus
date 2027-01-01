@@ -134,7 +134,7 @@ class RevocationAwareJwtDecoderTest extends BaseUnitTest {
         return new RevocationAwareJwtDecoder(
                 keyService(jwkSource),
                 new AccessTokenAdmission(repo, mock(AccountRepository.class)),
-                new AuthEventLogger(authEventWriter, _ -> false),
+                new AuthEventLogger(authEventWriter, _ -> null),
                 properties,
                 cacheManager,
                 clock,

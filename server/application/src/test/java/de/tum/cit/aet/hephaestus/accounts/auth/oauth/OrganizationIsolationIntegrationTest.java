@@ -143,6 +143,174 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void emergencyAccessNamesTheOneWorkspaceEvenWhenTheSlugsMatch() throws Exception {
+        var owner = RealAuthDatasource.ownerJdbc();
+        var first = firstHost(owner);
+        var admin = OrganizationProject.create(owner, first.id());
+        owner.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", admin.account());
+        String host = "second.example.test";
+        long id = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO organization(host,name) VALUES (?, 'Course') RETURNING id", Long.class, host));
+        var second = new OrganizationContext(id, host, false);
+        var customer = OrganizationProject.create(owner, id);
+        var customerToken = signIn(second, customer.account());
+        var ordinary = signIn(first, admin.account());
+        var now = Instant.now();
+        var token = first.bind()
+                .call(() -> issuer.issue(admin.account(), TokenConstraints.browserSession(null, now, now, null), null)
+                        .value());
+        var route = "/workspaces/~" + customer.workspace();
+        var access = "/admin/organizations/" + id + "/emergency-access/" + customer.workspace();
+        get(first, token, route).expectStatus().isNotFound();
+        http.post()
+                .uri(access)
+                .header(HttpHeaders.HOST, first.host())
+                .headers(h -> h.setBearerAuth(ordinary))
+                .bodyValue(Map.of("reason", "Repair"))
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+        var grant = start(first, token, access);
+        get(first, token, route)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(customer.workspace())
+                .jsonPath("$.workspaceSlug")
+                .isEqualTo("~" + customer.workspace());
+        get(first, token, "/workspaces/project")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(admin.workspace());
+        get(first, token, "/workspaces/~" + admin.workspace()).expectStatus().isNotFound();
+        get(second, customerToken, route).expectStatus().isNotFound();
+        get(first, token, route + "/conversations").expectStatus().isNotFound();
+        http.delete()
+                .uri(access + "/" + grant)
+                .header(HttpHeaders.HOST, first.host())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        get(first, token, route).expectStatus().isNotFound();
+        long next = start(first, token, access);
+        owner.update(
+                "UPDATE emergency_access SET started_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=?",
+                next);
+        get(first, token, route).expectStatus().isNotFound();
+        assertThat(owner.queryForList(
+                        "SELECT emergency_access_id FROM auth_event WHERE event_type='WORKSPACE_ELEVATION' AND organization_id=?",
+                        Long.class,
+                        id))
+                .contains(grant);
+    }
+
+    private WebTestClient.ResponseSpec get(OrganizationContext context, String token, String path) {
+        return http.get()
+                .uri(path)
+                .header(HttpHeaders.HOST, context.host())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange();
+    }
+
+    private long start(OrganizationContext first, String token, String path) {
+        http.post()
+                .uri(path)
+                .header(HttpHeaders.HOST, first.host())
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("reason", "Repair"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        return Objects.requireNonNull(RealAuthDatasource.ownerJdbc()
+                .queryForObject("SELECT id FROM emergency_access WHERE ended_at IS NULL", Long.class));
+    }
+
+    @Test
+    void shouldRejectStaleChangesAndKeepTheFirstHostAvailable() throws Exception {
+        var owner = RealAuthDatasource.ownerJdbc();
+        var first = firstHost(owner);
+        var admin = OrganizationProject.create(owner, first.id());
+        owner.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", admin.account());
+        String token = signIn(first, admin.account());
+        String host = "second.example.test";
+        long target = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO organization(host,name) VALUES (?, 'Course') RETURNING id", Long.class, host));
+        var other = new OrganizationContext(target, host, false);
+        var member = OrganizationProject.create(owner, target);
+        owner.update("UPDATE account SET organization_admin=true WHERE id=?", member.account());
+        String customer = signIn(other, member.account());
+        change(other, customer, target, 0, "SUSPEND").expectStatus().isForbidden();
+        change(first, token, first.id(), 0, "SUSPEND").expectStatus().isEqualTo(409);
+        change(first, token, target, 0, "REQUEST_ERASURE").expectStatus().isEqualTo(409);
+        change(first, token, target, 0, "SUSPEND")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .isEqualTo("SUSPENDED")
+                .jsonPath("$.version")
+                .isEqualTo(1);
+        http.get()
+                .uri("/workspaces/project")
+                .header(HttpHeaders.HOST, host)
+                .headers(h -> h.setBearerAuth(customer))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        get(other, customer, "/user")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.organizationSuspended")
+                .isEqualTo(true);
+        get(other, customer, "/user/identities").expectStatus().isNotFound();
+        get(other, customer, "/admin/users").expectStatus().isNotFound();
+        get(other, customer, "/workspaces").expectStatus().isNotFound();
+        get(other, customer, "/user/person-data-deliveries").expectStatus().isOk();
+        change(first, token, target, 0, "RESUME").expectStatus().isEqualTo(409);
+        change(first, token, target, 1, "REQUEST_ERASURE")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.eraseAfter")
+                .isNotEmpty();
+        change(first, token, target, 2, "CANCEL_ERASURE")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .isEqualTo("SUSPENDED")
+                .jsonPath("$.eraseAfter")
+                .doesNotExist();
+        change(first, token, target, 3, "RESUME")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .isEqualTo("ACTIVE");
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM auth_event WHERE event_type='ORGANIZATION_CHANGED' AND acting_account_id=? AND organization_id=?",
+                        Long.class,
+                        admin.account(),
+                        first.id()))
+                .isEqualTo(4L);
+    }
+
+    private WebTestClient.ResponseSpec change(
+            OrganizationContext context, String token, long id, long version, String action) {
+        return http.put()
+                .uri("/admin/organizations/{id}", id)
+                .header(HttpHeaders.HOST, context.host())
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("version", version, "action", action))
+                .exchange();
+    }
+
+    @Test
     void shouldGrantAndRevokeOnlyTheOrganizationRoleAndEndTheOldSession() throws Exception {
         var owner = RealAuthDatasource.ownerJdbc();
         var first = firstHost(owner);

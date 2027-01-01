@@ -114,7 +114,7 @@ public class AuthEventLogger {
                         workspaceId,
                         identityId,
                         details,
-                        workspaceId != null && elevatedAccess.reached(workspaceId));
+                        workspaceId == null ? null : elevatedAccess.grantId(workspaceId));
                 return switch (mode) {
                     case INDEPENDENT -> writer.write(data);
                     case STAGED -> writer.writeInCurrentTransaction(data);

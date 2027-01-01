@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * Who caused a configuration change, resolved from the security context rather than passed in by the
  * producer — so a producer can neither forget it nor spoof it.
  *
- * @param elevatedViaInstanceAdmin whether this request reached the entry's own workspace on
+ * @param emergencyAccessId the grant used to reach this workspace on
  *     instance-admin authority instead of membership. Same source of truth as the {@code auth_event}
  *     trail, so the two viewers cannot disagree about one action.
  * @param mcpClientGrantId the MCP client grant that the request's grant guard checked, when an MCP client made
@@ -20,7 +20,7 @@ record ConfigAuditActor(
         ConfigAuditActorKind kind,
         @Nullable Long accountId,
         @Nullable Long actingAccountId,
-        boolean elevatedViaInstanceAdmin,
+        @Nullable Long emergencyAccessId,
         @Nullable UUID mcpClientGrantId) {
     /**
      * The kind is decided by whether anyone is <em>authenticated</em>, not by whether their id parses.
@@ -37,12 +37,12 @@ record ConfigAuditActor(
      *
      * <p>Unauthenticated work is SYSTEM and never elevated. Elevation describes an account reaching a workspace.
      */
-    static ConfigAuditActor fromSecurityContext(boolean elevated) {
+    static ConfigAuditActor fromSecurityContext(@Nullable Long emergencyAccessId) {
         if (!CurrentAccount.isAuthenticated()) {
-            return new ConfigAuditActor(ConfigAuditActorKind.SYSTEM, null, null, false, null);
+            return new ConfigAuditActor(ConfigAuditActorKind.SYSTEM, null, null, null, null);
         }
         Long accountId = CurrentAccount.idOrNull();
         UUID grantId = McpCallGrant.current().map(McpCallGrant::grantId).orElse(null);
-        return new ConfigAuditActor(ConfigAuditActorKind.USER, accountId, null, elevated, grantId);
+        return new ConfigAuditActor(ConfigAuditActorKind.USER, accountId, null, emergencyAccessId, grantId);
     }
 }
