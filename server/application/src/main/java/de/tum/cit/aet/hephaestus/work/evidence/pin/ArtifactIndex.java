@@ -69,6 +69,8 @@ interface ArtifactIndex {
 
     void release(long workspaceId, String kind, UUID owner);
 
+    Optional<JsonNode> previous(long workspaceId, String authority, JsonNode address);
+
     List<JsonNode> reads(long workspaceId, String authority);
 
     List<JsonNode> referring(long workspaceId, String target);

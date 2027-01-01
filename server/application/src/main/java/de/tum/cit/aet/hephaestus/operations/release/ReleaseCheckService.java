@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient.NotModifi
 import de.tum.cit.aet.hephaestus.operations.release.ReleaseStatusDTO.LatestReleaseDTO;
 import de.tum.cit.aet.hephaestus.operations.release.ReleaseStatusDTO.ReleaseStartDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.github.resilience4j.core.IntervalFunction;
 import java.time.Clock;
@@ -82,6 +83,7 @@ public class ReleaseCheckService {
         return status(state.get());
     }
 
+    @InstallationJob("The installed server version is the same for all organizations.")
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M")
     @WorkspaceAgnostic("Public release metadata is instance-wide; no tenant row is read or written")
     public void poll() {

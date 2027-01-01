@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +35,7 @@ public class McpClientGrantCleanupJob {
         this.clock = clock;
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 25 * * * *")
     @SchedulerLock(name = "mcp-client-grant-cleanup", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Transactional

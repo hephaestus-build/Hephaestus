@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -46,6 +47,7 @@ public class CheckRetentionService {
     private final PlatformTransactionManager transactions;
     private final Clock clock;
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 0 3 * * *")
     @SchedulerLock(name = "check-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Enumerates workspaces before each workspace's scoped retention transactions")

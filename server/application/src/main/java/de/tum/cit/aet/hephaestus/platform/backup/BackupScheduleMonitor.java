@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.backup;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -63,6 +64,7 @@ public class BackupScheduleMonitor {
                 .register(meters);
     }
 
+    @InstallationJob("The backup covers the database.")
     @Scheduled(fixedDelay = 5, initialDelay = 0, timeUnit = TimeUnit.MINUTES)
     public void sample() {
         try {

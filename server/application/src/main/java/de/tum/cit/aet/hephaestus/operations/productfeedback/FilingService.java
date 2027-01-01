@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackUpd
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
@@ -105,6 +106,7 @@ class FilingService {
         this.clock = clock;
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT5S", initialDelayString = "PT20S")
     void fileDue() {
         if (Duration.between(lastWrite, clock.instant()).compareTo(SPACING) < 0) return;
@@ -126,6 +128,7 @@ class FilingService {
         }
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT30S")
     void measureWaiting() {
         Instant now = clock.instant();

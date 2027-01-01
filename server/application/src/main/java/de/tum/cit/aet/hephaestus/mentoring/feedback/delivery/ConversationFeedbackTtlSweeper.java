@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
@@ -29,6 +30,7 @@ public class ConversationFeedbackTtlSweeper {
     private final Clock clock;
 
     @WorkspaceAgnostic("Finds the workspaces with feedback that waited too long; each ends inside its own workspace")
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelayString = "PT1H")
     public void sweep() {
         var cutoff = clock.instant().minus(Duration.ofDays(TTL_DAYS));

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.organization;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.util.Locale;
 import java.util.Optional;
@@ -29,6 +30,7 @@ class OrganizationDirectory implements ApplicationRunner {
     private final AuthProperties auth;
     private final LoginProviderService signIn;
 
+    @InstallationJob("Installation setup creates the first host before the first sign-in.")
     @EventListener(ApplicationReadyEvent.class)
     public void seedSignIn() {
         String host = auth.issuer().getHost().toLowerCase(Locale.ROOT);

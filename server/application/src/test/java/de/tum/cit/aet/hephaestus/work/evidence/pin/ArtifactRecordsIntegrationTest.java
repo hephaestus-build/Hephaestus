@@ -283,7 +283,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         UUID owner = UUID.randomUUID();
         var address =
                 JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
-        address.putObject("address").put("item", "3");
+        address.putObject("address").put("item", "3").put("version", "v1");
         address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
@@ -313,6 +313,23 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         .satisfies(
                                 row -> assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }
+            var changed = address.deepCopy();
+            var revised = changed.putObject("address").put("item", "3").put("version", "v2");
+            var second = UUID.randomUUID();
+            assertThat(records.begin(workspace, "other", second, null, metadata))
+                    .isTrue();
+            assertThat(records.publish(workspace, second, "second")).isTrue();
+            // Both callers can observe an empty history. The second commit cannot choose another revision.
+            assertThatThrownBy(() -> records.recordRead(workspace, second, "TRACE", owner, "TRACE", changed, null))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(records.previous(workspace, "TRACE", revised)
+                            .orElseThrow()
+                            .path("object")
+                            .asString())
+                    .isEqualTo(object.toString());
+            assertThat(records.previous(workspace, "TRACE", revised.deepCopy().put("member", "other")))
+                    .isEmpty();
+            records.recordRead(workspace, object, "TRACE", owner, "TRACE", address, null);
             assertThat(records.referring(workspace, "4/7")).hasSize(1);
             assertThat(records.referring(workspace, "2/7")).isEmpty();
             records.release(workspace, "TRACE", owner);

@@ -2,11 +2,44 @@ import { history, historyKeymap } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { unifiedMergeView } from "@codemirror/merge";
-import { EditorState } from "@codemirror/state";
-import { EditorView, keymap, highlightActiveLine, lineNumbers } from "@codemirror/view";
+import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import {
+	Decoration,
+	type DecorationSet,
+	WidgetType,
+	EditorView,
+	keymap,
+	highlightActiveLine,
+	lineNumbers,
+} from "@codemirror/view";
 import { useEffect, useEffectEvent, useRef } from "react";
 
+class LineError extends WidgetType {
+	constructor(readonly text: string) {
+		super();
+	}
+
+	override toDOM() {
+		const message = document.createElement("div");
+		message.setAttribute("role", "alert");
+		message.className = "px-2 text-destructive whitespace-normal";
+		message.textContent = this.text;
+		return message;
+	}
+}
+
+const markError = StateEffect.define<DecorationSet>();
+const errors = StateField.define<DecorationSet>({
+	create: () => Decoration.none,
+	update(value, change) {
+		if (change.docChanged) return Decoration.none;
+		return change.effects.find((effect) => effect.is(markError))?.value ?? value;
+	},
+	provide: (field) => EditorView.decorations.from(field),
+});
+
 export interface WorkflowEditorProps {
+	diagnostic?: { line: number; message: string };
 	source: string;
 	original?: string;
 	selection?: { line: number };
@@ -18,6 +51,7 @@ export function WorkflowEditor({
 	source,
 	original,
 	selection,
+	diagnostic,
 	onLine,
 	onEdit,
 }: WorkflowEditorProps) {
@@ -36,7 +70,7 @@ export function WorkflowEditor({
 			extensions: [
 				EditorState.readOnly.of(!editable),
 				EditorView.editable.of(editable),
-				editable ? [history(), keymap.of(historyKeymap)] : [],
+				editable ? [errors, history(), keymap.of(historyKeymap)] : [],
 				EditorView.contentAttributes.of({
 					"aria-label": "Workflow source",
 					"aria-readonly": String(!editable),
@@ -76,6 +110,26 @@ export function WorkflowEditor({
 			effects: EditorView.scrollIntoView(line.from, { y: "center" }),
 		});
 	}, [selection]);
+	useEffect(() => {
+		const view = editor.current;
+		if (!editable || !view) return;
+		if (!diagnostic || diagnostic.line < 1 || diagnostic.line > view.state.doc.lines) {
+			view.dispatch({ effects: markError.of(Decoration.none) });
+			return;
+		}
+		const line = view.state.doc.line(diagnostic.line);
+		const error = Decoration.widget({
+			block: true,
+			side: 1,
+			widget: new LineError(`Line ${diagnostic.line} · ${diagnostic.message}`),
+		});
+		view.dispatch({
+			effects: [
+				markError.of(Decoration.set([error.range(line.to)])),
+				EditorView.scrollIntoView(line.from, { y: "center" }),
+			],
+		});
+	}, [diagnostic, editable]);
 	return (
 		<div
 			ref={parent}

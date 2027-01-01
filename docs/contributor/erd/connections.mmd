@@ -108,6 +108,7 @@ erDiagram
     }
 
     ProviderEvent {
+        BIGINT organization_id FK
         BIGINT id PK
         BIGINT workspace_id FK
         VARCHAR(16) provider "NOT NULL"
@@ -195,6 +196,7 @@ erDiagram
 
     Account["Account · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
+    Organization["Organization · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -209,7 +211,8 @@ erDiagram
     ConnectionWebhookRegistration ||--o{ ConnectionWebhook : has
     Account ||--o{ OauthStateNonce : has
     Connection ||--o{ OauthStateNonce : has
-    Workspace ||--o{ ProviderEvent : has
+    Organization ||--o{ ProviderEvent : has
+    Workspace ||--o{ ProviderEvent : references
     ProviderEvent ||--o{ ProviderEventStep : has
     ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has
     Connection ||--o{ ProviderResourceOperationOwner : has
@@ -226,4 +229,5 @@ erDiagram
 
     class Account referenceEntity
     class IntegrationServer referenceEntity
+    class Organization referenceEntity
     class Workspace referenceEntity

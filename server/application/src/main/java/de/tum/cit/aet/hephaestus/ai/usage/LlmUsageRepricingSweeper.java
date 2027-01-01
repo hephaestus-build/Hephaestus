@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
@@ -58,6 +59,7 @@ public class LlmUsageRepricingSweeper {
         this.meterRegistry = meterRegistry;
     }
 
+    @OrganizationJob
     @Scheduled(cron = "0 */15 * * * *")
     @SchedulerLock(name = "llm-usage-reprice", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     public void reprice() {

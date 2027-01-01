@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.time.Duration;
@@ -78,7 +79,7 @@ class RunUpdates {
         stream.onCompletion(remove);
         stream.onTimeout(remove);
         stream.onError(error -> remove.run());
-        Thread.startVirtualThread(() -> {
+        Thread.startVirtualThread(OrganizationJobs.capture(() -> {
             try {
                 @Nullable Cursor previous = null;
                 long asked = System.nanoTime();
@@ -107,7 +108,7 @@ class RunUpdates {
             } finally {
                 remove.run();
             }
-        });
+        }));
         return stream;
     }
 }

@@ -13,16 +13,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,8 +48,12 @@ class EvidenceServiceTest {
     private final AtomicReference<Optional<ArtifactIndex.Stored>> stored = new AtomicReference<>(Optional.empty());
     private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
-    private final EvidenceService evidence = new EvidenceService(
-            sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90), mock());
+    private final WorkTools tools = mock(WorkTools.class);
+    private static final JsonNode RECORD = JSON.readTree("""
+            {"item":"4","part":"record"}
+            """);
+    private final EvidenceService evidence =
+            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), tools);
 
     private JsonNode capture() {
         prepare(owner);
@@ -150,20 +153,14 @@ class EvidenceServiceTest {
         assertThat(rows.values())
                 .extracting(row -> Objects.requireNonNull(row.metadata()).dependencies())
                 .containsOnly(List.of("origin"));
-        var request = (ObjectNode) body(pin);
-        ((ObjectNode) request.path("query"))
-                .put("op", "search")
-                .put("mode", "literal")
-                .put("pattern", "the end");
-        var read = evidence.read(reader, review, run, request);
-        assertThat(read.at("/receipt/matches").asInt()).isEqualTo(1);
+        assertThat(storedText(pin)).isEqualTo(text);
         // An erasure removed one of the objects.
         var last = rows.entrySet().stream()
                 .filter(row -> Objects.requireNonNull(row.getValue().metadata()).bytes() < ObjectKey.CAPACITY)
                 .findFirst()
                 .orElseThrow();
         rows.remove(last.getKey());
-        assertThatThrownBy(() -> evidence.read(reader, review, run, request)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> storedText(pin)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -188,14 +185,9 @@ class EvidenceServiceTest {
         var pin = evidence.saveCase(admin, review, 4, "a");
         assertThat(stored.get().orElseThrow().expiresAt()).isNull();
         var later = new EvidenceService(
-                sources,
-                index,
-                objects,
-                fence,
-                Clock.fixed(now.plus(Duration.ofDays(31)), ZoneOffset.UTC),
-                new Retention(24, 90),
-                mock());
-        var query = body(pin).required("query");
+                sources, index, objects, fence, Clock.fixed(now.plus(Duration.ofDays(31)), ZoneOffset.UTC), tools);
+        openedRecord();
+        var query = PartReceipt.query("open", RECORD);
         assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
                 .isEqualTo("old");
         // The work changed since. The case keeps its version while the admin can still read the work.
@@ -227,7 +219,7 @@ class EvidenceServiceTest {
         var pin = evidence.saveCase(admin, review, 4, "a");
         when(index.hold(eq(7L), any())).thenReturn(true);
         var other = new PinnedSources.Access(7, 5, "case", review.toString(), 1, "OPERATIONAL");
-        assertThatThrownBy(() -> evidence.readCase(other, review, pin, body(pin).required("query")))
+        assertThatThrownBy(() -> evidence.readCase(other, review, pin, PartReceipt.query("open", RECORD)))
                 .isInstanceOf(SecurityException.class);
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
@@ -244,36 +236,48 @@ class EvidenceServiceTest {
         }
     }
 
-    private JsonNode body(JsonNode pin) {
-        return JSON.valueToTree(Map.of(
-                "owner",
-                Map.of("kind", "run", "id", run.toString()),
-                "audience",
-                "PERSONAL",
-                "pin",
-                pin,
-                "query",
-                Map.of("op", "source", "scope", "record")));
+    private void openedRecord() {
+        var result = JSON.readTree("""
+                {"state":"opened","item":"4","part":"record","version":"a",
+                 "content":[{"kind":"text","place":"item/description.md","content":"old"}]}
+                """);
+        when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
+                .thenReturn(new WorkTools.Answer(result, List.of()));
+    }
+
+    private String storedText(JsonNode pin) {
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "unchecked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "inspect");
+        for (String section : List.of("receipts", "read", "presented", "omitted")) step.putArray(section);
+        return evidence.verified(reader, review, run, closure)
+                .orElseThrow()
+                .sections()
+                .getFirst()
+                .entries()
+                .getFirst()
+                .text();
     }
 
     @Test
     void shouldReadOnlyThePinnedVersionWhenRetried() {
         var pin = capture();
         assertThat(evidence.pin(owner, review, 4, "a")).isEqualTo(pin);
-        assertThat(evidence.read(reader, review, run, body(pin))
-                        .at("/pages/0/text")
-                        .asString())
-                .isEqualTo("old");
+        assertThat(storedText(pin)).isEqualTo("old");
         verify(sources, times(1)).capture(owner.authority(), "4", "a");
         bytes.get()[0]++;
-        assertThatThrownBy(() -> evidence.read(reader, review, run, body(pin)))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> storedText(pin)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void shouldVerifyTheSerializedResultOnlyForTheRunThatReadItsEvidence() {
         var pin = capture();
-        var response = evidence.read(reader, review, run, body(pin));
+        openedRecord();
+        var response = evidence.read(reader, review, run, "open", pin, RECORD);
+        var source = response.at("/pages/0/source").asString();
         assertThat(response.at("/pages/0/path").asString()).isEqualTo("item/description.md");
         var closure = JSON.createObjectNode()
                 .put("review", review.toString())
@@ -286,7 +290,7 @@ class EvidenceServiceTest {
         step.putArray("receipts").add(response.path("receipt"));
         step.putArray("omitted");
         var span = JSON.createObjectNode()
-                .put("source", "s")
+                .put("source", source)
                 .put("revision", "a")
                 .put("from", 1)
                 .put("to", 1);
@@ -302,12 +306,21 @@ class EvidenceServiceTest {
         var result = JSON.readTree(JSON.writeValueAsBytes(closure));
         var verified = evidence.verified(reader, review, run, result).orElseThrow();
         var entries = verified.cited();
-        assertThat(entries).containsOnlyKeys("s");
+        assertThat(entries).containsOnlyKeys(source);
+        assertThat(entries.values())
+                .extracting(PinnedSources.Entry::kind)
+                .containsExactly(new SourceKind("scm.record"));
         assertThat(entries.values()).extracting(PinnedSources.Entry::text).containsExactly("old");
         assertThat(verified.sections())
                 .as("the texts of the pin")
                 .extracting(SourceOperations.Section::scope)
                 .contains("record");
+        for (String section : List.of("receipts", "read", "presented")) {
+            var forged = result.deepCopy();
+            ((ObjectNode) forged.at("/coverage/0/" + section + "/0"))
+                    .put(section.equals("receipts") ? "matches" : "to", 99);
+            assertThat(evidence.verified(reader, review, run, forged)).isEmpty();
+        }
         UUID other = UUID.randomUUID();
         var peer = new PinnedSources.Access(7, 3, "run", other.toString(), 2, "PERSONAL");
         assertThat(evidence.verified(peer, review, other, closure.put("run", other.toString())))
@@ -319,36 +332,39 @@ class EvidenceServiceTest {
 
     @Test
     void shouldDenyReadsWhenGenerationChangesOrPermissionEnds() {
-        var request = body(capture());
+        var pin = capture();
         var changed = new PinnedSources.Access(7, 3, "run", run.toString(), 3, "PERSONAL");
-        assertThatThrownBy(() -> evidence.read(changed, review, run, request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.read(changed, review, run, "open", pin, RECORD))
+                .isInstanceOf(SecurityException.class);
         when(sources.permits(reader.authority(), "4", "a", List.of("origin"))).thenReturn(false);
-        assertThatThrownBy(() -> evidence.read(reader, review, run, request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.read(reader, review, run, "open", pin, RECORD))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRefuseAConcurrentErasureWhenTheObjectReturns() {
-        var request = body(capture());
+        var pin = capture();
+        openedRecord();
         when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class))).thenAnswer(_ -> {
             stored.set(Optional.empty());
             return bytes.get();
         });
-        assertThatThrownBy(() -> evidence.read(reader, review, run, request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.read(reader, review, run, "open", pin, RECORD))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldBindTheSealedAudienceAndOwnerBeforeAnyRead() {
         var pin = capture();
-        var request = body(pin);
         for (var access : List.of(
                 new PinnedSources.Access(7, 3, "run", run.toString(), 2, "BOARD"),
                 new PinnedSources.Access(8, 3, "run", run.toString(), 2, "PERSONAL"),
                 new PinnedSources.Access(7, 4, "run", run.toString(), 2, "PERSONAL"),
                 new PinnedSources.Access(7, 3, "run", review.toString(), 2, "PERSONAL"))) {
-            assertThatThrownBy(() -> evidence.read(access, review, run, request))
+            assertThatThrownBy(() -> evidence.read(access, review, run, "open", pin, RECORD))
                     .isInstanceOf(SecurityException.class);
         }
-        assertThatThrownBy(() -> evidence.read(reader, UUID.randomUUID(), run, request))
+        assertThatThrownBy(() -> evidence.read(reader, UUID.randomUUID(), run, "open", pin, RECORD))
                 .isInstanceOf(SecurityException.class);
     }
 
@@ -402,10 +418,11 @@ class EvidenceServiceTest {
         var pin = evidence.pin(owner, review, 4, "a");
         assertThat(evidence.unread(reader, review, run, pin, "issues")).containsExactly(unread);
         assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
-        var body = (ObjectNode) body(pin);
-        body.set("query", JSON.valueToTree(Map.of("op", "source", "scope", "issues")));
-        assertThat(evidence.read(reader, review, run, body).toString())
-                .contains("One linked issue")
+        var input = JSON.createObjectNode().put("item", "4").put("part", "issues");
+        var gap = JSON.createObjectNode().put("state", "gap").put("reason", "unavailable");
+        when(tools.pinned(reader, review, 4, "a", "open", input)).thenReturn(new WorkTools.Answer(gap, List.of()));
+        assertThat(evidence.read(reader, review, run, "open", pin, input).toString())
+                .contains("unavailable")
                 .doesNotContain("acme/api#1", "PROVIDER_ERROR");
 
         var row = stored.get().orElseThrow();
@@ -474,105 +491,17 @@ class EvidenceServiceTest {
     }
 
     @Test
-    void shouldBindResolutionToThePersonWhoAskedForTheExactRevision() {
-        capture();
+    void refusesTheRetiredQueryLanguageForRunsAndSavedCases() {
+        var pin = capture();
+        var input = JSON.createObjectNode().put("scope", "record");
+        assertThatThrownBy(() -> evidence.read(reader, review, run, "source", pin, input))
+                .isInstanceOf(IllegalArgumentException.class);
         stored.set(Optional.empty());
-        var personal = new PinnedSources.Access(7, 3, "personal", "3", 2, "PERSONAL");
-        var request = JSON.createObjectNode()
-                .put("audience", "PERSONAL")
-                .put("work", "4")
-                .putNull("revision");
-        request.putObject("owner").put("kind", "session").put("address", "personal:7/3");
-        var entry = new SourceOperations.Entry(
-                "page",
-                "a",
-                "item/document.md",
-                "original",
-                null,
-                null,
-                null,
-                List.of(),
-                new SourceKind("tool.document"),
-                null,
-                List.of());
-        var snapshot = new SourceOperations.Snapshot(
-                "a",
-                now,
-                now.plusSeconds(60),
-                List.of("origin"),
-                List.of(3L),
-                List.of(new SourceOperations.Section("document", "complete", List.of(entry), List.of())),
-                "proof");
-        when(sources.capture(personal.authority(), "4", null)).thenReturn(Optional.of(snapshot));
-        when(index.requestFor(eq(7L), any())).thenReturn(Optional.of("request"));
-        var detail = evidence.resolve(personal, "one", request);
-        var read = JSON.createObjectNode().put("audience", "PERSONAL");
-        read.set("pin", detail.path("value"));
-        read.set("owner", request.path("owner"));
-        read.putObject("query").put("op", "source").put("scope", "document");
-        assertThat(evidence.read(personal, read).at("/pages/0/text").asString()).isEqualTo("original");
-        assertThatThrownBy(() -> evidence.resolve(personal, "one", request.put("revision", "other")))
-                .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> evidence.read(new PinnedSources.Access(7, 5, "personal", "5", 2, "PERSONAL"), read))
-                .isInstanceOf(SecurityException.class);
-    }
-
-    @Test
-    void shouldProveAnAbsentReferenceOnlyOnThePinnedTitleDescriptionAndBranch() {
-        var query = JSON.readTree("""
-            {"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}
-            """);
-        var pin = JSON.createObjectNode().put("revision", "a");
-        for (String value : List.of(
-                "Fix #123", "org/repo#12", "https://example.test/issues/13", "ABC-12", "work/123-title", "plain")) {
-            for (String field : List.of("title", "body", "headBranch")) {
-                var record = JSON.createObjectNode()
-                        .put("title", "Improve startup")
-                        .put("body", "## Tests")
-                        .put("headBranch", "work")
-                        .put(field, value);
-                var entry = new SourceOperations.Entry(
-                        "s",
-                        "a",
-                        "item/record.json",
-                        record.toString(),
-                        null,
-                        null,
-                        null,
-                        List.of(),
-                        new SourceKind("scm.record"),
-                        null,
-                        List.of());
-                var work = new PinnedRead(
-                        pin,
-                        "binding",
-                        new SourceOperations.Snapshot(
-                                "a",
-                                now,
-                                now.plusSeconds(60),
-                                List.of("origin"),
-                                List.of(3L),
-                                List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
-                                "proof"));
-                var receipt = work.read(query).path("receipt");
-                var closure = JSON.createObjectNode().put("kind", "check");
-                closure.set("pin", pin);
-                var step = closure.putArray("coverage").addObject().put("step", "check");
-                step.putArray("receipts").add(receipt);
-                for (String key : List.of("omitted", "read", "presented")) step.putArray(key);
-                var problem = closure.putObject("judgment")
-                        .put("outcome", "NOT_MET")
-                        .putArray("findings")
-                        .addObject()
-                        .put("kind", "missing")
-                        .put("scope", "record")
-                        .put("expected", "issue reference");
-                problem.set("search", receipt);
-                problem.putArray("quotes");
-                assertThat(work.verifies(closure)).isEqualTo(value.equals("plain"));
-                step.putArray("receipts");
-                assertThat(work.verifies(closure)).isFalse();
-            }
-        }
+        var admin = new PinnedSources.Access(7, 3, "case", review.toString(), 1, "OPERATIONAL");
+        prepare(admin);
+        var saved = evidence.saveCase(admin, review, 4, "a");
+        assertThatThrownBy(() -> evidence.readCase(admin, review, saved, input.put("op", "source")))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(tools);
     }
 }

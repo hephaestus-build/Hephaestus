@@ -26,3 +26,19 @@ export const Edit = meta.story({
 		await expect(args.onEdit).toHaveBeenLastCalledWith(expect.stringContaining("x"));
 	},
 });
+
+export const CompileError = meta.story({
+	args: {
+		source: 'const count = 1;\nopen("titel");',
+		diagnostic: { line: 2, message: 'Unknown name "titel". Choose from title, body.' },
+		onEdit: fn(),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			'Line 2 · Unknown name "titel". Choose from title, body.',
+		);
+		await userEvent.click(canvas.getByLabelText("Workflow source"));
+		await userEvent.keyboard("x");
+		await expect(canvas.queryByRole("alert")).toBeNull();
+	},
+});

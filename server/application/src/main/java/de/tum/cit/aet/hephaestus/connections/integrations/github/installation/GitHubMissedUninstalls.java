@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -75,6 +76,7 @@ class GitHubMissedUninstalls {
     }
 
     // Before the daily erasure of closed workspaces, which reads GitHub in the same way.
+    @OrganizationJob
     @Scheduled(cron = "0 45 3 * * *")
     @SchedulerLock(name = "github-missed-uninstalls", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void closeMissed() {
