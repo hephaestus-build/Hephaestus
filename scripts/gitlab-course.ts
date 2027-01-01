@@ -5,7 +5,12 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
-import { configureCourse, firstReview, checkPrivateReviews } from "./lib/application-course.ts";
+import {
+	courseModelProbe,
+	configureCourse,
+	firstReview,
+	checkPrivateReviews,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -264,31 +269,11 @@ function model(method: string, path: string, raw: string) {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
 	}
 	if (method === "POST" && path === "/model/v1/chat/completions") {
-		const input = asRecord(parseJson(raw), "model request");
-		const messages = asArray(input.messages, "messages");
-		const probe =
-			messages.length === 1 && asRecord(messages[0], "message").content === "Call probe.";
-		if (probe) {
-			assert.equal(input.model, "stand-in");
-			return {
-				id: "probe",
-				model: "stand-in",
-				object: "chat.completion",
-				choices: [
-					{
-						index: 0,
-						finish_reason: "tool_calls",
-						message: {
-							role: "assistant",
-							content: null,
-							tool_calls: [
-								{ id: "check", type: "function", function: { name: "probe", arguments: "{}" } },
-							],
-						},
-					},
-				],
-				usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
-			};
+		try {
+			return courseModelProbe(raw);
+		} catch {
+			unknown.add(`${method} ${path}`);
+			return null;
 		}
 	}
 	unknown.add(`${method} ${path}`);
