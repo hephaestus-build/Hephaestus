@@ -259,7 +259,6 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                     if (index < 500)
                         CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
                     Member.field(fields, "state", row.getString("state"));
-                    Member.field(fields, "author", author.subject());
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
                     if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
                     Member.field(fields, "dismissed", row.getBoolean("dismissed"));

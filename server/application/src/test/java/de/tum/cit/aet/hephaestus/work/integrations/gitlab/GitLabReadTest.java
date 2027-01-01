@@ -154,7 +154,7 @@ class GitLabReadTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, 6));
         assertThat(whole.value().parts())
                 .extracting(part -> part.place())
-                .containsExactly("note:6:thread", "note:6:author", "note:6:createdAt", "note:6:body");
+                .containsExactly("note:6:thread", "note:6:createdAt", "note:6:body");
         assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(whole.gap()).isEmpty();
         var matches = provider.query(access, new ItemParts.Search(root, "description", new ItemParts.Page(0, 10)));
@@ -182,7 +182,7 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
         assertThat(content.value().parts())
                 .extracting(part -> part.place())
-                .containsExactly("thread", "author", "createdAt", "body");
+                .containsExactly("thread", "createdAt", "body");
         assertThat(content.value().parts().getLast().content()).isEqualTo(reply.body());
         when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
                 .thenReturn(List.of(new Discussion("thread", List.of(reply)), new Discussion("missing", List.of())));

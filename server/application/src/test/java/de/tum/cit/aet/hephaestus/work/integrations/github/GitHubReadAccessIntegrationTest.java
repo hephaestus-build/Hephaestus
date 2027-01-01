@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -136,6 +139,22 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         listed(workspace, repository, reader);
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
+        long decision = review(pull, "CHANGES_REQUESTED");
+        fixtureRows.update("UPDATE github.review SET submitted_at=? WHERE id=?", Timestamp.from(MERGED), decision);
+        var decisions = new ItemParts.Address(
+                change.kind().value(), Long.toString(change.itemId()), "reviews", Optional.empty(), Optional.empty());
+        var inPull = new ItemParts.Search(decisions, "CHANGES_REQUESTED", page);
+        var members = view.search(inPull).items();
+        assertThat(members).hasSize(1);
+        var member = members.getFirst();
+        var references = new CapturedReferences();
+        var cited = (ItemParts.Content) references.during(() -> view.open(member));
+        assertThat(references.entries()).containsExactly(new DiscussionEntries.Entry(
+                DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(member.member().orElseThrow())));
+        assertThat(cited.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
+        assertThat(cited.value().parts()).allMatch(field -> field.byline() != null);
+        assertThat(view.link(new ItemContent.Target(member, Optional.empty())).orElseThrow().getPath())
+                .contains("/pull/");
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
         var body = new ItemParts.Find(change.kind().value(), "URL", page);
         assertThat(view.find(body).items()).isEmpty();

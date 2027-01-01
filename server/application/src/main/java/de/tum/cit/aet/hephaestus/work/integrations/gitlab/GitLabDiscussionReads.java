@@ -93,7 +93,6 @@ class GitLabDiscussionReads {
         var writer = new PersonIdentity(server, author, null);
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "thread", thread);
-        Member.field(fields, "author", author);
         if (!work.writers().isEmpty())
             Member.field(fields, "byAuthor", work.writers().contains(writer));
         // The reply may already be visible before the mirror has its timestamps.

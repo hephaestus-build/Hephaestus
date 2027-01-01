@@ -168,7 +168,7 @@ class GitHubReadTest extends BaseUnitTest {
         var answer = (ItemParts.Content) provider.open(access, member);
         assertThat(answer.value().parts())
                 .extracting(part -> part.place())
-                .containsExactly("thread", "author", "createdAt", "body");
+                .containsExactly("thread", "createdAt", "body");
         assertThat(answer.value().parts().getLast().content()).isEqualTo(reply.body());
         assertThat(answer.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(answer.writers()).containsExactly(new PersonIdentity(3, "7", null));

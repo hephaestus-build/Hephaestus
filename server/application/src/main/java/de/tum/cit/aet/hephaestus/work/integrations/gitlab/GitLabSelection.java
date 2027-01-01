@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.KeyedHash;
+import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
@@ -47,9 +49,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
+    private static final String REVIEW_KEY = "gitlab-review-member";
+
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
     private final PublicRepositoryVisibility visibility;
+    private final StoredSystemSecrets secrets;
 
     record Scope(
             long workspaceId,
@@ -360,8 +365,14 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     }
 
     public ItemMembers reviews(Work work) {
+        // An approval and a reviewer state belong to the same person only within this merge request.
+        var key = KeyedHash.function(secrets, REVIEW_KEY).orElseGet(() -> {
+            secrets.ensure(REVIEW_KEY, 32);
+            return KeyedHash.function(secrets, REVIEW_KEY).orElseThrow();
+        });
+        String scope = work.receiver().workspaceId() + ":" + work.id() + ":";
         var reviews = jdbc.sql("""
-                 SELECT a.native_id AS member, v.id AS approval_id,
+                 SELECT v.id AS approval_id,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN 'APPROVED'
                              WHEN r.state IS NOT NULL AND r.state <> 'APPROVED' THEN r.state
                              WHEN v.withdrawn_at IS NOT NULL THEN 'UNAPPROVED' END AS state,
@@ -387,16 +398,16 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     if (index < 500 && "APPROVED".equals(state))
                         CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("approval_id"));
                     if (index < 500 && "REQUESTED_CHANGES".equals(state))
-                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
+                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("native_id"));
                     Member.field(fields, "state", state);
-                    Member.field(fields, "author", author.subject());
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
                     if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
                     Member.field(fields, "dismissed", row.getBoolean("dismissed"));
                     var submitted = instant(row, "submitted_at");
                     Member.field(fields, "submittedAt", submitted);
                     Member.field(fields, "observedAt", instant(row, "observed_at"));
-                    return new Member(row.getString("member"), fields, Set.of(author)).authored(author, submitted);
+                    String member = key.apply(scope + author.subject());
+                    return new Member(member, fields, Set.of(author)).authored(author, submitted);
                 })
                 .list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.

@@ -92,7 +92,6 @@ public class GitHubDiscussion {
         var writer = new PersonIdentity(server, author, null);
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "thread", at.prefix() + (message.parent() == null ? message.id() : message.parent()));
-        Member.field(fields, "author", author);
         if (!work.writers().isEmpty())
             Member.field(fields, "byAuthor", work.writers().contains(writer));
 
