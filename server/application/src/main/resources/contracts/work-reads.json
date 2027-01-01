@@ -361,6 +361,9 @@
 					"evidence": {
 						"type": "string"
 					},
+					"cursor": {
+						"type": "string"
+					},
 					"content": {
 						"type": "array",
 						"items": {

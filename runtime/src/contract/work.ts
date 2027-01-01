@@ -84,6 +84,7 @@ const opened = obj({
 	...item,
 	version: str(),
 	evidence: str(),
+	cursor: opt(str()),
 	content: arr(
 		obj({
 			place: str(),
