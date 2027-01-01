@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -95,31 +96,36 @@ class ForeignKeyDirectionDatabaseTest {
                 while (rows.next()) keys.add(new Borders.Use(rows.getString(2), rows.getString(3)));
             }
         }
-        assertThat(TableUses.written(bodies.getOrDefault(TableUses.SHARED_ERASURE, ""), schema))
-                .as(
-                        "%s writes the tables of TableUses.SHARED_ERASURE_WRITES. Add a new table there. If one is missing"
-                                + " here, a migration lost it, or removed it on purpose: then remove its name",
-                        TableUses.SHARED_ERASURE)
-                .containsExactlyInAnyOrderElementsOf(TableUses.SHARED_ERASURE_WRITES);
-        assertThat(TableUses.written(bodies.getOrDefault(TableUses.ORGANIZATION_ERASURE, ""), schema))
-                .as("The final transaction can write only the declared organization erasure tables")
-                .containsExactlyInAnyOrderElementsOf(TableUses.ORGANIZATION_ERASURE_WRITES);
         var modules = TargetModules.read();
-        assertThat(TableUses.wrongContracts(TableUses.CONTRACTS, bodies, modules, schema))
-                .as(
-                        "A function of TableUses.CONTRACTS exists, uses only the tables of its module and calls no function")
-                .isEmpty();
         var uses = new TreeMap<String, Set<Borders.Use>>(TableUses.inFunctions(
                 triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
-        assertThat(uses.values()).as("The schema has functions and keys").noneMatch(Set::isEmpty);
-        assertThat(TableUses.outsideItsTool(keys))
-                .as("A key to a table of a tool starts in the schema of the tool. A tool's own key can name public")
-                .isEmpty();
-        assertThat(TableUses.acrossPlatform(uses, modules, schema))
-                .as("The platform uses no table of a module, and only the platform writes its own")
-                .isEmpty();
-        Borders.assertListed(modules, uses.keySet(), TableUses.refused(uses, modules, schema));
+        // One violation must not hide the others.
+        SoftAssertions.assertSoftly(all -> {
+            all.assertThat(TableUses.written(bodies.getOrDefault(TableUses.SHARED_ERASURE, ""), schema))
+                    .as(
+                            "%s writes the tables of TableUses.SHARED_ERASURE_WRITES. Add a new table there. If one is missing"
+                                    + " here, a migration lost it, or removed it on purpose: then remove its name",
+                            TableUses.SHARED_ERASURE)
+                    .containsExactlyInAnyOrderElementsOf(TableUses.SHARED_ERASURE_WRITES);
+            all.assertThat(TableUses.written(bodies.getOrDefault(TableUses.ORGANIZATION_ERASURE, ""), schema))
+                    .as("The final transaction can write only the declared organization erasure tables")
+                    .containsExactlyInAnyOrderElementsOf(TableUses.ORGANIZATION_ERASURE_WRITES);
+            all.assertThat(TableUses.wrongContracts(TableUses.CONTRACTS, bodies, modules, schema))
+                    .as(
+                            "A function of TableUses.CONTRACTS exists, uses only the tables of its module and calls no function")
+                    .isEmpty();
+            all.assertThat(uses.values())
+                    .as("The schema has functions and keys")
+                    .noneMatch(Set::isEmpty);
+            all.assertThat(TableUses.outsideItsTool(keys))
+                    .as("A key to a table of a tool starts in the schema of the tool. A tool's own key can name public")
+                    .isEmpty();
+            all.assertThat(TableUses.acrossPlatform(uses, modules, schema))
+                    .as("The platform uses no table of a module, and only the platform writes its own")
+                    .isEmpty();
+            all.check(() -> Borders.assertListed(modules, uses.keySet(), TableUses.refused(uses, modules, schema)));
+        });
     }
 
     @Test
