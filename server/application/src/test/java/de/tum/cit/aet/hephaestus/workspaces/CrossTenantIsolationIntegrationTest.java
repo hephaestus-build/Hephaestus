@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -308,7 +310,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.content.length()")
                     .isEqualTo(2)
                     .jsonPath("$.content[0].kind")
-                    .isEqualTo("mentor")
+                    .isEqualTo("personal")
                     .jsonPath("$.content[0].run")
                     .isEqualTo(tenantA.turnId().toString())
                     .jsonPath("$.content[0].accountId")
@@ -369,7 +371,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 scope.update("""
                     INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
                         started_at,occurred_at,runtime_attempt)
-                    VALUES (?,?,'RUNTIME_SESSION','CONVERSATION_TURN',?,'CHAT',now(),now(),'{"role":"mentor"}')
+                    VALUES (?,?,'RUNTIME_SESSION','CONVERSATION_TURN',?,'CHAT',now(),now(),'{"role":"personal"}')
                     """, UUID.randomUUID(), ws, tenant.turnId());
             });
             return run;
@@ -670,7 +672,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         private void importWork(Workspace workspace, User reader, User... authors) {
             var rows = new ToolRows(jdbc);
             long id = Objects.requireNonNull(workspace.getId());
-            long connection = WorkspaceTestFixtures.sourceId(id);
+            long connection = WorkFixtures.active(id, new ItemKind(ItemKind.GITHUB_REPOSITORY));
+            WorkFixtures.registerServer(id, connection);
             var repository = StoredWorkFixtures.place(
                     jdbc,
                     ensureGitHubProvider(),
