@@ -147,14 +147,20 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var members = view.search(inPull).items();
         assertThat(members).hasSize(1);
         var member = members.getFirst();
+        String account = Long.toString(reader.getNativeId());
+        assertThat(member.member().orElseThrow()).isNotEqualTo(account);
+        assertThat(view.search(new ItemParts.Search(decisions, account, page)).items()).isEmpty();
         var references = new CapturedReferences();
         var cited = (ItemParts.Content) references.during(() -> view.open(member));
         assertThat(references.entries()).containsExactly(new DiscussionEntries.Entry(
                 DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(member.member().orElseThrow())));
         assertThat(cited.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
         assertThat(cited.value().parts()).allMatch(field -> field.byline() != null);
-        assertThat(view.link(new ItemContent.Target(member, Optional.empty())).orElseThrow().getPath())
-                .contains("/pull/");
+        var parentPage = new ItemParts.Address(
+                member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
+        var pageLink = view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
+        assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
+        assertThat(pageLink.getPath()).contains("/pull/");
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
         var body = new ItemParts.Find(change.kind().value(), "URL", page);
         assertThat(view.find(body).items()).isEmpty();

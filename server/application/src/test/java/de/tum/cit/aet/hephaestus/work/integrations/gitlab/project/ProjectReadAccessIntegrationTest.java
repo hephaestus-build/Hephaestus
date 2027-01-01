@@ -169,8 +169,11 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(opened.value().parts()).extracting(ItemContent.Part::place).doesNotContain("author");
         assertThat(opened.value().parts()).extracting(ItemContent.Part::content).contains("APPROVED").doesNotContain(account);
         assertThat(opened.value().parts()).allMatch(part -> part.byline() != null);
-        assertThat(view.link(new ItemContent.Target(member, Optional.empty())).orElseThrow().getPath())
-                .endsWith("/-/merge_requests/42");
+        var parentPage = new ItemParts.Address(
+                member.kind(), member.item(), "description", Optional.empty(), Optional.empty());
+        var pageLink = view.link(new ItemContent.Target(parentPage, Optional.empty())).orElseThrow();
+        assertThat(view.resolve(pageLink).orElseThrow().address().item()).isEqualTo(member.item());
+        assertThat(pageLink.getPath()).endsWith("/-/merge_requests/42");
         listed(workspace, project);
         assertThat(view.open(member)).isEqualTo(ItemParts.Gap.REFUSED);
     }
