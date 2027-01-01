@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -58,7 +59,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
+class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return savedWorkspace.getId();
+    }
 
     @Autowired
     private List<ProviderEventProof> deliveryProofs;

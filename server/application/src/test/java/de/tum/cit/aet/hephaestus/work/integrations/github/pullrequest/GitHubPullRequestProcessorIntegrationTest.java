@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -64,7 +65,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
+class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return testWorkspace.getId();
+    }
 
     // IDs from the actual GitHub webhook fixtures
     private static final Long FIXTURE_ORG_ID = 215361191L;

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubCheckSuiteEventHandler;
@@ -105,7 +106,11 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The events whose payload carries the pull request without {@code merged} and without its counts. */
-class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
+class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
 
     private enum Partial {
         REVIEW("pull_request_review.submitted"),

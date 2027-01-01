@@ -66,11 +66,12 @@ public abstract class RealAuthIntegrationTest {
     public static final class FirstOrganization implements InvocationInterceptor {
         private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context, boolean test)
                 throws Throwable {
-            var instance = context.getRequiredTestInstance();
+            // A nested test class uses the workspace of the class around it.
+            var caller = context.getRequiredTestInstances().findInstance(ServiceWorkspace.class);
             // Setup and cleanup stand in for callers. Only the test method is the entry point.
             if (context.getRequiredTestClass().isAnnotationPresent(UnboundEntryPoint.class)
                     || (test && context.getRequiredTestMethod().isAnnotationPresent(UnboundEntryPoint.class))) {
-                if (instance instanceof ServiceWorkspace)
+                if (caller.isPresent())
                     throw new IllegalStateException(
                             "@UnboundEntryPoint cannot use ServiceWorkspace. The entry point must select its own workspace.");
                 invocation.proceed();
@@ -82,9 +83,9 @@ public abstract class RealAuthIntegrationTest {
             });
             organization.bind().call(() -> {
                 if (test
-                        && instance instanceof ServiceWorkspace caller
+                        && caller.isPresent()
                         && OrganizationJobs.currentWorkspace().isEmpty())
-                    return OrganizationJobs.workspace(caller.serviceWorkspaceId())
+                    return OrganizationJobs.workspace(caller.orElseThrow().serviceWorkspaceId())
                             .call(invocation::proceed);
                 return invocation.proceed();
             });

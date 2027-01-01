@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
@@ -46,7 +47,11 @@ import tools.jackson.databind.ObjectMapper;
 
 @Tag("integration")
 @DisplayName("GitLab Milestone Message Handler")
-class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
+class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return savedWorkspace.getId();
+    }
 
     @Autowired
     private List<ProviderEventProof> deliveryProofs;

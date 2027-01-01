@@ -9,11 +9,13 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest.FirstOrganization;
 import java.lang.reflect.Method;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
+import org.junit.jupiter.api.extension.TestInstances;
 
 @Tag("unit")
 class ServiceWorkspaceTest {
@@ -23,7 +25,9 @@ class ServiceWorkspaceTest {
     private final OrganizationContext organization = new OrganizationContext(1, "first.example.org", true);
 
     private void caller(ServiceWorkspace caller, String name) throws ReflectiveOperationException {
-        when(context.getRequiredTestInstance()).thenReturn(caller);
+        TestInstances instances = mock();
+        when(instances.findInstance(ServiceWorkspace.class)).thenReturn(Optional.of(caller));
+        when(context.getRequiredTestInstances()).thenReturn(instances);
         when(context.getRequiredTestClass()).thenAnswer(call -> ServiceWorkspaceTest.class);
         when(context.getRequiredTestMethod()).thenReturn(getClass().getDeclaredMethod(name));
     }

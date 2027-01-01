@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
@@ -67,7 +68,11 @@ import tools.jackson.databind.ObjectMapper;
 /** The webhook flow from recorded GitLab issue webhooks to the database. */
 @Tag("integration")
 @DisplayName("GitLab Issue Message Handler")
-class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
+class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return savedWorkspace.getId();
+    }
 
     @Autowired
     private List<ProviderEventProof> deliveryProofs;

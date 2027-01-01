@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -43,7 +44,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** A connected project with people, and the rows that a test of GitLab's own tables starts from. */
 @Tag("integration")
-public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
+public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
+
     private static final String SERVER = "https://gitlab.example.org";
 
     @Autowired

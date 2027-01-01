@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
@@ -30,12 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** A review captures GitLab's work from GitLab's own tables. No row of this test is in a table of another tool. */
-class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest implements ServiceWorkspace {
-    @Override
-    public long serviceWorkspaceId() {
-        return workspaceId;
-    }
-
+class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
     @Autowired
     private ScmItemService sources;
 
