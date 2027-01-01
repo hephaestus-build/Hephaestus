@@ -1410,7 +1410,6 @@ export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionS
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen";
 export { updateFeedbackSettingsMutation } from "./react-query/updateFeedbackSettings.gen";
-export { updateGetStartedMutation } from "./react-query/updateGetStarted.gen";
 export { updateGitHubTeamMutation } from "./react-query/updateGitHubTeam.gen";
 export { updateGitLabGroupMutation } from "./react-query/updateGitLabGroup.gen";
 export { updateInstanceAppMutation } from "./react-query/updateInstanceApp.gen";

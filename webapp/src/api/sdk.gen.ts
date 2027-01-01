@@ -567,7 +567,6 @@ export { updateConnectionSyncJob } from "./sdk/updateConnectionSyncJob.gen";
 export { updateConversationTurnStatus } from "./sdk/updateConversationTurnStatus.gen";
 export { updateFeatures } from "./sdk/updateFeatures.gen";
 export { updateFeedbackSettings } from "./sdk/updateFeedbackSettings.gen";
-export { updateGetStarted } from "./sdk/updateGetStarted.gen";
 export { updateGitHubTeam } from "./sdk/updateGitHubTeam.gen";
 export { updateGitLabGroup } from "./sdk/updateGitLabGroup.gen";
 export { updateInstanceApp } from "./sdk/updateInstanceApp.gen";

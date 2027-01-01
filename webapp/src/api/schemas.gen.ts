@@ -9427,16 +9427,6 @@ export const FxRateInfoSchema = {
 	required: ["currencyCode", "rateDate", "ratePerUsd", "source"],
 } as const;
 
-export const GetStartedRequestSchema = {
-	type: "object",
-	properties: {
-		hidden: {
-			type: "boolean",
-		},
-	},
-	required: ["hidden"],
-} as const;
-
 export const GitHubAccessSchema = {
 	type: "object",
 	properties: {
@@ -31280,10 +31270,6 @@ export const WorkspaceOnboardingSchema = {
 		enabled: {
 			type: "boolean",
 		},
-		getStartedHidden: {
-			type: "boolean",
-			description: "Whether this member hid Get started in this workspace",
-		},
 		links: {
 			type: "array",
 			items: {
@@ -31297,7 +31283,7 @@ export const WorkspaceOnboardingSchema = {
 			type: "string",
 		},
 	},
-	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
+	required: ["aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
 } as const;
 
 export const WorkspaceOnboardingLinkSchema = {

@@ -1649,9 +1649,6 @@ import type {
 	UpdateFeedbackSettingsData,
 	UpdateFeedbackSettingsErrors,
 	UpdateFeedbackSettingsResponses,
-	UpdateGetStartedData,
-	UpdateGetStartedErrors,
-	UpdateGetStartedResponses,
 	UpdateGitHubTeamData,
 	UpdateGitHubTeamErrors,
 	UpdateGitHubTeamResponses,
@@ -11121,28 +11118,6 @@ export const dismissMemberOnboarding = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/dismissal",
 		...options,
-	});
-
-/**
- * Hide or show Get started in this workspace, on each of your devices
- */
-export const updateGetStarted = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateGetStartedData, ThrowOnError>,
-): RequestResult<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError> =>
-	(options.client ?? client).put<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/onboarding/me/get-started",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

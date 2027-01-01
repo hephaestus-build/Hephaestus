@@ -1935,10 +1935,6 @@ export const zFxRateInfo = z.object({
 	source: z.enum(["ECB"]),
 });
 
-export const zGetStartedRequest = z.object({
-	hidden: z.boolean(),
-});
-
 /**
  * The workspace that now uses this installation
  */
@@ -11368,7 +11364,6 @@ export const zWorkspaceOnboarding = z.object({
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
-	getStartedHidden: z.boolean(),
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
