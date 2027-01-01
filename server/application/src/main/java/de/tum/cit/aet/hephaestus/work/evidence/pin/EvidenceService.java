@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -239,7 +240,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 access,
                 cause,
                 Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
-                work.snapshot().revision(),
+                new ItemVersion(work.snapshot().revision(), null),
                 operation,
                 input);
         return new WorkTools.Answer(
@@ -352,7 +353,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     access,
                     access.evidenceOwner(review),
                     Long.parseLong(EvidenceQuery.text(pin, "work")),
-                    EvidenceQuery.text(pin, "revision"),
+                    new ItemVersion(EvidenceQuery.text(pin, "revision"), null),
                     viewer,
                     inputs);
     }

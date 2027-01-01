@@ -383,15 +383,18 @@ public class ItemPlans {
         return new Done<>(step.n(), new Taken(takeBack));
     }
 
+    record Spoken(long n, @Nullable Instant confirmedAt) {}
+
     /**
      * Hephaestus's answer stands with this text, or it never came (null). A point that the answer is not about is
      * free again. A second call changes nothing.
      */
     @Transactional
-    public long spoken(
+    public Spoken spoken(
             long workspaceId, long itemId, String by, String token, @Nullable String text, @Nullable UUID receipt) {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
-        if (step == null) return 0;
+        if (step == null) return new Spoken(0, null);
+        Instant confirmedAt = null;
         List<Problem> problems =
                 step.problems.values().stream().map(PlanProblem::problem).toList();
         for (PlanEntry entry : step.entries.values()) {
@@ -426,10 +429,17 @@ public class ItemPlans {
                     correction ? Intent.Kind.TAKE_BACK : Intent.Kind.TELL,
                     receipt == null ? "turn:" + token : receipt.toString(),
                     taken == null ? step.n() : taken);
+            if (receipt != null
+                    && !correction
+                    && entry.place() == Place.PRIVATE
+                    && entry.getFindingId() != null
+                    && !entry.isOwes()
+                    && Objects.equals(entry.getAccountId(), Sessions.personOf(workspaceId, by)))
+                confirmedAt = entry.getDeliveredAt();
             step.arrive(
                     "spoken:" + token + ":" + key.text(), "said privately", List.of(Touch.entry(key)), Stops.NEVER, by);
         }
-        return step.n();
+        return new Spoken(step.n(), confirmedAt);
     }
 
     /**

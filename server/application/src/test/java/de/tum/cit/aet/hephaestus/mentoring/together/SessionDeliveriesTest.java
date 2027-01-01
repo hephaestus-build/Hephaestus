@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,9 +39,16 @@ class SessionDeliveriesTest {
         var plans = new PlanLock(
                 mock(), mock(), numbers, news, mock(), mock(), mock(), mock(), mock(), mock(), events::add);
         var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, true);
-        var finding = new Finding("check", "finding", "rev");
+        var finding = new Finding("check", "finding", new ProviderVersion("rev"));
         var input = new SessionDeliveries.Input(
-                2, "rev", Effect.RECHECK, "review:2", "review:1", "1", null, List.of(finding));
+                2,
+                new ProviderVersion("rev"),
+                Effect.RECHECK,
+                new MessageId("review:2"),
+                new MessageId("review:1"),
+                "1",
+                null,
+                List.of(finding));
         for (int repeat = 0; repeat < 2; repeat++)
             plans.lock(1, 11).observed(wake, input, "question", List.of(), Stops.ONCE);
         assertThat(events).containsExactly(wake);
@@ -48,7 +57,14 @@ class SessionDeliveriesTest {
                         .observed(
                                 wake,
                                 new SessionDeliveries.Input(
-                                        2, "other", Effect.TURN, "review:3", "review:1", "1", null, List.of()),
+                                        2,
+                                        new ProviderVersion("other"),
+                                        Effect.TURN,
+                                        new MessageId("review:3"),
+                                        new MessageId("review:1"),
+                                        "1",
+                                        null,
+                                        List.of()),
                                 "question",
                                 List.of(),
                                 Stops.ONCE))

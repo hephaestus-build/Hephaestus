@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 public final class DocumentEvents {
@@ -25,6 +26,18 @@ public final class DocumentEvents {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is required", e);
         }
+    }
+
+    private static final Pattern REVISION = Pattern.compile("outline:([0-9]+):[a-f0-9]{64}");
+
+    /** The digest pins the title, text, author and location. Outline addresses the same text by revision. */
+    public static ItemVersion atRevision(ItemVersion digest, @Nullable Long revision) {
+        return revision == null ? digest : new ItemVersion("outline:" + revision + ":" + digest.value(), null);
+    }
+
+    static String readRevision(String version) {
+        var match = REVISION.matcher(version);
+        return match.matches() ? match.group(1) : version;
     }
 
     private static String frame(@Nullable String value) {

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -21,6 +23,15 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             ORDER BY e.id.itemId, e.id.problemId
             """)
     List<PlanEntry> delivered(long workspaceId, long accountId, Entry.State state);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            SELECT e FROM PlanEntry e
+            WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.id.place = :place
+                AND e.receipt = :receipt
+            ORDER BY e.id.itemId, e.id.problemId
+            """)
+    List<PlanEntry> holdReceipt(long workspaceId, long accountId, Place place, String receipt);
 
     @Modifying
     @Transactional(propagation = Propagation.MANDATORY)

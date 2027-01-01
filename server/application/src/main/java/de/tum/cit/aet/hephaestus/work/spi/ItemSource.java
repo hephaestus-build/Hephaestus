@@ -19,6 +19,16 @@ import tools.jackson.databind.ObjectMapper;
 public interface ItemSource {
     boolean supports(ItemRef item);
 
+    /** Only an unchanged fence lets the provider complete a version after the observation. */
+    default Optional<String> pendingFence(ItemRef item) {
+        return Optional.empty();
+    }
+
+    /** Evidence captured under the item lock, including the unversioned record for a pending fence. */
+    default @Nullable String retain(ItemRef item, @Nullable ItemVersion version, FoundBy foundBy) {
+        return null;
+    }
+
     Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items);
 
     /**
@@ -45,15 +55,6 @@ public interface ItemSource {
      */
     default boolean refusedForNow(ItemRef item) {
         return false;
-    }
-
-    /**
-     * Pins the version that the occasion {@code eventId} recorded on {@code item}. A source that retained the occasion
-     * returns its state and roles as recorded, after it checks current access; any other source pins as
-     * {@link #pin} does. Only an event review uses this; requested reviews pin the current work.
-     */
-    default ItemSnapshot pinOccasion(ItemRef item, ItemVersion requested, UUID eventId) {
-        return pin(item, requested);
     }
 
     /** Captures what {@code pinned} names; a request with an event ID captures what that occasion retained. */

@@ -157,6 +157,10 @@ public class AgentAction {
     @Column(name = "item_id", insertable = false, updatable = false)
     private @Nullable Long itemId;
 
+    @GeneratedColumn(PENDING + "CAST(action_source #>> '{source,targetAccount}' AS bigint) END")
+    @Column(name = "target_account_id", insertable = false, updatable = false)
+    private @Nullable Long targetAccountId;
+
     /** The provider's name for the effect, such as a Message-ID or a comment id. */
     @Column(name = "readback_ref", columnDefinition = "text")
     private @Nullable String readbackRef;

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
@@ -38,6 +39,10 @@ public class ReviewCommandListener {
     // Not joined: a review request runs only outside a transaction.
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(BotCommandReceivedEvent command) {
+        OrganizationJobs.workspace(command.workspaceId()).run(() -> answer(command));
+    }
+
+    private void answer(BotCommandReceivedEvent command) {
         var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.providerId() + ":" + command.commentId())
                 .getBytes(StandardCharsets.UTF_8));
         var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());

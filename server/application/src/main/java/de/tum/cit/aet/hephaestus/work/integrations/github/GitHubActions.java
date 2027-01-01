@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Usage;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
@@ -71,7 +72,7 @@ public class GitHubActions {
     record Target(
             String item,
             Optional<String> thread,
-            String revision,
+            ProviderVersion revision,
             String text,
             Optional<String> line,
             Optional<Location> message,
@@ -160,7 +161,7 @@ public class GitHubActions {
                     "body",
                     body,
                     "commit_id",
-                    revision,
+                    revision.value(),
                     "path",
                     place.substring(0, split),
                     "line",

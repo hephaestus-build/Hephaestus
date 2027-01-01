@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
@@ -65,6 +67,7 @@ public record NotebookProvider(Map<String, Note> stored)
 
     public static final Requests.Read<Location, Optional<String>> TEXT = new Requests.Read<>("text");
     public static final Requests.Read<String, Optional<Location>> FIND = new Requests.Read<>("find");
+    public static final Requests.Change<ActionInput.DirectMessage, Location> DIRECT = new Requests.Change<>("direct");
     public static final Requests.Change<Write, Location> COMMENT = new Requests.Change<>("comment");
     public static final Requests.Change<Write, Location> REPLY = new Requests.Change<>("reply");
     public static final Requests.Change<Write, Location> EDIT = new Requests.Change<>("edit");
@@ -98,6 +101,18 @@ public record NotebookProvider(Map<String, Note> stored)
         }
     }
 
+    private static final class Direct implements ActionHandler<ActionInput.DirectMessage> {
+        @Override
+        public PerformResult perform(Action<ActionInput.DirectMessage, ActionClient> action) {
+            return new Performed(List.of(action.client().send(DIRECT, action.target())));
+        }
+
+        @Override
+        public FindResult find(Action<ActionInput.DirectMessage, ConnectionClient> action) {
+            return Failure.UNKNOWN;
+        }
+    }
+
     public Integration<Note, List<Note>, String, Visibility> integration() {
         var comment =
                 new ActionHandler.ReversibleAction<>("comment", Message.class, Absence.INCONCLUSIVE, new Post(COMMENT));
@@ -107,6 +122,10 @@ public record NotebookProvider(Map<String, Note> stored)
                 this,
                 this,
                 List.of(
+                        Act.directMessage(
+                                new ActionHandler.Irreversible<>(
+                                        "direct", ActionInput.DirectMessage.class, Absence.INCONCLUSIVE, new Direct()),
+                                Set.of(DIRECT)),
                         new Act<>(
                                 Operation.COMMENT,
                                 comment,
@@ -155,7 +174,13 @@ public record NotebookProvider(Map<String, Note> stored)
                 Optional.of("1"),
                 "bot",
                 Set.of("notes"),
-                Set.of(Operation.COMMENT, Operation.REPLY, Operation.REACT, Operation.RESOLVE, Operation.EDIT));
+                Set.of(
+                        Operation.COMMENT,
+                        Operation.REPLY,
+                        Operation.REACT,
+                        Operation.RESOLVE,
+                        Operation.EDIT,
+                        Operation.DIRECT_MESSAGE));
     }
 
     @Override
@@ -176,10 +201,10 @@ public record NotebookProvider(Map<String, Note> stored)
                 opened ? Observation.Kind.OPENED : Observation.Kind.MESSAGE_ADDED,
                 "7",
                 "open",
-                Optional.of("v1"),
+                Optional.of(new ProviderVersion("v1")),
                 Optional.empty(),
-                opened ? Optional.empty() : Optional.of("question"),
-                opened ? Optional.empty() : Optional.of("comment"),
+                opened ? Optional.empty() : Optional.of("question").map(MessageId::new),
+                opened ? Optional.empty() : Optional.of("comment").map(MessageId::new),
                 Observation.Actor.PERSON,
                 Optional.of("author"),
                 Optional.empty(),
@@ -204,7 +229,7 @@ public record NotebookProvider(Map<String, Note> stored)
     @Override
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
         return Optional.ofNullable(stored.get(item))
-                .map(note -> new Integration.State(note.revision(), "team", "latest", "open"));
+                .map(note -> new Integration.State(new ProviderVersion(note.revision()), "team", "latest", "open"));
     }
 
     @Override

@@ -1,15 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemIndexService {
     private final ItemRepository repository;
     private final ItemEventService events;
-    private final ObjectProvider<ScmItemService> changes;
+    private final ObjectProvider<ItemSourceRegistry> sources;
 
     @Transactional
     public void submit(long workspaceId, ItemKind kind, long submissionId) {
@@ -111,37 +114,71 @@ public class ItemIndexService {
         return repository.lockByIdAndWorkspaceId(itemId, workspaceId).map(Item::getKind);
     }
 
-    /** A provider delivers the head. The event ledger identifies the whole change, including the base and description. */
+    /** The observation identifies a native revision. Only the selected source can pin the corresponding work. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordObservation(Receiver source, ItemEventInput event) {
-        var item = lock(source.workspaceId(), event.itemId());
-        if (event.workspaceId() != source.workspaceId() || !Objects.equals(item.connectionId(), source.connectionId()))
+    public void recordObservation(ItemDescriptor descriptor, ProviderOccasion event) {
+        var item = event.item();
+        if (!descriptor.kind().equals(item.kind()) || !item.equals(lock(item.workspaceId(), item.itemId())))
             throw new SecurityException("The selected connection changed");
-        if (!item.kind().isChange()) {
-            events.record(event);
-            return;
-        }
-        var reader = changes.getObject();
+        var reader = sources.getObject().sourceFor(item);
+        ItemVersion version;
         try {
-            var version = reader.currentVersion(item)
-                    .filter(current -> ScmVersion.reviewedHead(current).equals(event.itemVersion()));
-            if (version.isEmpty()) return;
-            var pinned = version.orElseThrow();
+            version = reader.currentVersion(item)
+                    .orElseGet(() -> reader.pin(item, null).version());
+        } catch (ItemCaptureException unavailable) {
+            if (unavailable.code() != ItemCaptureCode.VERSION_UNAVAILABLE
+                    && unavailable.code() != ItemCaptureCode.SOURCE_NOT_READY) throw unavailable;
+            var fence = fence(reader, item);
+            if (fence.isEmpty()) {
+                events.recordWithheld(
+                        item,
+                        event.name(),
+                        event.occurredAt(),
+                        event.foundBy(),
+                        event.actorUserId(),
+                        event.sourceKey());
+                return;
+            }
             events.record(new ItemEventInput(
-                    event.workspaceId(),
-                    event.itemId(),
+                    item.workspaceId(),
+                    item.itemId(),
                     event.name(),
-                    pinned.value(),
                     null,
+                    fence.orElseThrow(),
                     event.occurredAt(),
                     event.foundBy(),
                     event.actorUserId(),
-                    event.requestedById(),
-                    reader.retain(item, pinned, event.foundBy()),
+                    null,
+                    reader.retain(item, null, event.foundBy()),
                     event.sourceKey(),
                     event.providerTime()));
+            return;
+        }
+        if (event.nativeRevision() != null
+                && !descriptor.providerVersion(version).equals(event.nativeRevision())) return;
+        events.record(new ItemEventInput(
+                item.workspaceId(),
+                item.itemId(),
+                event.name(),
+                version.value(),
+                null,
+                event.occurredAt(),
+                event.foundBy(),
+                event.actorUserId(),
+                null,
+                reader.retain(item, version, event.foundBy()),
+                event.sourceKey(),
+                event.providerTime()));
+    }
+
+    private static Optional<String> fence(ItemSource reader, ItemRef item) {
+        try {
+            return reader.pendingFence(item);
         } catch (ItemCaptureException unavailable) {
-            // The mirror writer has kept the unresolved occasion and its fence. A bare head cannot replace it.
+            if (unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE
+                    || unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY
+                    || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) return Optional.empty();
+            throw unavailable;
         }
     }
 

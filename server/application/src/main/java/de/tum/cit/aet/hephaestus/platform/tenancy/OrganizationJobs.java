@@ -22,11 +22,15 @@ public class OrganizationJobs {
 
     /** Enter after the membership check or with the workspace from a stored job. */
     public static ScopedValue.Carrier workspace(long id) {
+        checkWorkspace(id);
+        return ScopedValue.where(WORKSPACE, id);
+    }
+
+    private static void checkWorkspace(long id) {
         if (id <= 0) throw new IllegalArgumentException("Invalid workspace");
         if (WORKSPACE.isBound() && WORKSPACE.get() != id) {
             throw new IllegalStateException("Cannot switch workspaces inside a request or job");
         }
-        return ScopedValue.where(WORKSPACE, id);
     }
 
     public static Optional<Long> currentWorkspace() {
@@ -77,16 +81,27 @@ public class OrganizationJobs {
 
     public static Runnable capture(Runnable task) {
         var organization = OrganizationContext.current().orElse(null);
-        return organization == null ? task : () -> organization.bind().run(task);
+        var workspace = currentWorkspace();
+        return organization == null ? task : () -> bind(organization, workspace).run(task);
     }
 
     public static <T> Callable<T> captureCall(Callable<T> task) {
         var organization = OrganizationContext.current().orElse(null);
-        return organization == null ? task : () -> organization.bind().call(task::call);
+        var workspace = currentWorkspace();
+        return organization == null ? task : () -> bind(organization, workspace).call(task::call);
     }
 
     public static <T> Supplier<T> captureSupplier(Supplier<T> task) {
         var organization = OrganizationContext.current().orElse(null);
-        return organization == null ? task : () -> organization.bind().call(task::get);
+        var workspace = currentWorkspace();
+        return organization == null ? task : () -> bind(organization, workspace).call(task::get);
+    }
+
+    private static ScopedValue.Carrier bind(OrganizationContext organization, Optional<Long> workspace) {
+        var scope = organization.bind();
+        if (workspace.isEmpty()) return scope;
+        long id = workspace.orElseThrow();
+        checkWorkspace(id);
+        return scope.where(WORKSPACE, id);
     }
 }

@@ -34,7 +34,9 @@ class AllowedOperations implements ConnectionActions {
                         principal.connection(),
                         principal.integration().toUpperCase(Locale.ROOT),
                         operation.name())
-                .map(enabled -> ConnectionActions.allowed(enabled, operation, undo))
+                // An active connection and the person's own grant authorize a direct message.
+                .map(enabled ->
+                        operation == Operation.DIRECT_MESSAGE || ConnectionActions.allowed(enabled, operation, undo))
                 .orElse(false);
     }
 }

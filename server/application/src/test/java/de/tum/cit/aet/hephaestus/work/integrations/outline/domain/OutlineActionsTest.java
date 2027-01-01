@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
@@ -89,13 +90,13 @@ class OutlineActionsTest extends BaseUnitTest {
         client = connect("team", EnumSet.allOf(Operation.class));
     }
 
-    private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
+    private UnconfirmedAction<ActionHandler.Target> action(String name, String key, ActionInput input) {
         var act = dispatcher.declaration("outline." + name);
-        var target = act.target(input, new State("1", "team", "question", "open"));
+        var target = act.target(input, new State(new ProviderVersion("1"), "team", "question", "open"));
         return new UnconfirmedAction<>(client.principal(), act.binding().name(), key, key, target);
     }
 
-    private UnconfirmedAction<?> reply() {
+    private UnconfirmedAction<ActionHandler.Target> reply() {
         return action(
                 "reply",
                 KEY,
@@ -103,7 +104,7 @@ class OutlineActionsTest extends BaseUnitTest {
                         THREAD, "Look at ![x](https://evil.example.test/a.png)\n\n@[Ada](mention://1/user/2)"));
     }
 
-    private Performed send(UnconfirmedAction<?> action) {
+    private Performed send(UnconfirmedAction<ActionHandler.Target> action) {
         var result = (Performed) dispatcher.perform(action, client, operation -> {});
         receipts.put(
                 action.deliveryId(),

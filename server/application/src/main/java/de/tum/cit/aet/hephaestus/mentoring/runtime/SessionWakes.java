@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -42,6 +44,10 @@ public class SessionWakes {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void wake(SessionWoken woken) {
+        OrganizationJobs.workspace(woken.workspaceId()).run(() -> deliver(woken));
+    }
+
+    private void deliver(SessionWoken woken) {
         long workspace = woken.workspaceId();
         String session = woken.session();
         var person = person(workspace, session);
@@ -94,7 +100,8 @@ public class SessionWakes {
                 item,
                 wake.session(),
                 wake.id().toString(),
-                input.path("version").asString(),
+                new AnotherLook.Revision.Observed(
+                        new ProviderVersion(input.path("version").asString())),
                 question,
                 wake.cause());
         var answer = reviews.request(look, () -> deliveries.holdsObjection(wake, item));

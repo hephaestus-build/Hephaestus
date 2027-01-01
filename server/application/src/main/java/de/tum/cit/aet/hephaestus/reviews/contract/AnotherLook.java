@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -25,6 +27,13 @@ public interface AnotherLook {
      */
     void eraseQuestions(long workspaceId, Instant from, Instant to);
 
+    /** A question about a recorded Review pins all its inputs. A webhook can name only the provider version. */
+    sealed interface Revision {
+        record Reviewed(ItemVersion version) implements Revision {}
+
+        record Observed(ProviderVersion version) implements Revision {}
+    }
+
     /**
      * @param session the address of the session, which the review names as its cause
      * @param key names this call, so that a repeat of it finds its review
@@ -36,7 +45,7 @@ public interface AnotherLook {
             long item,
             String session,
             String key,
-            @Nullable String revision,
+            @Nullable Revision revision,
             String question,
             String root) {}
 

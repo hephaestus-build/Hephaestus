@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.docs.item;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
@@ -17,12 +19,16 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** Documents support local and conversational feedback without provider writes. */
 @Component
 public class DocumentItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return DocumentEvents.DOCUMENT;
+    }
+
+    @Override
+    public ProviderVersion providerVersion(ItemVersion revision) {
+        return new ProviderVersion(DocumentEvents.readRevision(revision.value()));
     }
 
     @Override
@@ -45,7 +51,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
-                        OccasionKind.MILESTONE),
+                        OccasionKind.MILESTONE,
+                        ItemEventDefinition.Signal.OPENED),
                 new ItemEventDefinition(
                         DocumentEvents.UPDATED,
                         "Content changed",
@@ -53,7 +60,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
-                        OccasionKind.CONTINUING),
+                        OccasionKind.CONTINUING,
+                        ItemEventDefinition.Signal.VERSION),
                 new ItemEventDefinition(
                         DocumentEvents.ARCHIVED,
                         "Archived",
@@ -61,7 +69,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.TERMINAL_STATE,
                         false,
                         true,
-                        OccasionKind.IMMEDIATE));
+                        OccasionKind.IMMEDIATE,
+                        ItemEventDefinition.Signal.ARCHIVED));
     }
 
     @Override

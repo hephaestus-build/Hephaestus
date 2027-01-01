@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
@@ -51,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.awt.image.BufferedImage;
@@ -610,21 +613,28 @@ class ItemEvidenceTest {
         when(bindings.linked(root.reader())).thenReturn(List.of(other.reader()));
         var input = EvidenceService.JSON.createObjectNode().put("part", "body").put("version", "v1");
         for (String item : List.of(local, "item:3", "3")) {
-            var answer = tools.pinned(access, root.cause(), 3, "v1", "open", input.put("item", item));
+            var answer =
+                    tools.pinned(access, root.cause(), 3, new ItemVersion("v1", null), "open", input.put("item", item));
             assertThat(answer.source()).isEqualTo(source);
             assertThat(answer.result().required("item").asString()).isEqualTo(item);
         }
-        var elsewhere = tools.pinned(access, root.cause(), 3, "different-revision", "open", input.put("item", linked));
+        var elsewhere = tools.pinned(
+                access,
+                root.cause(),
+                3,
+                new ItemVersion("different-revision", null),
+                "open",
+                input.put("item", linked));
         assertThat(elsewhere.source()).isEqualTo(new SourceKind("work.part"));
         assertThat(elsewhere.result().at("/content/0/content").asString()).isEqualTo("other connection");
         input.put("item", "item:3:" + "0".repeat(64));
-        assertThat(tools.pinned(access, root.cause(), 3, "v1", "open", input)
+        assertThat(tools.pinned(access, root.cause(), 3, new ItemVersion("v1", null), "open", input)
                         .result()
                         .path("reason")
                         .asString())
                 .isEqualTo("refused");
         var follow = input.put("item", local).put("relation", "mentions");
-        assertThat(tools.pinned(access, root.cause(), 3, "v1", "follow", follow)
+        assertThat(tools.pinned(access, root.cause(), 3, new ItemVersion("v1", null), "follow", follow)
                         .result()
                         .path("reason")
                         .asString())
@@ -643,30 +653,37 @@ class ItemEvidenceTest {
         var text = "a".repeat(32767) + "🔎" + "tail";
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
-        var replay = tools.pinned(access, read.cause(), 3, "v1", "open", input);
+        var replay = tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", input);
         assertThat(replay.writers()).containsExactly(new PersonIdentity(1, "author", null));
         var first = replay.result();
         assertThat(first.toString()).doesNotContain("author", "providerId", "writers");
         assertThat(first.required("item").asString()).isEqualTo("3");
         assertThat(first.required("gap").asString()).isEqualTo("incomplete");
         var next = input.deepCopy().put("cursor", first.required("cursor").asString());
-        var last = tools.pinned(access, read.cause(), 3, "v1", "open", next).result();
+        var last = tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", next)
+                .result();
         assertThat(last.has("gap")).isFalse();
         assertThat(first.at("/content/0/content").asString()
                         + last.at("/content/0/content").asString())
                 .isEqualTo(text);
         assertThat(last.required("evidence")).isEqualTo(first.required("evidence"));
-        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "4"))
+        assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", input.put("item", "4"))
                         .result()
                         .has("content"))
                 .isFalse();
-        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "item:3"))
+        assertThat(tools.pinned(
+                                access,
+                                read.cause(),
+                                3,
+                                new ItemVersion("v1", null),
+                                "open",
+                                input.put("item", "item:3"))
                         .result()
                         .required("item")
                         .asString())
                 .isEqualTo("item:3");
         blocked = 3;
-        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", next)
+        assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", next)
                         .result()
                         .has("content"))
                 .isFalse();
@@ -694,14 +711,20 @@ class ItemEvidenceTest {
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
-        var first = tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+        var first = tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                 .result();
         assertThat(first.required("version").asString()).isEqualTo("v1");
         provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
-        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+        assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                         .result())
                 .isEqualTo(first);
-        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input.put("version", "v2"))
+        assertThat(tools.pinned(
+                                access,
+                                read.cause(),
+                                3,
+                                new ItemVersion("document-revision", null),
+                                "open",
+                                input.put("version", "v2"))
                         .result()
                         .required("reason")
                         .asString())
@@ -710,7 +733,7 @@ class ItemEvidenceTest {
                 .when(provider)
                 .visibility(any(), eq(new Address("note", "3", "book", Optional.empty(), Optional.of("v1"))));
         input.remove("version");
-        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+        assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                         .result()
                         .required("reason")
                         .asString())
@@ -770,7 +793,7 @@ class ItemEvidenceTest {
                 Observation.Kind.VERSION,
                 "3",
                 "open",
-                revision.version(),
+                revision.version().map(ProviderVersion::new),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -783,7 +806,7 @@ class ItemEvidenceTest {
             context.refresh();
             context.publishEvent(new Observation.Observed(source, Optional.empty(), event));
             assertThat(rows).isEmpty();
-            var delivery = new Observation.Observed(source, Optional.of("3"), event);
+            var delivery = new Observation.Observed(source, Optional.of(new DeliveryId("3")), event);
             context.publishEvent(delivery);
             assertThat(rows).hasSize(1);
             assertThat(receipts).hasSize(1);

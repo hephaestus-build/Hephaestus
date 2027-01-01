@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -114,6 +115,7 @@ class RuntimeControllerTest {
         var binding = new RuntimeBinding(7, run, "system", 1, "PERSONAL");
         when(operations.invoke(eq(binding), eq("record"), any())).thenAnswer(invocation -> {
             assertThat(OrganizationContext.current()).contains(customer);
+            assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
             return RuntimeProtocol.object().put("position", 1);
         });
         var accepted = controller.invoke("record", request("7", run.toString(), "1"));
@@ -153,7 +155,10 @@ class RuntimeControllerTest {
         verifyNoInteractions(operations);
 
         var binding = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
-        when(personal.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
+        when(personal.invoke(eq(binding), eq("profile"), any())).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
+            return RuntimeProtocol.object();
+        });
         assertThat(controller
                         .invoke("profile", session("personal:7/4", "PERSONAL", "account:4"))
                         .path("ok")
