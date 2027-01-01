@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -252,9 +253,9 @@ public class GitLabUserService {
         if (erased.erased(serverId, nativeId))
             return userRepository.findByNativeIdAndServerId(nativeId, serverId).orElse(null);
         String username = Objects.requireNonNull(Objects.requireNonNull(lookup).username());
-        if (userRepository.tryAcquireLoginLock(username, serverId)) {
-            userRepository.freeLoginConflicts(username, nativeId, serverId);
-        }
+        if (!userRepository.tryAcquireLoginLock(username, serverId))
+            throw new CannotAcquireLockException("The provider login is being changed by another transaction");
+        userRepository.freeLoginConflicts(username, nativeId, serverId);
         String resolvedName = lookup.name() != null ? lookup.name() : username;
         String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl(), serverId);
         String resolvedHtmlUrl = lookup.webUrl() != null ? lookup.webUrl() : (serverUrlOf(serverId) + "/" + username);
