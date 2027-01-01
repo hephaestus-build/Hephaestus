@@ -3,9 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -44,7 +42,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,7 +58,6 @@ import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Read a fixed Slack notice after a restore without sending a second copy. */
@@ -111,9 +107,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private ObjectMapper mapper;
 
-    /** How the session hears that its answer ended. */
-    private final List<String> receipts = new ArrayList<>();
-
     private String question = "";
     private long workspace;
     private long account;
@@ -126,6 +119,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         // A delivery and a worker do these for their workspace. Only the check of the restore starts without one.
         notices = fixtureSql.asCaller(fixtureSql.asWorkspaceCaller(notices));
         outbox = fixtureSql.asCaller(outbox);
+        checks = fixtureSql.asCaller(checks);
         SilentModeRows.turnOff(fixtureSql);
         var admin = persistUser("slack-restore-admin");
         var space = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, admin);
@@ -152,14 +146,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         identities.saveAndFlush(identity);
 
         when(slack.isConnected(workspace)).thenReturn(true);
-        doAnswer(call -> {
-                    JsonNode input = call.<JsonNode>getArgument(5).required("body");
-                    if (input.required("kind").asString().equals("receipt"))
-                        receipts.add(input.required("state").asString());
-                    return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
-                })
-                .when(runtime)
-                .post(anyString(), eq(workspace), anyString(), anyString(), anyString(), any());
     }
 
     @AfterEach
@@ -211,10 +197,10 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertNeverPosted(id);
     }
 
-    /** The restore lost the action. The session had no receipt, so it sends the same call again. */
+    /** The restore lost the action. Slack delivers the question again. */
     @UnboundEntryPoint
     @Test
-    void shouldFindTheEarlierAnswerWhenTheSessionSendsItAgainWhileTheBarrierIsUp() {
+    void shouldFindTheEarlierNoticeWhenSlackDeliversTheQuestionAgainWhileTheBarrierIsUp() {
         ActionTestSupport.raiseBarrier(context);
         UUID id = answer(ANSWER);
         assertThat(action(id)).containsEntry("restore_outcome", "PENDING");
@@ -227,9 +213,8 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /**
-     * Slack delivers a question again after the lift. A session that kept its store sends the same key. A session that
-     * lost the question answers it in new words, under a new key: then nobody can prove that the answer in Slack is
-     * this one, and the person still gets no second one.
+     * Slack delivers a question again after the lift. The original notice and a support notice
+     * have different keys. Neither may send a second copy after an uncertain delivery.
      */
     @UnboundEntryPoint
     @ParameterizedTest
@@ -268,7 +253,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("attempts", 0)
                 .containsEntry("checks", 1);
         assertThat(barrier.isUp()).isTrue();
-        assertThat(receipts).isEmpty();
         assertNeverPosted(id);
     }
 
@@ -364,7 +348,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry(
                         "readback_ref", mapper.writeValueAsString(new SlackMessageContent.Receipt(DM, POSTED, null)))
                 .containsEntry("attempts", 0);
-        assertThat(receipts).containsExactly("confirmed");
     }
 
     private void assertUnproven(UUID id, String reason) {
@@ -372,12 +355,14 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("restore_outcome", "UNPROVEN")
                 .containsEntry("restore_reason", reason)
+                .containsEntry("readback_ref", null)
                 .containsEntry("attempts", 0);
-        assertThat(receipts).containsExactly("uncertain");
     }
 
     private void assertNeverPosted(UUID id) {
         assertThat(outbox.runNow(id)).isEmpty();
+        // A fixed notice has no personal session. Its receipt belongs only to the action.
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 

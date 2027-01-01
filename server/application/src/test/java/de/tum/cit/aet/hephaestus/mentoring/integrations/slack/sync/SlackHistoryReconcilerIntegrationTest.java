@@ -80,6 +80,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -97,6 +98,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.task.support.TaskExecutorAdapter;
@@ -440,17 +442,29 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(workspaceId, DELETED).getDeletedAt()).isNull();
     }
 
+    @Autowired
+    private OrganizationJobAspect organizationJobs;
+
     private final class Server {
         final SyncJobService service = new SyncJobService(jobs, runs, sources, requests, transactions);
-        final SyncRuns queue = new SyncRuns(
-                service,
-                runs,
-                jobs,
-                sources,
-                requests,
-                transactions,
-                new TaskExecutorAdapter(Runnable::run),
-                SyncTestSchedules.of(sources, Map.of(IntegrationKind.SLACK, runner)));
+        final SyncRuns queue = scheduled();
+
+        private SyncRuns scheduled() {
+            var target = new SyncRuns(
+                    service,
+                    runs,
+                    jobs,
+                    sources,
+                    requests,
+                    transactions,
+                    new TaskExecutorAdapter(Runnable::run),
+                    SyncTestSchedules.of(sources, Map.of(IntegrationKind.SLACK, runner)));
+            var scheduled = new AspectJProxyFactory(target);
+            scheduled.setProxyTargetClass(true);
+            scheduled.addAspect(organizationJobs);
+            return scheduled.getProxy();
+        }
+
         final SlackChannelSyncRequest listener = new SlackChannelSyncRequest(teams, channels, queue);
 
         void activate(SlackMonitoredChannel added) {
