@@ -4,11 +4,158 @@ import path from "node:path";
 import { type ESTree, parseSync, Visitor } from "vite-plus";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its areas and pattern groups.
 import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
+import { BASELINE_DIRECTORY, storeEntry } from "./lib/architecture-baselines.ts";
+import { ratchetProblems } from "./lib/debt-ratchet.ts";
 
 const SOURCE = "webapp/src";
-const TREES = ["areas", "components", "hooks", "integrations", "lib", "routes", "runtime"];
+const architecture = path.resolve(import.meta.dirname, "..", BASELINE_DIRECTORY);
+const partsByArea = new Map<string, Set<string>>();
+const domains = new Set<string>();
+for (const line of readFileSync(path.join(architecture, "target-modules.tsv"), "utf8").split(
+	/\r?\n/u,
+)) {
+	const [kind, name, folders, shared] = line.split("\t");
+	if (
+		kind !== "# web" ||
+		name === undefined ||
+		folders === undefined ||
+		shared === undefined ||
+		name === "module"
+	) {
+		continue;
+	}
+	partsByArea.set(name, new Set(folders.split(" ")));
+	if (shared !== "-") {
+		for (const folder of shared.split(" ")) {
+			if (domains.has(folder)) {
+				throw new Error(`Two owners for domain/${folder}`);
+			}
+			domains.add(folder);
+		}
+	}
+}
+const areas = new Set(productAreas.map(({ id }) => id));
+if (areas.symmetricDifference(new Set(partsByArea.keys())).size > 0) {
+	throw new Error("The Storybook areas and target-modules.tsv must agree.");
+}
 
-// Match the same declaration glob as integrations/tools.ts. The directory, display
+const level = new Map(
+	[
+		["api", "lib", "runtime", "hooks"],
+		["components"],
+		["domain"],
+		["integrations"],
+		["areas", "site"],
+		["app", "routes"],
+	].flatMap((layer, rank) => layer.map((tree) => [tree, rank] as const)),
+);
+const TREES = [...level.keys()];
+const exampleFile = /\.(?:test|stories|spec)\.tsx?$/u;
+
+function placement(file: string) {
+	const [tree, owner = "", part = "", child] = file.split("/");
+	if (tree === "areas" && (child === undefined || partsByArea.get(owner)?.has(part) !== true)) {
+		return `${file} has no area part`;
+	}
+	if (tree === "domain" && (!domains.has(owner) || !part)) {
+		return `${file} has no domain owner`;
+	}
+	if (tree === "integrations" && !part) {
+		return `${file} has no tool`;
+	}
+	return null;
+}
+
+const connectionControl =
+	/^integrations\/[^/]+\/(?:setup\.ts$|connections\/|components\/FileSelection\.tsx$)/u;
+
+function wrongLayer(from: string, to: string) {
+	const [source = "", owner] = from.split("/");
+	const [target = "", other] = to.split("/");
+	if (source === "integrations" && target === "integrations") {
+		return owner !== other;
+	}
+	if (source === "areas" && target === "integrations") {
+		return !from.startsWith("areas/context/connections/") || !connectionControl.test(to);
+	}
+	if (source === "components" && target === "api") {
+		return true;
+	}
+	if (source === "areas" && target === "site") {
+		return true;
+	}
+	if (source === "routes" && target === "integrations") {
+		return true;
+	}
+	return (level.get(source) ?? 0) < (level.get(target) ?? 0);
+}
+
+/** Adapter entry points can defer their views. Eager imports would load them with the registry. */
+function eagerView(from: string, to: string) {
+	return (
+		!to.endsWith("/components/Mark.tsx") &&
+		/^integrations\/[^/]+\/(?:integration|tool)\.ts$/u.test(from) &&
+		/^(?:integrations\/[^/]+\/(?:components|items)\/|domain\/integrations\/(?:artwork|registry)\.ts$)/u.test(
+			to,
+		)
+	);
+}
+
+const lookups = new Map([
+	["tools", "tool"],
+	["registry", "integration"],
+	["artwork", "artwork"],
+	["guidance", "guidance"],
+	["conversation", "conversation-source"],
+	["login", "login"],
+	["setup", "setup"],
+	["structure-tree", "people"],
+	["reads", "people-reads"],
+	["tool-navigation", "membership"],
+]);
+
+function globViolations(from: string, program: ESTree.Program, source: string) {
+	const errors: string[] = [];
+	if (!source.includes("glob")) {
+		return errors;
+	}
+	new Visitor({
+		CallExpression({ callee, arguments: args }) {
+			if (
+				callee.type !== "MemberExpression" ||
+				callee.object.type !== "MetaProperty" ||
+				callee.property.type !== "Identifier" ||
+				callee.property.name !== "glob"
+			) {
+				return;
+			}
+			const [request, options] = args;
+			const glob = request?.type === "Literal" ? request.value : undefined;
+			const lookup = /^domain\/integrations\/(?<name>[\w-]+)\.ts$/u.exec(from)?.groups?.name ?? "";
+			const eager =
+				options?.type === "ObjectExpression" &&
+				options.properties.some(
+					(field) =>
+						field.type === "Property" &&
+						field.key.type === "Identifier" &&
+						field.key.name === "eager" &&
+						field.value.type === "Literal" &&
+						field.value.value === true,
+				);
+			const file = lookup === "artwork" && eager ? "tool" : lookups.get(lookup);
+			if (
+				file === undefined ||
+				glob !== `/src/integrations/*/${file}.ts` ||
+				(file === "artwork") === eager
+			) {
+				errors.push(`${from} has an invalid tool lookup`);
+			}
+		},
+	}).visit(program);
+	return errors;
+}
+
+// Match the same declaration glob as domain/integrations/tools.ts. The directory, display
 // name and wire value can differ. Read literals without executing web app code.
 function integrationTools(dir: string, files: ReadonlySet<string>) {
 	const folders = new Set<string>();
@@ -59,7 +206,7 @@ function toolOf(file: string, tools: Tools) {
 		: undefined;
 }
 
-/** Context holds three areas, each one folder down. Every other area is one folder. */
+/** The presentation rule distinguishes work items from connection management. */
 function parts(file: string) {
 	const [tree, first = "", second = "", ...rest] = file.split("/");
 	return tree === "areas" && first === "context" && rest.length > 0
@@ -80,9 +227,6 @@ function sharedPresentation(file: string) {
 			? folders.slice(1)
 			: folders;
 	if (tree === "areas") {
-		if (area === "site") {
-			return feature === "landing";
-		}
 		if (area === "organizations") {
 			if (feature === "admin") {
 				return admin === "onboarding" || admin === "members" || admin === "teams";
@@ -94,25 +238,16 @@ function sharedPresentation(file: string) {
 		if (area === "context/connections" || area === "accounts" || feature === "create-workspace") {
 			return /(?:Search|Picker|Selector|Choice|OverviewCard|WorkspacePage)\.tsx$/u.test(file);
 		}
-		return [
-			"context/queries",
-			"mentoring",
-			"profile",
-			"reviews",
-			"evaluation",
-			"learning",
-		].includes(area ?? "");
+		return ["context/items", "mentoring", "profile", "reviews", "evaluation", "learning"].includes(
+			area ?? "",
+		);
 	}
 	if (tree === "routes") {
 		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(
 			file,
 		);
 	}
-	return (
-		tree === "integrations" ||
-		tree === "lib" ||
-		(tree === "components" && !file.startsWith("components/patterns/navigation/shell/"))
-	);
+	return /^(?:integrations|domain|lib|components|site\/landing|app\/shell\/commands)\//u.test(file);
 }
 
 function breaksIntegrationBoundary(from: string, to: string, tools: Tools, shared: boolean) {
@@ -126,16 +261,7 @@ function breaksIntegrationBoundary(from: string, to: string, tools: Tools, share
 	const origin = toolOf(from, tools);
 	return target !== undefined && (origin === undefined ? shared : origin !== target);
 }
-const layers = new Set([
-	"brand",
-	"design-system",
-	"figma",
-	"icons",
-	"patterns",
-	"practice-vocabulary",
-	"ui",
-]);
-const areas = new Set(productAreas.map(({ id }) => id));
+const layers = new Set(["brand", "design-system", "figma", "icons", "patterns", "ui"]);
 
 /** Shared components sit in a known layer, and a pattern in a known group. */
 function checkLayer(file: string) {
@@ -152,16 +278,16 @@ function checkLayer(file: string) {
 	}
 }
 
-/** Use the directory as the owner. Each admin feature has its own folder under admin. */
-function owner(file: string) {
-	const [tree, area, ...rest] = parts(file);
+/** Use the module and its part for import and cycle checks. */
+function ownerOf(file: string) {
+	const [tree, area, ...rest] = file.split("/");
 	if (tree === "components") {
 		checkLayer(file);
 	}
 	if (tree !== "areas") {
 		return { area: "base" };
 	}
-	if (area === undefined || !areas.has(area.split("/")[0] ?? "") || rest.length === 0) {
+	if (area === undefined || !areas.has(area) || rest.length === 0) {
 		throw new Error(`${SOURCE}/${file}: unknown product area "${area ?? ""}".`);
 	}
 	const folders = rest.slice(0, -1);
@@ -277,7 +403,7 @@ function checkPresentation(file: string, source: string, program: ESTree.Program
 		},
 		Property({ key, value, shorthand }) {
 			if (
-				file.startsWith("lib/commands/") &&
+				file.startsWith("app/shell/commands/") &&
 				key.type === "Literal" &&
 				key.value === "product-feedback"
 			) {
@@ -362,7 +488,9 @@ function resolve(from: string, specifier: string, files: ReadonlySet<string>): s
 	// Vite's `?raw`, `?url` and `?inline` name the same file.
 	const name = specifier.replace(/\?.*$/u, "");
 	let base: string;
-	if (name.startsWith("@/")) {
+	if (name.startsWith("/src/")) {
+		base = name.slice(5);
+	} else if (name.startsWith("@/")) {
 		base = name.slice(2);
 	} else if (name.startsWith(".")) {
 		base = path.posix.join(path.posix.dirname(from), name);
@@ -404,6 +532,38 @@ function cycles(graph: ReadonlyMap<string, Set<string>>) {
 	return found;
 }
 
+function forbidden(
+	from: string,
+	to: string,
+	importer: ReturnType<typeof ownerOf>,
+	imported: ReturnType<typeof ownerOf>,
+) {
+	if (imported.area !== "base" && !/^(?:routes|app)\//u.test(from)) {
+		return importer.area !== imported.area;
+	}
+	if (exampleFile.test(from)) {
+		return false;
+	}
+	return (
+		wrongLayer(from, to) ||
+		(from.startsWith("components/ui/") && to.startsWith("components/patterns/"))
+	);
+}
+
+function eagerTargets(
+	from: string,
+	{ module }: ReturnType<typeof parseSync>,
+	files: ReadonlySet<string>,
+) {
+	const imports = module.staticImports
+		.filter(({ entries }) => entries.length === 0 || entries.some((item) => !item.isType))
+		.map((entry) => entry.moduleRequest.value);
+	const forwards = module.staticExports.flatMap(({ entries }) =>
+		entries.flatMap((entry) => (entry.isType ? [] : (entry.moduleRequest?.value ?? []))),
+	);
+	return new Set([...imports, ...forwards].flatMap((name) => resolve(from, name, files) ?? []));
+}
+
 export function measure(root: string) {
 	const dir = path.join(root, SOURCE);
 	const files = new Set(
@@ -418,7 +578,11 @@ export function measure(root: string) {
 	const violations: string[] = [];
 	const folders = new Map<string, Set<string>>();
 	for (const from of [...files].filter((file) => /\.[cm]?tsx?$/u.test(file)).toSorted()) {
-		const importer = owner(from);
+		const importer = ownerOf(from);
+		const misplaced = placement(from);
+		if (misplaced !== null) {
+			violations.push(misplaced);
+		}
 		const shared = toolOf(from, tools) === undefined && sharedPresentation(from);
 		const source = readFileSync(path.join(dir, from), "utf8");
 		const parsed = parseSync(from, source);
@@ -428,35 +592,26 @@ export function measure(root: string) {
 		if (shared) {
 			violations.push(...checkPresentation(from, source, parsed.program, tools));
 		}
+		violations.push(...globViolations(from, parsed.program, source));
+		const eager = eagerTargets(from, parsed, files);
 		const targets = new Set(
 			specifiersOf(parsed, source).flatMap((specifier) => resolve(from, specifier, files) ?? []),
 		);
 		for (const to of targets) {
-			if (breaksIntegrationBoundary(from, to, tools, shared)) {
-				violations.push(`${from} imports ${to}`);
-				continue;
+			if (eager.has(to) && eagerView(from, to)) {
+				violations.push(`${from} eagerly imports ${to}`);
 			}
-			if (from.startsWith("routes/")) {
-				continue;
-			}
-			const imported = owner(to);
-			if (imported.area === "base") {
-				if (
-					from.startsWith("components/ui/") &&
-					/^components\/(?:patterns|practice-vocabulary)\//u.test(to) &&
-					!/\.(?:test|stories)\.tsx?$/u.test(from)
-				) {
-					violations.push(`${from} imports ${to}`);
-				}
-				continue;
-			}
-			if (importer.area !== imported.area) {
+			const imported = ownerOf(to);
+			if (
+				breaksIntegrationBoundary(from, to, tools, shared) ||
+				forbidden(from, to, importer, imported)
+			) {
 				violations.push(`${from} imports ${to}`);
 			} else if (
 				importer.folder !== undefined &&
 				imported.folder !== undefined &&
 				importer.folder !== imported.folder &&
-				!/\.(?:test|stories)\.tsx?$/u.test(from)
+				!exampleFile.test(from)
 			) {
 				const links = folders.get(importer.folder) ?? new Set<string>();
 				links.add(imported.folder);
@@ -468,7 +623,11 @@ export function measure(root: string) {
 }
 
 if (import.meta.main) {
-	const errors = measure(path.resolve(import.meta.dirname, ".."));
+	const actual = measure(path.resolve(import.meta.dirname, ".."));
+	const baseline = readFileSync(path.join(architecture, "webapp-structure.txt"), "utf8")
+		.split(/\r?\n/u)
+		.flatMap((line) => storeEntry(line)?.key ?? []);
+	const errors = ratchetProblems(actual, baseline, undefined);
 	if (errors.length > 0) {
 		console.error(errors.join("\n"));
 		console.error(

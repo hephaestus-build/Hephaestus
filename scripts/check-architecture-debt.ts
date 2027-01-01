@@ -69,7 +69,8 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		return [];
 	}
 	const previous = entries(name, base ?? "");
-	const frozen = base !== undefined && name === "moved-mentoring-packages.txt";
+	const frozen =
+		base !== undefined && ["moved-mentoring-packages.txt", "webapp-structure.txt"].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {

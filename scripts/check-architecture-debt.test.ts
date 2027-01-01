@@ -32,14 +32,18 @@ function gateOn(cwd: string) {
 	}
 }
 
-void test("entries of moved-mentoring-packages.txt can disappear but cannot be replaced even with a reason", () => {
-	const name = "moved-mentoring-packages.txt";
-	const before = `${DEBT_MARKER}\nmentor.a | old`;
-	const after = `${DEBT_MARKER}\nmentor.b | replacement`;
-	assert.match(baselineCount(name, after, before)[0]?.problems.join(",") ?? "", /can only shrink/u);
-	assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
-	assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
-});
+for (const name of ["moved-mentoring-packages.txt", "webapp-structure.txt"]) {
+	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
+		const before = `${DEBT_MARKER}\nmentor.a | old`;
+		const after = `${DEBT_MARKER}\nmentor.b | replacement`;
+		assert.match(
+			baselineCount(name, after, before)[0]?.problems.join(",") ?? "",
+			/can only shrink/u,
+		);
+		assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
+		assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
+	});
+}
 
 void test("a lone carriage return cannot hide an entry in a comment", () => {
 	const name = "foreign-uses.txt";

@@ -6,11 +6,11 @@ import { test } from "node:test";
 
 import { measure } from "./check-webapp-areas.ts";
 
-const guide = "areas/learning/guide/Guide.tsx";
+const guide = "areas/learning/competencies/Guide.tsx";
 const profile = "areas/profile/preferences/Profile.tsx";
-const editor = "areas/learning/admin/editor/Editor.tsx";
-const catalog = "areas/learning/admin/catalog/index.ts";
-const useGuide = 'import { Guide } from "@/areas/learning/guide/Guide";';
+const editor = "areas/learning/material/Editor.tsx";
+const catalog = "areas/learning/catalog/index.ts";
+const useGuide = 'import { Guide } from "@/areas/learning/competencies/Guide";';
 
 function violations(files: Record<string, string>) {
 	const root = mkdtempSync(path.join(tmpdir(), "webapp-areas-"));
@@ -29,8 +29,9 @@ function violations(files: Record<string, string>) {
 void test("routes combine areas and features can import shared code and their own area", () => {
 	assert.deepEqual(
 		violations({
-			[guide]: 'import "@/components/ui/button"; import "@/areas/learning/hooks/use-guide";',
-			"areas/learning/hooks/use-guide.ts": "",
+			[guide]:
+				'import "@/components/ui/button"; import "@/areas/learning/competencies/hooks/use-guide";',
+			"areas/learning/competencies/hooks/use-guide.ts": "",
 			"components/ui/button.tsx": "",
 			[profile]: "",
 			"routes/index.tsx": `${useGuide}import "@/areas/profile/preferences/Profile";`,
@@ -43,15 +44,15 @@ void test("routes combine areas and features can import shared code and their ow
 void test("a dependency on another area is rejected in each form", () => {
 	for (const source of [
 		useGuide,
-		'import type { Guide } from "@/areas/learning/guide/Guide";',
-		'const load = () => import("@/areas/learning/guide/Guide");',
-		'export { Guide } from "@/areas/learning/guide/Guide";',
-		'export * from "../../learning/guide/Guide";',
-		'type Props = import ("@/areas/learning/guide/Guide").Props;',
-		'let guide: typeof import("../../learning/guide/Guide");',
-		'const load = () => import(/* @vite-ignore */ "../../learning/guide/Guide");',
-		"const load = () => import /* chunk */ (`@/areas/learning/guide/Guide`);",
-		'import "@/areas/learning/guide/Guide.js";',
+		'import type { Guide } from "@/areas/learning/competencies/Guide";',
+		'const load = () => import("@/areas/learning/competencies/Guide");',
+		'export { Guide } from "@/areas/learning/competencies/Guide";',
+		'export * from "../../learning/competencies/Guide";',
+		'type Props = import ("@/areas/learning/competencies/Guide").Props;',
+		'let guide: typeof import("../../learning/competencies/Guide");',
+		'const load = () => import(/* @vite-ignore */ "../../learning/competencies/Guide");',
+		"const load = () => import /* chunk */ (`@/areas/learning/competencies/Guide`);",
+		'import "@/areas/learning/competencies/Guide.js";',
 	]) {
 		assert.deepEqual(
 			violations({ [guide]: "", [profile]: source }),
@@ -69,7 +70,7 @@ void test("the file path identifies violations even in stories, tests and module
 		"lib/name.test.ts",
 		"runtime/start.ts",
 		profile,
-		"areas/reviews/detail/Profile.tsx",
+		"areas/reviews/runs/Profile.tsx",
 	];
 	assert.deepEqual(
 		violations({ [guide]: "", ...Object.fromEntries(files.map((file) => [file, useGuide])) }),
@@ -81,41 +82,41 @@ void test("comments and strings are not imports", () => {
 	assert.deepEqual(
 		violations({
 			[guide]: "",
-			[profile]: `// ${useGuide}\nconst text = 'import("@/areas/learning/guide/Guide")';`,
+			[profile]: `// ${useGuide}\nconst text = 'import("@/areas/learning/competencies/Guide")';`,
 		}),
 		[],
 	);
 });
 
 void test("an index file, style sheet or image still has an owner", () => {
-	const css = "areas/learning/guide/guide.module.css";
-	const svg = "areas/learning/guide/icon.svg";
+	const css = "areas/learning/competencies/guide.module.css";
+	const svg = "areas/learning/competencies/icon.svg";
 	assert.deepEqual(
 		violations({
 			[css]: "",
 			[svg]: "",
 			[catalog]: "",
 			[profile]:
-				'import "@/areas/learning/admin/catalog"; import "@/areas/learning/guide/guide.module.css"; import icon from "../../learning/guide/icon.svg?raw";',
+				'import "@/areas/learning/catalog"; import "@/areas/learning/competencies/guide.module.css"; import icon from "../../learning/competencies/icon.svg?raw";',
 		}),
 		[catalog, css, svg].map((file) => `${profile} imports ${file}`),
 	);
 });
 
-void test("a production cycle can pass through several features, including two admin features", () => {
-	const useEditor = 'import "@/areas/learning/admin/editor/Editor";';
-	const useCatalog = 'import "@/areas/learning/admin/catalog";';
+void test("a production cycle can pass through several parts of an area", () => {
+	const useEditor = 'import "@/areas/learning/material/Editor";';
+	const useCatalog = 'import "@/areas/learning/catalog";';
 	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useEditor }), [
-		"Circular dependency: learning/admin/editor -> learning/guide -> learning/admin/editor",
+		"Circular dependency: learning/competencies -> learning/material -> learning/competencies",
 	]);
 	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useCatalog, [catalog]: useEditor }), [
-		"Circular dependency: learning/admin/catalog -> learning/admin/editor -> learning/guide -> learning/admin/catalog",
+		"Circular dependency: learning/catalog -> learning/material -> learning/competencies -> learning/catalog",
 	]);
 	assert.deepEqual(
 		violations({
 			[editor]: useGuide,
 			[guide]: "",
-			"areas/learning/guide/Guide.stories.tsx": useEditor,
+			"areas/learning/competencies/Guide.stories.tsx": useEditor,
 		}),
 		[],
 	);
@@ -180,10 +181,10 @@ const quillroom = {
 void test("the integration declaration identifies the tool even in a route or shared integration", () => {
 	for (const from of [
 		"routes/_authenticated/w/$workspaceSlug/activity.tsx",
-		"areas/context/queries/activity/Row.tsx",
+		"areas/context/items/activity/Row.tsx",
 		"areas/organizations/membership/admin/onboarding/Start.tsx",
 		"areas/mentoring/conversations/Message.tsx",
-		"integrations/citations/Excerpt.tsx",
+		"domain/evidence/Excerpt.tsx",
 		profile,
 		guide,
 	]) {
@@ -205,7 +206,7 @@ void test("shared copy and marks belong to the declared tool", () => {
 		'import { QuillroomIcon as Logo } from "icons";',
 		"const logo = siQuillroom",
 	]) {
-		const file = "lib/commands/search.tsx";
+		const file = "app/shell/commands/search.tsx";
 		assert.equal(violations({ ...quillroom, [file]: source }).length, 1, source);
 	}
 });
@@ -237,8 +238,8 @@ void test("only the tool owns presentation, while routes, payloads and examples 
 		violations({
 			...quillroom,
 			"integrations/quillroom/Card.tsx": `import { Mark } from "./Mark";${example}`,
-			"integrations/citations/fixtures.ts": example,
-			"areas/context/queries/activity/Row.stories.tsx": example,
+			"domain/evidence/fixtures.ts": example,
+			"areas/context/items/activity/Row.stories.tsx": example,
 			"routes/activity.test.tsx": example,
 			"api/types.gen.ts": example,
 			"routes/index.tsx": `
@@ -251,5 +252,61 @@ void test("only the tool owns presentation, while routes, payloads and examples 
 		`,
 		}),
 		[],
+	);
+});
+
+void test("a domain view stays below areas and a pattern stays below domain and API types", () => {
+	const item = "domain/items/Item.tsx";
+	const status = "components/patterns/status/Status.tsx";
+	const types = "api/types.gen.ts";
+	assert.deepEqual(
+		violations({
+			[item]: useGuide,
+			[guide]: "",
+			[types]: "",
+			[status]: 'import type { Item } from "@/api/types.gen"; import("/src/domain/items/Item");',
+		}),
+		[`${status} imports ${types}`, `${status} imports ${item}`, `${item} imports ${guide}`],
+	);
+});
+
+void test("only the lookup can discover tools and artwork stays lazy", () => {
+	const from = "domain/integrations/artwork.ts";
+	const wrong = "domain/items/table.ts";
+	const lazy = 'import.meta.glob("/src/integrations/*/artwork.ts")';
+	assert.deepEqual(violations({ [from]: lazy }), []);
+	for (const [file, source] of [
+		[wrong, lazy],
+		[from, 'import.meta.glob("/src/integrations/*/artwork.ts", { eager: true })'],
+	] as const) {
+		assert.deepEqual(violations({ [file]: source }), [`${file} has an invalid tool lookup`]);
+	}
+});
+
+void test("a tool defers previews, including through re-exports", () => {
+	const entry = "integrations/example/integration.ts";
+	const preview = "integrations/example/components/Preview.tsx";
+	const check = (source: string) => violations({ [entry]: source, [preview]: "" });
+	assert.deepEqual(
+		check(
+			'import type { Props } from "./components/Preview"; const load=()=>import("./components/Preview");',
+		),
+		[],
+	);
+	for (const source of [
+		'import "./components/Preview";',
+		'export * from "./components/Preview";',
+	]) {
+		assert.deepEqual(check(source), [`${entry} eagerly imports ${preview}`]);
+	}
+});
+
+void test("a new area folder and a new domain folder need an owner", () => {
+	assert.deepEqual(
+		violations({ "areas/accounts/hooks/example.ts": "", "domain/unknown/Example.tsx": "" }),
+		[
+			"areas/accounts/hooks/example.ts has no area part",
+			"domain/unknown/Example.tsx has no domain owner",
+		],
 	);
 });

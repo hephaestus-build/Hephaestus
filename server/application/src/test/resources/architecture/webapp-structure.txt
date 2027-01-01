@@ -1,0 +1,242 @@
+# debt: shrink-only
+# Remove a line when its area takes the file or removes the import.
+areas/accounts/account/settings/EmailPreferencesSection.tsx imports integrations/github/product-feedback.ts | Keep tool details behind the integration lookup or connection controls.
+areas/accounts/hooks/use-account-deletion.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-account-deletion.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-account-deletion.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
+areas/accounts/hooks/use-browser-assistant-setting.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-data-export.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-data-export.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-leave-workspace.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-login-navigation.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-operator-statement.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-passkey-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-passkey-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-passkey-settings.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
+areas/accounts/hooks/use-passkey-sign-in.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-personal-ai-scope.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/hooks/use-sign-in-providers.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/lib/passkey-sign-in.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/lib/passkey-support.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/accounts/lib/passkeys.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/admin-llm-model-save.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/admin-llm-model-save.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-api-protocol-labels.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-api-protocol-labels.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-form-validation.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-form-validation.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-pricing.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-pricing.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-provider-type.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-provider-type.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-tool-choice-test.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/llm-tool-choice-test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/reasoning-effort.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/lib/report-connection-error.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/DataHandlingMark.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/DataHandlingMark.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/ModelKindMark.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/ModelKindMark.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/ModelReadinessStatus.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/ModelReadinessStatus.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/binding-readiness-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/cap-state-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/model-purpose-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/model-purpose-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/model-readiness-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/purpose-status-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/purpose-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/ai/vocabulary/purse-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/context/connections/admin/integrations/outline/AddCollectionDialog.tsx imports integrations/outline/items/document/CollectionIcon.tsx | Keep tool details behind the integration lookup or connection controls.
+areas/context/items/commands/admin/OperatingModeCard.tsx:251 tool name | Remove this copy with the installation stop controls.
+areas/context/items/commands/admin/OperatingModeCard.tsx:252 tool name | Remove this copy with the installation stop controls.
+areas/context/items/commands/admin/OperatingModeCard.tsx:303 tool name | Remove this copy with the installation stop controls.
+areas/context/items/commands/admin/OperatingModeCard.tsx:58 tool name | Remove this copy with the installation stop controls.
+areas/context/items/commands/admin/SilentModeBanner.tsx:30 tool name | Remove this copy with the installation stop controls.
+areas/learning/hooks/practice-catalog-cache.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/practice-catalog-cache.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/practice-guidance-cache.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/refresh-practice-catalog.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-bulk-reviewer-change.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-bulk-reviewer-change.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-feedback-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-feedback-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-catalog-mutations.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-catalog-mutations.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-catalog-reset.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-editor.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-editor.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-feedback-mode-mutations.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-feedback-mode-mutations.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-review-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-review-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-practice-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/hooks/use-review-readiness.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/FeedbackModeBadge.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/FeedbackModeBadge.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/WorkTypeSelect.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/WorkTypeSelect.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/about-role-labels.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/about-role-labels.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/catalog-availability-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/catalog-group-action-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/catalog-workflow.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/group-icons.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/group-icons.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/practice-state-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/practice-trial-state-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/profile-visibility-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/review-batch-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/learning/vocabulary/workspace-delivery-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/admin/settings/MentoringSettings.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/admin/settings/MentoringSettings.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/conversations/ConversationComposer.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.
+areas/mentoring/hooks/conversation-cache.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/conversation-cache.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/practice-profile-overview-scope.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-conversation-live.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-conversation-read.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-conversation-unread.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-conversation.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-feedback-response-write.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-feedback-response-write.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-own-copy-on-the-work.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-own-copy-on-the-work.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-practice-group-detail.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-practice-group-detail.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-practice-page-feedback.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-practice-page-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/hooks/use-practice-profile-overview.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/composer-drafts.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/composer-drafts.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/conversation-copy.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/conversation-copy.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/conversation-entry.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/conversation-entry.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/conversation-search.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/is-model-answer.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/question-subject.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/lib/question-subject.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/ActivityLog.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/ActivityLog.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/ConnectedTools.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/ConnectedTools.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/ConversationList.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/ConversationList.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/HephaestusActivityPage.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/HephaestusActivityPage.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/PersonalNotes.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/PersonalNotes.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/mentoring/sessions/activity/fixtures.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/hooks/use-my-product-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/hooks/use-product-feedback.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/hooks/use-product-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/hooks/use-public-usage-published.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/hooks/use-waiting-product-feedback.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/hooks/use-waiting-product-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/operations/productfeedback/ProductFeedbackDialog.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.
+areas/operations/productfeedback/ReportStatusLine.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
+areas/operations/productfeedback/admin/AdminFeedbackList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
+areas/operations/productfeedback/admin/AdminProductFeedbackDestinationsCard.tsx imports integrations/github/scope.ts | Keep tool details behind the integration lookup or connection controls.
+areas/operations/productfeedback/admin/AdminProductFeedbackNeedsActionList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
+areas/organizations/membership/people/PersonDrawer.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.
+areas/organizations/membership/people/people-fixtures.ts imports integrations/github/people.ts | Keep tool details behind the integration lookup or connection controls.
+areas/organizations/membership/people/people-fixtures.ts imports integrations/gitlab/people.ts | Keep tool details behind the integration lookup or connection controls.
+areas/organizations/workspaces/create-workspace/GitHubInstallationSetupPage.tsx imports integrations/github/components/Mark.tsx | Keep tool details behind the integration lookup or connection controls.
+areas/organizations/workspaces/hooks/use-closed-workspace-erasure.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
+areas/organizations/workspaces/hooks/use-workspace-danger-zone.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
+areas/reviews/hooks/review-refetch-interval.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-check-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-feedback-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-live-review.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-profile-reviews.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-profile-reviews.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-review-history.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-review-history.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-review-overview.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-standings.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-practice-standings.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-request-practice-review.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-call-detail.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-controller.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-lineage.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-lineage.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-scope-sources.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-selection.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-tab-counts.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-review-tab-counts.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-run-journal.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-scope-record-filter.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/hooks/use-work-comments.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/AppliedFacetPills.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/AppliedFacetPills.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/AppliedFacetPills.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/CheckEvidence.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/CheckEvidence.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/ClaimCurrentness.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/ClaimCurrentness.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/PracticeGroupStandingRing.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/PracticeGroupStandingRing.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/PracticeTable.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/PracticeTable.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/PracticeTrendChip.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/PracticeTrendChip.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/ReviewDayTime.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingBadge.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingBadge.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingBasisNote.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingBasisNote.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingCountsList.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingCountsList.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingSummaryBox.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/StandingSummaryBox.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/check-mark-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/citation-place.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/delivery-family-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/delivery-family-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/delivery-state-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/delivery-state-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/evidence-origin.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/evidence-origin.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/feedback-decision-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/feedback-send-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/feedback-send-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/practice-group-list-order.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/practice-group-list-order.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/practice-group-standing-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/practice-trend-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/practice-trend-presentation.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/practice-trend-presentation.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/review-call-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/review-call-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/review-content-state.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/review-content-state.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/standing-basis-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/standing-counts.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/withholding-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
+areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
+components/icons/ai-connection-platform-logos.ts imports api/types.gen.ts | Give the shared component its own props.
+components/icons/ai-model-brand-logos.ts imports api/types.gen.ts | Give the shared component its own props.
+components/patterns/access/SignInProviderButton.tsx imports api/types.gen.ts | Give the shared component its own props.
+components/patterns/access/account-status.ts imports api/types.gen.ts | Give the shared component its own props.
+components/patterns/content/ContributorGrid.tsx imports api/types.gen.ts | Give the shared component its own props.
+components/patterns/content/ContributorGrid.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
+components/patterns/details/LineTabsRail.tsx imports domain/navigation/navigation-labels.ts | Separate the product rule from the shared helper.
+components/patterns/metrics/BucketBars.tsx imports api/types.gen.ts | Give the shared component its own props.
+components/patterns/metrics/time-buckets.ts imports api/types.gen.ts | Give the shared component its own props.
+components/patterns/status/NoWorkspace.tsx imports domain/integrations/tool-navigation.ts | Separate the product rule from the shared helper.
+components/ui/avatar.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
+domain/integrations/tool-navigation.ts imports integrations/github/navigation.ts | Keep tool details behind the integration lookup or connection controls.
+domain/integrations/tool-navigation.ts imports integrations/github/tool.ts | Keep tool details behind the integration lookup or connection controls.
+domain/integrations/tool-navigation.ts imports integrations/slack/navigation.ts | Keep tool details behind the integration lookup or connection controls.
+lib/hooks/use-evidence.ts imports domain/evidence/readers.ts | Separate the product rule from the shared helper.
+lib/page-tools/openable-pages.ts imports app/shell/commands/command-list.ts | Pass the shell dependency from the route.
+lib/running-build.ts imports domain/items/source-links.ts | Separate the product rule from the shared helper.
+routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx imports integrations/figma/components/FileSelection.tsx | Keep tool details behind the integration lookup or connection controls.
+runtime/errors/RouteError.tsx imports components/patterns/status/PageError.tsx | Move the view into the layer that renders it.
+runtime/route-code.ts imports domain/navigation/navigation-entry.ts | Separate the product rule from the shared helper.
+runtime/route-code.ts imports domain/navigation/page-view.ts | Separate the product rule from the shared helper.
