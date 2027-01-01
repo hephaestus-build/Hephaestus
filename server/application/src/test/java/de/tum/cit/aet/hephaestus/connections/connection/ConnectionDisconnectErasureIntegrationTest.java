@@ -710,8 +710,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRefuseASyncStartThatWaitsForADisconnect() throws Exception {
         linkOrganization();
-        var disconnect =
-                HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbcTemplate, this::disconnect);
+        var disconnect = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> HeldTransaction.holdIn(
+                        new TransactionTemplate(transactionManager), jdbcTemplate, this::disconnect));
 
         var start = CompletableFuture.runAsync(OrganizationJobs.capture(this::startSync));
         disconnect.commitAfter(start, () -> assertThat(start).isNotDone());
@@ -826,13 +827,21 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private void disconnect(Connection target) {
         var actor = persistAccount("disconnect administrator " + UUID.randomUUID());
-        ConnectionFixtures.disconnect(
-                connectionLifecycle,
-                erasures,
-                target,
-                Cause.byAccount(
-                        "DISCONNECT", "ADMIN", actor.getId(), UUID.randomUUID().toString(), null),
-                strategy(target.getKind()));
+        // A test that starts a job has no organization, and the endpoint always has one.
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> ConnectionFixtures.disconnect(
+                        connectionLifecycle,
+                        erasures,
+                        target,
+                        Cause.byAccount(
+                                "DISCONNECT",
+                                "ADMIN",
+                                actor.getId(),
+                                UUID.randomUUID().toString(),
+                                null),
+                        strategy(target.getKind())));
     }
 
     /** The token belongs to a bot user of GitLab, so its removal is part of the disconnect. */

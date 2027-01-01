@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -57,10 +56,6 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WebTestClient client;
-
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcTemplate jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -190,12 +185,12 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var scope = new PersonScope(actor, List.of(), List.of());
 
         var selected = select("provider_event_replay", scope);
-        assertThat(personRows.export(store("provider_event_replay"), selected, scope))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.path("id").asLong()).isEqualTo(id);
-                    assertThat(row.has("payload")).isFalse();
-                });
+        var exported = Objects.requireNonNull(
+                transactions.execute(status -> personRows.export(store("provider_event_replay"), selected, scope)));
+        assertThat(exported).singleElement().satisfies(row -> {
+            assertThat(row.path("id").asLong()).isEqualTo(id);
+            assertThat(row.has("payload")).isFalse();
+        });
         // The actor's replay names no one in its payload, so the content store selects nothing.
         assertThat(select("provider_event", scope).rows()).isEmpty();
         transactions.executeWithoutResult(status ->
@@ -303,8 +298,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 properties.failedEventRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
                 expired);
 
-        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
-        consumer.deleteEnded();
+        fixtureSql.first().bind().run(consumer::deleteEnded);
 
         assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, expired, kept))
@@ -317,7 +311,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private PersonDataSelection select(String store, PersonScope scope) {
-        return personRows.select(store(store), scope);
+        return Objects.requireNonNull(transactions.execute(status -> personRows.select(store(store), scope)));
     }
 
     private long erase(String store, PersonDataSelection selection, PersonScope scope) {
