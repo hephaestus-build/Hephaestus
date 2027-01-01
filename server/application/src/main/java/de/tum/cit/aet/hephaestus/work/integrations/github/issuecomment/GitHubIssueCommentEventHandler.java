@@ -119,7 +119,7 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
 
         // A deletion stores nothing, not even the issue of its payload.
         if (action == GitHubEventAction.IssueComment.DELETED) {
-            commentProcessor.delete(commentDto, context);
+            commentProcessor.delete(commentDto, issueDto, context);
             return;
         }
 

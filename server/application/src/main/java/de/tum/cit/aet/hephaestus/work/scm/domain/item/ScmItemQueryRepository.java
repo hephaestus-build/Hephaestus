@@ -161,10 +161,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND w.id=ANY(CAST(:ids AS bigint[]))" + SELECTED)
     List<Node> ofWork(long workspaceId, Long[] ids);
 
-    @WorkspaceAgnostic("A provider comment identifies the workspaces that selected its work")
-    @NativeQuery(NODES + " WHERE w.id=:id" + SELECTED + " ORDER BY i.workspace_id,i.id")
-    List<Node> inEachWorkspace(long id);
-
     String WORK_ITEMS = """
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN\s""" + WORK + """
