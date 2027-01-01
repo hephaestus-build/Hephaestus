@@ -10,7 +10,7 @@ import java.util.List;
 /** A practice names the same work across integrations. Evidence retains the native item kind. */
 public record PracticeKind(@JsonValue String value) {
     public PracticeKind {
-        if (!value.matches("change|issue|review|document|conversation|design"))
+        if (value.length() > ItemKind.MAX_LENGTH || !value.matches("[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?"))
             throw new IllegalArgumentException("Choose a supported kind of work.");
     }
 
