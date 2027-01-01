@@ -45,6 +45,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             "SELECT EXISTS (SELECT 1 " + ROOTS + " WHERE root.workspace_id=:workspaceId AND place.id=:repositoryId)")
     boolean holdsRepository(long workspaceId, long repositoryId);
 
+    @WorkspaceAgnostic("Removals in different workspaces must lock the same provider repository")
+    @NativeQuery("SELECT count(pg_advisory_xact_lock(hashtextextended('repository-removal:' || CAST(:repositoryId AS text), 0)))")
+    long lockForRemoval(long repositoryId);
+
     @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
     @NativeQuery("SELECT DISTINCT root.workspace_id " + ROOTS + " WHERE place.id=ANY(CAST(:ids AS bigint[]))")
     List<Long> workspaces(Long[] ids);

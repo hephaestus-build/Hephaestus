@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Resolves a subject on exactly one connection. It grants no permission to read or post. */
-@Component
+@Repository
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class GitHubSubjects {
