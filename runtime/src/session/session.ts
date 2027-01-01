@@ -556,6 +556,16 @@ export class Session extends Erasable<Env> {
 						const ended =
 							entry.body.kind === "erase" ? conversations.forget(entry.body.subject) : undefined;
 						conversations.apply(entry, key);
+						// Stopping or erasing the last personal question leaves only the confirmations.
+						// Let Pi deliver them even when the workspace has no model.
+						if (
+							this.waiting &&
+							personOf(at.address) !== undefined &&
+							conversations.pending().length === 0 &&
+							!conversations.unread
+						) {
+							this.resume();
+						}
 						const value = { position, ended };
 						kv.put(index, { digest, position, value } satisfies Receipt);
 						return value;
