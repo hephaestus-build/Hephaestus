@@ -39,8 +39,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class SharedTestDoubles {
     /**
      * The agent runtime of the test server. A test says what the runtime answers, until the test ends. Without that,
-     * the runtime holds nothing: it takes a text run, it knows no run that a caller stops or erases, and it answers no
-     * other call. A context that imports only this class has the runtime and no other double.
+     * the runtime accepts text runs and session wakes. It knows no run that a caller stops or erases and refuses
+     * other calls. A context that imports only this class has the runtime and no other double.
      */
     @TestConfiguration(proxyBeanMethods = false)
     public static class AgentRuntime {
@@ -54,6 +54,18 @@ public class SharedTestDoubles {
                 case "startText" -> runtimeState("queued");
                 case "control", "eraseText" -> runtimeState("absent");
                 default -> {
+                    if (call.getMethod().getName().equals("post")
+                            && "event".equals(call.getArgument(0))
+                            && "system".equals(call.getArgument(3))
+                            && call.getArgument(5) instanceof JsonNode envelope
+                            && "wake".equals(envelope.at("/body/kind").asString(""))
+                            && "event".equals(envelope.at("/cause/source").asString(""))
+                            && envelope.at("/cause/id").asString("").equals(call.getArgument(4))
+                            && ("session:" + envelope.path("to").asString("")).equals(call.getArgument(2))) {
+                        var answer = JsonNodeFactory.instance.objectNode().put("ok", true);
+                        answer.putObject("value").put("position", 1);
+                        yield answer;
+                    }
                     if (call.getMethod().getDeclaringClass() == RuntimeClient.class)
                         throw new ResourceAccessException("No test said what the runtime answers");
                     yield RETURNS_DEFAULTS.answer(call);
