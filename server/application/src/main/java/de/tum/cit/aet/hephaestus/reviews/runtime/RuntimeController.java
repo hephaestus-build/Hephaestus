@@ -8,7 +8,6 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -107,20 +106,14 @@ class RuntimeController {
                         "denied");
                 long account = person ? Long.parseLong(principal.substring(8)) : 0;
                 var session = new Binding(ws, owner, account, epoch, audience);
-                return organizations
-                        .workspace(ws)
-                        .bind()
-                        .call(() -> OrganizationJobs.workspace(ws)
-                                .call(() -> object().put("ok", true).set("value", sessions.invoke(session, op, body))));
+                return organizations.inWorkspace(
+                        ws, () -> object().put("ok", true).set("value", sessions.invoke(session, op, body)));
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
             require(owner.equals(binding.owner()), "denied");
             sameRun(op, body, binding.run().toString());
-            return organizations
-                    .workspace(ws)
-                    .bind()
-                    .call(() -> OrganizationJobs.workspace(ws)
-                            .call(() -> object().put("ok", true).set("value", operations.invoke(binding, op, body))));
+            return organizations.inWorkspace(
+                    ws, () -> object().put("ok", true).set("value", operations.invoke(binding, op, body)));
         } catch (SecurityException denied) {
             return refused(op, "denied", denied);
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
