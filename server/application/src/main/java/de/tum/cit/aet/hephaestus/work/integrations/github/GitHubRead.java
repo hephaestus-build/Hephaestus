@@ -46,7 +46,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "Search by title, repository or #number.",
                             Map.of("description", "Title and description", "change", "File patches at a head commit",
                                     "discussion", "Search comments or open one issue: or review: member"),
-                            Map.of("closes", "Issues this pull request closes"), Set.of("discussion")),
+                            Map.of("closes", "Issues this pull request closes"), Set.of("description", "discussion")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
@@ -130,6 +130,18 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         return selected(access, address).map(row -> "github:" + row.repositoryId() + ":" + address.part());
     }
 
+    @Override
+    public Optional<String> sharedPart(String kind) {
+        if (!KINDS.containsKey(kind)) return Optional.empty();
+        return Optional.of(GITHUB_PULL_REQUEST.equals(kind) ? "change" : "description");
+    }
+
+    private static ItemContent root(Work row) {
+        if (!GITHUB_PULL_REQUEST.equals(row.kind())) return description(row);
+        return new ItemContent(row.id(), row.version(), List.of(
+                new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
+    }
+
     private static ItemContent description(Work row) {
         return new ItemContent(
                 row.id(),
@@ -143,6 +155,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     public Answer open(ItemAccess<Scope> access, Address address) {
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
+        if (address.part().equals("change") && address.member().isEmpty()) {
+            if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
+            return new Content(root(row), row.writers(), Optional.empty());
+        }
         if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("change"))
             return changes.open(row.pull(address.version().orElse(row.version())), address);
@@ -153,7 +169,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     @Override
     public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
         return selection.list(access, offset, limit).stream()
-                .map(GitHubRead::description)
+                .map(GitHubRead::root)
                 .toList();
     }
 
@@ -164,7 +180,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<ItemContent> get(ItemAccess<Scope> access, String id) {
-        return selection.one(access, id, false).map(GitHubRead::description);
+        return selection.one(access, id, false).map(GitHubRead::root);
     }
 
     @Override
