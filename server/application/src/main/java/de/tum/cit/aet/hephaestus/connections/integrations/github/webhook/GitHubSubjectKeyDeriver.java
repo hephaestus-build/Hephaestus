@@ -87,12 +87,17 @@ public class GitHubSubjectKeyDeriver {
         JsonNode id = payload.path("installation").path("id");
         String installation = positiveId(id) ? Long.toString(id.asLong()) : null;
 
-        // The three events of an installation keep one order, also when the payload names its organization.
-        if (installationAction(payload, eventSegment) != null) {
+        // The three events of an installation keep one order, also when the payload names its organization. GitHub
+        // sends
+        // each of them once, so a paused workspace admits them all. An uninstall only ends our access and applies at
+        // once. The others wait for the resume: a removed repository must not overtake the event that added it.
+        var action = installationAction(payload, eventSegment);
+        if (action != null) {
             return new VerifiedEvent(
                     SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment,
                     new Installation(SERVER, appId, Objects.requireNonNull(installation), null),
-                    false,
+                    action == GitHubInstallationAction.Installation.DELETED,
+                    true,
                     List.of());
         }
 

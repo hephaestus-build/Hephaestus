@@ -42,10 +42,11 @@ The adapter reads a delivery once, at its check. Its `VerifiedEvent` names the s
 The lookup finds the connections that the sender names. It then takes the scoped lifecycle lock of each one, reads its state again and compares it with the sender.
 Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
 A suspended workspace admits only an event with `whilePaused`. The adapter sets it for the press of a button in Slack, because a person can withdraw at any time.
+It also sets it for each event about a GitHub App installation, because GitHub sends such an event once. An uninstall applies during the suspension. The others wait in their order for the resume: a suspension or its end, a renamed account, and added or removed repositories.
 It also sets it for an event with `onlyRemoves`. Such an event ends the access of Hephaestus or removes stored data, and its handler asks the tool nothing.
 Slack has five: the removal notices `app_uninstalled` and `tokens_revoked`, and the deletions `message_deleted`, `channel_deleted` and `group_deleted`.
 Slack reports the deletion of a message with replies as `message_changed` with a `tombstone`. The Slack adapter stores it as `message_deleted`.
-GitHub has four: the action `deleted` of the events `issues`, `issue_comment`, `pull_request_review_comment` and `repository`. The deletion of a label, a milestone or a team does not have the mark.
+GitHub has five: the action `deleted` of the events `installation`, `issues`, `issue_comment`, `pull_request_review_comment` and `repository`. The deletion of a label, a milestone or a team does not have the mark.
 Outline has three: `documents.delete` and `documents.permanent_delete` with the time of the document's last change, and `collections.delete`.
 The Outline adapter reads the deletion time. A deletion has no mark if the delivery has no such time or does not show the document as deleted. Its handler then reads the document in Outline.
 GitLab has none.
