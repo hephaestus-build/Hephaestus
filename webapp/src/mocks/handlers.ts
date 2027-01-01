@@ -270,6 +270,17 @@ export const handlers = [
 		return HttpResponse.json(count <= 1 ? exportPending : exportReady);
 	}),
 
+	http.get("*/admin/organizations", () =>
+		HttpResponse.json({
+			content: [
+				{ id: 1, name: "Central", host: "central.example.org", state: "ACTIVE", first: true },
+			],
+			page: 0,
+			size: 50,
+			totalElements: 1,
+			totalPages: 1,
+		}),
+	),
 	http.get("*/admin/users", () =>
 		HttpResponse.json({
 			content: adminUsers,

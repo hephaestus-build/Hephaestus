@@ -72,7 +72,7 @@ public final class DefinitionTestFixtures {
                 new ReviewedBy(by, null, List.of()),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 
@@ -94,7 +94,7 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 criteria,
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 
@@ -135,7 +135,7 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 
@@ -149,11 +149,11 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 
-    public static PracticeDefinition withLineNotes(PracticeDefinition original, boolean lineNotes) {
+    public static PracticeDefinition withCommentAtPlace(PracticeDefinition original, boolean commentAtPlace) {
         return new PracticeDefinition(
                 original.name(),
                 original.reviewOn(),
@@ -163,7 +163,7 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                lineNotes,
+                commentAtPlace,
                 original.guidance());
     }
 
@@ -177,7 +177,7 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 script,
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 

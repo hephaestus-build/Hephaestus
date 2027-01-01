@@ -25,6 +25,7 @@ public interface OnWork {
     /** @param quotes the exact words of the work that the finding rests on */
     record Finding(
             String practice,
+            boolean commentAtPlace,
             String severity,
             String statement,
             @Nullable String why,

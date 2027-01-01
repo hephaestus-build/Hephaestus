@@ -368,7 +368,7 @@ class PracticesAcrossWorkspaceServiceTest {
                         new ReviewedBy(by, null, List.of()),
                         definition.criteria(),
                         definition.script(),
-                        definition.lineNotes(),
+                        definition.commentAtPlace(),
                         definition.guidance()));
         return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current(), false, null);
     }

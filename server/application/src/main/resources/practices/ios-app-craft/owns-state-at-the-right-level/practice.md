@@ -26,7 +26,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "State declared in the wrong place is the root of the bugs that make SwiftUI feel unpredictable: a model recreated on every render, a value copied into two views that drift apart, a derived value stored and forgotten. Declaring each piece of state where it is owned keeps the screen a function of its data."
   whatGoodLooksLike: Value state a single view owns is `@State`; a shared model is `@Observable` and injected through the environment or passed down, never recreated in a child; a child that edits a parent's value takes a `Binding`; a derived value is computed, not stored.

@@ -59,6 +59,18 @@ class RuntimeStarts {
                 try {
                     start(workspace, run);
                 } catch (RuntimeException unavailable) {
+                    try {
+                        if (transactions.writeOfWorkspace(
+                                workspace, () -> outcomes.fail(workspace, run, RunOutcomes.START_UNCONFIRMED))) {
+                            refused(workspace, run, RunOutcomes.START_UNCONFIRMED, "transport");
+                            continue;
+                        }
+                    } catch (RuntimeException recording) {
+                        log.warn(
+                                "Could not record the start failure for run {} ({})",
+                                run,
+                                recording.getClass().getSimpleName());
+                    }
                     log.warn(
                             "Runtime start pending for run {} ({})",
                             run,
@@ -194,16 +206,17 @@ class RuntimeStarts {
 
     /** @param step what refused the run: its access, its evidence, its start or the engine */
     private void fail(long workspace, UUID run, String reason, String step) {
+        transactions.writeOfWorkspace(workspace, () -> outcomes.fail(workspace, run, reason));
+        refused(workspace, run, reason, step);
+    }
+
+    private static void refused(long workspace, UUID run, String reason, String step) {
         log.atWarn()
                 .addKeyValue("event.name", "runtime.start.refused")
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspace)
                 .addKeyValue("runtime.run", run)
                 .addKeyValue("runtime.reason", reason)
                 .addKeyValue("runtime.step", step)
-                .log("A run ended before the engine started it");
-        transactions.writeOfWorkspace(workspace, () -> {
-            outcomes.fail(workspace, run, reason);
-            return true;
-        });
+                .log("The runtime did not confirm the start of the Review");
     }
 }

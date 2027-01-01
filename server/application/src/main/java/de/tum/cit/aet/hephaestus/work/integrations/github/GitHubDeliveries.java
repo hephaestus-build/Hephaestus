@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitHubDeliveries {
     private static final Pattern MENTION = Pattern.compile("(?i)(?<![\\w-])@hephaestus(?![\\w-])");
     private final GitHubSubjects subjects;
+    private final GitHubDiscussion discussion;
     private final Integration<?, ?, Change, ?> integration;
     private final IntegrationEvents.Routing routing;
     private final TransactionTemplate transactions;
@@ -64,7 +66,8 @@ public class GitHubDeliveries {
                 null,
                 null,
                 null,
-                Address.SHARED);
+                Address.SHARED,
+                Optional.empty());
         IntegrationEvents.deliver(integration, fact, event, steps, transactions, routing);
     }
 
@@ -138,14 +141,19 @@ public class GitHubDeliveries {
         var thread = review ? Long.toString(parent == null ? id : parent) : message;
         String replyTo = parent == null ? null : conversation.prefix() + parent;
         Address address = Address.SHARED;
+        Optional<ItemParts.Address> pin = Optional.empty();
         if (kind != Kind.MESSAGE_REMOVED) {
             if (author == null || author.id() == null) return;
             var messages = client.send(GitHubRequests.MESSAGES, conversation);
-            if (messages.stream()
-                    .noneMatch(m -> m.id() == id
+            var verified = messages.stream()
+                    .filter(m -> m.id() == id
                             && m.by(Long.toString(author.id()))
                             && Objects.equals(m.parent(), parent)
-                            && Objects.equals(m.body(), body))) return;
+                            && Objects.equals(m.body(), body))
+                    .findFirst();
+            if (verified.isEmpty()) return;
+            pin = discussion.pin(client, subject, conversation, verified.orElseThrow());
+            if (pin.isEmpty()) return;
             if (parent != null
                     && messages.stream()
                             .anyMatch(m ->
@@ -167,7 +175,8 @@ public class GitHubDeliveries {
                 thread,
                 message,
                 replyTo,
-                address);
+                address,
+                pin);
         IntegrationEvents.deliver(integration, change, event, steps, transactions, routing);
     }
 }

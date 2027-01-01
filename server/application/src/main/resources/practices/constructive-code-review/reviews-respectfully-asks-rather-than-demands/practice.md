@@ -23,7 +23,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: The same point can be made as a question or as a put-down, and people remember which one you chose. A curious question gets acted on, while sarcasm and bare orders breed defensiveness and make the next review harder.
   whatGoodLooksLike: "'What happens if this runs twice, could we hit a race here?' rather than 'this is obviously broken, did you even test it?', so disagreement lands on the code and never on the author."

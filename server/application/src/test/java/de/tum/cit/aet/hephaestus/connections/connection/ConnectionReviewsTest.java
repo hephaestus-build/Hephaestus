@@ -149,7 +149,7 @@ class ConnectionReviewsTest {
         assertThat(reviews.enabled(1, 2)).isEqualTo(comment);
         assertThat(triggers.enabled(event, change.kind())).isTrue();
         triggers.record(event, 11, change.kind());
-        verify(items).record(any(ItemEventInput.class));
+        verify(items).recordObservation(any(), any(ItemEventInput.class));
         reviews.choose(1, 2, 3, !comment);
         assertThat(features.getPracticesEnabled()).isTrue();
         assertThat(reviews.enabled(1, 2)).isEqualTo(!comment);

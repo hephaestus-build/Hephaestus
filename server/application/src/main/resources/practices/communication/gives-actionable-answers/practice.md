@@ -15,7 +15,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: When someone asks for help, a reply that only gestures at the problem leaves them exactly as stuck as before and burns another round of messages. An answer with a concrete next step lets them get moving right away.
   whatGoodLooksLike: A reply that either solves the question outright or points to the exact next step or place to look, so the person who asked can act on it immediately instead of asking again.

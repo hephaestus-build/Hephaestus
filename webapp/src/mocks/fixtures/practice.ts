@@ -327,7 +327,7 @@ export function definitionOf(overrides: Partial<PracticeDefinition> = {}): Pract
 		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 		criteria: "Keep each change small enough to review in one sitting.",
 		script: null,
-		lineNotes: true,
+		commentAtPlace: true,
 		guidance: {
 			whyItMatters: "Small changes are easier to review.",
 			whatGoodLooksLike: "One change with one clear purpose.",

@@ -6,16 +6,17 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** Column type rules for the migrated schema. */
+/* Column type rules for the migrated schema. */
 class SchemaColumnTypeIntegrationTest extends BaseIntegrationTest {
 
-    /**
+    /*
      * A timestamp without a time zone means what the reading session's time zone says, and the server's JVM runs in
      * Europe/Berlin. Liquibase and ShedLock own their tables.
      */
@@ -37,17 +38,27 @@ class SchemaColumnTypeIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    @Autowired
+    private TransactionTemplate transactions;
+
     @Test
-    @Transactional
     void shouldSeedJsonObjectsInRequiredTextColumns() {
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            seedObjects();
+        });
+    }
+
+    private void seedObjects() {
         // Roll back the rows and the replication setting together.
         jdbc.execute("SET LOCAL session_replication_role = 'replica'");
         var rows = new SchemaRowSeeder(jdbc);
         UUID id = UUID.randomUUID();
         String credential = id.toString();
         rows.insert("event_publication", Map.of("id", id));
-        rows.insert("passkey_challenge", Map.of("id", id, "account_id", 1L, "purpose", "REGISTER"));
-        rows.insert("passkey_credential", Map.of("id", credential));
+        var account = Objects.requireNonNull(jdbc.queryForObject("SELECT min(id) FROM account", Long.class));
+        rows.insert("passkey_challenge", Map.of("id", id, "account_id", account, "purpose", "REGISTER"));
+        rows.insert("passkey_credential", Map.of("id", credential, "account_id", account));
         rows.insert("person_data_request", Map.of("id", id, "state", "ERASING"));
 
         assertThat(jdbc.queryForObject(

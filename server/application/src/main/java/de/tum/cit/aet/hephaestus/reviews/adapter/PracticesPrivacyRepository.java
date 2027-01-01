@@ -3,18 +3,105 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
+    /** Each text has one known writer. The account a Check is about did not write the Check. */
+    @Query(value = """
+        SELECT reason FROM check_mark WHERE workspace_id=:ws AND created_by_id=:account AND reason IS NOT NULL
+        UNION ALL
+        SELECT removal_reason FROM check_mark WHERE workspace_id=:ws AND removed_by_id=:account AND removal_reason IS NOT NULL
+        UNION ALL
+        SELECT a.comment FROM feedback_response a
+          JOIN finding f ON f.workspace_id=a.workspace_id AND f.id=a.feedback_id
+          JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+         WHERE a.workspace_id=:ws AND c.about_account_id=:account AND a.comment IS NOT NULL
+        UNION ALL
+        SELECT quote FROM evidence
+         WHERE workspace_id=:ws AND writer_account_ids=ARRAY[CAST(:account AS bigint)] AND quote IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<String> authoredWords(long ws, long account);
+
+    interface CheckText {
+        UUID getReviewId();
+
+        UUID getCheckId();
+
+        String getWords();
+    }
+
+    /** Keep field boundaries. Two adjacent fields do not make a quotation. */
+    @Query(value = """
+        SELECT c.review_id AS "reviewId", c.id AS "checkId", t.words AS "words"
+          FROM review_check c
+          CROSS JOIN LATERAL (
+            SELECT v.words FROM (VALUES (c.summary),(c.explanation),(c.example_note),
+                                        (CAST(c.warrants AS text)),(CAST(c.facts AS text))) v(words)
+            UNION ALL
+            SELECT v.words FROM finding f
+              CROSS JOIN LATERAL (VALUES (f.statement),(f.explanation),(f.next_step),(CAST(f.basis AS text))) v(words)
+             WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id
+            UNION ALL
+            SELECT e.quote FROM evidence e WHERE e.workspace_id=c.workspace_id AND e.check_id=c.id
+          ) t
+         WHERE c.workspace_id=:ws AND t.words IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<CheckText> checkText(long ws);
+
+    interface Annotation {
+        UUID getId();
+
+        String getField();
+
+        String getWords();
+    }
+
+    @Query(value = """
+        SELECT id, 'reason' AS field, reason AS words FROM check_mark WHERE workspace_id=:ws
+        UNION ALL
+        SELECT id, 'removal', removal_reason FROM check_mark WHERE workspace_id=:ws AND removal_reason IS NOT NULL
+        UNION ALL
+        SELECT id, 'response', comment FROM feedback_response WHERE workspace_id=:ws AND comment IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<Annotation> annotations(long ws);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(
+            value = "UPDATE check_mark SET reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)",
+            nativeQuery = true)
+    int eraseReasons(long ws, List<UUID> ids);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+        UPDATE check_mark SET removal_reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
+        """, nativeQuery = true)
+    int eraseRemovalReasons(long ws, List<UUID> ids);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+        UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
+        """, nativeQuery = true)
+    int eraseComments(long ws, List<UUID> ids);
+
     /** The function deletes only the captures of this workspace. */
     @Query(
             value = "SELECT public.erase_calibration_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))",
@@ -31,33 +118,38 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = """
         SELECT v.id AS "id", v.status AS "status" FROM review v WHERE v.workspace_id=:ws AND v.id IN (
             SELECT q.id FROM review q
-            WHERE (CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) AND q.workspace_id=:ws AND q.item_kind LIKE :kinds
+            WHERE (CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) AND q.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR q.item_kind=:kinds)
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT m.review_id FROM review_item m
             WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL)
                 OR EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=CAST(:person AS bigint)))
-              AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
+              AND m.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR m.item_kind=:kinds)
               AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT r.review_id FROM review_check r
-            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.about_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
+            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.about_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds)
               AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT q.id FROM review q
               JOIN review_item_copied_identity copy ON copy.workspace_id=q.workspace_id AND copy.review_id=q.id
               JOIN jsonb_to_record(CAST(:copied AS jsonb)) AS person("providerType" text, "providerOrigin" text, subject text, "teamId" text)
                 ON copy.provider_type=person."providerType" AND copy.provider_origin=person."providerOrigin"
                 AND copy.subject=person.subject AND copy.team_id=person."teamId"
-            WHERE q.workspace_id=:ws AND q.origin='TRIAL' AND q.item_kind LIKE :kinds
+            WHERE q.workspace_id=:ws AND q.origin='TRIAL' AND (CAST(:kinds AS text) IS NULL OR q.item_kind=:kinds)
               AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
     List<LockedReview> lockReviews(
-            long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
+            long ws,
+            @Nullable String kinds,
+            boolean everySource,
+            Long[] itemIds,
+            @Nullable Long person,
+            @Nullable String copied);
 
     @Query(value = """
-        SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND item_kind LIKE :kinds
+        SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND (CAST(:kinds AS text) IS NULL OR item_kind=:kinds)
           AND (:everySource OR item_id=ANY(CAST(:itemIds AS bigint[]))) ORDER BY id FOR UPDATE
         """, nativeQuery = true)
-    List<UUID> lockSavedTrials(long ws, String kinds, boolean everySource, Long[] itemIds);
+    List<UUID> lockSavedTrials(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds);
 
     interface LockedReview {
         UUID getId();
@@ -66,11 +158,12 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     }
 
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
-                    + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
-                    + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
+            value =
+                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds)"
+                            + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
+                            + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
-    List<UUID> checkIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
+    List<UUID> checkIds(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     /**
      * Ends the text of each quote that the account wrote and that a check of this work still holds, also in a check
@@ -82,9 +175,9 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         UPDATE evidence e SET quote=NULL
         WHERE e.workspace_id=:ws AND e.writer_account_ids @> ARRAY[:person] AND e.quote IS NOT NULL
           AND EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=e.workspace_id AND r.id=e.check_id
-            AND r.item_kind LIKE :kinds AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
+            AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds) AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
         """, nativeQuery = true)
-    int endQuotesBy(long ws, String kinds, boolean everySource, Long[] itemIds, long person);
+    int endQuotesBy(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, long person);
 
     /** The work whose checks still hold a quote of these items, and when the first such check was recorded. */
     @Query(value = """

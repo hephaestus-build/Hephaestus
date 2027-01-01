@@ -44,13 +44,13 @@ class PublicationTest extends BaseUnitTest {
 
     private static Stream<Arguments> changes() {
         var criteria = DefinitionTestFixtures.withCriteria(BEFORE, "Name the issue.");
-        var lineNotes = DefinitionTestFixtures.withLineNotes(BEFORE, false);
+        var commentAtPlace = DefinitionTestFixtures.withCommentAtPlace(BEFORE, false);
         var reviewer = DefinitionTestFixtures.reviewedBy(BEFORE, ReviewedByKind.NOBODY);
         return Stream.of(
                 Arguments.of("nothing", BEFORE, null, null, NONE),
                 Arguments.of("nothing, with a package", BEFORE, PACKAGE, PACKAGE, NONE),
-                Arguments.of("the line notes", lineNotes, null, null, BESIDE_THE_CHECK),
-                Arguments.of("the line notes with a package", lineNotes, PACKAGE, PACKAGE, BESIDE_THE_CHECK),
+                Arguments.of("the comment position", commentAtPlace, null, null, BESIDE_THE_CHECK),
+                Arguments.of("the comment position with a package", commentAtPlace, PACKAGE, PACKAGE, BESIDE_THE_CHECK),
                 Arguments.of("the reviewer", reviewer, null, null, REVIEWER),
                 Arguments.of("the name", DefinitionTestFixtures.rename(BEFORE, "Another name"), null, null, CHECK),
                 Arguments.of(

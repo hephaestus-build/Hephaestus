@@ -56,6 +56,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         long right = positiveId();
         long owner = positiveId();
         long contributor = positiveId();
+        long outsider = positiveId();
         UUID id = UUID.randomUUID();
         UUID review = UUID.randomUUID();
         UUID expired = UUID.randomUUID();
@@ -63,6 +64,11 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         String key = id.toString();
         assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("hephaestus_app");
         try {
+            jdbc.update(
+                    "INSERT INTO account(id,display_name) VALUES (?,'Owner'),(?,'Contributor'),(?,'Other')",
+                    owner,
+                    contributor,
+                    outsider);
             for (long workspace : List.of(left, right)) {
                 String slug = "proof-" + workspace;
                 jdbc.update("""
@@ -100,7 +106,8 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM artifact_dependency WHERE artifact_id=?", Long.class, id))
                     .isZero();
-            assertThatThrownBy(() -> store.select(person)).isInstanceOf(SecurityException.class);
+            transactions.executeWithoutResult(
+                    _ -> assertThatThrownBy(() -> store.select(person)).isInstanceOf(SecurityException.class));
             transactions.executeWithoutResult(_ -> {
                 owners.ofJob(contributor);
                 assertThatThrownBy(() -> erasure.deleteWorkspaceData(left)).isInstanceOf(SecurityException.class);
@@ -206,7 +213,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                             new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.EXPIRED));
             events.clear();
             transactions.executeWithoutResult(_ -> {
-                owners.ofJob(positiveId());
+                owners.ofJob(outsider);
                 erasure.erased(new SourceErased(left, "origin/item"));
             });
             assertThat(retiring(left)).isEmpty();
@@ -225,6 +232,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             records.removed(traceAddress);
             assertThat(records.due(left, 20)).isEmpty();
         } finally {
+            jdbc.update("DELETE FROM account WHERE id IN (?,?,?)", owner, contributor, outsider);
             for (long workspace : List.of(left, right)) {
                 transactions.executeWithoutResult(_ -> {
                     owners.ofWorkspaceJob(workspace);
@@ -243,6 +251,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldProveOnlyACopyThatStillNamesItsSourcesAndNoneOfTheItems() {
         long workspace = positiveId();
+        long reader = positiveId();
         long issue = positiveId();
         long change = positiveId();
         String slug = "proof-" + workspace;
@@ -255,6 +264,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
                     VALUES (?,?,'ORG',?,?,'ACTIVE')
                     """, workspace, slug, slug, slug);
+            jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Reader')", reader);
             copy(
                     workspace,
                     linked,
@@ -266,12 +276,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
 
             // A reader's request is bound to the account of the reader.
             transactions.executeWithoutResult(_ -> {
-                owners.ofJob(positiveId());
+                owners.ofJob(reader);
                 assertThat(records.without(workspace, copies, List.of(issue))).containsExactly(alone);
             });
             assertThat(records.without(workspace, copies, List.of(change))).isEmpty();
             assertThat(records.without(positiveId(), copies, List.of(issue))).isEmpty();
         } finally {
+            jdbc.update("DELETE FROM account WHERE id=?", reader);
             transactions.executeWithoutResult(_ -> {
                 owners.ofWorkspaceJob(workspace);
                 jdbc.update("DELETE FROM artifact WHERE workspace_id=?", workspace);

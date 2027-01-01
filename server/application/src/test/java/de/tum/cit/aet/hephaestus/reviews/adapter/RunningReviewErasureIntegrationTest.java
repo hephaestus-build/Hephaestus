@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -63,6 +66,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -166,10 +170,47 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 .thenAnswer(call -> statistics.activeRunsOf(call.getArgument(0), call.getArgument(1)));
     }
 
+    @Test
+    void withdrawsOnlyProofThatQuotesThePersonAndRetainsTheDisagreement(
+            @Autowired ReviewText text, @Autowired @FixtureSql.Rows JdbcTemplate rows) {
+        var pending = running(base);
+        var check = admissions
+                .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
+                .getFirst();
+        var other = data.check(on(ItemKind.GITHUB_PULL_REQUEST), CheckOutcome.MET, Instant.now());
+        var reply = UUID.randomUUID();
+        String comment = "I disagree with the suggested fix.";
+        assertThat(rows.update("""
+            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment)
+            SELECT ?,workspace_id,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
+            """, reply, comment, workspace, check)).isOne();
+        var author = new PersonScope(base.account().getId(), List.of(), List.of());
+        var request = new TextErasure.Request(UUID.randomUUID(), workspace, author);
+        var originals = new ArrayList<String>();
+        text.collect(request, originals::add);
+        assertThat(originals).contains(comment).doesNotContain("Check the changed branch");
+        assertThat(text.replace(request, value -> value.replace(comment, "[erased]")))
+                .isOne();
+        assertThat(rows.queryForObject("""
+            SELECT comment FROM feedback_response WHERE workspace_id=? AND id=? AND resolution='DISAGREE'
+            """, String.class, workspace, reply)).isEqualTo("[erased]");
+        assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
+                .isPositive();
+        assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
+                .isZero();
+        assertThat(rows.queryForList(
+                        "SELECT id FROM review_check WHERE workspace_id=? AND id IN (?,?)",
+                        UUID.class,
+                        workspace,
+                        check,
+                        other.getId()))
+                .containsExactly(other.getId());
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
-    void shouldKeepNoResultOfTheErasedWorkWhenAReviewStoresItBesideTheErasure(String kind) {
-        var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
+    @ValueSource(strings = {ItemKind.GITHUB_PULL_REQUEST, "slack.thread", ItemKind.DOCUMENT})
+    void shouldKeepNoCheckOfTheErasedWorkWhenAReviewStoresItBesideTheErasure(String kind) {
+        var other = running(kind.equals("slack.thread") ? ItemKind.GITHUB_PULL_REQUEST : "slack.thread");
         var current = new AtomicReference<>(running(kind));
         var refused = new AtomicReference<@Nullable RuntimeException>();
 
@@ -200,9 +241,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @ParameterizedTest
     @CsvSource({"REMOVED_HERE, true", "REMOVED_HERE, false", "TOO_OLD, true", "TOO_OLD, false"})
-    void shouldKeepNoResultWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
+    void shouldKeepNoCheckWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
         var review = reviewOfOldThread();
-        var kept = running("chat.thread");
+        var kept = running("slack.thread");
         var refused = new AtomicReference<@Nullable RuntimeException>();
         var erase = Tx.stopping(
                 () -> {
@@ -256,10 +297,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @Test
     void shouldStopOnlyTheReviewsOfTheErasedThreadsAndOfTheErasedPerson() {
-        var erasedThread = running("chat.thread");
-        var keptThread = running("chat.thread");
+        var erasedThread = running("slack.thread");
+        var keptThread = running("slack.thread");
 
-        erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(itemId(erasedThread))), () -> {});
+        erase(ErasedWork.of(new ItemKind("slack.thread"), List.of(itemId(erasedThread))), () -> {});
 
         assertThat(state(erasedThread)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
@@ -283,7 +324,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 1,
-                hold -> erase(ErasedWork.CODE, hold),
+                hold -> erase(work(ItemKind.GITHUB_PULL_REQUEST), hold),
                 hold -> {
                     inTransaction.set(hold);
                     try {
@@ -361,7 +402,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var held = new CountDownLatch(1);
         var read = new CountDownLatch(1);
         try (var threads = Executors.newFixedThreadPool(2)) {
-            var erasure = threads.submit(() -> erase(ErasedWork.CODE, () -> {
+            var erasure = threads.submit(() -> erase(work(ItemKind.GITHUB_PULL_REQUEST), () -> {
                 held.countDown();
                 // The source goes only after the request has read it.
                 await(read);
@@ -385,7 +426,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     /** A mark holds the review and the check, which the erasure of their document takes first. */
     @Test
-    void shouldLeaveNoMarkWhenAResultIsMarkedBesideTheErasureOfItsDocument() {
+    void shouldLeaveNoMarkWhenACheckIsMarkedBesideTheErasureOfItsDocument() {
         var connection = OutlineTestFixtures.connection(connections, base.workspace());
         var marked = new AtomicReference<>(checkOnADocument(connection));
         var refused = new AtomicReference<@Nullable RuntimeException>();
@@ -463,14 +504,14 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     /** The steps and the closures of a run can quote the work that it read. */
     @Test
     void shouldDeleteTheStepsAndTheClosuresOfTheErasedThreadOnly() {
-        var erased = running("chat.thread");
-        var kept = running("chat.thread");
+        var erased = running("slack.thread");
+        var kept = running("slack.thread");
         for (var review : List.of(erased, kept)) readAndClosed(review);
 
         transactions.executeWithoutResult(status -> {
             context.exclude(List.of(workspace));
             modules.forEach(module -> module.erase(
-                    workspace, new ItemKind("chat.thread"), List.of(itemId(erased)), ItemErasure.Reason.REMOVED_HERE));
+                    workspace, new ItemKind("slack.thread"), List.of(itemId(erased)), ItemErasure.Reason.REMOVED_HERE));
         });
 
         assertThat(copies(erased)).isEqualTo(tuple(0, 0, 0, "deleted"));
@@ -537,11 +578,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     private static ErasedWork work(String kind) {
-        return switch (kind) {
-            case "scm.pull_request" -> ErasedWork.CODE;
-            case "docs.document" -> ErasedWork.DOCUMENTS;
-            default -> ErasedWork.THREADS;
-        };
+        return new ErasedWork(kind, null, null, null, null);
     }
 
     private void erase(ErasedWork work, Runnable hold) {

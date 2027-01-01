@@ -448,6 +448,7 @@ export const zChangeReviewReason = z.enum([
 	"ALREADY_CURRENT",
 	"WAITING",
 	"UNAVAILABLE",
+	"START_UNCONFIRMED",
 	"WITHHELD",
 ]);
 
@@ -3926,7 +3927,7 @@ export const zPracticeDefinitionField = z.enum([
 	"REVIEWED_BY",
 	"CRITERIA",
 	"SCRIPT",
-	"LINE_NOTES",
+	"COMMENT_AT_PLACE",
 	"GUIDANCE",
 ]);
 
@@ -5893,9 +5894,9 @@ export const zCatalogPracticeSummary = z.object({
 export const zPracticeDefinition = z.object({
 	about: zAboutRole.nullable(),
 	appliesWhen: zAppliesWhen.nullable(),
+	commentAtPlace: z.boolean(),
 	criteria: z.string(),
 	guidance: zPracticeGuidance,
-	lineNotes: z.boolean(),
 	name: z.string(),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,
@@ -5932,9 +5933,9 @@ export const zReviewedByInput = z.object({
 export const zPracticeDefinitionInput = z.object({
 	about: zAboutRole.nullable(),
 	appliesWhen: zAppliesWhen.nullable(),
+	commentAtPlace: z.boolean(),
 	criteria: z.string().min(1),
 	guidance: zPracticeGuidance,
-	lineNotes: z.boolean(),
 	name: z.string().min(1),
 	reads: zPracticeReads,
 	reviewOn: zReviewOn,

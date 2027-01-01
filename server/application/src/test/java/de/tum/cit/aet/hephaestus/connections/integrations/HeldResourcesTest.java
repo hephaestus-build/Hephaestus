@@ -79,6 +79,7 @@ class HeldResourcesTest extends BaseUnitTest {
                                 IntegrationKind.GITHUB,
                                 IntegrationKind.GITLAB,
                                 IntegrationKind.SLACK,
-                                IntegrationKind.OUTLINE));
+                                IntegrationKind.OUTLINE,
+                                IntegrationKind.FIGMA));
     }
 }

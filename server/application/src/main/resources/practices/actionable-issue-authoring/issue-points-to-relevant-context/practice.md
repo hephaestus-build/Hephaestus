@@ -18,7 +18,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: An issue that silently depends on decisions made elsewhere forces every implementer to re-discover the context — or, worse, to guess it and build the wrong thing.
   whatGoodLooksLike: When work depends on an existing design or decision, the issue links the document that holds it, so whoever picks it up starts with the rationale already in hand.

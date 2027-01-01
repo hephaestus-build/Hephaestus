@@ -222,7 +222,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                 reviewedBy,
                 REVIEWED.criteria(),
                 REVIEWED.script(),
-                REVIEWED.lineNotes(),
+                REVIEWED.commentAtPlace(),
                 REVIEWED.guidance());
     }
 }

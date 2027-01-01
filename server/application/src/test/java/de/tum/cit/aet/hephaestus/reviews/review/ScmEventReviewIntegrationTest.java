@@ -685,7 +685,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         original.reviewedBy(),
                         original.criteria(),
                         original.script(),
-                        original.lineNotes(),
+                        original.commentAtPlace(),
                         original.guidance()),
                 null,
                 0,
@@ -2725,7 +2725,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 prepared.item().workspaceId(),
@@ -3467,7 +3467,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspaces.findById(workspace).orElseThrow().getId(),
@@ -3497,7 +3497,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace,
@@ -6186,7 +6186,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "event-test", PracticeKind.of(kind), definition, null, 0, account));
@@ -6253,7 +6253,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),

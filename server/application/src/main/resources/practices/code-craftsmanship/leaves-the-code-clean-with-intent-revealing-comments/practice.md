@@ -19,7 +19,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Stray debug output, blocks of commented-out code, and comments that just echo the line all add noise the next reader has to wade through. Clean code with a comment that explains the why reads like someone meant it.
   whatGoodLooksLike: "No leftover print statements or commented-out branches, and where a line looks surprising, a short comment gives the reason, such as 'retry once: the upstream API drops the first call after an idle period', rather than restating what the line does."

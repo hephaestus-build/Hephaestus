@@ -33,6 +33,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@link IdentityRestrictionService} writes the restrictions that these answers read.
  */
 @Component
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class PersonRemovals implements Removals {
     private final JdbcTemplate jdbc;
@@ -41,6 +42,10 @@ public class PersonRemovals implements Removals {
 
     @Override
     public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
+        return identityErased(providerId, subject, teamId);
+    }
+
+    private boolean identityErased(long providerId, String subject, @Nullable String teamId) {
         // The one check, shared with the erasure triggers (#6185). Each equivalent provider row carries the
         // restriction, so a new provider row cannot reset a permanent native control.
         return Boolean.TRUE.equals(jdbc.queryForObject(
@@ -125,7 +130,7 @@ public class PersonRemovals implements Removals {
         requireFreshControlReads();
         lock(identities, true);
         for (var identity : identities) {
-            if (isRemoved(identity.providerId(), identity.subject(), identity.teamId())) {
+            if (identityErased(identity.providerId(), identity.subject(), identity.teamId())) {
                 return false;
             }
         }

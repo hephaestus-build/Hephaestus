@@ -46,7 +46,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A function that does five things is hard to name, hard to test, and hard to change without breaking behavior you forgot it touched. Small, focused functions are the ones you can actually hold in your head.
   whatGoodLooksLike: Instead of one long method that parses, validates, saves, and notifies, you have a few short functions, each doing one clearly named step you can read and test on its own.

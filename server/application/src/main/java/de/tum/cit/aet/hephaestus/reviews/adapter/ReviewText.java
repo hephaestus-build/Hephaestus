@@ -1,0 +1,91 @@
+package de.tum.cit.aet.hephaestus.reviews.adapter;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure.Request;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Withdraw the Check and its feedback together. Editing a quote would invalidate the proof of the Finding. */
+@Component
+@ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
+@RequiredArgsConstructor
+class ReviewText implements TextErasure.Store {
+    private final OwnerScope owners;
+    private final ConversationContextLocks context;
+    private final PracticesPrivacyRepository rows;
+    private final ReviewRepository reviews;
+    private final DerivedCheckEraser eraser;
+
+    @Override
+    public Set<String> tables() {
+        return Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void collect(Request request, Consumer<String> words) {
+        var account = request.person().accountId();
+        if (account == null) return;
+        owners.ofWorkspaceJob(request.workspaceId());
+        try (var originals = rows.authoredWords(request.workspaceId(), account)) {
+            originals.forEach(words);
+        }
+    }
+
+    @Override
+    @Transactional
+    public long replace(Request request, UnaryOperator<String> redact) {
+        long ws = request.workspaceId();
+        owners.ofWorkspaceJob(ws);
+        context.exclude(List.of(ws));
+        var affected = new TreeSet<>(Comparator.comparing(UUID::toString));
+        var checks = new HashSet<UUID>();
+        try (var copies = rows.checkText(ws)) {
+            copies.forEach(row -> {
+                var words = row.getWords();
+                if (!words.equals(redact.apply(words))) {
+                    affected.add(row.getReviewId());
+                    checks.add(row.getCheckId());
+                }
+            });
+        }
+        for (var id : affected) reviews.lockByIdAndWorkspaceId(id, ws);
+        long removed = checks.isEmpty() ? 0 : eraser.erase(ws, List.copyOf(checks), CheckErasureCause.WITHDRAWAL);
+        // An annotation does not support a Finding. Keep the decision and erase only its text.
+        var reasons = new ArrayList<UUID>();
+        var removals = new ArrayList<UUID>();
+        var responses = new ArrayList<UUID>();
+        try (var annotations = rows.annotations(ws)) {
+            annotations.forEach(row -> {
+                var words = row.getWords();
+                if (words.equals(redact.apply(words))) return;
+                switch (row.getField()) {
+                    case "reason" -> reasons.add(row.getId());
+                    case "removal" -> removals.add(row.getId());
+                    case "response" -> responses.add(row.getId());
+                    default -> throw new IllegalStateException("Unknown annotation");
+                }
+            });
+        }
+        if (!reasons.isEmpty()) removed += rows.eraseReasons(ws, reasons);
+        if (!removals.isEmpty()) removed += rows.eraseRemovalReasons(ws, removals);
+        if (!responses.isEmpty()) removed += rows.eraseComments(ws, responses);
+        return removed;
+    }
+}

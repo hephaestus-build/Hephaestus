@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -15,7 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Sign-in methods belong to the organization that the host selects")
 @Transactional(readOnly = true)
 public interface LoginProviderRepository extends JpaRepository<LoginProvider, Long> {
+    @EntityGraph(attributePaths = "app")
     Optional<LoginProvider> findByRegistrationId(String registrationId);
+
+    @Override
+    @EntityGraph(attributePaths = "app")
+    List<LoginProvider> findAll(Sort sort);
 
     boolean existsByRegistrationId(String registrationId);
 
@@ -37,6 +44,7 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
     List<LoginProvider> findByTypeAndServerIdIn(LoginProvider.ProviderType type, List<Long> serverIds);
 
     /** Enabled providers, ordered for a stable login-page display. */
+    @EntityGraph(attributePaths = "app")
     List<LoginProvider> findByEnabledTrueOrderByDisplayNameAsc();
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */

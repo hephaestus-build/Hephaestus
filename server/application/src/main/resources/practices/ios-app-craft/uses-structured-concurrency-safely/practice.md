@@ -26,7 +26,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: An unstructured task that outlives its view, UI state mutated off the main actor, a fire-and-forget request that cannot be cancelled — these are the crashes and stale screens that appear only on a slow network. Swift's structured concurrency prevents them when it is used the way it is designed.
   whatGoodLooksLike: View-lifecycle work runs in `.task` or another effective cancellation lifecycle. A synchronous user action can start a Task whose lifetime fits the operation; UI state stays correctly isolated and needed results or failures are handled.

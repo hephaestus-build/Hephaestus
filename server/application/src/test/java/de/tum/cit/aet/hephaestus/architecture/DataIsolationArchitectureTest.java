@@ -186,7 +186,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
             "ContactSettings", // A person's contact settings: account-owned, with no workspace
-            "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
+            "LoginProvider", // The host selects the organization before sign-in
+            "IntegrationApp", // An instance can offer an app before an organization chooses it
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it
             "PublicAddress", // One origin and hold for all connections of this instance
