@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasur
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -44,74 +46,90 @@ class RecoverySteps {
         return people.reach(replays);
     }
 
+    private static void inWorkspace(Replay fact, LongConsumer action) {
+        long workspaceId = RecoveryOrder.id(fact, "workspaceId");
+        OrganizationJobs.workspace(workspaceId).run(() -> action.accept(workspaceId));
+    }
+
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
         // Whatever the manifest lists: a backup cannot know which grants were revoked after it.
         var _ = personalContext.revokeAllAgain();
         for (var fact : RecoveryOrder.connectionEnds(replays))
-            disconnects.endAgain(
-                    RecoveryOrder.id(fact, "workspaceId"),
-                    RecoveryOrder.id(fact, "connectionId"),
-                    RecoveryOrder.instant(fact, "eraseAfter"),
-                    Boolean.TRUE.equals(fact.refs().get("providerResourceCleanupOwed")));
+            inWorkspace(
+                    fact,
+                    workspaceId -> disconnects.endAgain(
+                            workspaceId,
+                            RecoveryOrder.id(fact, "connectionId"),
+                            RecoveryOrder.instant(fact, "eraseAfter"),
+                            Boolean.TRUE.equals(fact.refs().get("providerResourceCleanupOwed"))));
         for (var fact : RecoveryOrder.connectionsKept(replays))
-            disconnects.keepAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
+            inWorkspace(
+                    fact, workspaceId -> disconnects.keepAgain(workspaceId, RecoveryOrder.id(fact, "connectionId")));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))
-            disconnects.disconnectAgain(
-                    RecoveryOrder.id(fact, "workspaceId"),
-                    RecoveryOrder.id(fact, "connectionId"),
-                    Objects.requireNonNullElse(fact.recordedAt(), restorePoint));
+            inWorkspace(
+                    fact,
+                    workspaceId -> disconnects.disconnectAgain(
+                            workspaceId,
+                            RecoveryOrder.id(fact, "connectionId"),
+                            Objects.requireNonNullElse(fact.recordedAt(), restorePoint)));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))
-            purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
+            inWorkspace(fact, workspaceId -> purges.purgeAgain(workspaceId));
         // The purge itself, not a new request: a request would wait for restored work that nothing ends any more.
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED))
-            purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
+            inWorkspace(fact, workspaceId -> purges.purgeAgain(workspaceId));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.COLLECTION_ERASED))
-            collections.eraseAgain(
-                    RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)
-                            Objects.requireNonNull(fact.refs().get("collectionId")));
+            inWorkspace(
+                    fact,
+                    workspaceId -> collections.eraseAgain(workspaceId, RecoveryOrder.id(fact, "connectionId"), (String)
+                            Objects.requireNonNull(fact.refs().get("collectionId"))));
         content.deleteAgain(RecoveryOrder.recordDeletions(replays));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {
             Instant erasedAt = Objects.requireNonNullElse((Instant) fact.refs().get("erasedAt"), restorePoint);
-            slackChannels.eraseAgain(
-                    RecoveryOrder.id(fact, "workspaceId"),
-                    (String) Objects.requireNonNull(fact.refs().get("channelId")),
-                    erasedAt,
-                    Objects.requireNonNullElse((Instant) fact.refs().get("copiesErasedThrough"), erasedAt),
-                    (Boolean) fact.refs().get("collected"));
+            inWorkspace(
+                    fact,
+                    workspaceId -> slackChannels.eraseAgain(
+                            workspaceId,
+                            (String) Objects.requireNonNull(fact.refs().get("channelId")),
+                            erasedAt,
+                            Objects.requireNonNullElse((Instant) fact.refs().get("copiesErasedThrough"), erasedAt),
+                            (Boolean) fact.refs().get("collected")));
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONVERSATION_DELETED))
-            sessions.deleteAgain(
-                    RecoveryOrder.id(fact, "workspaceId"),
-                    RecoveryOrder.id(fact, "accountId"),
-                    RecoveryOrder.text(fact, "conversation"),
-                    (String) fact.refs().get("message"),
-                    RecoveryOrder.instant(fact, "through"));
+            inWorkspace(
+                    fact,
+                    workspaceId -> sessions.deleteAgain(
+                            workspaceId,
+                            RecoveryOrder.id(fact, "accountId"),
+                            RecoveryOrder.text(fact, "conversation"),
+                            (String) fact.refs().get("message"),
+                            RecoveryOrder.instant(fact, "through")));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_MESSAGE_CHANGED)) {
-            long workspaceId = RecoveryOrder.id(fact, "workspaceId");
-            if (fact.refs().containsKey("messageId")) {
-                boolean deleted = "DELETED".equals(fact.refs().get("change"));
-                if (fact.refs().containsKey("message"))
-                    slackMessages.eraseAgain(
+            inWorkspace(fact, workspaceId -> {
+                if (fact.refs().containsKey("messageId")) {
+                    boolean deleted = "DELETED".equals(fact.refs().get("change"));
+                    if (fact.refs().containsKey("message"))
+                        slackMessages.eraseAgain(
+                                workspaceId,
+                                RecoveryOrder.text(fact, "slackTeamId"),
+                                RecoveryOrder.text(fact, "channelId"),
+                                RecoveryOrder.text(fact, "message"),
+                                deleted);
+                    else slackMessages.eraseAgain(workspaceId, RecoveryOrder.id(fact, "messageId"), deleted);
+                    if (fact.refs().containsKey("itemId"))
+                        slackMessages.forgetThreadAgain(
+                                workspaceId,
+                                RecoveryOrder.id(fact, "itemId"),
+                                RecoveryOrder.instant(fact, "postedAt"),
+                                RecoveryOrder.instant(fact, "copiesErasedThrough"));
+                } else
+                    slackMessages.forgetAgain(
                             workspaceId,
                             RecoveryOrder.text(fact, "slackTeamId"),
                             RecoveryOrder.text(fact, "channelId"),
                             RecoveryOrder.text(fact, "message"),
-                            deleted);
-                else slackMessages.eraseAgain(workspaceId, RecoveryOrder.id(fact, "messageId"), deleted);
-                if (fact.refs().containsKey("itemId"))
-                    slackMessages.forgetThreadAgain(
-                            workspaceId,
-                            RecoveryOrder.id(fact, "itemId"),
-                            RecoveryOrder.instant(fact, "postedAt"),
-                            RecoveryOrder.instant(fact, "copiesErasedThrough"));
-            } else
-                slackMessages.forgetAgain(
-                        workspaceId,
-                        RecoveryOrder.text(fact, "slackTeamId"),
-                        RecoveryOrder.text(fact, "channelId"),
-                        RecoveryOrder.text(fact, "message"),
-                        RecoveryOrder.instant(fact, "through"));
+                            RecoveryOrder.instant(fact, "through"));
+            });
         }
     }
 
