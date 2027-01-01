@@ -2178,9 +2178,15 @@ final class PersonErasureAllStoresFixture {
                                             .asLong(-1))
                                     .isNotEqualTo(account));
                 }
-                var references = strings(
-                        "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'provider_user'::regclass)",
-                        row.table());
+                // A composite key also names the organization, which stays with the row.
+                var references = strings("""
+                        SELECT a.attname FROM pg_constraint c
+                        CROSS JOIN LATERAL unnest(c.conkey, c.confkey) AS fields(source_column, target_column)
+                        JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=fields.source_column
+                        JOIN pg_attribute person ON person.attrelid=c.confrelid AND person.attnum=fields.target_column
+                        WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass)
+                            AND c.confrelid IN ('account'::regclass,'provider_user'::regclass) AND person.attname='id'
+                        """, row.table());
                 for (String reference : references) {
                     if (row.table().equals("agent_action")
                             && reference.equals("subject_account_id")
