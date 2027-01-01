@@ -44,7 +44,8 @@ record RunJudgment(
         AccountIdentityQuery accounts,
         RunSections sections,
         CapturedTextProbe captured,
-        List<Set<UUID>> findings) {
+        List<Set<UUID>> findings,
+        Set<UUID> receipts) {
     /**
      * The sections that the practice needs and that no step read to their end. This holds for each workflow, also one
      * written for the practice: a practice that does not need a section says so in its own definition.

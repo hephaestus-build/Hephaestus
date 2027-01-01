@@ -14,15 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.ChecksNow;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
@@ -51,7 +48,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -78,9 +74,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionSettings routeSettings;
-
-    @Autowired
-    private ProductItemQuery currentItems;
 
     @Autowired
     private GitLabProjectAdmission routeAdmissionReads;
@@ -658,8 +651,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         /** The revision the capture fence compares a review against. */
         private String reviewRevision() {
-            return Objects.requireNonNull(transactionTemplate.execute(
-                    status -> issueVersions.of(savedWorkspace.getId(), currentIssue().getId()).value()));
+            return Objects.requireNonNull(transactionTemplate.execute(status -> issueVersions
+                    .of(savedWorkspace.getId(), currentIssue().getId())
+                    .value()));
         }
 
         private @Nullable NoLongerHolds lapsed(UUID checkId) {
@@ -681,27 +675,14 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                                         Objects.requireNonNull(current.getAuthor()),
                                         Objects.requireNonNull(current.getTitle()),
                                         current.getDescription()),
-                                issueVersions.of(savedWorkspace.getId(), current.getId()).value(),
+                                issueVersions
+                                        .of(savedWorkspace.getId(), current.getId())
+                                        .value(),
                                 at);
                 fixtureRows.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",
                         Timestamp.from(at),
                         recorded.developerId());
-                var core = new SourceKind("scm.issue.core");
-                var recordedItem = currentItems.require(savedWorkspace.getId(), recorded.itemId());
-                var captured = currentItems
-                        .read(recordedItem, Set.of(core), null, null)
-                        .fingerprints();
-                assertThat(captured).containsKey(core);
-                fixtureRows.update(
-                        "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
-                        objectMapper
-                                .valueToTree(Map.of(
-                                        ReviewCaptureDecision.SOURCE_FINGERPRINTS,
-                                        Map.of(core.value(), captured.get(core))))
-                                .toString(),
-                        savedWorkspace.getId(),
-                        recorded.reviewId());
                 return recorded.checkId();
             }));
         }

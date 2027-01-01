@@ -157,7 +157,8 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null,
                                 null,
-                                CapturedTextProbe.NONE),
+                                CapturedTextProbe.NONE,
+                                Set.of()),
                         Instant.now())
                 .check();
     }

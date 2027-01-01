@@ -53,7 +53,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
@@ -63,19 +62,15 @@ import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.UnattributedChecks;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -117,10 +112,8 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -195,16 +188,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ScmItemService sources;
 
     @Autowired
-    private ItemEvidenceCapture contexts;
-
-    @Autowired
     private ScmSourceFingerprints fingerprints;
 
     @Autowired
     private ObjectMapper mapper;
-
-    @Autowired
-    private CheckFreshness freshness;
 
     @Autowired
     private ItemIndexService writer;
@@ -2689,11 +2676,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     productReferences.items(workspaceId, List.of(item.itemId())).get(item.itemId()));
             assertThat(removed.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
             assertThat(removed.removedAt()).isNotNull();
-            // A practice start then names why it cannot read the removed work's sources.
-            assertThat(productItems
-                            .read(item, Set.of(LinkedWorkItemContentSource.KIND), null, null)
-                            .unreadReason())
-                    .isEqualTo("ITEM_NOT_VISIBLE");
+            assertThat(productItems.find(workspaceId, item.itemId())).isEmpty();
 
             long unavailableId = WorkFixtures.supply(
                             workspaceId,
@@ -2707,100 +2690,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(unavailable.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
         } finally {
             SecurityContextHolder.clearContext();
-        }
-    }
-
-    /**
-     * Freshness at a practice's start compares what its capture read with what the work holds now. A pull request that
-     * did not change since fingerprints the same for every record source, also when the discussion sync finished in
-     * between and when an event review reads its retained occasion, and a remark that arrived since changes only its
-     * own source.
-     */
-    @ParameterizedTest
-    @CsvSource({
-        "GITHUB,false,false",
-        "GITHUB,true,false",
-        "GITLAB,false,false",
-        "GITLAB,true,false",
-        "GITHUB,false,true",
-        "GITLAB,true,true"
-    })
-    void shouldFingerprintAnUnchangedPullRequestAtStartAsItsCaptureDid(
-            IdentityProviderType type, boolean syncFinishedAfterCapture, boolean eventReview) {
-        var fixture = fixture(type);
-        var issue = stored(
-                fixture,
-                false,
-                31,
-                "A linked issue",
-                "What the change resolves.",
-                Instant.parse("2026-10-01T09:00:00Z"));
-        var pull = stored(
-                fixture,
-                true,
-                32,
-                "A quiet change",
-                "Nothing happens on this pull request after its review starts.",
-                Instant.parse("2026-10-01T10:00:00Z"));
-        onCommits(pull, "f".repeat(40), "e".repeat(40));
-        closes(pull.id(), issue.id());
-        long author = fixture.author().getId();
-        message(jdbc, pull, author, "A general remark", Instant.parse("2026-10-01T11:00:00Z"));
-        ItemRef holder = importRepository(
-                fixture.workspace().getId(), fixture.repository().id());
-        ItemRef pullRef = StoredWorkFixtures.selectWork(holder.workspaceId(), holder.itemId(), pull.id());
-        Set<SourceKind> kinds = Set.of(
-                PullRequestContentSource.CORE,
-                PullRequestContentSource.COMMENTS,
-                PullRequestContentSource.CHECKS,
-                GeneralReviewCommentContentSource.KIND,
-                ReviewThreadContentSource.KIND,
-                LinkedWorkItemContentSource.KIND);
-        // A review can start while the discussion sync still runs: the mirror has not read the whole discussion yet.
-        String whole = type == IdentityProviderType.GITHUB ? "discussion_read_whole" : "discussions_read_whole";
-        if (syncFinishedAfterCapture) change(jdbc, pull, Map.of(whole, false));
-        var snapshot = sources.pin(pullRef, null);
-        // An event review captures the occasion that its event retained; a requested review reads the work as stored.
-        UUID occasion = eventReview
-                ? transactions.execute(status -> writer.record(new ItemEventInput(
-                        pullRef.workspaceId(),
-                        pullRef.itemId(),
-                        ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
-                        snapshot.version().value(),
-                        null,
-                        Instant.parse("2026-10-01T11:30:00Z"),
-                        FoundBy.WEBHOOK,
-                        null,
-                        null,
-                        Objects.requireNonNull(sources.retain(pullRef, snapshot.version(), FoundBy.WEBHOOK)))))
-                : null;
-
-        try (var evidence = contexts.prepare(
-                snapshot,
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.5.0", 3, kinds, occasion))) {
-            var captured = CapturedSourceFingerprints.of(mapper, evidence);
-            assertThat(captured).isNotEmpty();
-            // The sync then finishes without finding anything new: the work itself did not change.
-            if (syncFinishedAfterCapture) change(jdbc, pull, Map.of(whole, true));
-            var current = fingerprints.fingerprints(
-                    pullRef,
-                    captured.keySet().stream().map(SourceKind::new).collect(Collectors.toSet()),
-                    occasion,
-                    mapper);
-            assertThat(current.entrySet().stream()
-                            .collect(Collectors.toMap(entry -> entry.getKey().value(), Map.Entry::getValue)))
-                    .isEqualTo(captured);
-            var facts = mapper.createObjectNode();
-            facts.set(ReviewCaptureDecision.SOURCE_FINGERPRINTS, mapper.valueToTree(captured));
-            var unchanged = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, null, facts);
-            assertThat(unchanged.currentness()).isEqualTo(Currentness.CURRENT);
-            assertThat(unchanged.changed()).isEmpty();
-
-            // A remark arrives after the capture: the practice must not start on what it no longer shows.
-            message(jdbc, pull, author, "A later remark", Instant.parse("2026-10-01T12:00:00Z"));
-            var changed = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, null, facts);
-            assertThat(changed.currentness()).isEqualTo(Currentness.STALE);
-            assertThat(changed.changed()).containsExactly(GeneralReviewCommentContentSource.KIND.value());
         }
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceCapture;
 import de.tum.cit.aet.hephaestus.reviews.check.SealedFeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import jakarta.persistence.LockModeType;
@@ -13,6 +12,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Transactional(readOnly = true)
 public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, ReviewPractice.Id> {
@@ -38,15 +38,23 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
             + " p.practiceId")
     List<ReviewPractice> lockAssignments(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    interface Coverage {
+        UUID getCheckId();
+
+        long getPracticeId();
+
+        JsonNode getClosure();
+    }
+
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.check.CheckSourceCapture(
-          m.reviewId,m.practiceId,m.itemId,r.kind,r.origin,r.eventId,
-          CASE WHEN r.versionKind = de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind.SUBMITTED_VERSION
-            THEN r.itemVersion ELSE NULL END,p.captureDecision,m.detail)
-        FROM ReviewItem m JOIN ReviewPractice p ON p.workspaceId=m.workspaceId
-          AND p.reviewId=m.reviewId AND p.practiceId=m.practiceId
-        JOIN Review r ON r.workspaceId=m.workspaceId AND r.id=m.reviewId
-        WHERE m.workspaceId=:workspaceId AND array_contains(:reviewIds,m.reviewId)=true AND array_contains(:itemIds,m.itemId)=true
+        SELECT t.checkId as checkId,t.practiceId as practiceId,t.closure as closure
+        FROM ReviewTarget t WHERE t.workspaceId=:workspaceId AND t.checkId IN :ids AND t.closure IS NOT NULL
         """)
-    List<CheckSourceCapture> sourceCaptures(long workspaceId, UUID[] reviewIds, Long[] itemIds);
+    List<Coverage> coverage(long workspaceId, Collection<UUID> ids);
+
+    @Query("""
+        SELECT t.checkId as checkId,t.practiceId as practiceId,t.closure as closure
+        FROM ReviewTarget t WHERE t.workspaceId=:workspaceId AND t.reviewId=:reviewId AND t.closure IS NOT NULL
+        """)
+    List<Coverage> trialCoverage(long workspaceId, UUID reviewId);
 }

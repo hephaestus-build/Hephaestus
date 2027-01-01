@@ -39,7 +39,8 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
         var id = UUID.randomUUID();
         var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
         var metadata = new ArtifactIndex.Metadata(digest, authority, pin, bytes.length, accounts, dependencies, null);
-        if (allowInline && existing.isEmpty() && bytes.length <= INLINE_BYTES)
+        // A check compares its encrypted receipt inside the admission transaction. Only bodies need object I/O.
+        if (allowInline && existing.isEmpty() && (bytes.length <= INLINE_BYTES || authority.equals("receipt")))
             pin.put(
                     "ciphertext",
                     Base64.getEncoder().encodeToString(metadata.key().encrypt(workspace, id, bytes)));
@@ -90,7 +91,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
         var id = row.id();
         var metadata = require(row, identity);
         if (!row.state().equals("ready")) throw new SecurityException();
-        outsideTransaction();
+        if (!metadata.pin().has("ciphertext")) outsideTransaction();
         var bytes = metadata.pin().has("ciphertext")
                 ? metadata.key()
                         .decrypt(

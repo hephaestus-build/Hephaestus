@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -36,7 +35,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,12 +114,6 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     /** A check whose review captured the pull request as it is stored now. */
     private ReviewCheck capturedCheck(ReviewIntegrationData.Scenario target, Instant at) {
         var recorded = reviews.operationalCheck(target, CheckOutcome.NOT_MET, at);
-        fixtureRows.update(
-                "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
-                reviews.capturedSources(target, Set.of(new SourceKind("scm.pull-request.core")))
-                        .toString(),
-                ws,
-                recorded.getReviewId());
         return recorded;
     }
 

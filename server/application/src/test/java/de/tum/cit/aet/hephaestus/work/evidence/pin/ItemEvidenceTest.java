@@ -53,12 +53,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.awt.image.BufferedImage;
@@ -832,6 +832,16 @@ class ItemEvidenceTest {
                 .result();
         assertThat(first.required("version").asString()).isEqualTo("v1");
         provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
+        var count = rows.size();
+        var current = tools.current(
+                access,
+                read.cause(),
+                3,
+                new ItemVersion("document-revision", null),
+                "open",
+                input.deepCopy().put("version", "v1"));
+        assertThat(current.required("version").asString()).isEqualTo("v2");
+        assertThat(rows).hasSize(count);
         assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                         .result())
                 .isEqualTo(first);
@@ -924,14 +934,15 @@ class ItemEvidenceTest {
             context.publishEvent(new Observation.Observed(source, Optional.empty(), event));
             assertThat(rows).isEmpty();
             var delivery = new Observation.Observed(source, Optional.of(new DeliveryId("3")), event);
-            when(index.version(eq(1L), anyString())).thenAnswer(call -> rows.values().stream()
-                    .filter(row -> Objects.requireNonNull(row.metadata())
-                            .pin()
-                            .path("identity")
-                            .asString()
-                            .equals(call.getArgument(1)))
-                    .map(ArtifactIndex.Stored::id)
-                    .findFirst());
+            when(index.version(eq(1L), anyString()))
+                    .thenAnswer(call -> rows.values().stream()
+                            .filter(row -> Objects.requireNonNull(row.metadata())
+                                    .pin()
+                                    .path("identity")
+                                    .asString()
+                                    .equals(call.getArgument(1)))
+                            .map(ArtifactIndex.Stored::id)
+                            .findFirst());
             context.publishEvent(delivery);
             assertThat(rows).hasSize(2);
             assertThat(receipts).hasSize(2);

@@ -6,18 +6,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.Set;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -78,15 +76,12 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
             String head = commit(upstream, "The reviewed change");
             var worker = mirror("worker");
             worker.manager().ensureRepository(scope.key(), upstreamPath.toUri().toString(), null);
-            var kind = RepositoryTreeContentSource.KIND;
             StoredWorkFixtures.change(jdbc, scope.work(), Map.of("head_sha", head, "base_sha", base));
             try (var capture = worker.snapshots().readTreeSnapshot(scope.key(), head, base)) {
-                String captured = SourceFingerprint.git(kind, GitTreeSnapshots.treeIdentity(head, base));
+                var captured = items.pin(scope.item(), null).version();
                 var otherHost = mirror("other-host").manager();
                 assertThat(otherHost.isRepositoryCloned(scope.key())).isFalse();
-                assertThat(items.read(scope.item(), Set.of(kind), null, null).fingerprints())
-                        .as("the server reads what the capture read, from the pull request's commits alone")
-                        .containsEntry(kind, captured);
+                assertThat(items.compareRevision(scope.item(), captured)).isEqualTo(Currentness.CURRENT);
 
                 // Another developer pushes to another branch, and a release tag moves, while the practice waits.
                 upstream.checkout()
@@ -104,9 +99,7 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
                         .call();
                 otherHost.ensureRepository(scope.key(), upstreamPath.toUri().toString(), null);
 
-                assertThat(items.read(scope.item(), Set.of(kind), null, null).fingerprints())
-                        .as("nothing the practice can read changed")
-                        .containsEntry(kind, captured);
+                assertThat(items.compareRevision(scope.item(), captured)).isEqualTo(Currentness.CURRENT);
                 try (var checkout = Git.open(capture.stagingDir().toFile())) {
                     assertThat(checkout.getRepository().getRefDatabase().getRefs())
                             .extracting(Ref::getName)

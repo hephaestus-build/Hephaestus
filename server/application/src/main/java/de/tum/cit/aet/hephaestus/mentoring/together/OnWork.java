@@ -84,12 +84,6 @@ public interface OnWork {
     void answer(long workspaceId, long itemId, String request, boolean say);
 
     /**
-     * Brings the copy of the sources behind the open points up to date before {@link #say} reads it. It can ask the
-     * tool, so it runs in no transaction.
-     */
-    void refresh(long workspaceId, long itemId);
-
-    /**
      * Sends what the session decided, or refuses with the reason. The same key a second time answers what became of the
      * first send and sends nothing.
      *
