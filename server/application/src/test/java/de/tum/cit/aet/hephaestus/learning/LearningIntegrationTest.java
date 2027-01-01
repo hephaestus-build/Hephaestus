@@ -308,6 +308,57 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         id,
                         () -> published.withIds(id, List.of(entries.getFirst().id()))))
                 .isEqualTo(entries);
+        assertThat(bound(id, () -> published.inUse(id))).singleElement().satisfies(entry -> {
+            assertThat(entry.key()).isEqualTo(TESTING);
+            assertThat(entry.material()).as("without the archived material").isEmpty();
+        });
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveOtherModulesTheEntriesInTheirOrderAndTheWordsOfAnEarlierVersion() {
+        var admin = persistUser("admin");
+        var workspace = workspace("learn-reads", admin);
+        var at = path(workspace);
+        create(at, competency(TESTING));
+        create(at, competency("reviewing"));
+        create(at, material("first", "Zebra", TESTING));
+        create(at, material("second", "Apple", TESTING, "reviewing"));
+        for (var key : List.of(TESTING, "reviewing", "first", "second")) publish(at, key);
+        long id = Objects.requireNonNull(workspace.getId());
+
+        var inUse = bound(id, () -> published.inUse(id));
+
+        assertThat(inUse)
+                .extracting(LearningEntries.Entry::key)
+                .containsExactly(TESTING, "reviewing", "second", "first");
+        assertThat(inUse.getFirst().material()).as("in the order of the links").containsExactly("first", "second");
+        assertThat(inUse.getFirst().icon()).isEqualTo(competency(TESTING).icon());
+        assertThat(inUse.get(2).competencies()).containsExactly(TESTING, "reviewing");
+
+        long zebra = inUse.getLast().versionId();
+        publish(at, "first", startDraft(at, "first", 1, words("New words")).revision());
+        long newest = bound(id, () -> published.withKeys(id, List.of("first")))
+                .getFirst()
+                .versionId();
+        startDraft(at, "first", 2, words("Unpublished"));
+        state(at, "first", LearningState.ARCHIVED);
+        // The next two numbers: the draft, and a version that nobody has.
+        var wanted = List.of(zebra, newest, newest + 1, newest + 2);
+        var versions = bound(id, () -> published.versions(id, wanted));
+
+        assertThat(versions).containsOnlyKeys(zebra, newest);
+        assertThat(versions.get(zebra)).satisfies(version -> {
+            assertThat(version.name()).isEqualTo("Zebra");
+            assertThat(version.page()).isNotBlank();
+            assertThat(version.current()).isFalse();
+            assertThat(version.state()).isEqualTo(LearningState.ARCHIVED);
+        });
+        assertThat(Objects.requireNonNull(versions.get(newest)).current()).isTrue();
+
+        long other =
+                Objects.requireNonNull(workspace("learn-reads-other", admin).getId());
+        assertThat(bound(other, () -> published.versions(other, wanted))).isEmpty();
     }
 
     private <T> T bound(long workspace, Supplier<T> read) {
