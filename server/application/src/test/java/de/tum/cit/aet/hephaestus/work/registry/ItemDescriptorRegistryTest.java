@@ -21,7 +21,7 @@ class ItemDescriptorRegistryTest extends BaseUnitTest {
 
     @Test
     void shouldLetTheFollowUpOfCarriedPracticesJoinTheQuietWindowAsAContinuingOccasion() {
-        var kind = new ItemKind("scm.pull_request");
+        var kind = new ItemKind("github.pull_request");
         assertThat(registry.occasion(kind, ItemEventName.carried(kind))).isEqualTo(OccasionKind.CONTINUING);
     }
 }

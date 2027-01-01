@@ -179,7 +179,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         user.setUpdatedAt(Instant.now());
         user = userRepository.save(user);
         if (Set.of("admin", "mentor", "testuser").contains(login)) {
-            TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, user);
+            TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, user);
         }
         return user;
     }
@@ -226,17 +226,20 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     /** The account that {@link #createWorkspace} made the owner. */
     protected long ownerOf(Workspace workspace) {
-        return workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()).stream()
+        return fixtureSql.read(jdbc -> workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()).stream()
                 .filter(member -> member.getRole() == Membership.WorkspaceRole.OWNER)
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow());
     }
 
     protected Membership ensureMembership(Workspace workspace, User user, Membership.WorkspaceRole role) {
-        return workspaceMembershipRepository
-                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
-                .orElseGet(() -> workspaceMembershipService.createMembership(workspace, accountId(user), role));
+        return fixtureSql.read(jdbc -> {
+            long account = accountId(user);
+            return workspaceMembershipRepository
+                    .findByWorkspace_IdAndId_AccountId(workspace.getId(), account)
+                    .orElseGet(() -> workspaceMembershipService.createMembership(workspace, account, role));
+        });
     }
 
     /** Make the same request as the subsequent write, with only the sign-in time changed. */
@@ -259,14 +262,14 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected Membership ensureAdminMembership(Workspace workspace) {
-        User adminUser = TestUserFactory.ensureUser(userRepository, "admin", 3L, ensureGitHubProvider());
-        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, adminUser);
+        User adminUser = TestUserFactory.ensureUser(fixtureSql, userRepository, "admin", 3L, ensureGitHubProvider());
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, adminUser);
         return ensureMembership(workspace, adminUser, Membership.WorkspaceRole.ADMIN);
     }
 
     protected Membership ensureOwnerMembership(Workspace workspace) {
-        User adminUser = TestUserFactory.ensureUser(userRepository, "admin", 3L, ensureGitHubProvider());
-        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, adminUser);
+        User adminUser = TestUserFactory.ensureUser(fixtureSql, userRepository, "admin", 3L, ensureGitHubProvider());
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, adminUser);
         return ensureMembership(workspace, adminUser, Membership.WorkspaceRole.OWNER);
     }
 }

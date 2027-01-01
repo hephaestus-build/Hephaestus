@@ -10,7 +10,8 @@ export const adapter = {
 	activityMeasures: [
 		{
 			key: "github.pull_request",
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
+			common: "change",
 			states: ["OPEN", "DRAFT", "CLOSED", "MERGED"],
 			label: "Pull requests",
 			columns: [
@@ -22,19 +23,21 @@ export const adapter = {
 		},
 		{
 			key: "github.pull_request_review",
-			kind: "scm.pull_request_review",
+			kind: "github.pull_request_review",
+			common: "review",
 			states: ["REQUESTED", "CHANGES_REQUESTED", "APPROVED", "COMMENTED", "PENDING", "DISMISSED"],
 			label: "Reviews",
 		},
 		{
 			key: "github.issue",
-			kind: "scm.issue",
+			kind: "github.issue",
+			common: "issue",
 			states: ["OPEN", "CLOSED"],
 			label: "Issues",
 			columns: [columns.title("Issue"), columns.assignee, columns.updated("Updated")],
 		},
 	],
-	scopeKind: "scm.repository",
+	scopeKind: "github.repository",
 	places: "Repositories",
 	workFilters: ["repository", "team"],
 } satisfies LibraryAdapter;

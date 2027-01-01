@@ -190,7 +190,7 @@ function evidence(tool: ExampleTool): EvidencePiece {
 	const { origin, label } = TOOLS[tool];
 	const repository = exampleReference({
 		...origin,
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "4",
 		title: "harbor/timetable",
 	});
@@ -199,7 +199,7 @@ function evidence(tool: ExampleTool): EvidencePiece {
 		lines: [],
 		source: exampleReference({
 			...origin,
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			id: label.slice(1),
 			nativeLabel: label,
 			place: repository,
@@ -410,7 +410,7 @@ export function exampleReview({
 
 	const repository = exampleReference({
 		...words.origin,
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "4",
 		title: words.place,
 	});
@@ -418,7 +418,7 @@ export function exampleReview({
 	return {
 		work: exampleReference({
 			...words.origin,
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			id: words.label.slice(1),
 			nativeLabel: words.label,
 			url: words.url,

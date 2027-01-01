@@ -136,7 +136,7 @@ class GitLabActivity {
                         Set.of(issue ? Feature.ISSUES : Feature.CHANGES))
                 .filter(proof -> proof.expiresAt().isAfter(clock.instant()))
                 .orElse(null);
-        var purpose = access.ownerKind().equals("mentor")
+        var purpose = access.ownerKind().equals("personal")
                 ? SourceUsePurpose.CONVERSATIONAL_MENTORING
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         if (grant == null || !permissions.permits(item, purpose)) return Optional.empty();
@@ -259,9 +259,5 @@ class GitLabActivity {
                 new Standing(grant.expiresAt(), standing),
                 merge,
                 details));
-    }
-
-    boolean readsRepository() {
-        return changes.readsRepository();
     }
 }

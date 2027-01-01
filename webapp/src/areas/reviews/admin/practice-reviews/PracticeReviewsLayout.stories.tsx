@@ -201,8 +201,8 @@ export const OverviewKeepsTheScope = meta.story({
 	},
 });
 
-export const SharedWorkFilter = meta.story({
-	args: { children: <ResultsTab search={{ ...UNFILTERED, itemKind: "scm.pull_request" }} /> },
+export const NativeWorkFilter = meta.story({
+	args: { children: <ResultsTab search={{ ...UNFILTERED, itemKind: "github.pull_request" }} /> },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	decorators: [
 		(Story) => (
@@ -215,7 +215,7 @@ export const SharedWorkFilter = meta.story({
 		const { scope } = layoutOf(canvas);
 		await expect(
 			within(scope).getByRole("button", {
-				name: "Clear kind filter (Pull requests and merge requests)",
+				name: "Clear kind filter (Pull requests)",
 			}),
 		).toBeVisible();
 		await expectNoPageOverflow();

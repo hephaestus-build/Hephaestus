@@ -7,6 +7,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -33,6 +34,10 @@ class OrganizationBindingDatabaseTest {
         var owner = PostgreSQLTestContainer.ownerJdbc(database);
         owner.execute(
                 "INSERT INTO organization(id,name,host,first_organization) VALUES (1,'One','one.example.test',true)");
+        owner.execute("""
+                INSERT INTO workspace(id, organization_id, display_name, slug, status, created_at)
+                    VALUES (90, 1, 'Example', 'example', 'ACTIVE', now());
+                """);
         var tables = owner.queryForList("""
                 SELECT format('%I.%I', n.nspname, c.relname)
                 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -83,6 +88,24 @@ class OrganizationBindingDatabaseTest {
                             jdbc.execute("PREPARE visible AS SELECT id FROM workspace");
                             jdbc.execute("EXECUTE visible");
                         }));
+                HOST.bind().run(() -> {
+                    OrganizationJobs.workspace(90)
+                            .run(() -> transactions.executeWithoutResult(status -> {
+                                assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
+                                        .isEqualTo(90L);
+                                var nested = new TransactionTemplate(manager);
+                                nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                                nested.executeWithoutResult(inner -> {
+                                    assertThat(jdbc.queryForObject("SELECT current_owner_workspace()", Long.class))
+                                            .isEqualTo(90L);
+                                    inner.setRollbackOnly();
+                                });
+                            }));
+                    transactions.executeWithoutResult(status -> assertThat(jdbc.queryForObject(
+                                    "SELECT nullif(current_setting('hephaestus.owner_workspace',true),'')",
+                                    String.class))
+                            .isNull());
+                });
                 refused(jdbc, "EXECUTE visible");
                 refused(jdbc, "PREPARE hidden AS SELECT id FROM workspace");
                 HOST.bind()

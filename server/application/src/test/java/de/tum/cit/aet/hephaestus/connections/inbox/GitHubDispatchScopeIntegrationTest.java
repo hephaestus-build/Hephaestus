@@ -144,7 +144,8 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         assertEachDeliveryHasItsScope(target, other);
         // Both deliveries offer the opening, and each workspace records it once.
         for (var workspace : List.of(target, other)) {
-            new OpeningAssertions(jdbc, workspace.getId()).assertOpenings(false, 1);
+            new OpeningAssertions(jdbc, workspace.getId(), "github.pull_request", "github.issue")
+                    .assertOpenings(false, 1);
         }
     }
 

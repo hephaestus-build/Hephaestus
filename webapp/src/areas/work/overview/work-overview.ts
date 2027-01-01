@@ -67,7 +67,7 @@ export interface OverviewFlow {
 	/** What merges, as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
 	provider: string;
-	/** The kind of thing, for its icon: `scm.pull_request`. */
+	/** The kind of thing, for its icon: `github.pull_request`. */
 	kind: string;
 	/** The steps that the server measures, each from the opening of the request. The merge is the last. */
 	steps: readonly OverviewFlowStep[];

@@ -16,12 +16,12 @@ class ScmToolPauseTest extends BaseUnitTest {
 
     @Test
     void shouldPauseOnlyTheWorkOfARepositoryWhenTheProviderSuspendsTheAccess() {
-        assertThat(pause.paused(item("scm.pull_request"))).isFalse();
+        assertThat(pause.paused(item("github.pull_request"))).isFalse();
 
         when(connections.providerSuspended(1, 8L)).thenReturn(true);
 
-        assertThat(pause.paused(item("scm.pull_request"))).isTrue();
-        assertThat(pause.paused(new ItemRef(1, 4, item("scm.pull_request").kind(), 9L)))
+        assertThat(pause.paused(item("github.pull_request"))).isTrue();
+        assertThat(pause.paused(new ItemRef(1, 4, item("github.pull_request").kind(), 9L)))
                 .isFalse();
         assertThat(pause.paused(item("slack.thread"))).isFalse();
         assertThat(pause.paused(item("outline.document"))).isFalse();

@@ -6,10 +6,14 @@ import type { WorkOption } from "./work-options";
 
 // Item kinds form an open wire vocabulary; unknown domain kinds need a neutral presentation.
 export const ITEM_KIND = {
-	pullRequest: "scm.pull_request",
-	pullRequestReview: "scm.pull_request_review",
-	issue: "scm.issue",
-	repository: "scm.repository",
+	pullRequest: "github.pull_request",
+	mergeRequest: "gitlab.merge_request",
+	workItem: "gitlab.work_item",
+	project: "gitlab.project",
+	approval: "gitlab.approval",
+	pullRequestReview: "github.pull_request_review",
+	issue: "github.issue",
+	repository: "github.repository",
 	file: "scm.file",
 	thread: "chat.thread",
 	document: "docs.document",
@@ -36,6 +40,14 @@ export const workKindFilter = z
 	.optional()
 	.catch(undefined);
 
+/** A practice uses a common name, or the registered name of a custom kind. */
+export const practiceKindFilter = z
+	.string()
+	.max(64)
+	.regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?$/u)
+	.optional()
+	.catch(undefined);
+
 export function workKindChoices(options: readonly WorkOption[], selected?: string) {
 	const kinds = new Set(options.map((option) => option.kind));
 	if (selected !== undefined) {
@@ -45,6 +57,10 @@ export function workKindChoices(options: readonly WorkOption[], selected?: strin
 }
 
 const neutral = {
+	[ITEM_KIND.mergeRequest]: { one: "merge request", many: "merge requests" },
+	[ITEM_KIND.workItem]: { one: "work item", many: "work items" },
+	[ITEM_KIND.project]: { one: "project", many: "projects" },
+	[ITEM_KIND.approval]: { one: "approval", many: "approvals" },
 	[ITEM_KIND.pullRequest]: { one: "code change", many: "code changes" },
 	[ITEM_KIND.pullRequestReview]: { one: "review", many: "reviews" },
 	[ITEM_KIND.repository]: { one: "codebase", many: "codebases" },

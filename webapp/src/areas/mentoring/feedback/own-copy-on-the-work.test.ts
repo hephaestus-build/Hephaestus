@@ -7,10 +7,10 @@ import { linkedCopies, toCopyOnTheWork, toCopySummary } from "./own-copy-on-the-
 
 const item: ItemRef = {
 	id: "pr-42",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	reference: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: "42",
 		nativeLabel: "#42",
 	}),

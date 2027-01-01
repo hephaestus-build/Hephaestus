@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.Connection;
@@ -20,6 +21,10 @@ class ConsentLedgerMigrationIntegrationTest {
 
     private static final TestDatabase DATABASE =
             PostgreSQLTestContainer.createMigratedDatabase("consent_ledger_migration_test");
+
+    static {
+        NativeOrganization.seed(DATABASE);
+    }
 
     @Test
     void shouldKeepTheNoticeVersionOfARecordedDecisionWithoutTheDroppedArchive() throws Exception {
@@ -132,6 +137,7 @@ class ConsentLedgerMigrationIntegrationTest {
     }
 
     private static Connection connect() throws Exception {
-        return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
     }
 }

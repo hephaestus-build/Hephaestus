@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -154,15 +156,16 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The open call of a review names a review that is there. */
     private UUID review(long workspaceId) {
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        workspaceId, WorkFixtures.active(workspaceId, kind), kind, Long.toString(++reviews), null)
+                .itemId();
         return Objects.requireNonNull(fixtureRows.queryForObject("""
-                WITH work AS (
-                    INSERT INTO item(workspace_id, kind, source_tool, source_id)
-                    VALUES (?, 'scm.pull_request', 'GITHUB', ?) RETURNING id, workspace_id, kind)
                 INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
                     version_kind, audience)
-                SELECT gen_random_uuid(), workspace_id, id, kind, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
-                    'PERSONAL' FROM work RETURNING id
-                """, UUID.class, workspaceId, ++reviews));
+                VALUES (gen_random_uuid(), ?, ?, ?, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
+                    'PERSONAL') RETURNING id
+                """, UUID.class, workspaceId, item, kind.value()));
     }
 
     /** What a test asks the ledger to hold for one call. */

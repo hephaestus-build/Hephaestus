@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 class GitLabCommentErasureTest extends BaseUnitTest {
     private static ScmItemQueryRepository.Node held(long workspaceId, long itemId) {
         var repository = ScmItemRowFixtures.repository(workspaceId, 1, 2, "GITLAB", 1);
-        return ScmItemRowFixtures.work(repository, itemId, ScmItemEvents.PULL_REQUEST, 40);
+        return ScmItemRowFixtures.work(repository, itemId, ScmItemEvents.MERGE_REQUEST, 40);
     }
 
     private final ScmItemRows items = mock(ScmItemRows.class);

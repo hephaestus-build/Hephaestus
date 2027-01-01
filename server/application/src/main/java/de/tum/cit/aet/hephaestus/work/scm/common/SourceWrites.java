@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -30,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Call {@link #begin} before the credential of the read is taken, and {@link #write} once for each answer.
  */
 @Component
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class SourceWrites implements SyncRunWriteCheck {
     /** How often a write that another transaction blocks is tried again. Use it only outside a transaction. */
@@ -48,6 +50,7 @@ public class SourceWrites implements SyncRunWriteCheck {
     private final WorkspaceLocks workspaceLocks;
     private final TransactionTemplate transactions;
     private final SyncRunFence fence;
+    private final OwnerScope owners;
     private final RetryTemplate retries = new RetryTemplate(CONTENTION);
 
     /** The connection of one workspace that authorizes one read. */
@@ -135,6 +138,7 @@ public class SourceWrites implements SyncRunWriteCheck {
                 throw new ConnectionEndedException(grant.workspaceId());
             }
             fence.check();
+            if (IntegrationKind.GITLAB.equals(grant.connection().kind())) owners.keepWorkspaceJob(grant.workspaceId());
             return write.get();
         });
     }

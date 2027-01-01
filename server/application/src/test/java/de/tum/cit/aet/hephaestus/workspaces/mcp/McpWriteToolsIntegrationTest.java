@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -706,7 +706,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(practice(use("mcp-refused", version, version))).isEqualTo(used);
         AuditedRequestCheck.acceptUnchanged(
                 Class.forName("de.tum.cit.aet.hephaestus.practices.practice.mcp.UsePracticeVersionTool"), "call");
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
+        assertThat(RealAuthDatasource.ownerJdbc()
                         .queryForObject(
                                 "SELECT channel FROM practice_version_publication WHERE workspace_id=? AND practice_version_id=?",
                                 String.class,
@@ -797,7 +797,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 assertThat(conflict.path("currentVersionId").asString()).isEqualTo(two);
             });
         }
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
+        assertThat(RealAuthDatasource.ownerJdbc()
                         .queryForObject(
                                 "SELECT count(*) FROM practice_version_publication WHERE workspace_id=? AND practice_version_id IN (?,?)",
                                 Long.class,
@@ -1476,7 +1476,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("slug", "mcp-foreign", "expectedVersionId", foreign, "files", draftFolder()));
         assertThat(problem(saved).path("status").asInt()).isEqualTo(404);
         assertThat(practiceState(other, "mcp-foreign")).isEqualTo("DRAFT");
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
+        assertThat(RealAuthDatasource.ownerJdbc()
                         .queryForObject(
                                 "SELECT count(*) FROM practice_version_publication WHERE workspace_id IN (?,?)",
                                 Long.class,

@@ -13,7 +13,6 @@ import {
 import type { SourceOccurrence } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import type { Glyph, Artwork, LibraryAdapter } from "@/integrations/define-integration";
-import { ITEM_KIND } from "@/lib/item-kinds";
 
 /** The events of a pull request, a merge request and an issue that the history draws in one way for every code tool. */
 export const ACTIVITY_KINDS = [
@@ -43,32 +42,32 @@ export const ACTIVITY_KIND_DEFS = {
 	PULL_REQUEST_OPENED: {
 		icon: GitPullRequestIcon,
 		label: "Opened",
-		item: [ITEM_KIND.pullRequest, "OPEN"],
+		item: ["change", "OPEN"],
 	},
 	PULL_REQUEST_MERGED: {
 		icon: GitMergeIcon,
 		label: "Merged",
-		item: [ITEM_KIND.pullRequest, "MERGED"],
+		item: ["change", "MERGED"],
 	},
 	PULL_REQUEST_CLOSED: {
 		icon: GitPullRequestClosedIcon,
 		label: "Closed",
-		item: [ITEM_KIND.pullRequest, "CLOSED"],
+		item: ["change", "CLOSED"],
 	},
 	REVIEW_APPROVED: {
 		icon: CheckIcon,
 		label: "Approved",
-		item: [ITEM_KIND.pullRequestReview, "APPROVED"],
+		item: ["review", "APPROVED"],
 	},
 	REVIEW_CHANGES_REQUESTED: {
 		icon: FileDiffIcon,
 		label: "Changes requested",
-		item: [ITEM_KIND.pullRequestReview, "CHANGES_REQUESTED"],
+		item: ["review", "CHANGES_REQUESTED"],
 	},
 	REVIEW_COMMENTED: {
 		icon: EyeIcon,
 		label: "Reviewed with comments",
-		item: [ITEM_KIND.pullRequestReview, "COMMENTED"],
+		item: ["review", "COMMENTED"],
 	},
 	COMMENTED: {
 		icon: MessagesSquareIcon,
@@ -83,12 +82,12 @@ export const ACTIVITY_KIND_DEFS = {
 	ISSUE_OPENED: {
 		icon: CircleDotIcon,
 		label: "Opened",
-		item: [ITEM_KIND.issue, "OPEN"],
+		item: ["issue", "OPEN"],
 	},
 	ISSUE_CLOSED: {
 		icon: CircleCheckIcon,
 		label: "Closed",
-		item: [ITEM_KIND.issue, "CLOSED"],
+		item: ["issue", "CLOSED"],
 	},
 } as const satisfies Record<ActivityKind, ActivityKindDef>;
 
@@ -106,7 +105,9 @@ function draw({ icon, label, item }: ActivityKindDef, grammar: ActivityGrammar) 
 	if (!grammar.adapter) {
 		return { icon, label, ink: undefined };
 	}
-	const [itemKind, code] = item;
+	const [common, code] = item;
+	const itemKind =
+		grammar.adapter.activityMeasures?.find((type) => type.common === common)?.kind ?? common;
 	const state = code === undefined ? undefined : grammar.artwork?.state?.(itemKind, code);
 	return { icon: state?.icon ?? glyph(grammar, icon, itemKind), label, ink: state?.ink };
 }

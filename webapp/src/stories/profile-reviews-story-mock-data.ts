@@ -25,15 +25,15 @@ const TRACED_REVIEW = "11111111-1111-1111-1111-111111111111";
 
 export const tracedMergeRequest = {
 	id: "2423",
-	kind: "scm.pull_request",
+	kind: "gitlab.merge_request",
 	reference: exampleReference({
 		id: "1423",
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		provider: "GITLAB",
 		nativeLabel: "!1423",
 		place: exampleReference({
 			id: "acme/api",
-			kind: "scm.repository",
+			kind: "gitlab.project",
 			provider: "GITLAB",
 			path: "acme/api",
 		}),

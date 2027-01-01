@@ -267,10 +267,12 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.items(workspace, ids))
                 .extracting(WorkItems.Stored::id)
                 .containsExactlyInAnyOrder(kept.itemId(), removed.itemId());
-        assertThat(reads.directory(workspace, kind.value(), 0, 1))
+        assertThat(reads.directory(workspace, Set.of(kind.value()), 0, 1))
                 .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
-        assertThat(reads.directory(workspace, kind.value(), 1, 1))
+        assertThat(reads.directory(workspace, Set.of(kind.value()), 1, 1))
                 .isEqualTo(new WorkItems.Directory(List.of(kept.itemId()), 2));
+        assertThat(reads.directory(workspace, Set.of(kind.value(), parent.kind().value()), 1, 2))
+                .isEqualTo(new WorkItems.Directory(List.of(parent.itemId()), 3));
         assertThat(reads.scopeItems(workspace, kind.value(), Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2))
                 .containsExactly(kept.itemId());
         assertThat(writer.findAll(workspace, ids)).containsOnlyKeys(kept.itemId(), removed.itemId());

@@ -195,6 +195,7 @@ export const zAuthEventEventType = z.enum([
 	"APP_ROLE_CHANGED",
 	"ORGANIZATION_ROLE_CHANGED",
 	"ORGANIZATION_CREATED",
+	"FIRST_ADMIN_ASSIGNED",
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
 	"WORKSPACE_ELEVATION",
@@ -1015,11 +1016,6 @@ export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 export const zCreateCheckMarkRequest = z.object({
 	kind: zCheckMarkKind,
 	reason: z.string(),
-});
-
-export const zCreateOrganizationRequest = z.object({
-	host: z.string().min(0).max(253),
-	name: z.string().min(0).max(255),
 });
 
 export const zCreatePracticeGroupRequest = z.object({
@@ -1857,6 +1853,17 @@ export const zFilingRepositoryCheck = z.enum([
 	"NOT_PUBLIC",
 	"DIFFERENT_OWNER",
 ]);
+
+export const zFirstAdminCandidate = z.object({
+	avatarUrl: z.string().optional(),
+	name: z.string().optional(),
+	subject: z.string(),
+	username: z.string(),
+});
+
+export const zFirstAdminRequest = z.object({
+	subject: z.string().min(0).max(255),
+});
 
 export const zFirstLoginConsent = z.object({
 	noticeVersion: z.string(),
@@ -3130,6 +3137,13 @@ export const zCreateLoginProviderRequest = z.object({
 	type: zLoginProviderProviderType,
 });
 
+export const zCreateOrganizationRequest = z.object({
+	firstAdminSubject: z.string().min(0).max(255),
+	host: z.string().min(0).max(253),
+	name: z.string().min(0).max(255),
+	signIn: zCreateLoginProviderRequest,
+});
+
 /**
  * Admin view of a login provider. The client secret is never included.
  */
@@ -3658,6 +3672,11 @@ export const zPasskeyStatus = z.object({
 	workspaceAdminRequired: z.boolean(),
 });
 
+export const zPendingFirstAdmin = z.object({
+	baseUrl: z.string(),
+	type: zLoginProviderProviderType,
+});
+
 export const zPersonAutomatedBy = z.enum(["TOOL", "ADMIN"]);
 
 export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
@@ -4052,7 +4071,7 @@ export const zPracticeReleaseTarget = z.object({
 		.min(0)
 		.max(64)
 		.regex(
-			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
+			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
 	reason: z.string().optional(),
 });
@@ -4152,7 +4171,7 @@ export const zPracticeTarget = z.object({
 		.min(0)
 		.max(64)
 		.regex(
-			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
+			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
 	versionId: z.string().regex(/[1-9][0-9]{0,17}/),
 });
@@ -4645,7 +4664,7 @@ export const zPublishTarget = z.object({
 		.min(0)
 		.max(64)
 		.regex(
-			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
+			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
 	reason: z.string().optional(),
 	versionId: z.string().regex(/[1-9][0-9]{0,17}/),
@@ -5937,7 +5956,7 @@ export const zCatalogPracticeInput = z.object({
 		.min(0)
 		.max(64)
 		.regex(
-			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
+			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
 	useStandard: z.boolean().optional(),
 	workflow: zFolderWorkflow.nullable(),
@@ -5970,7 +5989,7 @@ export const zCreatePracticeRequest = z.object({
 		.min(0)
 		.max(64)
 		.regex(
-			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
+			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
 });
 
@@ -6365,7 +6384,7 @@ export const zSharedWorkflowTarget = z.object({
 		.min(0)
 		.max(64)
 		.regex(
-			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
+			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
 });
 

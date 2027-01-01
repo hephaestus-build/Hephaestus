@@ -35,7 +35,7 @@ const repository = (
 ): PlaceSeed => ({
 	key: `${parent}/${name}`,
 	tool: "GITHUB",
-	kind: "scm.repository",
+	kind: "github.repository",
 	noun: REPOSITORY,
 	parent,
 	name,
@@ -97,7 +97,7 @@ const project = (
 ): PlaceSeed => ({
 	key: `${parent}/${name}`,
 	tool: "GITLAB",
-	kind: "scm.repository",
+	kind: "gitlab.project",
 	noun: PROJECT,
 	parent,
 	name,

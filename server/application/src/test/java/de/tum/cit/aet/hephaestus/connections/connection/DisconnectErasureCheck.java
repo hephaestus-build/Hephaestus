@@ -83,7 +83,6 @@ public class DisconnectErasureCheck {
                         "feedback",
                         "text_source",
                         "feedback_copy",
-                        "feedback_copied_identity",
                         "feedback_decision",
                         "feedback_response",
                         "feedback_thread_resolution",

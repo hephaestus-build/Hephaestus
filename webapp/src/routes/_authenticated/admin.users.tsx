@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ShieldCheck, ShieldOff } from "lucide-react";
 import {
 	useDeferredValue,
 	useEffect,
@@ -17,11 +16,15 @@ import { toast } from "@/lib/toast";
 import {
 	adminListUsersInfiniteOptions,
 	adminRevokeUserSessionsMutation,
-	adminUpdateUserMutation,
 	adminUpdateUserStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { adminUpdateUser, setOrganizationAdmin } from "@/api/sdk.gen";
 import type { AdminAccountView } from "@/api/types.gen";
-import { APP_ROLE_LABELS, type AppRole } from "@/areas/accounts/admin/users/account-labels";
+import {
+	APP_ROLE_LABELS,
+	type AdminScope,
+	hasAdminRole,
+} from "@/areas/accounts/admin/users/account-labels";
 import { AccountStatusDialog } from "@/areas/accounts/admin/users/AccountStatusDialog";
 import { AdminUsersTable } from "@/areas/accounts/admin/users/AdminUsersTable";
 import { ChangeRoleDialog } from "@/areas/accounts/admin/users/ChangeRoleDialog";
@@ -54,6 +57,10 @@ export const Route = createFileRoute("/_authenticated/admin/users")({
 });
 
 type DialogTarget = { user: AdminAccountView } | null;
+interface RoleTarget {
+	user: AdminAccountView;
+	scope: AdminScope;
+}
 
 function AdminUsersPage() {
 	const queryClient = useQueryClient();
@@ -65,7 +72,7 @@ function AdminUsersPage() {
 
 	const deferredSearch = useDeferredValue(search);
 
-	const [roleTarget, setRoleTarget] = useState<DialogTarget>(null);
+	const [roleTarget, setRoleTarget] = useState<RoleTarget | null>(null);
 	const [signOutTarget, setSignOutTarget] = useState<DialogTarget>(null);
 	// The block dialog keeps its account while it animates closed, so its words do not flip mid-close.
 	const [statusDialog, setStatusDialog] = useState<{
@@ -78,7 +85,7 @@ function AdminUsersPage() {
 		setStatusDialog((dialog) => (dialog?.user.id === id ? { ...dialog, open: false } : dialog));
 	// The role dialog on screen, read when a change settles (ADR 0027). A layout effect updates it in
 	// the commit itself, so a change that settles right after a dismissal does not see the old one.
-	const roleOnScreen = useRef<DialogTarget>(null);
+	const roleOnScreen = useRef<RoleTarget | null>(null);
 	useLayoutEffect(() => {
 		roleOnScreen.current = roleTarget;
 	}, [roleTarget]);
@@ -137,6 +144,7 @@ function AdminUsersPage() {
 					u.displayName,
 					u.primaryEmail,
 					APP_ROLE_LABELS[u.appRole],
+					u.organizationAdmin ? "Organization admin" : "",
 					accountStatusLabel(u.status),
 					String(u.id ?? ""),
 				]
@@ -168,19 +176,32 @@ function AdminUsersPage() {
 	};
 
 	const updateRole = useMutation({
-		...adminUpdateUserMutation(),
-		onSuccess: async () => {
-			await invalidateList();
-			setRoleTarget(null);
+		mutationFn: async (target: RoleTarget) => {
+			const { user, scope } = target;
+			if (user.id == null) {
+				throw new Error("Missing account ID");
+			}
+			const path = { id: user.id };
+			const granted = !hasAdminRole(user, scope);
+			if (scope === "organization") {
+				await setOrganizationAdmin({ path, body: { granted }, throwOnError: true });
+				return granted ? "Organization admin granted." : "Organization admin revoked.";
+			}
+			const appRole = granted ? "APP_ADMIN" : "USER";
+			await adminUpdateUser({ path, body: { appRole }, throwOnError: true });
+			return `Role updated to ${APP_ROLE_LABELS[appRole]}`;
 		},
-		onError: (error, variables) => {
-			if (openConfirmAccess(error)) {
+		onSuccess: async (message, target) => {
+			await invalidateList();
+			setRoleTarget((current) => (current === target ? null : current));
+			toast.success(message);
+		},
+		onError: (error, target) => {
+			if (roleOnScreen.current !== target) {
+				toast.error(problemDetailOf(error, "We could not update the role. Try again."));
 				return;
 			}
-			// An open dialog shows the refusal itself; one the reader closed while it saved cannot.
-			if (roleOnScreen.current?.user.id !== variables.path.id) {
-				toast.error(problemDetailOf(error, "We could not update the role. Try again."));
-			}
+			openConfirmAccess(error);
 		},
 	});
 
@@ -232,27 +253,13 @@ function AdminUsersPage() {
 		forceSignOut.mutate({ path: { id } });
 	};
 
-	const handleConfirmRole = (user: AdminAccountView, nextRole: AppRole) => {
-		if (user.id == null) {
-			return;
-		}
-		updateRole.mutate(
-			{ path: { id: user.id }, body: { appRole: nextRole } },
-			{
-				onSuccess: () => {
-					toast.success(`Role updated to ${APP_ROLE_LABELS[nextRole]}`);
-				},
-			},
-		);
-	};
-
 	return (
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS.users}
 				description={
 					isAppAdmin
-						? "Change instance roles, end sessions, or block sign-in. Workspace roles stay the same."
+						? "Change administrator roles, end sessions, or block sign-in. Workspace roles stay the same."
 						: "End sessions or block sign-in. Workspace roles stay the same."
 				}
 			/>
@@ -283,9 +290,9 @@ function AdminUsersPage() {
 				currentUserId={currentUserId}
 				onChangeRole={
 					isAppAdmin
-						? (user) => {
+						? (user, scope) => {
 								updateRole.reset();
-								setRoleTarget({ user });
+								setRoleTarget({ user, scope });
 							}
 						: undefined
 				}
@@ -297,7 +304,7 @@ function AdminUsersPage() {
 			/>
 
 			<ChangeRoleDialog
-				icon={roleTarget?.user.appRole === "APP_ADMIN" ? ShieldOff : ShieldCheck}
+				scope={roleTarget?.scope ?? "instance"}
 				user={roleTarget?.user ?? null}
 				pending={updateRole.isPending}
 				errorMessage={
@@ -311,7 +318,11 @@ function AdminUsersPage() {
 						updateRole.reset();
 					}
 				}}
-				onConfirm={handleConfirmRole}
+				onConfirm={() => {
+					if (roleTarget?.user.id != null) {
+						updateRole.mutate(roleTarget);
+					}
+				}}
 			/>
 
 			<ConfirmAccessDialog

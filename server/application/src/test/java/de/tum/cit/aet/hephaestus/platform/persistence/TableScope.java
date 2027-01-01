@@ -153,7 +153,6 @@ enum TableScope {
                         "evidence",
                         "feedback",
                         "text_source",
-                        "feedback_copied_identity",
                         "feedback_copy",
                         "feedback_copy_location",
                         "feedback_decision",

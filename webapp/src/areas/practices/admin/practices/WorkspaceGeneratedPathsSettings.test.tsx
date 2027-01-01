@@ -194,8 +194,8 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 								availability: "REMOVED",
 							},
 						},
-						{ id: "104", kind: "scm.repository", reference: { availability: "UNAVAILABLE" } },
-						{ id: "105", kind: "scm.repository", reference: { availability: "UNAVAILABLE" } },
+						{ id: "104", kind: "github.repository", reference: { availability: "UNAVAILABLE" } },
+						{ id: "105", kind: "github.repository", reference: { availability: "UNAVAILABLE" } },
 					],
 				}}
 				pending={false}

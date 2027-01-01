@@ -430,6 +430,7 @@ class AccountServiceTest extends BaseUnitTest {
         var target = accountWithRole(2L, Account.AppRole.USER);
         when(accountRepository.lockOrganizationAdministrators(2, 1)).thenReturn(List.of(1L, 2L));
         when(accountRepository.lockActiveRoleForShare(1L)).thenReturn(Optional.of("APP_ADMIN"));
+        when(auditWriter.writeNowInCurrentTransaction(any())).thenReturn(true);
         service.setOrganizationAdmin(2, true, 1);
         service.setOrganizationAdmin(2, true, 1);
         assertThat(target.isOrganizationAdmin()).isTrue();
@@ -446,10 +447,22 @@ class AccountServiceTest extends BaseUnitTest {
         assertThat(target.isOrganizationAdmin()).isFalse();
         verify(sessionRevocation).revokeAccount(2L, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
         var event = ArgumentCaptor.forClass(AuthEventData.class);
-        verify(auditWriter, Mockito.times(2)).write(event.capture());
+        verify(auditWriter, Mockito.times(2)).writeNowInCurrentTransaction(event.capture());
         assertThat(event.getAllValues())
                 .extracting(AuthEventData::type)
                 .containsOnly(AuthEvent.EventType.ORGANIZATION_ROLE_CHANGED);
+    }
+
+    @Test
+    void shouldFailTheRoleTransactionIfTheAuditCannotBeStored() {
+        accountWithRole(2L, Account.AppRole.USER);
+        when(accountRepository.lockOrganizationAdministrators(2, 1)).thenReturn(List.of(1L, 2L));
+        when(accountRepository.lockActiveRoleForShare(1L)).thenReturn(Optional.of("APP_ADMIN"));
+        when(auditWriter.writeNowInCurrentTransaction(any())).thenReturn(false);
+        assertThatThrownBy(() -> service.setOrganizationAdmin(2, true, 1))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test

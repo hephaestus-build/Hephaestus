@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** The organization selected from the installation's directory before a request or job starts. */
@@ -36,6 +38,18 @@ public record OrganizationContext(long id, String host, boolean first) {
             throw new IllegalStateException("Cannot switch organizations inside a request or job");
         }
         return ScopedValue.where(CURRENT, this);
+    }
+
+    /** Enrollment starts a new transaction in the target before that host has any administrators. */
+    public <T> T enrollFromFirstHost(Supplier<T> operation) {
+        if (first
+                || !CURRENT.isBound()
+                || !CURRENT.get().first()
+                || CURRENT.get().id() == id
+                || TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Start enrollment on the first host before opening a transaction");
+        }
+        return ScopedValue.where(CURRENT, this).call(operation::get);
     }
 
     /** Outside a request or job, deployment settings name the installation itself. */
