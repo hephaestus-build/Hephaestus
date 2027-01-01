@@ -42,7 +42,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
-/** The GraphQL side of the client, over a GitLab that answers from a list and remembers who asked. */
+/* The GraphQL side of the client, over a GitLab that answers from a list and remembers who asked. */
 class GitLabGraphQlTest extends BaseUnitTest {
     private static final Duration LONGEST = Duration.ofSeconds(5);
     private static final String GITLAB = "https://gitlab.example.test";
@@ -59,7 +59,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
     private final ConnectionProblemRecorder problems = mock(ConnectionProblemRecorder.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
-    /** The address and authorization of each request that reached GitLab, in order. */
+    /* The address and authorization of each request that reached GitLab, in order. */
     private final List<String> asked = new CopyOnWriteArrayList<>();
 
     private final List<Boolean> absolute = new CopyOnWriteArrayList<>();
@@ -136,7 +136,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(read(client, LABELS)).isNotNull();
     }
 
-    /** Only the second type reaches the client as an answer of GraphQL. */
+    /* Only the second type reaches the client as an answer of GraphQL. */
     @ParameterizedTest
     @ValueSource(strings = {"application/json", "application/graphql-response+json"})
     void shouldShareTheGeneralLimitWithRest(String type) {
@@ -216,7 +216,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertEnds(client, NOTE, ProviderReply.ThrottleException.class);
     }
 
-    /** The write may have happened, so its writer must read GitLab before it writes again. */
+    /* The write may have happened, so its writer must read GitLab before it writes again. */
     @Test
     void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
         var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, operation -> {});
@@ -233,7 +233,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(asked).as("the next call waits").hasSize(1);
     }
 
-    /** An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
+    /* An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
     @ParameterizedTest
     @CsvSource({"429, 5", "403, 0"})
     void shouldEndAWriteThatAStatusRefusedForALimit(int status, String remaining) {
@@ -249,7 +249,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(asked).hasSize(1);
     }
 
-    /** GitLab also gives UNAUTHORIZED to a good token that may not see one thing. */
+    /* GitLab also gives UNAUTHORIZED to a good token that may not see one thing. */
     @ParameterizedTest
     @CsvSource({"200, UNAUTHENTICATED, true", "200, UNAUTHORIZED, false", "401, UNAUTHENTICATED, true"})
     void shouldReportTheStoredTokenOnlyWhenGitLabRefusesTheTokenItself(int status, String type, boolean refused) {
