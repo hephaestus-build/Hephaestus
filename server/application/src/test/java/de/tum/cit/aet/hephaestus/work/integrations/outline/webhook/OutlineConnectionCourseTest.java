@@ -271,8 +271,12 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         var item = new ActionInput.Address("17", Optional.empty());
         var original = send(action("comment", KEY, new ActionInput.Comment(item, Optional.of("passage"), "Why?")));
         var location = original.locations().getFirst();
+        var binding = (ActionHandler.ReversibleAction<?>)
+                dispatcher.declaration("comment").binding();
+        assertThat(binding.handler().preview(client, item, location)).contains("Why?");
         assertThat(send(action("edit", LATER_KEY, new ActionInput.Edit(item, KEY, location, "The lock moved."))))
                 .isEqualTo(original);
+        assertThat(binding.handler().preview(client, item, location)).contains("The lock moved.");
         assertThat(wiki.writes).containsExactly("comments.create", "comments.update");
     }
 

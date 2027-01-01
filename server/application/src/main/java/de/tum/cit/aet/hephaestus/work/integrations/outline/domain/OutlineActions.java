@@ -47,6 +47,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class OutlineActions {
+    private static final String DISCLOSURE = "This comment is AI-generated and can be inaccurate.";
     private static final Map<String, String> EMOJI =
             Map.of("thumbsup", "👍", "thumbsdown", "👎", "tada", "🎉", "heart", "❤️", "rocket", "🚀", "eyes", "👀");
     private final OutlineConversation conversation;
@@ -161,7 +162,7 @@ public class OutlineActions {
         var lines = new ArrayList<>(
                 text.lines().map(String::strip).filter(line -> !line.isEmpty()).toList());
         if (lines.isEmpty() || text.length() > 32000) throw new IllegalArgumentException("Invalid Outline comment");
-        lines.add("This comment is AI-generated and can be inaccurate.");
+        lines.add(DISCLOSURE);
         return List.copyOf(lines);
     }
 
@@ -242,7 +243,10 @@ public class OutlineActions {
         public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
             return own(client, address, UUID.fromString(location.object()))
                     .filter(row -> location.equals(location(row)))
-                    .map(Comment::text);
+                    .map(Comment::text)
+                    .map(text -> text.endsWith("\n" + DISCLOSURE)
+                            ? text.substring(0, text.length() - DISCLOSURE.length() - 1)
+                            : text);
         }
 
         @Override
