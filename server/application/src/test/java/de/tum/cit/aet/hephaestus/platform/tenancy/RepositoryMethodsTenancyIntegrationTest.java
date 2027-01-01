@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
@@ -169,6 +170,8 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
             return context.getBean(ScmReferences.class).page(1L);
         if (type == ItemRegistration.class) return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null);
         if (type == ItemKind.class) return new ItemKind("source.kind");
+        // An item reference refuses an id of zero.
+        if (type == ItemRef.class) return new ItemRef(1L, 1L, new ItemKind("source.kind"), null);
         if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
         if (type == Class.class)
