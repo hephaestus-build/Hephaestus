@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelHistorySyncService;
@@ -20,8 +22,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelM
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelMetadataRefresher;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
