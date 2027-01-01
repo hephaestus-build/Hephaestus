@@ -2532,7 +2532,12 @@
 		"operation": "PATCH /admin/instance/integration-apps/{id}",
 		"access": "internal"
 	},
-	{
+	{"operation": "GET /admin/installation-apps", "access": "internal"},
+{"operation": "DELETE /admin/installation-apps/{id}", "access": "internal"},
+{"operation": "PUT /admin/installation-apps/{id}", "access": "internal"},
+{"operation": "DELETE /admin/llm/installation-budget", "access": "internal"},
+{"operation": "PUT /admin/llm/installation-budget", "access": "internal"},
+{
 		"operation": "GET /admin/integration-apps",
 		"access": "internal"
 	},

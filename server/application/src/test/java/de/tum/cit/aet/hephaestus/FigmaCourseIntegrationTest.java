@@ -49,6 +49,6 @@ class FigmaCourseIntegrationTest {
     @Test
     void reviewsAFrameAndCorrectsTheFeedbackInItsThread(@TempDir Path directory)
             throws IOException, InterruptedException {
-        COURSE.run(server, directory, Map.of());
+        COURSE.assertCourseCompletes(server, directory, Map.of());
     }
 }

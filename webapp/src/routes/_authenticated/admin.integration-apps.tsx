@@ -53,7 +53,9 @@ function OrganizationApps() {
 			<ConfirmAccessDialog
 				open={Boolean(challenge)}
 				onOpenChange={(open) => {
-					if (!open) change.reset();
+					if (!open) {
+						change.reset();
+					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
 				{...access}

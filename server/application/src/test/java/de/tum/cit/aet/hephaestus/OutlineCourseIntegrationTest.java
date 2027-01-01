@@ -55,7 +55,7 @@ class OutlineCourseIntegrationTest {
     @Test
     void followsAnObjectionFromCollectionToTheAuthorsPrivatePage(@TempDir Path directory)
             throws IOException, InterruptedException {
-        COURSE.run(server, directory, Map.of());
+        COURSE.assertCourseCompletes(server, directory, Map.of());
         var jdbc = COURSE.database();
         Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(jdbc.queryForList("""

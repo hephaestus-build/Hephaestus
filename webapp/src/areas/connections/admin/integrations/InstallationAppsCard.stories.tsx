@@ -45,7 +45,7 @@ export const Withdraw = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Withdraw access" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
-		await expect(dialog.getByText(/Sign-ins and connections/)).toBeVisible();
+		await expect(dialog.getByText(/Sign-ins and connections/u)).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Withdraw access" }));
 		await expect(args.onChoose).toHaveBeenCalledWith(app.id, false);
 	},

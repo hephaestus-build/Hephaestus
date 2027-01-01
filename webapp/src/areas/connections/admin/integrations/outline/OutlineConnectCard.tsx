@@ -127,11 +127,8 @@ export function OutlineConnectCard({
 		? connection.displayName
 		: undefined;
 	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled && !unavailable;
-	const stateLabel = unavailable
-		? "paused"
-		: connectionState === "ACTIVE"
-			? "connected"
-			: "status unknown";
+	const status = connectionState === "ACTIVE" ? "connected" : "status unknown";
+	const stateLabel = unavailable ? "paused" : status;
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 

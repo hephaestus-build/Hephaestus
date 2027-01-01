@@ -50,7 +50,7 @@ export function SlackConnection({
 	// An installed app that works is managed last. Anything else is the next step, so it stands first.
 	const appWorks =
 		app.state === "connected" &&
-		!app.appUnavailable &&
+		app.appUnavailable !== true &&
 		app.problem === undefined &&
 		(app.scopeCheck.status !== "ready" ||
 			(app.scopeCheck.accepted && app.scopeCheck.missingScopes.length === 0)) &&
