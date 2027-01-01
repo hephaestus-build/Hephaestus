@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.actions.notification.metrics.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -21,6 +22,7 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
     private OverduePublicationMeter meter;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

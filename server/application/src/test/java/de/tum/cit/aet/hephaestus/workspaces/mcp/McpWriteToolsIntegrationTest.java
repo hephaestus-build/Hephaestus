@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -150,6 +151,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private MeterRegistry meterRegistry;
 
     @Autowired
@@ -175,7 +180,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP writes");
         workspace.setAccountLogin("mcp-write-org-" + suffix);
         workspace.setAccountType(AccountType.ORG);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -263,7 +268,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void storeScopes(UUID grant, String scopes) {
-        assertThat(jdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE mcp_client_grant SET scopes = ? WHERE workspace_id = ? AND id = ?",
                         scopes,
                         workspace.getId(),
@@ -333,7 +338,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID insertTrial(String versionId, boolean running, long requester, long item) {
         var id = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 """
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,
                     completed_at,version_kind,audience)
@@ -347,7 +352,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 requester,
                 running ? "RUNNING" : "COMPLETE",
                 running);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status)
                 SELECT ?,practice_id,workspace_id,id,'DONE' FROM practice_version WHERE workspace_id=? AND id=?
                 """, id, workspace.getId(), Long.parseLong(versionId));
@@ -382,7 +387,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         UUID grant = grantOf(writeToken);
         trialCall(
                         tool,
-                        () -> assertThat(jdbc.update(
+                        () -> assertThat(fixtureRows.update(
                                         "UPDATE mcp_client_grant SET scopes = 'practices:read' WHERE workspace_id = ? AND id = ?",
                                         workspace.getId(),
                                         grant))
@@ -413,7 +418,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         double challenges = refusals("insufficient_scope");
         var atReturn = answer(trialCall(
                 tool,
-                () -> assertThat(jdbc.update(
+                () -> assertThat(fixtureRows.update(
                                 "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
                                 workspace.getId(),
                                 accountId))
@@ -447,7 +452,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var request = request("list_practice_proposals", Map.of());
         answer(flow.callTool(writeToken, workspace.getWorkspaceSlug(), request));
 
-        jdbc.update("UPDATE mcp_client_grant SET status = 'REVOKED', ended_at = now() WHERE status = 'ACTIVE'");
+        fixtureRows.update("UPDATE mcp_client_grant SET status = 'REVOKED', ended_at = now() WHERE status = 'ACTIVE'");
 
         flow.callTool(writeToken, workspace.getWorkspaceSlug(), request)
                 .expectStatus()
@@ -486,7 +491,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         MethodInterceptor endsTheRole = invocation -> {
             var check = invocation.proceed();
             if (invocation.getMethod().getName().equals("requireForTrialReader")) {
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
                         workspace.getId(),
                         accountId);
@@ -527,7 +532,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var seed = reviewData.scenario();
         var author = reviewData.member(Objects.requireNonNull(workspace.getId()));
         var work = pulls.of(new ReviewIntegrationData.Scenario(workspace, author, seed.practice(), seed.item()));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 workspace.getId());
@@ -606,7 +611,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         proxy.addAdvice(0, duringRead);
         try {
             var response = flow.callTool(writeToken, workspace.getWorkspaceSlug(), trialRequest(tool, trial));
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT report::text FROM review WHERE workspace_id = ? AND id = ?",
                             String.class,
                             workspace.getId(),
@@ -620,7 +625,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private void storeFinding(UUID trial) {
         record Assignment(long practice, long version, long item) {}
-        var row = Objects.requireNonNull(jdbc.queryForObject(
+        var row = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 SELECT p.practice_id, p.practice_version_id, r.item_id
                 FROM review_practice p JOIN review r ON r.id = p.review_id AND r.workspace_id = p.workspace_id
@@ -643,12 +648,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 null,
                 WorkflowFacts.empty(),
                 List.of(problem));
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,detail)
                 VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',NULL)
                 """, workspace.getId(), trial, row.practice(), row.item(), row.item(), workspace.getId());
         ReviewPeopleFixtures.author(jdbc, trial, accountId);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",
                 JSON.writeValueAsString(TrialReport.empty().with(finding)),
                 workspace.getId(),
@@ -681,7 +686,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldPublishWithoutATestOnlyWhenTheAdminConfirmedItAndTheTrialGaveNoAnswer() throws ClassNotFoundException {
         String version = saveDraft("mcp-refused", null, draftFolder());
         var trial = insertTrial(version, true);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review SET status='PARTIAL',stop_reason='CHECK_WITHHELD',completed_at=now() WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 trial);
@@ -1018,7 +1023,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(structured(call(writeToken, "update_practice", args)).path("proposedVersionId"))
                 .isEqualTo(saved.path("proposedVersionId"));
         assertOnlyTagChanged(live);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT definition->>'criteria' FROM practice_version WHERE workspace_id=? AND id=? AND tried",
                         String.class,
                         workspace.getId(),
@@ -1096,7 +1101,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(404);
 
         UUID grant = grantOf(writeToken);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT action FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
                                 + " AND mcp_client_grant_id = ? ORDER BY id",
                         String.class,
@@ -1139,12 +1144,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         .asInt())
                 .isEqualTo(404);
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-draft");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM practice WHERE workspace_id = ? AND slug = 'mcp-draft'",
                         Long.class,
                         workspace.getId()))
                 .isZero();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT action FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
                                 + " AND mcp_client_grant_id = ? ORDER BY id",
                         String.class,
@@ -1189,7 +1194,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(slugs(structured(call(writeToken, "list_practice_proposals", Map.of()))
                         .path("proposals")))
                 .isEmpty();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT action FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
                                 + " AND mcp_client_grant_id = ? ORDER BY id",
                         String.class,
@@ -1384,7 +1389,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         .path("expectedVersionId")
                         .asString())
                 .isEqualTo(current);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND mcp_client_grant_id = ?"
                                 + " AND 'dismissed' = ANY(changed_keys)",
                         Long.class,
@@ -1644,7 +1649,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("slug", slug, "previewEtag", preview.path("previewEtag").asString()));
         assertThat(stale.path("isError").asBoolean()).isTrue();
         assertThat(problem(stale).path("status").asInt()).isEqualTo(412);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT slug FROM practice WHERE workspace_id=? AND slug=?",
                         String.class,
                         workspace.getId(),
@@ -1940,7 +1945,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         adopted.path("moved")
                 .forEach(practice ->
                         expected.add("UPDATED " + practice.path("slug").asString()));
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT e.action || ' ' || p.slug FROM config_audit_event e"
                                 + " JOIN practice p ON p.id::text = e.entity_id AND p.workspace_id = e.workspace_id"
                                 + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_DEFINITION'"
@@ -2104,7 +2109,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private List<@Nullable String> settingsHistory() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
                         + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_REVIEW_SETTINGS'"
                         + " AND e.mcp_client_grant_id = ? ORDER BY e.id",
@@ -2125,7 +2130,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private String practiceState(Workspace of, String slug) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT state FROM practice WHERE workspace_id = ? AND slug = ?", String.class, of.getId(), slug));
     }
 
@@ -2136,7 +2141,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         other.setDisplayName("Another workspace");
         other.setAccountLogin("mcp-other-org-" + suffix);
         other.setAccountType(AccountType.ORG);
-        other = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, other);
+        other = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, other);
         return other;
     }
 
@@ -2185,7 +2190,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID grantOf(String accessToken) {
         String session = McpAuthorizationFlow.payload(accessToken).path("sid").asString();
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM mcp_client_grant WHERE client_session_id = ?", UUID.class, UUID.fromString(session)));
     }
 

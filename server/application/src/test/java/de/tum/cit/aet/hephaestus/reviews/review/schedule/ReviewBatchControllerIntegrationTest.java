@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -54,6 +55,10 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     MembershipService memberships;
@@ -245,7 +250,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getStatus())
                 .isEqualTo(ReviewBatchStatus.RUNNING);
-        assertThat(jdbc.sql("SELECT cancel_requested FROM review WHERE id = :id")
+        assertThat(fixtureRows
+                        .sql("SELECT cancel_requested FROM review WHERE id = :id")
                         .param("id", held)
                         .query(Boolean.class)
                         .single())
@@ -265,7 +271,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         null)
                 .getId();
-        jdbc.sql("UPDATE review SET origin = 'BACKFILL', batch_id = :batch WHERE id = :id")
+        fixtureRows
+                .sql("UPDATE review SET origin = 'BACKFILL', batch_id = :batch WHERE id = :id")
                 .param("batch", batch.getId())
                 .param("id", review)
                 .update();
@@ -387,7 +394,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         .getId())
                 .isNotEqualTo(first.id());
         assertThat(estimate(key, input)).isEqualTo(first);
-        assertThat(jdbc.sql("""
+        assertThat(fixtureRows
+                        .sql("""
                         SELECT action FROM config_audit_event
                          WHERE workspace_id = :workspace AND entity_type = 'REVIEW_BATCH' AND entity_id = :id
                         """)
@@ -512,7 +520,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     private void opened(Item item, Instant at) {
         var event = UUID.randomUUID();
-        jdbc.sql("""
+        fixtureRows
+                .sql("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
                 VALUES(:id,:workspaceId,:itemId,'github.pull_request.opened',:version,:at,'WEBHOOK')
                 """)

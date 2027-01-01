@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -43,9 +42,6 @@ class McpTokenRestRefusalIntegrationTest extends RealAuthIntegrationTest {
     private static final String GET_REVIEW_SETTINGS = """
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_review_settings", "arguments": {}}}
             """;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -77,7 +73,7 @@ class McpTokenRestRefusalIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP audience overlap");
         workspace.setAccountLogin("mcp-audience-overlap-org");
         workspace.setAccountType(AccountType.ORG);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));

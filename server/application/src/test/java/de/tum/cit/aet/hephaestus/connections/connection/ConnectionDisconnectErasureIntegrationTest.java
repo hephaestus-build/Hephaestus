@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Prov
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -94,6 +95,10 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     // A fixture changes the schema as its owner: the application role cannot.
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
@@ -198,7 +203,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @WithAdminUser
     void shouldKeepAConnectionWhoseStateChangedAfterTheAdminReadIt() {
         String read = etag();
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET lifecycle_generation = lifecycle_generation + 2 WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 connection.getId());
@@ -418,7 +423,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldEraseAnExpiredCredentialWithoutReleasingItsUnresolvedIdentity() {
         disconnect();
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(Duration.ofHours(25))),
                 workspace.getId(),
@@ -578,12 +583,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ConnectionState.ACTIVE);
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET state = 'DISCONNECTED', erase_after = now() WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 unreadable);
         assertPurgeBlocked();
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT erase_after IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
                         Boolean.class,
                         workspace.getId(),
@@ -602,7 +607,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldKeepOnlyTheUnrecordedRemovalsOfEndedConnectionsThatCannotBeRead() {
         long recorded = ConnectionFixtures.storeUnreadable(
                 jdbcTemplate, connectionRepository, workspace.getId(), Instant.now());
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET provider_resource_cleanup_recorded_for_generation = lifecycle_generation"
                         + " WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
@@ -613,7 +618,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
 
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'"
                                 + " AND provider_resource_cleanup_requested_at IS NOT NULL",
                         Long.class,
@@ -624,7 +629,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     /** An older server reconnects without clearing the date. */
     @Test
     void shouldIgnoreTheErasureDateOfAnActiveConnection() {
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET erase_after = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(Duration.ofHours(1))),
                 workspace.getId(),
@@ -655,7 +660,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         ConnectionProviderResourceCleanup expiry = Objects.requireNonNull(removals.getIfAvailable());
         expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(Duration.ofHours(25))),
                 workspace.getId(),
@@ -705,7 +710,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT status FROM sync_job WHERE workspace_id = ? AND connection_id = ?",
                         String.class,
                         workspace.getId(),
@@ -757,7 +762,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private @Nullable Long syncJobCount() {
-        return jdbcTemplate.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT count(*) FROM sync_job WHERE workspace_id = ? AND connection_id = ?",
                 Long.class,
                 workspace.getId(),
@@ -765,7 +770,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private @Nullable Long ownedOperationCount() {
-        return jdbcTemplate.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT count(*) FROM provider_resource_operation_owner WHERE workspace_id = ? AND connection_id = ?",
                 Long.class,
                 workspace.getId(),
@@ -783,7 +788,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         Connection reloaded = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(reloaded.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(reloaded.getCredentialsEncrypted()).isNotNull();
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT to_state FROM connection_audit WHERE workspace_id = ? AND connection_id = ?",
                         String.class,
                         workspace.getId(),
@@ -879,7 +884,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void expireTeardownRequest(Connection target, Duration age) {
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(age)),
                 target.getWorkspaceId(),

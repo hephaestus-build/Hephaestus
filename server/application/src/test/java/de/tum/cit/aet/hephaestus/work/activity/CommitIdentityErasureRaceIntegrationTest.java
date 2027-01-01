@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
@@ -32,6 +33,10 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -62,12 +67,13 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, serverUrl))
                 .getId());
         wrong = user(1, "wrong");
-        repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
+        repositoryId =
+                Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
             VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
             """, Long.class, providerId, "repair/" + unique));
         commit = commit(EMAIL, wrong);
-        resolution = Objects.requireNonNull(jdbc.queryForObject("""
+        resolution = Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO commit_identity_resolution(repository_id,commit_id,source,state,attempts)
             VALUES (?,?,'AUTHOR','PENDING',0) RETURNING id
             """, Long.class, repositoryId, commit));
@@ -77,14 +83,14 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     void shouldClearTheOldActorWhenTheProviderSaysNoAccount() {
         apply(new Answer.NoAccount());
 
-        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
                 .isNull();
     }
 
     /** An erasure holds its person before it locks a commit. A correction that holds the commit must not wait for it. */
     @Test
     void shouldNotWaitForThePersonWhoKeepsTheCommitWhenTheProviderNamesAnErasedOne() throws Exception {
-        jdbc.update("UPDATE \"user\" SET email=? WHERE id=?", EMAIL, wrong);
+        fixtureRows.update("UPDATE \"user\" SET email=? WHERE id=?", EMAIL, wrong);
         var erasing = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions),
                 jdbc,
@@ -96,7 +102,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 applied, () -> assertThat(erasing.blockedStatements()).isEmpty());
 
         assertThat(applied.get(30, TimeUnit.SECONDS).outcome()).isEqualTo("erased");
-        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
                 .isEqualTo(wrong);
     }
 
@@ -105,7 +111,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long user(long nativeId, String login) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
@@ -114,7 +120,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long commit(String email, long actor) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
             INSERT INTO git_commit(sha,message,authored_at,committed_at,created_at,updated_at,
                 additions,deletions,changed_files,repository_id,author_id,author_email)

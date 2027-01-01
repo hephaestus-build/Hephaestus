@@ -7,16 +7,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
 import java.lang.reflect.Method;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
@@ -43,6 +38,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 // crossed it under CI load, reported as "Timeout on blocking read" with no failing assertion.
 @AutoConfigureWebTestClient(timeout = "30s")
 @Import({
+    FixtureSql.class,
     ApiWebTestClient.class,
     SharedTestDoubles.AgentRuntime.class,
     AuditedRequestCheck.class,
@@ -55,22 +51,14 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
     MeetingTransactions.class
 })
 @Tag("integration")
-@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 @MockitoSpyBean(types = LinkedIntegrationRows.class)
 public abstract class RealAuthIntegrationTest {
+    @Autowired
+    protected FixtureSql fixtureSql;
 
-    /** The test selects each host itself, including when it prepares its fixtures. */
-    @Target(ElementType.TYPE)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface SeveralOrganizations {}
-
-    /** HTTP chooses its own host. Direct fixture calls on the test thread use the issuer's organization. */
-    static final class FirstOrganization implements InvocationInterceptor {
+    /** Opt in only for service callers. HTTP, jobs and event handlers must choose their own organization. */
+    public static final class FirstOrganization implements InvocationInterceptor {
         private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context) throws Throwable {
-            if (context.getRequiredTestClass().isAnnotationPresent(SeveralOrganizations.class)) {
-                invocation.proceed();
-                return;
-            }
             var jdbc = SpringExtension.getApplicationContext(context).getBean(JdbcTemplate.class);
             TestUserConfig.firstOrganization(jdbc).bind().call(invocation::proceed);
         }

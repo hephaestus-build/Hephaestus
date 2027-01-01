@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCa
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,10 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     private Scenario scenario;
@@ -54,8 +59,8 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
         var cancellation = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId()),
-                () -> jdbc.update(
+                () -> fixtureRows.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId()),
+                () -> fixtureRows.update(
                         "UPDATE review_item SET state='WITHHELD', reason='CANCELLED' WHERE review_id=?",
                         review.getId()));
 
@@ -70,7 +75,7 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataSelection itemsOf(UUID id) {
-        return new PersonDataSelection(jdbc.query(
+        return new PersonDataSelection(fixtureRows.query(
                 "SELECT workspace_id, review_id, practice_id, item_id FROM review_item WHERE review_id=?",
                 (row, number) -> new PersonDataSelection.RowKey(Map.of(
                         "workspace_id", row.getString(1),

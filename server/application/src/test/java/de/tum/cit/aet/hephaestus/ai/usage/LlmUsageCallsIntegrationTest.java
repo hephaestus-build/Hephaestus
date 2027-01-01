@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -81,6 +82,10 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldKeepTheFirstFailureOfACallAndRefuseAnotherWorkspace() {
@@ -302,9 +307,10 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID call = open(workspaceId, PRICED);
         complete(workspaceId, call, LlmUsageRecorder.CallUsage.NONE);
         for (String state : new String[] {"OPEN", "SETTLED"})
-            assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET call_state = ? WHERE id = ?", state, call))
+            assertThatThrownBy(() ->
+                            fixtureRows.update("UPDATE llm_usage_event SET call_state = ? WHERE id = ?", state, call))
                     .hasMessageContaining("Illegal usage call transition");
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE llm_usage_event SET initial_pricing_state = 'NO_CHARGE' WHERE id = ?", call))
                 .hasMessageContaining("A model call keeps its initial pricing state");
     }
@@ -327,7 +333,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 call, workspaceId, new LlmUsageRecorder.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
         Instant failed = failedAt(call);
         Instant threeMonthsAgo = Instant.now().minus(92, ChronoUnit.DAYS);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE llm_usage_event SET started_at = ?, occurred_at = ? WHERE id = ?",
                 Timestamp.from(threeMonthsAgo),
                 Timestamp.from(threeMonthsAgo),
@@ -486,7 +492,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(duplicate).isFalse();
         assertThat(row(call)).containsEntry("call_state", "ENDED").containsEntry("input_tokens", 1_000_000L);
         assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("2.80");
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE llm_usage_event SET call_state='ENDED',source_type='REVIEW_JOB' WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
     }
@@ -526,7 +532,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var firstFailure = new ModelCallFailure("upstream_stalled", null);
         Boolean wrongScope = transactions.execute(tx -> recorder.complete(call, other, null, firstFailure));
         assertThat(wrongScope).isFalse();
-        assertThat(jdbc.queryForObject("SELECT failed_at FROM llm_usage_event WHERE id=?", Timestamp.class, call))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT failed_at FROM llm_usage_event WHERE id=?", Timestamp.class, call))
                 .isNull();
         abandon(call);
         Boolean unmeasured = transactions.execute(tx -> recorder.complete(call, null, null, firstFailure));
@@ -576,7 +583,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long wrongWorkspace = workspaceProbe ? null : workspace("probe-wrong-scope");
         Boolean wrongScope = transactions.execute(tx -> recorder.complete(expired, wrongWorkspace, null, firstFailure));
         assertThat(wrongScope).isFalse();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT call_failure::text FROM llm_usage_event WHERE id=?", String.class, expired))
                 .isNull();
         Boolean unmeasured = transactions.execute(tx -> recorder.complete(expired, workspaceId, null, firstFailure));
@@ -643,16 +650,18 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRejectFictionalScopeOrMissingRecoveryOwnershipForAProbe() {
         UUID call = openProbe(null, Instant.now().plusSeconds(60));
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE llm_usage_event SET call_state='ENDED',source_type='REVIEW_JOB' WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET funding_source='WORKSPACE' WHERE id=?", call))
+        assertThatThrownBy(() ->
+                        fixtureRows.update("UPDATE llm_usage_event SET funding_source='WORKSPACE' WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET action_id=gen_random_uuid() WHERE id=?", call))
+        assertThatThrownBy(() ->
+                        fixtureRows.update("UPDATE llm_usage_event SET action_id=gen_random_uuid() WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET lease_epoch=1 WHERE id=?", call))
+        assertThatThrownBy(() -> fixtureRows.update("UPDATE llm_usage_event SET lease_epoch=1 WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
-        assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET settle_after=NULL WHERE id=?", call))
+        assertThatThrownBy(() -> fixtureRows.update("UPDATE llm_usage_event SET settle_after=NULL WHERE id=?", call))
                 .hasMessageContaining("ck_llm_usage_event_open_call");
     }
 
@@ -735,7 +744,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         holder.commitAfter(
                 follower, () -> assertThat(holder.blockedStatements()).anyMatch(sql -> sql.contains("llm_budget")));
         follower.get(10, TimeUnit.SECONDS);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?) AND call_state='OPEN'",
                         UUID.class,
                         first.sourceId(),
@@ -762,7 +771,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(
                 tx -> assertThat(recorder.openInstallation(call, recorder.lockInstallationBudget()))
                         .isEmpty());
-        assertThat(jdbc.queryForList("SELECT id FROM llm_usage_event WHERE source_id=?", call.sourceId()))
+        assertThat(fixtureRows.queryForList("SELECT id FROM llm_usage_event WHERE source_id=?", call.sourceId()))
                 .isEmpty();
         assertThat(admin.getReport(YearMonth.now(ZoneOffset.UTC)).installation().unknown())
                 .isTrue();
@@ -792,7 +801,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The deadline of each call passes. */
     private void abandon(UUID... calls) {
         for (UUID call : calls)
-            jdbc.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
+            fixtureRows.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
         recorder.recoverInstanceCalls();
     }
 
@@ -828,13 +837,13 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Instant failedAt(UUID call) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                         "SELECT failed_at FROM llm_usage_event WHERE id = ?", Timestamp.class, call))
                 .toInstant();
     }
 
     private ModelCallFailure failure(UUID call) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT call_failure ->> 'kind', (call_failure ->> 'status')::integer FROM llm_usage_event WHERE id = ?",
                 (rs, number) -> new ModelCallFailure(rs.getString(1), rs.getObject(2, Integer.class)),
                 call));
@@ -842,18 +851,18 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private @Nullable Instant endedAt(UUID call) {
         Timestamp ended =
-                jdbc.queryForObject("SELECT ended_at FROM llm_usage_event WHERE id = ?", Timestamp.class, call);
+                fixtureRows.queryForObject("SELECT ended_at FROM llm_usage_event WHERE id = ?", Timestamp.class, call);
         return ended == null ? null : ended.toInstant();
     }
 
     private Instant occurredAt(UUID call) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                         "SELECT occurred_at FROM llm_usage_event WHERE id = ?", Timestamp.class, call))
                 .toInstant();
     }
 
     private Map<String, @Nullable Object> row(UUID call) {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 "SELECT workspace_id, source_id, call_state, input_tokens, output_tokens, total_calls, unreported_calls, usage_provenance,"
                         + " measurement_verification, pricing_state, cost_usd, cost_bound_usd FROM llm_usage_event"
                         + " WHERE id = ?",

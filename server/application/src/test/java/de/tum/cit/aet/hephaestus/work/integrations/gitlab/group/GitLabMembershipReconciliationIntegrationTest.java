@@ -317,7 +317,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL, COURSE_ID);
         course = storeGroup(COURSE_ID, COURSE, null);
         WorkspaceTestFixtures.linkGroup(workspace, course.getId());
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         owner = storeUser(OWNER_ID, "owner");
         membershipService.createMembership(workspace, ensureAccount(owner), WorkspaceRole.OWNER);
 
@@ -480,7 +480,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("second-of-the-course"),
                 GITLAB_URL,
                 COURSE_ID);
-        second = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, second);
+        second = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, second);
         var both = List.of(workspace, second);
         gitLab.members(COURSE, member(ASSISTANT, "assistant", 40), member(STUDENT, "student", 30));
         for (var syncing : both)

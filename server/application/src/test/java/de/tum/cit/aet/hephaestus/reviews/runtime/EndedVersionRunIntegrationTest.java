@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
@@ -84,6 +85,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")

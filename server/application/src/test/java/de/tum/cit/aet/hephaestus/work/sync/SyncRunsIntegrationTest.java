@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -89,6 +90,10 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private Workspace workspace;
     private Connection connection;
 
@@ -104,7 +109,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ConnectionFixtures.reachState(created, ConnectionState.ACTIVE);
         created = connectionRepository.saveAndFlush(created);
         // The fixture connects long ago, so the first read would be due by the schedule.
-        jdbc.update("UPDATE connection SET activated_at = now() WHERE id = ?", created.getId());
+        fixtureRows.update("UPDATE connection SET activated_at = now() WHERE id = ?", created.getId());
         return created;
     }
 
@@ -219,19 +224,20 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long id = Objects.requireNonNull(job.getId());
         transactions.executeWithoutResult(
                 status -> assertThat(jobRows.markRunning(id, UUID.randomUUID())).isOne());
-        jdbc.update("UPDATE sync_job SET lost = ?, cancel_requested = ? WHERE id = ?", lost, cancelRequested, id);
+        fixtureRows.update(
+                "UPDATE sync_job SET lost = ?, cancel_requested = ? WHERE id = ?", lost, cancelRequested, id);
         missHeartbeats();
         return id;
     }
 
     private void missHeartbeats() {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes' WHERE workspace_id = ?",
                 workspace.getId());
     }
 
     private void finishedAgo(String interval) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET created_at = now() - ?::interval, finished_at = now() - ?::interval WHERE workspace_id = ?",
                 interval,
                 interval,
@@ -424,7 +430,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldTakeAJobOfThePreviousReleaseOnceWhenTwoServersLookAtTheSameTime(
             SyncJobStatus stored, boolean cancelRequested, int lost, SyncJobStatus expected) throws Exception {
         long id = lostJob(0, cancelRequested);
-        jdbc.update("UPDATE sync_job SET held_by = NULL, status = ? WHERE id = ?", stored.name(), id);
+        fixtureRows.update("UPDATE sync_job SET held_by = NULL, status = ? WHERE id = ?", stored.name(), id);
         var admission = spy(requests);
         var claiming = new CyclicBarrier(2);
         doAnswer(call -> {
@@ -518,7 +524,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var stopped = new Server[1];
         stopped[0] = new Server(handle -> {
             stopped[0].jobs.stop();
-            jdbc.update("UPDATE sync_job SET cancel_requested = true WHERE workspace_id = ?", workspace.getId());
+            fixtureRows.update("UPDATE sync_job SET cancel_requested = true WHERE workspace_id = ?", workspace.getId());
             endWhenStopped(handle);
         });
 
@@ -565,7 +571,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
         server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET heartbeat_at = now() - interval '1 hour' WHERE workspace_id = ?",
                 workspace.getId());
 
@@ -625,7 +631,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldReleaseALostJobEvenWhenThisServerHasNoRunnerForItsTool() {
         long id = lostJob(0, false);
-        jdbc.update("UPDATE sync_job SET kind = 'GITHUB', held_by = NULL WHERE id = ?", id);
+        fixtureRows.update("UPDATE sync_job SET kind = 'GITHUB', held_by = NULL WHERE id = ?", id);
         var guard = new SyncJobWorkspacePurgeGuard(jobRows);
         assertThat(guard.reasonToWait(workspace.getId()))
                 .contains(
@@ -659,7 +665,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET created_at = now() - interval '1 day' WHERE status = 'PENDING' AND workspace_id = ?",
                 workspace.getId());
 
@@ -729,7 +735,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             SyncJobStatus last, String interval, boolean expected) {
         var server = server();
         server.runs.request(request(SyncJobTrigger.MANUAL), null);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET status = ?, finished_at = now() - ?::interval WHERE workspace_id = ?",
                 last.name(),
                 interval,
@@ -746,7 +752,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var server = new Server(handle -> {}, handle -> {});
         server.busy = true;
         server.runs.request(request(SyncJobTrigger.MANUAL), null);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET created_at = now() - interval '10 minutes' WHERE workspace_id = ?",
                 workspace.getId());
 

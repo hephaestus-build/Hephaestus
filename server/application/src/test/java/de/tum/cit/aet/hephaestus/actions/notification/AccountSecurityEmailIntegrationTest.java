@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.CapturingJavaMailSen
 import de.tum.cit.aet.hephaestus.actions.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -52,10 +53,14 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     @BeforeEach
     void allowDelivery() {
-        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOff(jdbc);
+        fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @Test
