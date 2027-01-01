@@ -4,6 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -21,9 +24,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;

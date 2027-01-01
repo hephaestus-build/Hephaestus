@@ -1,0 +1,126 @@
+package de.tum.cit.aet.hephaestus.mentoring.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
+import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+@Tag("unit")
+class SessionCommentsTest {
+    private final IntegrationActions actions = mock();
+    private final ObservedItems items = mock();
+    private final ItemSends sends = mock();
+    private final PointsOnWork points = mock();
+    private final ProvenanceSigner signer = mock();
+    private final SessionComments comments = new SessionComments(
+            actions,
+            mock(ConnectionClients.class),
+            items,
+            sends,
+            points,
+            mock(FeedbackReviews.class),
+            mock(SessionDeliveries.class),
+            signer,
+            Clock.systemUTC());
+    private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
+    private final Integration.State seen = new Integration.State("head", "readers", "last", "open");
+    private final Optional<String> thread = Optional.of("t");
+    private final Cause cause = new Cause(new Receiver(1, 2), Optional.empty(), "question", Instant.EPOCH);
+    private final Location location = new Location("reply-id", "t");
+    private final ItemSends.Send send = new ItemSends.Send(
+            "correction",
+            Sessions.shared(4),
+            Intent.Kind.TELL,
+            List.of(),
+            List.of(),
+            3,
+            "Corrected answer.",
+            List.of(),
+            Map.of());
+
+    @BeforeEach
+    void prepare() {
+        when(items.holdForAction(owner, 4)).thenReturn(true);
+        when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
+        when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
+                .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
+        var signature = mock(ProvenanceSigner.Signed.class);
+        when(signature.jws()).thenReturn("signature");
+        when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(signature);
+        when(sends.send(1, 4, send)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+    }
+
+    private void receipt(Integration.State original, Optional<String> where, String author, Intent.State state) {
+        var source = new IntegrationActions.Source(
+                owner, cause, "session", "answer", "4", where, original, "reply", "answer", false, List.of(Set.of()));
+        when(actions.confirmedMessage(owner, "4", "edit", "answer"))
+                .thenReturn(Optional.of(new IntegrationActions.Original(source, location, Set.of())));
+        var saved = new Intent(
+                "answer", author, Intent.Kind.TELL, List.of(), List.of(), List.of(), 2, state, null, "reply-id");
+        when(sends.hold(1, 4, "answer")).thenReturn(Optional.of(saved));
+    }
+
+    private Answer<Intent> attempt() {
+        var offer = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct an answer.", false);
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer));
+        return ScopedValue.where(OnWork.CURRENT, current)
+                .call(() -> comments.send(1, 4, send, "edit", Map.of("thread", "t", "originalKey", "answer"), null));
+    }
+
+    @Test
+    void correctsAnAnswerWithoutFindingsOnItsOwnReceipt() {
+        receipt(seen, thread, send.by(), Intent.State.CONFIRMED);
+        assertThat(attempt()).isInstanceOf(Answer.Done.class);
+        var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
+        var edit = ArgumentCaptor.forClass(ActionInput.Edit.class);
+        verify(actions).enqueue(source.capture(), edit.capture(), isNull(), isNull(), any());
+        assertThat(source.getValue().cause()).isEqualTo(cause);
+        assertThat(edit.getValue().originalKey()).isEqualTo("answer");
+        assertThat(edit.getValue().message()).isEqualTo(location);
+        assertThat(edit.getValue().text()).isEqualTo(send.text());
+        assertThat(edit.getValue().provenance()).contains("signature");
+    }
+
+    @Test
+    void refusesMissingUnconfirmedPrivateMovedAndStaleAnswers() {
+        assertThat(attempt()).isInstanceOf(Answer.Refused.class);
+        receipt(seen, thread, send.by(), Intent.State.UNCERTAIN);
+        assertThat(attempt()).isInstanceOf(Answer.Refused.class);
+        receipt(seen, thread, "someone-else", Intent.State.CONFIRMED);
+        assertThat(attempt()).isInstanceOf(Answer.Refused.class);
+        receipt(seen, Optional.of("other"), send.by(), Intent.State.CONFIRMED);
+        assertThat(attempt()).isInstanceOf(Answer.Refused.class);
+        receipt(new Integration.State("old", "readers", "last", "open"), thread, send.by(), Intent.State.CONFIRMED);
+        assertThat(attempt()).isInstanceOf(Answer.Refused.class);
+        receipt(new Integration.State("head", "others", "last", "open"), thread, send.by(), Intent.State.CONFIRMED);
+        assertThat(attempt()).isInstanceOf(Answer.Refused.class);
+        verify(actions, never()).enqueue(any(), any(), any(), any(), any());
+    }
+}

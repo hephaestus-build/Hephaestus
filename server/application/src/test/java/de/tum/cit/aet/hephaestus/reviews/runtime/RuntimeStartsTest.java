@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -266,5 +267,24 @@ class RuntimeStartsTest {
         }
 
         verify(outcomes).fail(7, run, "WITHHELD");
+    }
+
+    @Test
+    void theRunRefusesAnotherStartBodyAndFencesALateFirstStep() {
+        var run = new ReviewRun(
+                7, UUID.randomUUID(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+        var body = RuntimeProtocol.object().put("work", "3").put("revision", "b");
+        var digest = RuntimeProtocol.digest(body);
+        assertThat(run.admit(digest, false).path("accepted").booleanValue()).isFalse();
+        run.prepare(body);
+        run.prepare(RuntimeProtocol.object().put("revision", "b").put("work", "3"));
+        assertThat(run.admit(digest, false).path("accepted").booleanValue()).isTrue();
+        assertThat(run.admit(digest, true).path("accepted").booleanValue()).isFalse();
+        assertThatThrownBy(() -> run.prepare(body.put("revision", "c"))).hasMessage("conflict");
+        assertThatThrownBy(() -> run.admit("0".repeat(64), false)).hasMessage("conflict");
+        run.record(1, "canceled", Instant.EPOCH);
+        assertThat(run.admit(digest, false))
+                .isEqualTo(RuntimeProtocol.object().put("accepted", false).put("outcome", "canceled"));
+        assertThatThrownBy(() -> run.prepare(body)).hasMessage("stale");
     }
 }

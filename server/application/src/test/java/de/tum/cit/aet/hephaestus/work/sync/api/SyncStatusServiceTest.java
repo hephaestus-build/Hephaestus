@@ -18,13 +18,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
+import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
@@ -91,7 +92,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     private ConnectionSyncStateProvider githubProvider;
 
     @Mock
-    private IntegrationSyncRunner githubRunner;
+    private IntegrationSync<?, ?> githubRunner;
 
     private SyncStatusService service;
 
@@ -104,7 +105,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
         lenient().when(githubProvider.kind()).thenReturn(IntegrationKind.GITHUB);
         lenient().when(githubProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         lenient().when(githubProvider.resources(any(), anyLong())).thenReturn(List.of());
-        lenient().when(githubRunner.kind()).thenReturn(IntegrationKind.GITHUB);
 
         lenient()
                 .when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
@@ -125,7 +125,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(githubProvider),
-                List.of(githubRunner),
+                SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.GITHUB, githubRunner)),
                 mock(WorkReferences.class));
     }
 
@@ -368,7 +368,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(),
-                List.of(),
+                SyncTestSchedules.of(syncConnections, Map.of()),
                 mock(WorkReferences.class));
 
         var status = noProviders.getStatus(WORKSPACE_ID, CONNECTION_ID);
@@ -426,7 +426,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(githubProvider),
-                List.of(),
+                SyncTestSchedules.of(syncConnections, Map.of()),
                 mock(WorkReferences.class));
 
         assertThat(noRunners.getStatus(WORKSPACE_ID, CONNECTION_ID).backfillSupported())
@@ -459,7 +459,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(githubProvider),
-                List.of(),
+                SyncTestSchedules.of(syncConnections, Map.of()),
                 mock(WorkReferences.class));
 
         assertThatThrownBy(() -> noRunners.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
@@ -588,8 +588,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWaitForChannelConsentWhenSlackConnects() {
-        var slack = mock(IntegrationSyncRunner.class);
-        lenient().when(slack.kind()).thenReturn(IntegrationKind.SLACK);
+        IntegrationSync<?, ?> slack = mock();
         var syncs = new SyncStatusService(
                 syncConnections,
                 syncJobService,
@@ -597,7 +596,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(),
-                List.of(slack),
+                SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.SLACK, slack)),
                 mock(WorkReferences.class));
         new ConnectionSync(syncs)
                 .on(new ConnectionAccessRestoredEvent(
@@ -614,8 +613,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 1,
                 true,
                 Instant.now());
-        var runner = mock(IntegrationSyncRunner.class);
-        when(runner.kind()).thenReturn(QuillroomWork.KIND);
+        IntegrationSync<?, ?> runner = mock();
         var source = new SyncConnections.Source(
                 WORKSPACE_ID, CONNECTION_ID, QuillroomWork.KIND, ConnectionState.ACTIVE, "team", 1, null);
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source));
@@ -626,7 +624,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(),
-                List.of(runner),
+                SyncTestSchedules.of(syncConnections, Map.of(QuillroomWork.KIND, runner)),
                 mock(WorkReferences.class));
 
         new ConnectionSync(syncs).on(event);

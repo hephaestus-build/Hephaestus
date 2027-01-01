@@ -69,6 +69,7 @@ class SessionCallsTest {
             mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
             mock(OnWork.class),
+            mock(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private ObjectNode call(String op) {

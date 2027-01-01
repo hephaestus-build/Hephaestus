@@ -17,8 +17,9 @@ interface AgreedMomentRepository extends Repository<AgreedMoment, UUID> {
 
     @Query("""
         SELECT DISTINCT m.workflowId FROM AgreedMoment m WHERE m.workspaceId=:workspaceId
-        AND m.workflowId IS NOT NULL AND m.runId IS NULL AND m.dueAt<=:now
-        AND (m.reachedBy IS NULL OR m.reachedBy='timeout') AND m.delivered=false
+        AND m.workflowId IS NOT NULL AND m.runId IS NULL AND (m.dueAt<=:now OR m.reachedBy IS NOT NULL)
+        AND m.delivered=false AND EXISTS (SELECT 1 FROM ReviewRun r WHERE r.workspaceId=m.workspaceId
+            AND r.runId=m.workflowId AND r.endedAt IS NULL)
         """)
     List<UUID> due(@Param("workspaceId") long workspaceId, @Param("now") Instant now);
 

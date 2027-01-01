@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;

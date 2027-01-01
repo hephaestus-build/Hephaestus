@@ -60,9 +60,17 @@ public final class EventRouter {
             Destination to,
             Effect effect,
             Optional<Long> account,
-            Optional<Finding> finding,
+            Set<Finding> findings,
             Optional<String> automation,
-            boolean acknowledge) {}
+            boolean acknowledge) {
+        public Route {
+            findings = Set.copyOf(findings);
+        }
+
+        public Optional<Finding> finding() {
+            return findings.size() == 1 ? findings.stream().findFirst() : Optional.empty();
+        }
+    }
 
     public static List<Route> decide(Observed source, Facts facts) {
         return decide(source, facts, false);
@@ -83,7 +91,7 @@ public final class EventRouter {
                     event.address() == Address.DIRECT ? Destination.DIRECT : Destination.PERSONAL,
                     respond && message ? Effect.TURN : Effect.NOTE,
                     facts.account(),
-                    Optional.empty(),
+                    Set.of(),
                     Optional.empty(),
                     question && facts.canUndoReaction()));
         }
@@ -109,7 +117,7 @@ public final class EventRouter {
                 effect == Effect.REVIEW ? Destination.REVIEW : Destination.SHARED,
                 effect,
                 Optional.empty(),
-                effect == Effect.RECHECK ? facts.findings().stream().findFirst() : Optional.empty(),
+                facts.findings(),
                 Optional.empty(),
                 question && facts.canUndoReaction()));
         if (facts.account().isPresent() && event.actor() == Actor.PERSON)
@@ -118,7 +126,7 @@ public final class EventRouter {
                     Destination.PERSONAL,
                     closed && respond ? Effect.TURN : Effect.NOTE,
                     facts.account(),
-                    Optional.empty(),
+                    Set.of(),
                     Optional.empty(),
                     false));
         if (respond)
@@ -129,7 +137,7 @@ public final class EventRouter {
                             Destination.AUTOMATION,
                             Effect.WAKE,
                             Optional.empty(),
-                            Optional.empty(),
+                            Set.of(),
                             Optional.of(id),
                             false)));
         return List.copyOf(result);

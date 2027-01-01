@@ -264,7 +264,7 @@ class RunHistoryTest {
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
         var recorded =
                 new ReviewRun(9, review, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
-        recorded.record(1, true, Instant.EPOCH);
+        recorded.record(1, "finished", Instant.EPOCH);
         when(runs.findByWorkspaceIdAndRunId(9, run)).thenReturn(Optional.of(recorded));
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
         row.setRuntimeManifestId(UUID.randomUUID());

@@ -120,7 +120,13 @@ public class SessionMoments {
         if (who != null && members.activeRole(ws, who).isEmpty()) return;
         String address =
                 who == null ? Sessions.shared(Objects.requireNonNull(row.getItemId())) : Sessions.personal(ws, who);
-        events.publishEvent(new SessionWoken(UUID.fromString(Objects.requireNonNull(row.getStep())), ws, address));
+        events.publishEvent(new SessionWoken(
+                UUID.fromString(Objects.requireNonNull(row.getStep())),
+                ws,
+                address,
+                Objects.requireNonNull(row.getReachedBy()),
+                clock.instant(),
+                false));
         row.acknowledge();
     }
 }
