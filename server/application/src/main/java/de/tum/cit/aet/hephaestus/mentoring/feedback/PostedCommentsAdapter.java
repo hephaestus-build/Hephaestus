@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class PostedCommentsAdapter implements PostedComments {
-    private final IntegrationActions actions;
+    // Building the dispatcher also builds the providers that report deleted comments here.
+    private final ObjectProvider<IntegrationActions> actions;
     private final FeedbackQueryRepository queries;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
@@ -31,7 +33,9 @@ public class PostedCommentsAdapter implements PostedComments {
 
     @Override
     public List<DeliveredComment> onWork(long workspaceId, List<Long> itemIds) {
-        return actions.comments(workspaceId, itemIds).stream().map(DeliveredComment::new).toList();
+        return actions.getObject().comments(workspaceId, itemIds).stream()
+                .map(DeliveredComment::new)
+                .toList();
     }
 
     @Override
