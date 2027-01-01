@@ -247,6 +247,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var provider = providers.save(new IdentityProvider(IdentityProviderType.SLACK, origin));
         var details = ProviderEvents.from(Objects.requireNonNull(provider.getId()), origin);
         var own = leased(workspace, "slack.T1.U42.message_im", details, "{\"user\":\"U42\"}");
+        assertThat(store.complete(own.id(), own.leaseEpoch())).isTrue();
         var otherServer = providers.save(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://other-" + unique + ".invalid"));
         var distinct = leased(
@@ -256,7 +257,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 "{}");
         var ofAnother = leased(workspace, "slack.T1.U43.message_im", details, "{\"user\":\"U43\"}");
         var ofAnotherTeam = leased(workspace, "slack.T2.U42.message_im", details, "{\"user\":\"U42\"}");
-        for (var event : List.of(own, ofAnother, ofAnotherTeam, distinct))
+        for (var event : List.of(ofAnother, ofAnotherTeam, distinct))
             assertThat(store.complete(event.id(), event.leaseEpoch())).isTrue();
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")), List.of());
