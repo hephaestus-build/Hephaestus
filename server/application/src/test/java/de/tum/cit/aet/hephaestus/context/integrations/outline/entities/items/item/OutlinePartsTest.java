@@ -109,7 +109,7 @@ class OutlinePartsTest {
                 events);
         reader = new OutlineIntegration(sources, mock(), mock(), parts, mock(), mock());
         var integration = reader.outline(new OutlineActions(mock()));
-        reads = new PartReads<>(integration, grants, "VIEW");
+        reads = new PartReads<>(integration, grants, "VIEW", mock());
     }
 
     @ParameterizedTest
@@ -128,14 +128,14 @@ class OutlinePartsTest {
         when(documents.comments(7, server, selected, 41, first))
                 .thenReturn(List.of(new Comment(COMMENT, null, "writer", null, NOW, NOW, "Why?", null, null, null)));
         var integration = reader.outline(new OutlineActions(mock()));
-        var origin = new PartReads<>(integration, grants, purpose);
+        var origin = new PartReads<>(integration, grants, purpose, mock());
         var destination =
                 "REVIEW".equals(purpose) ? origin.reviewDestination(KIND, "41", "2") : origin.destination(KIND, "41");
         assertThat(destination).isEqualTo(BODY.at("2"));
         Shared audience = (connection, target, projection, workspace, members) ->
                 destination.item().equals(target.item())
                         && origin.visibleToItemReaders(destination, target, projection);
-        var shared = new PartReads<>(integration, grants, purpose, Optional.of(audience));
+        var shared = new PartReads<>(integration, grants, purpose, mock(), Optional.of(audience));
         assertThat(shared.open(destination)).isInstanceOf(Content.class);
         assertThat(shared.describe(destination).orElseThrow().parts())
                 .containsKeys("comments", "body")
@@ -347,8 +347,9 @@ class OutlinePartsTest {
     @Test
     void theImageReadRequiresTheSameDocumentGrantAfterTheDownload() {
         var address = new Address(KIND, "41", "attachments", Optional.of(FILE), Optional.of("2"));
-        assertThat(reads.image(address.at("1"))).isEqualTo(Gap.REFUSED);
-        assertThat(reads.image(new Address(KIND, "41", "attachments", Optional.of(COMMENT), Optional.of("2"))))
+        var opened = (Content) reads.open(address);
+        assertThat(reads.image(address.at("1"), opened)).isEqualTo(Gap.UNAVAILABLE);
+        assertThat(reads.image(new Address(KIND, "41", "attachments", Optional.of(COMMENT), Optional.of("2")), opened))
                 .isEqualTo(Gap.REFUSED);
         verifyNoInteractions(clients);
         var connections = mock(ConnectionClients.class);
@@ -361,8 +362,8 @@ class OutlinePartsTest {
             when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
             return image;
         });
-        assertThat(reads.image(address)).isSameAs(image);
-        assertThat(reads.image(address)).isEqualTo(Gap.REFUSED);
+        assertThat(reads.image(address, opened)).isSameAs(image);
+        assertThat(reads.image(address, opened)).isEqualTo(Gap.REFUSED);
     }
 
     @Test

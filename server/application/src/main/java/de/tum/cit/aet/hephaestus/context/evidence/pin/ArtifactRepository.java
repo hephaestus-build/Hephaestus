@@ -118,6 +118,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @NativeQuery("""
             SELECT a.id FROM artifact a
             WHERE a.workspace_id=:workspaceId AND a.metadata->'pin'->>'identity'=:identity
+              AND a.metadata->'pin'->'excerpt' IS NULL
               AND a.state='ready' AND EXISTS (
                 SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id
                   AND r.owner_kind<>'SAVING')

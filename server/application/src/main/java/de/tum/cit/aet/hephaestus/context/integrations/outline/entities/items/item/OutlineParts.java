@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -408,29 +409,35 @@ class OutlineParts implements ItemParts<Scope> {
         if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
         var root = search.root();
         if (!(open(access, root) instanceof Content content)) return gap(Gap.REFUSED);
-        List<Address> items;
         var value = content.value();
+        var passages = new HashMap<Address, List<Set<PersonIdentity>>>();
         var text = search.text().toLowerCase(Locale.ROOT);
-        items = value.parts().stream()
+        List<Address> items = value.parts().stream()
                 .filter(p -> contains(p.content(), text))
-                .map(p -> new Address(
-                        DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version())))
+                .map(p -> {
+                    var match = new Address(
+                            DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version()));
+                    passages.put(match, List.of(content.authorsOf(p.place())));
+                    return match;
+                })
                 .toList();
         if (content.gap().isEmpty()
                 && (page.offset() == 0 || root.version().isPresent())
                 && page.offset() <= items.size()
                 && items.size() - page.offset() <= page.limit()) {
             return new Candidates(
-                    items.subList(page.offset(), items.size()),
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.of(value.version()));
+                            items.subList(page.offset(), items.size()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of(value.version()))
+                    .matching(passages);
         }
         return new Candidates(
-                items.stream().skip(page.offset()).limit(page.limit()).toList(),
-                Optional.of(Gap.INCOMPLETE),
-                next(items.size(), page),
-                Optional.empty());
+                        items.stream().skip(page.offset()).limit(page.limit()).toList(),
+                        Optional.of(Gap.INCOMPLETE),
+                        next(items.size(), page),
+                        Optional.empty())
+                .matching(passages);
     }
 
     private static Candidates gap(Gap reason) {

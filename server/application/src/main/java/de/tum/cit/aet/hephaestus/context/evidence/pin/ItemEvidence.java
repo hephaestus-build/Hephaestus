@@ -26,10 +26,13 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -114,7 +117,34 @@ class ItemEvidence implements WorkReads {
         }
     }
 
-    record Body(ItemContent content, Optional<Gap> gap, List<PersonIdentity> writers, Optional<Image> image) {}
+    record Body(
+            ItemContent content,
+            Optional<Gap> gap,
+            List<PersonIdentity> writers,
+            Map<String, List<PersonIdentity>> authors,
+            Optional<Image> image) {
+        static Body of(Content content, Optional<Gap> gap, Optional<Image> image) {
+            var authors = new TreeMap<String, List<PersonIdentity>>();
+            content.authors().forEach((place, people) -> authors.put(place, sorted(people)));
+            return new Body(content.value(), gap, sorted(content.writers()), authors, image);
+        }
+
+        private static List<PersonIdentity> sorted(Set<PersonIdentity> people) {
+            return people.stream()
+                    .sorted(Comparator.comparing(SourceDependencies::writer))
+                    .toList();
+        }
+
+        Content read() {
+            return new Content(
+                    content,
+                    Set.copyOf(writers),
+                    authors.entrySet().stream()
+                            .collect(Collectors.toMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue()))),
+                    false,
+                    gap);
+        }
+    }
 
     static String identity(Authorized reader, Address address, String visibility) {
         return new CanonicalDigest()
@@ -186,14 +216,11 @@ class ItemEvidence implements WorkReads {
             if (answer instanceof Gap gap) return new Unread(gap);
             var content = (Content) answer;
             var exact = address.at(content.value().version());
-            var writers = content.writers().stream()
-                    .sorted(Comparator.comparing(SourceDependencies::writer))
-                    .toList();
             Optional<Image> image = Optional.empty();
             var gap = content.gap();
             if (content.value().parts().stream().anyMatch(part -> part.kind() == ItemContent.Kind.IMAGE)) {
                 if (exact.member().isPresent() && content.value().parts().size() == 1) {
-                    var fetched = reader.image(exact);
+                    var fetched = reader.image(exact, content);
                     if (fetched instanceof Gap refused) return new Unread(refused);
                     var bytes = ((ItemParts.Image) fetched).bytes();
                     if (bytes.length > ItemParts.MAX_IMAGE_BYTES) return new Unread(Gap.TOO_LARGE);
@@ -201,27 +228,32 @@ class ItemEvidence implements WorkReads {
                     if (image.isEmpty()) return new Unread(Gap.UNSUPPORTED);
                 } else gap = Optional.of(Gap.INCOMPLETE);
             }
-            var body = JSON.writeValueAsString(new Body(content.value(), gap, writers, image));
-            if (body.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY) return new Unread(Gap.TOO_LARGE);
-            var dependencies = new TreeSet<String>();
-            dependencies.add(
-                    SourceDependencies.connection(reader.workspaceId(), reader.connectionId(), reader.provider()));
-            dependencies.add(SourceDependencies.item(reader.workspaceId(), Long.parseLong(address.item())));
-            content.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
-            var id = identity(reader, exact, visibility.get());
-            var row = parts.keep(
-                    reader.workspaceId(),
-                    id,
-                    body,
-                    image.isEmpty(),
-                    List.copyOf(dependencies),
-                    List.of(),
-                    () -> visibility.equals(reader.visibility(exact)));
-            var text = parts.decrypt(reader.workspaceId(), id, row);
-            return record(read, new Reference(exact, row.id()), visibility, text);
+            return keep(read, exact, visibility, Body.of(content, gap, image), content.withheld());
         } catch (SecurityException denied) {
             return new Unread(Gap.REFUSED);
         }
+    }
+
+    private Result keep(Read read, Address exact, Optional<String> visibility, Body body, boolean excerpt) {
+        if (parts == null) return new Unread(Gap.UNAVAILABLE);
+        var reader = read.reader();
+        var text = JSON.writeValueAsString(body);
+        if (text.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY) return new Unread(Gap.TOO_LARGE);
+        var dependencies = new TreeSet<String>();
+        dependencies.add(SourceDependencies.connection(reader.workspaceId(), reader.connectionId(), reader.provider()));
+        dependencies.add(SourceDependencies.item(reader.workspaceId(), Long.parseLong(exact.item())));
+        body.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
+        var id = identity(reader, exact, visibility.orElseThrow());
+        var row = parts.keep(
+                reader.workspaceId(),
+                id,
+                text,
+                body.image().isEmpty(),
+                excerpt,
+                List.copyOf(dependencies),
+                List.of(),
+                () -> visibility.equals(reader.visibility(exact)));
+        return record(read, new Reference(exact, row.id()), visibility, parts.decrypt(reader.workspaceId(), id, row));
     }
 
     @Override
@@ -255,6 +287,14 @@ class ItemEvidence implements WorkReads {
         if (!address.item().equals(body.content().item())
                 || !address.version().equals(Optional.of(body.content().version()))
                 || !visibility.equals(reader.visibility(address))) return new Unread(Gap.REFUSED);
+        // A person can choose No AI after Hephaestus stored their words.
+        var allowed = reader.permitted(body.read());
+        if (allowed instanceof Gap refused) return new Unread(refused);
+        var content = (Content) allowed;
+        if (content.withheld()) {
+            body = Body.of(content, content.gap(), body.image());
+            if (!read.saved()) return keep(read, address, visibility, body, true);
+        }
         if (!read.saved())
             index.recordRead(
                     workspace,

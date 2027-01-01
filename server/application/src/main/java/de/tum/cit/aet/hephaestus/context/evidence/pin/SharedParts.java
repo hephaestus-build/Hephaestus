@@ -28,6 +28,19 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
             List<String> dependencies,
             List<Long> accounts,
             BooleanSupplier permitted) {
+        return keep(workspace, identity, text, allowInline, false, dependencies, accounts, permitted);
+    }
+
+    /** An excerpt leaves out parts of the same projection. It never answers a later request for the whole. */
+    ArtifactIndex.Stored keep(
+            long workspace,
+            String identity,
+            String text,
+            boolean allowInline,
+            boolean excerpt,
+            List<String> dependencies,
+            List<Long> accounts,
+            BooleanSupplier permitted) {
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
         var digest = CanonicalDigest.sha256Hex(text);
@@ -38,6 +51,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock, St
         var existing = index.find(workspace, request);
         var id = UUID.randomUUID();
         var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
+        if (excerpt) pin.put("excerpt", true);
         var metadata = new ArtifactIndex.Metadata(digest, authority, pin, bytes.length, accounts, dependencies, null);
         // A receipt is a database record. It contains the version and the shape of the answer, never the body.
         if (allowInline && existing.isEmpty() && (bytes.length <= INLINE_BYTES || authority.equals("receipt")))

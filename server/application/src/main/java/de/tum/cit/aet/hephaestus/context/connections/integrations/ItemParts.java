@@ -6,12 +6,15 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -80,13 +83,18 @@ public interface ItemParts<A extends AccessParameters> {
         Optional<String> discussionPart(String kind);
 
         /**
-         * What people wrote where this item is discussed. Empty when nobody can read it now.
+         * What people wrote where this item is discussed, without the words of a person who chose No AI. Empty when
+         * nobody can read it now.
          *
          * @throws AwayException while the tool gives no answer
          */
         Optional<Messages> discussion(Address address);
 
-        ImageRead image(Address address);
+        /** Asks the authors of stored content again. Only the pages of Hephaestus show what this leaves out. */
+        Answer permitted(Content stored);
+
+        /** The image of a part that this reader opened, so nobody gets an image whose author they did not ask. */
+        ImageRead image(Address address, Content opened);
     }
 
     /** A tool gives no answer now. This says nothing about the work. */
@@ -325,9 +333,47 @@ public interface ItemParts<A extends AccessParameters> {
             Optional<Gap> gap,
             Optional<Page> next,
             Optional<String> completeAt,
-            Map<Address, List<String>> sourcePlaces) {
+            Map<Address, List<String>> sourcePlaces,
+            Map<Address, List<Set<PersonIdentity>>> passages) {
         public Candidates(List<Address> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
             this(items, gap, next, completeAt, Map.of());
+        }
+
+        public Candidates(
+                List<Address> items,
+                Optional<Gap> gap,
+                Optional<Page> next,
+                Optional<String> completeAt,
+                Map<Address, List<String>> sourcePlaces) {
+            this(items, gap, next, completeAt, sourcePlaces, Map.of());
+        }
+
+        /** Names the authors of each passage that matched. A search in written words must name them. */
+        public Candidates matching(Map<Address, List<Set<PersonIdentity>>> passages) {
+            var kept = new HashMap<>(passages);
+            kept.keySet().retainAll(items);
+            return new Candidates(items, gap, next, completeAt, sourcePlaces, kept);
+        }
+
+        Set<PersonIdentity> authors() {
+            return passages.values().stream()
+                    .flatMap(List::stream)
+                    .flatMap(Set::stream)
+                    .collect(Collectors.toSet());
+        }
+
+        /** A result stays if one of its passages is by nobody in {@code refused}. */
+        Candidates without(Set<PersonIdentity> refused) {
+            var kept = items.stream()
+                    .filter(item -> !passages.containsKey(item)
+                            || Objects.requireNonNull(passages.get(item)).stream()
+                                    .anyMatch(authors -> Collections.disjoint(authors, refused)))
+                    .toList();
+            if (kept.size() == items.size()) return this;
+            var places = new HashMap<>(sourcePlaces);
+            places.keySet().retainAll(kept);
+            return new Candidates(
+                    kept, Optional.of(gap.orElse(Gap.INCOMPLETE)), next, Optional.empty(), places, Map.of());
         }
 
         public Candidates {
@@ -341,6 +387,7 @@ public interface ItemParts<A extends AccessParameters> {
                 places.put(entry.getKey(), List.copyOf(entry.getValue()));
             }
             sourcePlaces = Map.copyOf(places);
+            passages = Map.copyOf(passages);
             coverage(gap, next, completeAt);
         }
     }
@@ -348,23 +395,84 @@ public interface ItemParts<A extends AccessParameters> {
     @NamedInterface(name = "integrations", propagate = false)
     sealed interface Answer permits Content, Gap {}
 
-    /** Use a content digest for mutable data with no native version. Include all authors of the visible projection. */
+    /**
+     * Use a content digest for mutable data with no native version.
+     *
+     * @param writers all people of the visible projection, also those who only took part, such as a co-author
+     * @param authors by place, those whom the provider names as the authors of that part. A byline names one too. If one
+     *     of them chose No AI, no model gets the part.
+     * @param withheld whether parts are left out because their author chose No AI
+     */
     @NamedInterface(name = "integrations", propagate = false)
-    record Content(ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap) implements Answer {
+    record Content(
+            ItemContent value,
+            Set<PersonIdentity> writers,
+            Map<String, Set<PersonIdentity>> authors,
+            boolean withheld,
+            Optional<Gap> gap)
+            implements Answer {
         public Content {
+            var named = new HashMap<String, Set<PersonIdentity>>();
             var all = new HashSet<>(writers);
             for (var part : value.parts()) {
+                var by = new HashSet<>(authors.getOrDefault(part.place(), Set.of()));
                 var byline = part.byline();
-                if (byline != null) all.add(byline.writer());
+                if (byline != null) by.add(byline.writer());
+                if (!by.isEmpty()) named.put(part.place(), Set.copyOf(by));
+                all.addAll(by);
             }
+            if (!named.keySet().containsAll(authors.keySet())) throw new IllegalArgumentException("Unknown place");
+            authors = Map.copyOf(named);
             writers = Set.copyOf(all);
+        }
+
+        /** The provider names no author except in the bylines. */
+        public Content(ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap) {
+            this(value, writers, Map.of(), false, gap);
+        }
+
+        /** The provider names the same authors for every part, as it does for a version of a file. */
+        public static Content by(Set<PersonIdentity> authors, ItemContent value, Optional<Gap> gap) {
+            return by(authors, value, authors, gap);
+        }
+
+        public static Content by(
+                Set<PersonIdentity> authors, ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap) {
+            var named = new HashMap<String, Set<PersonIdentity>>();
+            if (!authors.isEmpty()) value.parts().forEach(part -> named.put(part.place(), authors));
+            return new Content(value, writers, named, false, gap);
+        }
+
+        public Set<PersonIdentity> authorsOf(String place) {
+            return authors.getOrDefault(place, Set.of());
+        }
+
+        Answer without(Set<PersonIdentity> refused) {
+            var kept = value.parts().stream()
+                    .filter(part -> Collections.disjoint(authorsOf(part.place()), refused))
+                    .toList();
+            if (kept.size() == value.parts().size()) return this;
+            if (kept.isEmpty()) return Gap.REFUSED;
+            var named = new HashMap<String, Set<PersonIdentity>>();
+            for (var part : kept) {
+                var by = authorsOf(part.place());
+                if (!by.isEmpty()) named.put(part.place(), by);
+            }
+            var others = new HashSet<>(writers);
+            others.removeAll(refused);
+            return new Content(
+                    new ItemContent(value.item(), value.version(), kept),
+                    others,
+                    named,
+                    true,
+                    Optional.of(gap.orElse(Gap.INCOMPLETE)));
         }
 
         Content checked(Kind kind, Address address) {
             if (gap.isEmpty()
                     && kind.authoredParts().contains(address.part())
                     && value.parts().stream().anyMatch(part -> part.byline() == null))
-                return new Content(value, writers, Optional.of(Gap.INCOMPLETE));
+                return new Content(value, writers, authors, withheld, Optional.of(Gap.INCOMPLETE));
             return this;
         }
     }

@@ -19,7 +19,10 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/** A revision identifies the text. A comment can change without changing that revision. */
+/**
+ * A revision identifies the text. A comment can change without changing that revision. Outline names the writers of a
+ * page, not of a passage, so each of them is an author of every part. A comment quotes the page.
+ */
 record OutlinePage(String item, String revision, Set<PersonIdentity> writers, long provider, String team) {
     private static Part text(String place, String value) {
         return new Part(place, ItemContent.Kind.TEXT, value, List.of());
@@ -50,7 +53,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
 
     Answer comments(Address address, List<Comment> rows, @Nullable Long stored) {
         var parts = new ArrayList<Part>();
-        var authors = new HashSet<>(writers);
+        var people = new HashSet<>(writers);
         var digest = new CanonicalDigest().add(revision);
         for (var row : rows) {
             var version = new CanonicalDigest()
@@ -68,7 +71,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
             digest.add(version);
             if (address.member().isPresent() && !address.member().get().equals(row.id())) continue;
             var author = PersonIdentity.of(provider, row.author(), team);
-            if (row.resolver() != null) authors.add(PersonIdentity.of(provider, row.resolver(), team));
+            if (row.resolver() != null) people.add(PersonIdentity.of(provider, row.resolver(), team));
             var body = new StringBuilder();
             if (row.parent() != null)
                 body.append("parentCommentId: ").append(row.parent()).append('\n');
@@ -84,12 +87,12 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
                     List.of(),
                     new Byline(author, displayed(row.authorName()), row.created(), version)));
         }
-        return select(address, digest.hex(), parts, authors, listGap(address, parts, stored));
+        return select(address, digest.hex(), parts, people, listGap(address, parts, stored));
     }
 
     Answer revisions(Address address, List<Occurrence> rows, @Nullable Long stored) {
         var parts = new ArrayList<Part>();
-        var authors = new HashSet<>(writers);
+        var people = new HashSet<>(writers);
         var digest = new CanonicalDigest().add(revision);
         for (var row : rows) {
             if (!"REVISED".equals(row.kind())
@@ -108,7 +111,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
                     List.of(),
                     new Byline(author, displayed(row.actorName()), row.occurred(), row.eventId())));
         }
-        return select(address, digest.hex(), parts, authors, listGap(address, parts, stored));
+        return select(address, digest.hex(), parts, people, listGap(address, parts, stored));
     }
 
     /** A list is complete when Outline returned all of it and none of it is hidden. One entry is always whole. */
@@ -122,14 +125,14 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
     }
 
     private Answer select(
-            Address address, String version, List<Part> parts, Set<PersonIdentity> authors, Optional<Gap> gap) {
+            Address address, String version, List<Part> parts, Set<PersonIdentity> people, Optional<Gap> gap) {
         if (address.version().filter(v -> !version.equals(v)).isPresent()) return Gap.UNAVAILABLE;
         if (address.member().isPresent()) {
             var member = address.member().get();
             var selected = parts.stream().filter(p -> member.equals(p.place())).toList();
             if (selected.isEmpty()) return Gap.UNAVAILABLE;
-            return new Content(new ItemContent(item, version, selected), authors, gap);
+            return Content.by(writers, new ItemContent(item, version, selected), people, gap);
         }
-        return new Content(new ItemContent(item, version, parts), authors, gap);
+        return Content.by(writers, new ItemContent(item, version, parts), people, gap);
     }
 }

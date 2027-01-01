@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +42,7 @@ class ConnectionReaders implements ItemReaders {
     private final StandingWorkspaceAccess access;
     private final Members members;
     private final Clock clock;
+    private final PersonAiChoices choices;
 
     @Override
     public Map<String, Integration.Read<?, ?, ?>> installed() {
@@ -67,6 +69,7 @@ class ConnectionReaders implements ItemReaders {
                 integration(provider),
                 grants(workspaceId, connectionId, accountId, purpose, provider),
                 purpose.name(),
+                choices,
                 shared);
     }
 
@@ -144,7 +147,7 @@ class ConnectionReaders implements ItemReaders {
                 .filter(row -> row.kind().path().equals(provider) && usable(row))
                 .map(row -> grants(workspaceId, row.id(), accountId, purpose, provider))
                 .toList();
-        return PartReads.find(integration(provider), readers, purpose.name(), query);
+        return PartReads.find(integration(provider), readers, purpose.name(), choices, query);
     }
 
     private Integration<?, ?, ?, ?> integration(String provider) {

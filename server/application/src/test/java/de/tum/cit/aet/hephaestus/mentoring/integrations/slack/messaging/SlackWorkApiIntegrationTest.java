@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -29,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -131,6 +133,28 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
                 .orElseThrow();
         var item = new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, source);
         return new Work("slack-contract", reader, stranger, Map.of("slack.thread", Long.toString(item.itemId())));
+    }
+
+    @Override
+    protected Said said() {
+        var work = prepare();
+        var item = Objects.requireNonNull(work.items().get("slack.thread"));
+        long workspace = fixtureSql.read(jdbc -> Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, work.workspace())));
+        var connection = connections.findByWorkspaceId(workspace).getFirst();
+        var thread = threads.findAll().getFirst();
+        String words = "The export needs a new token.";
+        var root = thread.getSlackThreadTs();
+        var reply = Instant.now().minusSeconds(80_000).getEpochSecond() + ".000002";
+        OrganizationJobs.workspace(workspace).run(() -> {
+            messages.insertIfAbsent(workspace, TEAM, CHANNEL, reply, root, "U2", work.stranger(), words);
+            threads.upsertOnMessage(workspace, TEAM, CHANNEL, root, reply, work.stranger());
+        });
+        return new Said(
+                work,
+                Objects.requireNonNull(connection.getId()),
+                new Address("slack.thread", item, "messages", Optional.empty(), Optional.empty()),
+                words);
     }
 
     private void link(long account, IdentityProvider provider, String team, String subject) {

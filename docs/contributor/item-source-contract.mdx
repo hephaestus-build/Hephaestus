@@ -83,6 +83,14 @@ List the parts that need a writer in `authoredParts`.
 Supply the writer, time and version in `ItemContent.Byline` for each place in those parts.
 A missing byline makes the read incomplete.
 
+If the tool names authors for a part without a byline, supply them in `ItemParts.Content.authors`.
+In a search, supply the authors of each passage that matched with `Candidates.matching`.
+Do not name a person who only took part, such as a co-author of a shared change.
+
+For every purpose except `VIEW`, `PartReads` leaves out the parts and results of an author who chose **No AI**.
+The answer then has a gap. `ItemEvidence` asks again when it opens a stored part.
+`ToolWorkContract` tests this for each connected tool.
+
 For a relation, supply the places in the source that refer to each target in `Candidates.sourcePlaces`.
 A page with a cursor cannot prove that a relation is absent.
 To prove absence, read all pages in order at the same version without gaps.

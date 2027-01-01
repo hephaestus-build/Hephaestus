@@ -3,13 +3,24 @@ package de.tum.cit.aet.hephaestus.context.entities.items.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +39,9 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private WorkReads reads;
 
     /**
      * One type of work that the tool has.
@@ -53,6 +67,13 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
      */
     public record Work(String workspace, long reader, long stranger, Map<String, String> items) {}
 
+    /**
+     * Words that the stranger wrote in the tool, and that the reader can open there.
+     *
+     * @param part the part that shows the words, such as the discussion of an item
+     */
+    public record Said(Work work, long connection, Address part, String words) {}
+
     protected abstract IntegrationKind kind();
 
     protected abstract List<Type> types();
@@ -62,6 +83,9 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
 
     /** Stores one item of each type, active in the last days, that the reader can open in the tool. */
     protected abstract Work prepare();
+
+    /** Stores {@link #prepare() the work}, with words in it by the stranger. */
+    protected abstract Said said();
 
     /** The addresses that the tool still lacks. The suite fails when one of them answers, so a gap cannot outlive it. */
     protected abstract Set<String> missing();
@@ -167,6 +191,82 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
             status(work, work.stranger(), narrowed, HttpStatus.NOT_FOUND);
             status(work, work.reader(), type.list() + "?" + noun.filter() + "=999999999999", HttpStatus.NOT_FOUND);
         }
+    }
+
+    /** A model gets words in three ways: it opens a part, it searches one, or it opens what an earlier read stored. */
+    @Test
+    void shouldGiveNoModelTheWordsOfAPersonWhoChoseNoAi() {
+        var said = said();
+        long workspace = fixtureSql.read(jdbc -> Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM workspace WHERE slug = ?",
+                Long.class,
+                said.work().workspace())));
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = TRUE WHERE id = ?", workspace));
+        choose(said.work().reader(), "CLOUD");
+        choose(said.work().stranger(), "CLOUD");
+
+        var stored = inWorkspace(workspace, () -> {
+            var read = reading(workspace, said);
+            var opened = reads.open(read, said.part());
+            assertThat(opened).isInstanceOf(WorkReads.Opened.class);
+            assertThat(words(opened)).contains(said.words());
+            assertThat(matches(read, said)).isNotEmpty();
+            return ((WorkReads.Opened) opened).reference();
+        });
+
+        choose(said.work().stranger(), "NO_AI");
+        inWorkspace(workspace, () -> {
+            var read = reading(workspace, said);
+            assertThat(words(read.reader().open(said.part()))).doesNotContain(said.words());
+            assertThat(matches(read, said)).isEmpty();
+            for (var again : List.of(
+                    reads.open(read, said.part()), reads.open(read, stored.address()), reads.open(read, stored))) {
+                assertThat(words(again)).doesNotContain(said.words());
+                // The answer says that something is missing, so a model does not take the rest for the whole.
+                if (again instanceof WorkReads.Opened opened)
+                    assertThat(opened.gap()).isPresent();
+            }
+            var page = reads.bind(workspace, said.connection(), said.work().reader(), Purpose.VIEW);
+            assertThat(words(page.open(said.part()))).contains(said.words());
+            return null;
+        });
+
+        choose(said.work().stranger(), "CLOUD");
+        inWorkspace(workspace, () -> {
+            assertThat(words(reads.open(reading(workspace, said), said.part()))).contains(said.words());
+            return null;
+        });
+    }
+
+    private void choose(long account, String choice) {
+        fixtureSql.write(jdbc ->
+                jdbc.update("UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", choice, account));
+    }
+
+    private <T> T inWorkspace(long workspace, Supplier<T> work) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace).call(work::get));
+    }
+
+    private WorkReads.Read reading(long workspace, Said said) {
+        var reader = reads.bind(workspace, said.connection(), said.work().reader(), Purpose.PERSONAL);
+        return new WorkReads.Read(reader, UUID.randomUUID(), WorkReads.Owner.TRACE);
+    }
+
+    private List<Address> matches(WorkReads.Read read, Said said) {
+        return reads.search(read, new Search(said.part(), said.words(), new Page(0, 10)))
+                .items();
+    }
+
+    private static String words(Object answer) {
+        var content = switch (answer) {
+            case Content open -> open.value().parts();
+            case WorkReads.Opened opened -> opened.content().parts();
+            default -> List.<ItemContent.Part>of();
+        };
+        return content.stream().map(ItemContent.Part::content).collect(Collectors.joining("\n"));
     }
 
     @Test

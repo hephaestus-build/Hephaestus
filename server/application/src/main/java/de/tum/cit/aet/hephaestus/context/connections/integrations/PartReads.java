@@ -14,14 +14,18 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Query;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Shared;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.modulith.NamedInterface;
 
 /** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
@@ -35,13 +39,20 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     private final String provider;
     private final AccessRule.Reader binding;
     private final Optional<Shared> shared;
+    private final PersonAiChoices choices;
 
-    public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose) {
-        this(integration, grants, purpose, Optional.empty());
+    public PartReads(
+            Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose, PersonAiChoices choices) {
+        this(integration, grants, purpose, choices, Optional.empty());
     }
 
     public PartReads(
-            Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose, Optional<Shared> shared) {
+            Integration<?, ?, ?, A> integration,
+            ItemReads.Grants grants,
+            String purpose,
+            PersonAiChoices choices,
+            Optional<Shared> shared) {
+        this.choices = choices;
         this.shared = shared;
         provider = integration.connect().provider();
         binding = grants.check(new Request(purpose, Set.of()));
@@ -305,9 +316,14 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (!address.item().equals(value.item())
                     || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
             if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
-            return content.checked(kind, address);
+            return permitted(content.checked(kind, address));
         }
         return answer;
+    }
+
+    /** Only a page of Hephaestus shows the words of a person who chose No AI. Every other purpose can feed a model. */
+    private Set<PersonIdentity> refusing(Collection<PersonIdentity> authors) {
+        return purpose.equals("VIEW") || authors.isEmpty() ? Set.of() : choices.refusing(authors);
     }
 
     @Override
@@ -324,16 +340,42 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                 .filter(part -> visibility(part).isPresent());
         var found = address.flatMap(part -> reads.read(request(part), access -> source.discussion(access, part)));
         // Access can end while the tool answers.
-        return found.filter(_ -> covers(of) && address.flatMap(this::visibility).isPresent());
+        return found.filter(_ -> covers(of) && address.flatMap(this::visibility).isPresent())
+                .map(this::permitted);
+    }
+
+    /** A message that is left out was not deleted, so its item is no longer complete. */
+    private ItemParts.Messages permitted(ItemParts.Messages said) {
+        var refusing = refusing(
+                said.messages().stream().map(ItemParts.Posted::writer).collect(Collectors.toSet()));
+        if (refusing.isEmpty()) return said;
+        var complete = new HashSet<>(said.complete());
+        said.messages().stream()
+                .filter(message -> refusing.contains(message.writer()))
+                .forEach(message -> complete.remove(message.item()));
+        return new ItemParts.Messages(
+                said.messages().stream()
+                        .filter(message -> !refusing.contains(message.writer()))
+                        .toList(),
+                complete);
     }
 
     @Override
-    public ItemParts.ImageRead image(Address address) {
+    public Answer permitted(Content stored) {
+        var authors = new HashSet<PersonIdentity>();
+        stored.authors().values().forEach(authors::addAll);
+        return stored.without(refusing(authors));
+    }
+
+    @Override
+    public ItemParts.ImageRead image(Address address, Content opened) {
         if (!declared(address)
                 || address.version().isEmpty()
                 || address.member().isEmpty()) return Gap.UNSUPPORTED;
+        if (!address.item().equals(opened.value().item())
+                || !address.version().equals(Optional.of(opened.value().version()))) return Gap.UNAVAILABLE;
         var before = visibility(address);
-        if (before.isEmpty()) return Gap.REFUSED;
+        if (before.isEmpty() || permitted(opened) instanceof Gap) return Gap.REFUSED;
         var answer = reads.read(request(address), access -> source.image(access, address));
         return before.equals(visibility(address)) ? answer : Gap.REFUSED;
     }
@@ -385,18 +427,22 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                                     && !search.root().version().equals(item.version())))) return gap(Gap.UNAVAILABLE);
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
-        return page;
+        return page.without(refusing(page.authors()));
     }
 
     public static <A extends AccessParameters> ItemParts.Matches find(
-            Integration<?, ?, ?, A> integration, List<ItemReads.Grants> grants, String purpose, Find find) {
+            Integration<?, ?, ?, A> integration,
+            List<ItemReads.Grants> grants,
+            String purpose,
+            PersonAiChoices choices,
+            Find find) {
         var source = integration.read().parts();
         if (!source.kinds().containsKey(find.kind()))
             return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
         if (grants.isEmpty())
             return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
         var readers = grants.stream()
-                .map(grant -> new PartReads<>(integration, grant, purpose))
+                .map(grant -> new PartReads<>(integration, grant, purpose, choices))
                 .toList();
         var first = readers.getFirst();
         var byConnection = new HashMap<Long, PartReads<A>>();

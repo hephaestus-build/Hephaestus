@@ -335,7 +335,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Test
     void shouldFollowTheCommentThroughObjectionCorrectionAndLossOfAccess() {
         open();
-        var links = new PartReads<>(provider.integration(), this, "read");
+        var links = new PartReads<>(provider.integration(), this, "read", mock());
         var target = new ItemContent.Target(
                 new ItemParts.Address("note", "7", "body", Optional.empty(), Optional.of("v1")),
                 Optional.of("paragraph"));
@@ -368,7 +368,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(remote).doesNotContainKey("react");
         readable = false;
         assertThatThrownBy(() -> links.resolve(url)).isInstanceOf(SecurityException.class);
-        assertThat(new PartReads<>(provider.integration(), this, "read").resolve(url))
+        assertThat(new PartReads<>(provider.integration(), this, "read", mock()).resolve(url))
                 .isEmpty();
         assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(writes).isEqualTo(6);

@@ -97,6 +97,20 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         assertThat(choices.anyRefusesAi(List.of(words.copy()))).isEqualTo(given.refuses);
         assertThat(choices.permittedWriters(List.of(words.copy())).contains(words.copy()))
                 .isEqualTo(!given.refuses && given != Case.BLOCKED);
+        var author = new PersonIdentity(provider, subject, null);
+        assertThat(choices.refusing(List.of(author)).contains(author)).isEqualTo(given.refuses);
+    }
+
+    @Test
+    void shouldNameOnlyTheAuthorsWhoRefuseAndEachAuthorOfAnUnknownServer() {
+        long figma = provider(IdentityProviderType.FIGMA, "https://api.figma.com");
+        linked(figma, null, AiChoice.NO_AI);
+        var refusing = new PersonIdentity(figma, subject, null);
+        var teammate = new PersonIdentity(figma, subject + "0", null);
+        var nowhere = new PersonIdentity(Long.MAX_VALUE, subject, null);
+
+        assertThat(choices.refusing(List.of(refusing, teammate, nowhere))).containsExactlyInAnyOrder(refusing, nowhere);
+        assertThat(choices.refusing(List.of())).isEmpty();
     }
 
     private void arrange(Case given, long provider) {

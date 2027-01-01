@@ -53,7 +53,7 @@ class FigmaMetadataTest {
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
-        return new PartReads<>(new FigmaIntegration().figma(source, files), grants, purpose);
+        return new PartReads<>(new FigmaIntegration().figma(source, files), grants, purpose, mock());
     }
 
     @Test

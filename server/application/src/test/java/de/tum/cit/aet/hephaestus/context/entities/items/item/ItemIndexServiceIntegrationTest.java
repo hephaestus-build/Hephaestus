@@ -617,7 +617,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                         "https://example.test",
                         new ConnectionVersion(1, 1),
                         Set.of("author")));
-        return new PartReads<>(new Integration<>(provider, read, provider, provider, List.of()), grants, "VIEW");
+        return new PartReads<>(
+                new Integration<>(provider, read, provider, provider, List.of()), grants, "VIEW", mock());
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
