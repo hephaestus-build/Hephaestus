@@ -228,7 +228,7 @@ public class ProductItemQuery {
                 var reader = readers.bind(workspaceId, connection, 0, ItemReaders.Purpose.WORK);
                 var match = reader.match(link).orElse(null);
                 if (match == null) continue;
-                var address = match.address();
+                var address = match;
                 var kind = new ItemKind(address.kind());
                 if (!kind.isRepositoryWork()) continue;
                 long id = Long.parseLong(address.item());

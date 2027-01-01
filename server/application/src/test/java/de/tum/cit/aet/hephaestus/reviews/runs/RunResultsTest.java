@@ -139,12 +139,12 @@ class RunResultsTest extends BaseUnitTest {
                             new SourceKind("scm.pull-request.comments"),
                             null,
                             List.of(writer)));
-            addresses.put(name, new Address(ITEM, "v1", "discussion", name));
-            makers.put(new PinnedEvidence.Place("discussion", name, "v1"), new Maker(writer, NOW));
-            digests.put(new Spot(ITEM, "discussion", name), CanonicalDigest.sha256Hex(text));
+            addresses.put(name, new Address(ITEM, "v1", "comment", name));
+            makers.put(new PinnedEvidence.Place("comment", name, "v1"), new Maker(writer, NOW));
+            digests.put(new Spot(ITEM, "comment", name), CanonicalDigest.sha256Hex(text));
         });
         return new VerifiedResult(
-                cited, addresses, makers, Map.of("discussion", makers.keySet()), Set.of("discussion"), digests);
+                cited, addresses, makers, Map.of("comment", makers.keySet()), Set.of("comment"), digests);
     }
 
     private static ObjectNode subject(String name) {
@@ -244,7 +244,7 @@ class RunResultsTest extends BaseUnitTest {
                 .containsExactly("comment ada true", "comment ben false");
         ((ObjectNode) body.at("/findings/0")).putArray("quotes");
         ((ObjectNode) body.at("/findings/0")).putArray("searched").add(JSON.readTree("""
-                {"scanned":4,"query":{"op":"search","item":"44","part":"change","text":"retry"}}
+                {"scanned":4,"query":{"op":"search","item":"44","partType":"changed_file","text":"retry"}}
                 """));
         clearInvocations(checks);
         var evidence = admitted(body).claims().getFirst().evidence();

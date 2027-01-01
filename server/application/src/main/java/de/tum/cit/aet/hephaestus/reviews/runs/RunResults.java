@@ -141,12 +141,7 @@ class RunResults {
                     asked.all().stream().collect(toUnmodifiableMap(Criteria.Criterion::key, Function.identity()));
             this.proof = proof;
             this.quotes = new RunQuotes(proof.cited(), accounts);
-            this.digests = proof.digests().entrySet().stream()
-                    .collect(toUnmodifiableMap(one -> typed(one.getKey()), Map.Entry::getValue));
-        }
-
-        private static Spot typed(Spot read) {
-            return new Spot(read.item(), PartNames.type(read.part()), read.member());
+            this.digests = proof.digests();
         }
 
         RunAnswers all() {
@@ -172,9 +167,7 @@ class RunResults {
             return subject.has("partKey")
                     ? proof.makers()
                             .get(new PinnedEvidence.Place(
-                                    PartNames.read(text(subject, "partType")),
-                                    text(subject, "partKey"),
-                                    text(subject, "version")))
+                                    text(subject, "partType"), text(subject, "partKey"), text(subject, "version")))
                     : null;
         }
 
@@ -373,7 +366,7 @@ class RunResults {
          */
         private void proven(Criteria.Criterion criterion, JsonNode subject, @Nullable String option) {
             for (var source : asked.reads()) {
-                var name = source.has("partType") ? PartNames.read(text(source, "partType")) : text(source, "relation");
+                var name = source.has("partType") ? text(source, "partType") : text(source, "relation");
                 require(
                         !source.path("required").asBoolean() || proof.read().contains(name) || alone(subject, name),
                         "invalid");
@@ -384,7 +377,7 @@ class RunResults {
 
         private boolean alone(JsonNode subject, String part) {
             return subject.has("partKey")
-                    && PartNames.read(text(subject, "partType")).equals(part)
+                    && text(subject, "partType").equals(part)
                     && proof.listed().containsKey(part)
                     && proof.digests().containsKey(new Spot(review.getItemId(), part, text(subject, "partKey")));
         }
@@ -460,7 +453,7 @@ class RunResults {
         private Set<Place> listed(Criteria.Criterion criterion) {
             var type = optional(criterion.words(), "subject");
             if (type == null) return Set.of(Place.ITEM);
-            return given(proof.listed().get(PartNames.read(type))).stream()
+            return given(proof.listed().get(type)).stream()
                     .map(one -> new Place(type, one.member()))
                     .collect(toSet());
         }
@@ -476,7 +469,7 @@ class RunResults {
             var citation = quotes.citation(quote);
             var source = text(quote, "source");
             var at = given(proof.addresses().get(source));
-            var spot = typed(at.spot());
+            var spot = at.spot();
             var side = citation.side();
             var writers = given(proof.cited().get(source)).writers();
             // The lines are those of a file. A file of a commit is no part, so there only the words find the place.
@@ -517,8 +510,8 @@ class RunResults {
                     false,
                     review.getItemId(),
                     Objects.requireNonNull(review.getItemVersion()),
-                    query.has("part") ? PartNames.type(text(query, "part")) : null,
-                    query.has("part") ? optional(query, "member") : null,
+                    query.has("partType") ? text(query, "partType") : null,
+                    query.has("partType") ? optional(query, "partKey") : null,
                     null,
                     null,
                     null,

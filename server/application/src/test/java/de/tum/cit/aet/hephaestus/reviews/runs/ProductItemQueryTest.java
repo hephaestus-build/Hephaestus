@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -143,10 +142,8 @@ class ProductItemQueryTest extends BaseUnitTest {
         }
     }
 
-    private static Optional<ItemContent.Target> mergeRequest(String item) {
-        var address = new ItemParts.Address(
-                ItemKind.GITLAB_MERGE_REQUEST, item, "description", Optional.empty(), Optional.empty());
-        return Optional.of(new ItemContent.Target(address, Optional.empty()));
+    private static Optional<ItemParts.Address> mergeRequest(String item) {
+        return Optional.of(ItemParts.Address.item(ItemKind.GITLAB_MERGE_REQUEST, item));
     }
 
     @Test
