@@ -10,7 +10,7 @@ import {
 	listPracticesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { PracticeSettings } from "@/api/types.gen";
-import { practiceSettings } from "@/areas/learning/adoption/admin/review/fixtures";
+import { practiceSettings } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { usePracticeSettingsMutation } from "./use-practice-settings";

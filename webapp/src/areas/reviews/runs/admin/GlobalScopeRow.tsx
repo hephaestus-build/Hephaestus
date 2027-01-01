@@ -3,7 +3,7 @@ import { createContext, type ReactNode, use, useId } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 /** The place under the page's header, and the tracked record the layout shows in it. */
 interface GlobalScopeTarget {

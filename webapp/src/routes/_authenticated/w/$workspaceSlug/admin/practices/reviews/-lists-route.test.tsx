@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { refText } from "@/integrations/items/ladder";
+import { refText } from "@/domain/items/ladder";
 
 import type { ReviewCheck, ReviewSummary } from "@/api/types.gen";
 import { resultSummary } from "@/areas/reviews/runs/admin/check-words";

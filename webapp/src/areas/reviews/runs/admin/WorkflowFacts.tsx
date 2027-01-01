@@ -1,5 +1,5 @@
 import type { Facts } from "@/api/types.gen";
-import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { formatNumber } from "@/lib/numbers";
 

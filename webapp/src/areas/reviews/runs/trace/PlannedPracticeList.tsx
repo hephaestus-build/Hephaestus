@@ -3,12 +3,12 @@ import type { ReactElement, ReactNode } from "react";
 import type { ReviewPractice } from "@/api/types.gen";
 import { PERSONAL_OUTCOMES } from "@/areas/reviews/vocabulary/review-content-state";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { type Outcome, OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import {
 	REVIEW_PRACTICE_STATUS_DEFS,
 	type ReviewPracticeStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+} from "@/domain/reviews/review-status-defs";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,

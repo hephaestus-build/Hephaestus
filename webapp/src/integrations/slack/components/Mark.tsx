@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { icon } from "@/integrations/slack/foundations/metrics";
 import s from "@/integrations/slack/foundations/Brand.module.css";
 

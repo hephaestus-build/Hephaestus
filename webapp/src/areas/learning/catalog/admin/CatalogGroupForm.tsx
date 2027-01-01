@@ -16,7 +16,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 
 import { type CatalogWrite, canUseHephaestusVersion } from "./catalog-entry-state";

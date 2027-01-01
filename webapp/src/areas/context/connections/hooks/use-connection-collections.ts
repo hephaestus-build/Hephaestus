@@ -14,7 +14,7 @@ import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { useWorkspaceTools } from "@/lib/workspace-tools";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

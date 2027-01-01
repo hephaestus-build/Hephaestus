@@ -87,18 +87,18 @@ import {
 	openLevelId,
 	practiceGroupLevel,
 	practiceLevel,
-} from "@/components/practice-vocabulary/practice-profile-address";
+} from "@/domain/navigation/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useNow } from "@/hooks/use-now";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
-import type { WorkCheck } from "@/integrations/items/PracticeFeedbackCard";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useNow } from "@/lib/hooks/use-now";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
+import type { WorkCheck } from "@/domain/feedback/PracticeFeedbackCard";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { firstReviewLinks } from "@/integrations/items/first-review-links";
+import { firstReviewLinks } from "@/domain/items/first-review-links";
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 

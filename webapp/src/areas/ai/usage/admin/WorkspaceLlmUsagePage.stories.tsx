@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { STORY_NOW } from "@/stories/story-clock";

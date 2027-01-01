@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import {
 	deleteMentoringPlanMutation,
@@ -26,7 +26,7 @@ import {
 import { PlanVersionDialog } from "@/areas/mentoring/plans/admin/PlanVersionDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageBack } from "@/components/patterns/details/PageBack";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

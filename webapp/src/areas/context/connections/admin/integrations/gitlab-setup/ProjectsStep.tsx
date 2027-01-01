@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { AccountRef } from "@/integrations/items/AccountRef";
+import { AccountRef } from "@/domain/items/AccountRef";
 
 import { useWizard, type WizardState } from "./wizard-context";
 

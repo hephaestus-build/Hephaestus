@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { Avatar } from "@/integrations/slack/components/Avatar";
 import { Timestamp } from "@/integrations/slack/components/Timestamp";
 import { portrait } from "@/integrations/slack/foundations/metrics";

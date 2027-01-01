@@ -5,7 +5,7 @@ import { conversationLabel, conversationMessage } from "@/areas/mentoring/lib/co
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
-import { conversationSource } from "@/integrations/items/conversation";
+import { conversationSource } from "@/domain/integrations/conversation";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 

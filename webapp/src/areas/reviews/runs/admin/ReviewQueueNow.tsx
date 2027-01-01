@@ -11,7 +11,7 @@ import { type StatusDef, statusToneClass } from "@/components/patterns/status/st
 import {
 	REVIEW_CONTINUING_DEF,
 	reviewProgressWords,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -22,8 +22,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
 import { durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 

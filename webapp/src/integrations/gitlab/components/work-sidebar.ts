@@ -1,5 +1,5 @@
 import type { GitLabDetail } from "@/api/types.gen";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 /** The parts of the side column. Each is empty or undefined when the tool did not report it. */

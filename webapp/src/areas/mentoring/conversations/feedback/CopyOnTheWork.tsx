@@ -9,11 +9,11 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/hooks/use-now";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { useNow } from "@/lib/hooks/use-now";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 
 import {
@@ -28,7 +28,7 @@ import {
 	UNKNOWN_COPY_STATE_TEXT,
 	withheldReasonText,
 	withdrawnText,
-} from "@/components/practice-vocabulary/copy-on-the-work";
+} from "@/domain/learning/copy-on-the-work";
 
 export interface CopyOnTheWorkProps {
 	/** The card read of one piece of the person's own feedback. */

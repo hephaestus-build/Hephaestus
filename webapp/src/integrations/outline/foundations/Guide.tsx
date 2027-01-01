@@ -5,7 +5,7 @@ import { Surface } from "@/integrations/outline/components/Surface";
 import { ReviewFrame } from "@/stories/ReviewFrame";
 import { parts, type PartName } from "./parts";
 import styles from "./Catalogue.module.css";
-import nativeSurface from "@/integrations/NativeSurface.module.css";
+import nativeSurface from "@/domain/integrations/NativeSurface.module.css";
 
 export function Guide({
 	children,

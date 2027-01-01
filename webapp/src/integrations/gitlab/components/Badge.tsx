@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { NativeState, Register } from "@/integrations/define-integration";
+import type { NativeState, Register } from "@/domain/integrations/contract/define-integration";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 

@@ -10,7 +10,7 @@ import {
 } from "react";
 import { z } from "zod";
 import { accountStatusLabel } from "@/components/patterns/access/account-status";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -34,8 +34,8 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { organizationAdminHead } from "@/lib/page-title";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { organizationAdminHead } from "@/domain/navigation/page-title";
 import {
 	problemIsRetryable,
 	problemDetailOf,

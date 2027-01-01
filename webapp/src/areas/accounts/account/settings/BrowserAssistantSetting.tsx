@@ -1,4 +1,4 @@
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 
 import { SettingSwitch } from "./SettingsGroup";
 

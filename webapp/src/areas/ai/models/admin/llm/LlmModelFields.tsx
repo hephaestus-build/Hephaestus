@@ -34,8 +34,8 @@ import {
 	deriveDataHandlingTier,
 	OPERATED_BY_DEFS,
 	type OperatedBy,
-} from "@/components/practice-vocabulary/data-handling-defs";
-import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
+} from "@/domain/learning/data-handling-defs";
+import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";

@@ -7,7 +7,7 @@ import {
 	updateWorkspacePasskeyPolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import type { WorkspacePasskeyPolicySectionProps } from "@/areas/organizations/workspaces/admin/settings/WorkspacePasskeyPolicySection";

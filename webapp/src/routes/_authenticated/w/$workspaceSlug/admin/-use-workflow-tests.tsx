@@ -41,7 +41,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
-import { refText } from "@/integrations/items/ladder";
+import { refText } from "@/domain/items/ladder";
 import { formatDate } from "@/lib/dates";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 

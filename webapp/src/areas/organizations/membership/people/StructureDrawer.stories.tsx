@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { structureLevel } from "@/integrations/levels/level-kinds";
-import { allStructures } from "@/integrations/people/structure";
+import { structureLevel } from "@/domain/items/levels/level-kinds";
+import { allStructures } from "@/domain/people/structure";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, longDirectory, withDirectory, rosterFor } from "@/stories/people-examples";

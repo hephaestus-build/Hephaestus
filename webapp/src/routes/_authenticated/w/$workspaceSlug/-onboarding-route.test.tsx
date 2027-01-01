@@ -10,7 +10,7 @@ import {
 	getOwnPracticeProfileOverviewQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
-import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
+import { AI_CHOICE_WORDING_VERSION } from "@/domain/learning/data-handling-defs";
 import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

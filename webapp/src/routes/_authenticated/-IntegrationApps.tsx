@@ -25,7 +25,7 @@ import {
 	type AppChange,
 } from "@/areas/context/connections/admin/integrations/IntegrationAppsCard";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf, type StepUpChallenge } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

@@ -4,9 +4,9 @@ import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote"
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
-import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
+import { getGroupVisual, groupMark } from "@/domain/learning/group-visuals";
+import { GroupPill } from "@/domain/learning/GroupPill";
+import { PracticePill } from "@/domain/learning/PracticePill";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";
 import type { PanelState } from "@/lib/panel-state";

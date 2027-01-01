@@ -2,7 +2,7 @@ import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import type { CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
-import { PracticeDefinitionFieldValue } from "@/areas/learning/adoption/admin/PracticeDefinitionFieldValue";
+import { PracticeDefinitionFieldValue } from "@/areas/learning/catalog/adoption/admin/PracticeDefinitionFieldValue";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,

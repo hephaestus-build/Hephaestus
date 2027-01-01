@@ -1,18 +1,18 @@
 import { cn } from "cn";
 import type { FigJamBoard } from "@/api/types.gen";
-import { useNow } from "@/hooks/use-now";
-import type { ItemParts } from "@/integrations/define-integration";
+import { useNow } from "@/lib/hooks/use-now";
+import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 import { symbolFor } from "@/integrations/figma/artwork";
 import { nativeState } from "@/integrations/figma/components/states";
 import { DevStatus, FigmaPath, State } from "@/integrations/figma/examples/Design";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
-import { describeRef, emptyScope } from "@/integrations/items/ladder";
-import { isAvailableReference } from "@/lib/item-reference";
+import { describeRef, emptyScope } from "@/domain/items/ladder";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { Timestamp } from "./Timestamp";
 import { BoardFacts, WorkContent } from "./WorkContent";
 import styles from "@/integrations/figma/foundations/tokens.module.css";
-import layout from "@/integrations/items/item-page.module.css";
+import layout from "@/domain/items/item-page.module.css";
 
 export interface WorkPageProps extends ItemParts {
 	board: FigJamBoard;

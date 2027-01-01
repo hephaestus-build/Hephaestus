@@ -13,7 +13,7 @@ import {
 	factsOf,
 	parseStructureKey,
 	type PeopleReads,
-} from "@/integrations/people/structure";
+} from "@/domain/people/structure";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { githubMemberships, organizationPlaces, repositoryWork, teamPlaces } from "./people";
 

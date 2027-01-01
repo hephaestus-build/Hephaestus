@@ -8,7 +8,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 
 interface Choice {
 	value: string;

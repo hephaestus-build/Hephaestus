@@ -10,7 +10,7 @@ import type {
 } from "@/integrations/github/items/pull-request/MergeBox";
 import type { GitHubEventData } from "@/integrations/github/items/pull-request/Timeline";
 import type { GitHubIssue, GitHubPull } from "@/integrations/github/items/pull-request/Work";
-import type { NativeProps } from "@/integrations/native";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 
 // The mirrored patterns belong to fictional accounts.
 function identicon(color: string, rows: readonly string[]) {

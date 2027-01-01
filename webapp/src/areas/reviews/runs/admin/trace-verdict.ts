@@ -5,7 +5,7 @@ import { countOf, lowerFirst } from "@/lib/text";
 import {
 	itemEventReasonSentence,
 	ITEM_EVENT_STATE_DEFS,
-} from "@/components/practice-vocabulary/item-event-defs";
+} from "@/domain/learning/item-event-defs";
 import { durationBetween } from "@/lib/dates";
 
 import {

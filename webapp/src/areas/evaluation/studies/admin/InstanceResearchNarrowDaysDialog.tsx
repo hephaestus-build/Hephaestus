@@ -28,7 +28,7 @@ import {
 	FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
 
 import { reservedDaysLabel } from "./research-labels";

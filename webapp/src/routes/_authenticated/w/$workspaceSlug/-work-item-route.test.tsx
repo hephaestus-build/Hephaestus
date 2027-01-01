@@ -25,7 +25,7 @@ import {
 	mergeRequestDetail,
 	web,
 } from "@/integrations/gitlab/components/work-fixtures";
-import { merge, openPull } from "@/integrations/items/token-fixtures";
+import { merge, openPull } from "@/domain/items/token-fixtures";
 import { documentPage } from "@/integrations/outline/components/work-fixtures";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

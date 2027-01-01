@@ -9,7 +9,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackReceipt, FeedbackRequest } from "@/api/types.gen";
 import type { ProductFeedbackSharingChoice } from "@/areas/operations/productfeedback/ProductFeedbackDialog";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 

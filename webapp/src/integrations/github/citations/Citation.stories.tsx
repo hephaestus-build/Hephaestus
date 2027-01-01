@@ -12,7 +12,7 @@ import {
 	reviewer,
 } from "@/integrations/github/foundations/fixtures";
 import { Sample } from "@/integrations/github/foundations/Samples";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import s from "@/integrations/github/foundations/Primer.module.css";
 

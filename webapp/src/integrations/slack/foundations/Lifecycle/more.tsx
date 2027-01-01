@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import type { Piece } from "@/integrations/define-integration";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import type { Piece } from "@/domain/integrations/contract/define-integration";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { Avatar } from "@/integrations/slack/components/Avatar";
 import { AvatarStack } from "@/integrations/slack/components/AvatarStack";
 import { Badge } from "@/integrations/slack/components/Badge";

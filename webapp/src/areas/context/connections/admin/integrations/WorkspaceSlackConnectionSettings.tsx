@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PanelState } from "@/lib/panel-state";
 
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { formatDate } from "@/lib/dates";
 import { DisconnectDialog } from "./DisconnectDialog";
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";

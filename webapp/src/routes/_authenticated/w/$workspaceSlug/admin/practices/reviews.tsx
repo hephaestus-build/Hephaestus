@@ -8,7 +8,7 @@ import {
 	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import {
 	getFeedbackSettingsOptions,
@@ -30,7 +30,7 @@ import { parseSelectionSearch, selectionSearch } from "@/areas/reviews/runs/admi
 import { ReviewSelectionBar } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
+import { FeedbackSendingStatus } from "@/domain/feedback/FeedbackSendingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 

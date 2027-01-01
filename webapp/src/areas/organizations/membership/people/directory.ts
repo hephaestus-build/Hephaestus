@@ -1,19 +1,19 @@
 import type { AccountRef, Person, PersonAccount } from "@/api/types.gen";
-import type { LibraryAdapter } from "@/integrations/define-integration";
+import type { LibraryAdapter } from "@/domain/integrations/contract/define-integration";
 import {
 	allStructures,
 	type MembershipFact,
 	type Structure,
 	type StructurePart,
-} from "@/integrations/people/structure";
-import { structuresOf } from "@/integrations/people/structure-tree";
-import { byProvider } from "@/integrations/registry";
-import { displayHost } from "@/integrations/tools";
+} from "@/domain/people/structure";
+import { structuresOf } from "@/domain/integrations/structure-tree";
+import { byProvider } from "@/domain/integrations/registry";
+import { displayHost } from "@/domain/integrations/tools";
 import { asDate, formatDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank } from "@/lib/text";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import type { DirectoryData, DirectoryEntry } from "./PeopleDirectory";
 
 /** What one connected tool says about its own structure: the answers of its lists. */

@@ -3,7 +3,7 @@ import { differenceInCalendarDays, isSameDay } from "date-fns";
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import type { PendingMessage } from "@/areas/mentoring/lib/conversation-entry";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { incompleteDelivery } from "@/integrations/items/conversation";
+import { incompleteDelivery } from "@/domain/integrations/conversation";
 import { formatWeekdayDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

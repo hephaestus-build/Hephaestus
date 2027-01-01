@@ -1,11 +1,11 @@
 import { MessageSquareTextIcon } from "lucide-react";
-import { ItemScope } from "@/integrations/items/ItemReference";
+import { ItemScope } from "@/domain/items/ItemReference";
 import {
 	describeText,
 	referenceScope,
 	emptyScope,
 	type RefIndex,
-} from "@/integrations/items/ladder";
+} from "@/domain/items/ladder";
 
 import { cn } from "cn";
 import type { ReviewFeedback } from "@/api/types.gen";
@@ -24,10 +24,10 @@ import {
 } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
-import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
-import { useNow } from "@/hooks/use-now";
-import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
+import { useNow } from "@/lib/hooks/use-now";
+import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 import { formatDayTime } from "@/lib/dates";
 import { lowerFirst } from "@/lib/text";
 

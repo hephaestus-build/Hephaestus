@@ -2,7 +2,7 @@ import { MonitorIcon, PaletteIcon, PuzzleIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { AgentIcon } from "@/components/icons/concept-icons";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import type { SessionView } from "@/api/types.gen";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
@@ -11,8 +11,8 @@ import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/hooks/use-now";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { useNow } from "@/lib/hooks/use-now";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { asDate, formatDate, formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

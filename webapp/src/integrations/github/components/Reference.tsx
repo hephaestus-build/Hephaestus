@@ -11,7 +11,7 @@ import {
 } from "@primer/octicons-react";
 import { cn } from "cn";
 import { OutboundMark } from "@/components/ui/inline-link";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { address } from "@/lib/external-address";
 import { Mention } from "./Mention";
 import s from "@/integrations/github/foundations/Primer.module.css";

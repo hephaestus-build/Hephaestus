@@ -17,8 +17,8 @@ import {
 	readScopedRecord,
 } from "@/areas/reviews/runs/admin/review-selection";
 import type { ReviewSelectionName } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
-import { useNow } from "@/hooks/use-now";
-import { refText } from "@/integrations/items/ladder";
+import { useNow } from "@/lib/hooks/use-now";
+import { refText } from "@/domain/items/ladder";
 import { formatDayTime } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 

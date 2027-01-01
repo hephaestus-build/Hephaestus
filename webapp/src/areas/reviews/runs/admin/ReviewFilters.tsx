@@ -1,7 +1,7 @@
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
-import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";

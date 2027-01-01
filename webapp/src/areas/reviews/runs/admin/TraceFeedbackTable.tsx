@@ -4,7 +4,7 @@ import { definitionFor, type BadgeVariant } from "@/components/patterns/status/s
 import { cn } from "cn";
 import type { ItemRef, ReviewRef } from "@/api/types.gen";
 
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { hasText, countOf } from "@/lib/text";
 
 import {

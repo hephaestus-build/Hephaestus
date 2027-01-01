@@ -1,11 +1,11 @@
 import { GitCommitIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { WorkFile } from "@/api/types.gen";
-import type { ItemLinks, Register } from "@/integrations/define-integration";
+import type { ItemLinks, Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubDiff, type GitHubDiffData } from "@/integrations/github/components/Diff";
 import { Progress } from "@/integrations/github/components/Progress";
 import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/repository/Repository";
-import type { LineNotes } from "@/integrations/items/scm-conversation";
+import type { LineNotes } from "@/domain/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 import { GitHubPullHeader, type GitHubPull } from "./Work";

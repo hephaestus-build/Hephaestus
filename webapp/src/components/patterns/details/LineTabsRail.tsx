@@ -4,8 +4,8 @@ import { cn } from "cn";
 import type { ElementProps } from "@/components/ui/element-props";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import type { PageId } from "@/lib/navigation-labels";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import type { PageId } from "@/domain/navigation/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 
 /**

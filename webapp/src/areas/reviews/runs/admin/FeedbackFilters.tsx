@@ -3,8 +3,8 @@ import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-d
 import { WITHHOLDING_FAMILY_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
-import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
+import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
+import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";

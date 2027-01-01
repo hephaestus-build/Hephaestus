@@ -6,7 +6,7 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {

@@ -3,7 +3,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	type ConversationLevelAbove,
 	ConversationSwitch,
-} from "@/components/practice-vocabulary/ConversationSwitch";
+} from "@/domain/feedback/ConversationSwitch";
 import type { PanelState } from "@/lib/panel-state";
 
 type Audience = "shared" | "private";

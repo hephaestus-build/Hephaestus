@@ -8,7 +8,7 @@ import { ModelReadinessStatus } from "@/areas/ai/vocabulary/ModelReadinessStatus
 import { AiMark } from "@/components/icons/AiMark";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
-import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
+import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 import { Button } from "@/components/ui/button";
 import {
 	TableSkeleton,

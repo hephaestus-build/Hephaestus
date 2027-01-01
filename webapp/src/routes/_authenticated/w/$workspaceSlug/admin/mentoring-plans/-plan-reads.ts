@@ -15,7 +15,7 @@ import { previewMentoringPlan } from "@/api/sdk.gen";
 import type { MentoringPlan } from "@/api/types.gen";
 import type { PlanAudienceDialogProps } from "@/areas/mentoring/plans/admin/PlanAudienceDialog";
 import type { PlanPreviewState } from "@/areas/mentoring/plans/admin/PlanPreview";
-import { accountName } from "@/lib/account-name";
+import { accountName } from "@/domain/people/account-name";
 import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
 
 interface PlanPath {

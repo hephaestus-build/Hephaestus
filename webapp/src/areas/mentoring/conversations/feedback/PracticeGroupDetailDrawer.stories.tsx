@@ -18,7 +18,7 @@ import {
 	openLevelId,
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	practiceGroupLevel,
-} from "@/components/practice-vocabulary/practice-profile-address";
+} from "@/domain/navigation/practice-profile-address";
 import {
 	expectControlOnScreen,
 	expectDialogFitsViewport,

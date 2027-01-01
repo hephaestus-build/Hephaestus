@@ -3,7 +3,7 @@ import { useDeferredValue, useState } from "react";
 
 import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
-import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
+import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { nonEmpty } from "@/lib/search-params";
 import { firstNonBlank } from "@/lib/text";

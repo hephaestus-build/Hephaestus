@@ -14,7 +14,7 @@ import {
 	type SessionsSectionProps,
 } from "@/areas/accounts/account/settings/SessionsSection";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
-import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
+import { filedUnder, pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
 import { readRetry } from "@/lib/panel-state";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

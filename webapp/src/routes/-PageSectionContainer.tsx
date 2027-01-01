@@ -5,19 +5,19 @@ import type { ReactNode } from "react";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
 import { Button } from "@/components/ui/button";
-import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import {
 	organizationEntries,
 	organizationPage,
 	instanceEntries,
 	workspaceAdminEntries,
-} from "@/lib/commands/admin-pages";
-import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
-import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navigation-entry";
-import { rememberPageView } from "@/lib/commands/page-view";
-import { entryLabel, type PageId, PAGE_LABELS } from "@/lib/navigation-labels";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+} from "@/app/shell/commands/admin-pages";
+import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
+import { currentPage, type NavigationEntry, routeOf } from "@/domain/navigation/navigation-entry";
+import { rememberPageView } from "@/domain/navigation/page-view";
+import { entryLabel, type PageId, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /** The page that an admin sets up, and the tabs that offer the way to it. */

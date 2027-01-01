@@ -118,7 +118,7 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 	await import("@/routes/-GlobalConversationPanel");
 	await import("@/routes/-settings/SettingsContainer");
 	await import("@/routes/-RestoreNoticeContainer");
-	await import("@/routes/-KeyboardShortcutsContainer");
+	await import("@/app/shell/KeyboardShortcutsContainer");
 	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
 	await loadMarkdownRenderer();
 	await loadFeedbackMarkdown();

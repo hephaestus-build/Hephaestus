@@ -13,14 +13,14 @@ import {
 	cancelReview,
 } from "@/api/sdk.gen";
 import type { ComparisonPlan, ComparisonStarted, ComparisonTest } from "@/api/types.gen";
-import type { VersionTest } from "@/areas/learning/adoption/admin/calibration";
+import type { VersionTest } from "@/areas/learning/catalog/adoption/admin/calibration";
 import {
 	WorkspaceCalibrationLevel,
 	type WorkspaceCalibrationLevelProps,
-} from "@/areas/learning/adoption/admin/WorkspaceCalibrationLevel";
-import type { WorkspaceSavedCasesProps } from "@/areas/learning/adoption/admin/WorkspaceSavedCases";
+} from "@/areas/learning/catalog/adoption/admin/WorkspaceCalibrationLevel";
+import type { WorkspaceSavedCasesProps } from "@/areas/learning/catalog/adoption/admin/WorkspaceSavedCases";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { reviewStopReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
+import { reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
-import { parseWorkLevels } from "@/integrations/levels/level-kinds";
-import { structureKey } from "@/integrations/people/structure";
+import { parseWorkLevels } from "@/domain/items/levels/level-kinds";
+import { structureKey } from "@/domain/people/structure";
 
 export const peopleKinds = ["person", "structure"] as const;
 

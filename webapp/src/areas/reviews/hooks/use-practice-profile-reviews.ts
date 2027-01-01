@@ -19,9 +19,9 @@ import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search"
 import {
 	feedbackPending,
 	type ReviewStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
-import { useNow } from "@/hooks/use-now";
+} from "@/domain/reviews/review-status-defs";
+import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
+import { useNow } from "@/lib/hooks/use-now";
 import { type PanelState, panelState } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";

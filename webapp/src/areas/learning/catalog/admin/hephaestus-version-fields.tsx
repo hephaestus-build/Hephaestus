@@ -10,7 +10,7 @@ import type {
 import {
 	definitionFieldText,
 	readLines,
-} from "@/areas/learning/adoption/admin/practice-definition-fields";
+} from "@/areas/learning/catalog/adoption/admin/practice-definition-fields";
 import {
 	PracticeGuideVersion,
 	PracticeVisualVersion,

@@ -1,15 +1,15 @@
 import { getRouteApi } from "@tanstack/react-router";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
-import { periodFromSearch, periodSearch } from "@/areas/context/queries/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
-import { useImportRefresh } from "@/areas/context/queries/hooks/use-import-refresh";
-import { toolKey } from "@/areas/context/queries/work-address";
-import { toolFilters, toolSearch } from "@/areas/context/queries/work-pages";
-import { WorkPage, type WorkPageProps } from "@/areas/context/queries/WorkPage";
-import type { WorkFilter } from "@/integrations/define-integration";
+import { periodFromSearch, periodSearch } from "@/areas/context/items/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import { useImportRefresh } from "@/areas/context/items/hooks/use-import-refresh";
+import { toolKey } from "@/areas/context/items/work-address";
+import { toolFilters, toolSearch } from "@/areas/context/items/work-pages";
+import { WorkPage, type WorkPageProps } from "@/areas/context/items/WorkPage";
+import type { WorkFilter } from "@/domain/integrations/contract/define-integration";
 import { useSearchState } from "@/lib/search-params";
-import { useWorkspaceTools } from "@/lib/workspace-tools";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 
 import type { ToolFilterProps } from "./-facet-status";
 import type { ToolWorkParts } from "./-ToolWork";

@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getOwnCheckQueryKey, getOwnMembershipQueryKey } from "@/api/@tanstack/react-query.gen";
-import { refText } from "@/integrations/items/ladder";
-import { articleRef } from "@/integrations/items/token-fixtures";
+import { refText } from "@/domain/items/ladder";
+import { articleRef } from "@/domain/items/token-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {

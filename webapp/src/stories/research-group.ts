@@ -2,10 +2,10 @@ import type {
 	DirectoryData,
 	DirectoryEntry,
 } from "@/areas/organizations/membership/people/PeopleDirectory";
-import type { LibraryAdapter } from "@/integrations/define-integration";
-import type { Structure, StructureMembership } from "@/integrations/people/structure";
-import { structureView } from "@/integrations/people/structure-tree";
-import { byProvider } from "@/integrations/registry";
+import type { LibraryAdapter } from "@/domain/integrations/contract/define-integration";
+import type { Structure, StructureMembership } from "@/domain/people/structure";
+import { structureView } from "@/domain/integrations/structure-tree";
+import { byProvider } from "@/domain/integrations/registry";
 import { storyAvatar } from "@/stories/people-story-data";
 
 const names = [

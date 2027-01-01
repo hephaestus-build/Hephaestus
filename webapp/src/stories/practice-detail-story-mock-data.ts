@@ -9,7 +9,7 @@ import type {
 	CheckList,
 	ReviewRef,
 } from "@/api/types.gen";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { daysBefore } from "@/stories/story-clock";
 
 import { packagingGroup, practicesByGroup, pullRequest } from "./practice-profile-story-mock-data";

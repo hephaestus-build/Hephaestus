@@ -29,7 +29,7 @@ import {
 	CommentDiscussionIcon,
 } from "@primer/octicons-react";
 import { createElement, lazy } from "react";
-import type { Glyph, Artwork } from "@/integrations/define-integration";
+import type { Glyph, Artwork } from "@/domain/integrations/contract/define-integration";
 import {
 	checks,
 	suiteChecks,
@@ -50,7 +50,7 @@ import {
 	rollup,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
-import { filePart } from "@/integrations/items/file-part";
+import { filePart } from "@/domain/items/file-part";
 import { tool } from "./tool";
 
 const kinds = new Map<string, Glyph>([

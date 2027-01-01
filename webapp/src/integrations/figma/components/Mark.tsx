@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { ComponentProps } from "react";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import icon from "@/integrations/figma/foundations/figma.svg";
 import s from "@/integrations/figma/foundations/Mark.module.css";
 

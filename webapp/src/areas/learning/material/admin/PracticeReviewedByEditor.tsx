@@ -4,8 +4,8 @@ import {
 	REVIEWED_BY_LABELS,
 	REVIEWED_BY_ORDER,
 	REVIEWED_BY_DESCRIPTIONS,
-} from "@/components/practice-vocabulary/reviewed-by-defs";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+} from "@/domain/reviews/reviewed-by-defs";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { Button } from "@/components/ui/button";
 import {

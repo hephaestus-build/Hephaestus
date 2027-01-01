@@ -12,7 +12,7 @@ import {
 	GitLabMergeRequestDraftIcon,
 	GitLabMergeRequestIcon,
 } from "@/components/icons/gitlab-icons";
-import type { Glyph, NativeState } from "@/integrations/define-integration";
+import type { Glyph, NativeState } from "@/domain/integrations/contract/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import tone from "./State.module.css";
 

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CircleCheckIcon } from "lucide-react";
-import type { NativeState } from "@/integrations/define-integration";
+import type { NativeState } from "@/domain/integrations/contract/define-integration";
 import { Huddle } from "@/integrations/slack/foundations/glyphs";
 import s from "./State.module.css";
 

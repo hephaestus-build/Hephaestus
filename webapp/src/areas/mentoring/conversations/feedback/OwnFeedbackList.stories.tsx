@@ -8,9 +8,9 @@ import {
 	expectReachableInlineLinks,
 } from "@/stories/reflow";
 
-import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";
-import { ADMINS_CAN_READ } from "@/components/practice-vocabulary/FeedbackResponseForm";
-import { REMOVE_COMMENT_CHOICE } from "@/integrations/items/comment-removal";
+import type { FeedbackResponseControls } from "@/domain/feedback/feedback-response";
+import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
+import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";

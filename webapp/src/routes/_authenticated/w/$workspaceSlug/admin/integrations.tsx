@@ -4,8 +4,8 @@ import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 
 import { getIntegrationCatalogOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import { WorkspaceSyncFreshnessBanner } from "@/areas/context/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations")({
 	head: workspaceAdminHead(PAGE_LABELS.integrations),

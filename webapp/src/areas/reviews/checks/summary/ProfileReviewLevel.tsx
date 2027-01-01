@@ -21,15 +21,15 @@ import {
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
+} from "@/domain/reviews/review-status-defs";
+import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
 
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 
 import { Separator } from "@/components/ui/separator";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import type { PanelState } from "@/lib/panel-state";

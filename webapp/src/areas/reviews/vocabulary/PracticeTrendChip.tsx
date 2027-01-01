@@ -9,7 +9,7 @@ import {
 } from "@/components/patterns/status/status-def";
 import { FOCUS_RING } from "@/components/ui/focus";
 
-import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
+import { StatusTooltip } from "@/domain/learning/StatusTooltip";
 import type { StandingScope } from "./practice-group-standing-defs";
 import {
 	GROUP_TREND_DESCRIPTIONS,

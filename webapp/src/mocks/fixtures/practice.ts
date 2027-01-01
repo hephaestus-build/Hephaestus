@@ -11,7 +11,7 @@ import type {
 	ReadSourceOption,
 	ReviewedBy,
 } from "@/api/types.gen";
-import type { FeedbackMode } from "@/lib/practice-feedback-mode";
+import type { FeedbackMode } from "@/domain/learning/practice-feedback-mode";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 type ReviewFields = Pick<PracticeDefinition, "reviewOn" | "about" | "reads" | "appliesWhen">;

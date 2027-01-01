@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { InfoIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar } from "@/integrations/slack/components/Avatar";
 import { Badge } from "@/integrations/slack/components/Badge";
 import { portrait, icon } from "@/integrations/slack/foundations/metrics";

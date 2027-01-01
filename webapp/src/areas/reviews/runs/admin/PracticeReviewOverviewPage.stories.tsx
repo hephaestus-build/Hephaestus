@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import type { ReviewOverview } from "@/api/types.gen";
 import type { ReviewRange } from "@/areas/reviews/runs/admin/review-range";
 import { forgetSectionFold } from "@/components/patterns/page/section-folds";
-import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
+import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";
 import { Button } from "@/components/ui/button";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";

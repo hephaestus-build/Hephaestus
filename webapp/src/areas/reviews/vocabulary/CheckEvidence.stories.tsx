@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import type { EvidenceCitation } from "@/api/types.gen";
 import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
-import { knownEvidenceSourceKinds } from "@/components/practice-vocabulary/evidence-source-defs";
+import { knownEvidenceSourceKinds } from "@/domain/evidence/evidence-source-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckEvidence } from "./CheckEvidence";
@@ -28,7 +28,7 @@ const CITATION_BY_KIND: Record<string, { path: string; quote: string }> = {
 		quote: "Can we name this after what an operator is looking for rather than the pipeline stage?",
 	},
 	"scm.repository.tree": {
-		path: "webapp/src/lib/item-kinds.ts",
+		path: "webapp/src/domain/items/item-kinds.ts",
 		quote: 'export const ITEM_KIND = {\n\tpullRequest: "github.pull_request",\n};',
 	},
 	"scm.issue.core": {
@@ -205,7 +205,7 @@ export const LineNumbersOnlyWhereTheyAreReal = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("webapp/src/lib/item-kinds.ts:12–13");
+		canvas.getByText("webapp/src/domain/items/item-kinds.ts:12–13");
 		// The object passage keeps its named source and its quote, and gains no coordinate.
 		canvas.getByRole("heading", { name: "The reviewed work itself", level: 4 });
 		await expect(canvas.getByText('"body" : null')).toBeVisible();

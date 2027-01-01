@@ -1,5 +1,5 @@
 import type { GitHubDetail } from "@/api/types.gen";
-import { openPull } from "@/integrations/items/token-fixtures";
+import { openPull } from "@/domain/items/token-fixtures";
 import { issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";

@@ -4,13 +4,13 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DotSeparator } from "@/components/ui/separator";
 import { hasText, countOf } from "@/lib/text";
 
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { TermSentence } from "./GlossaryTerm";
 import { lineageRecords, stageCounts } from "./lineage-chain";
 import {

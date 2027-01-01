@@ -1,4 +1,4 @@
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import type { ProviderCatalogGroup } from "@/stories/integrations/ProviderCatalog";
 import { parts, type PartName } from "./parts";
 import { Sample } from "./PartStage";

@@ -1,6 +1,6 @@
-import type { Tool } from "@/integrations/define-integration";
+import type { Tool } from "@/domain/integrations/contract/define-integration";
 import { Mark } from "@/integrations/gitlab/components/Mark";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { group, mergeRequest, project } from "./vocabulary";
 
 export const tool = {

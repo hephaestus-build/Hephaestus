@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
+import { GROUP_COLORS_NOTE } from "@/domain/learning/group-visuals";
 import { asTabOf, MENTORING } from "@/stories/entry-tabs";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";

@@ -1,6 +1,6 @@
 import { ArrowDownIcon, MessageSquareWarningIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { conversationSource } from "@/integrations/items/conversation";
+import { conversationSource } from "@/domain/integrations/conversation";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import { StreamAnnouncements } from "@/areas/mentoring/conversations/live/StreamAnnouncements";

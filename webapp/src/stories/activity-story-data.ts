@@ -1,9 +1,9 @@
 import { subDays } from "date-fns";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
 
 import type { RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
-import type { ActivityPreset } from "@/areas/context/queries/activity/activity-period";
-import { ACTIVITY_RANGE_DEFS } from "@/areas/context/queries/activity/activity-range";
+import type { ActivityPreset } from "@/areas/context/items/activity/activity-period";
+import { ACTIVITY_RANGE_DEFS } from "@/areas/context/items/activity/activity-range";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 import { exampleReference } from "@/stories/integrations/test-data";

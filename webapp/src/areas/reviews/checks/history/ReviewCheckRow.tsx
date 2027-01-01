@@ -4,11 +4,11 @@ import { Fragment, type ReactNode } from "react";
 import { ConversationIcon } from "@/components/icons/concept-icons";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { CheckEvidence } from "@/integrations/citations/CheckEvidence";
-import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
-import { ResultExcerpt } from "@/integrations/citations/ResultExcerpt";
-import { ITEM_KIND } from "@/lib/item-kinds";
-import { type ProviderReference, isAvailableReference } from "@/lib/item-reference";
+import { CheckEvidence } from "@/domain/evidence/CheckEvidence";
+import { additionalEvidence, CitationEvidence } from "@/domain/evidence/CitationEvidence";
+import { ResultExcerpt } from "@/domain/evidence/ResultExcerpt";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
+import { type ProviderReference, isAvailableReference } from "@/domain/items/item-reference";
 
 import type {
 	OpenQuestion,
@@ -30,13 +30,13 @@ import {
 	claimCurrentnessNote,
 	currentnessCopy,
 	type Freshness,
-} from "@/components/practice-vocabulary/claim-currentness";
-import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
-import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
-import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
-import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
-import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+} from "@/domain/learning/claim-currentness";
+import { NotReadNote } from "@/domain/learning/NotReadNote";
+import { OUTCOME_DEFS, outcomeLabel } from "@/domain/reviews/outcome-defs";
+import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
+import { PracticePill } from "@/domain/learning/PracticePill";
+import { StatusTooltip } from "@/domain/learning/StatusTooltip";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";

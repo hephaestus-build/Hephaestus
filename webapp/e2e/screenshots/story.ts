@@ -5,7 +5,7 @@
  */
 import type { FeedbackStopReason, ItemRef, CheckOutcome } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
 export const NOW = new Date("2026-10-20T09:30:00Z");

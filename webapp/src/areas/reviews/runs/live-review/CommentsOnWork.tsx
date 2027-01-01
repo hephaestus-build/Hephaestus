@@ -10,9 +10,9 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { address } from "@/lib/external-address";
-import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
+import { isVisibleReference, type ProviderReference } from "@/domain/items/item-reference";
 import type { CommentRemoval, WorkComment } from "./live-review";
 import { COMMENT_STATE_DEFS } from "./live-review-defs";
 

@@ -2,8 +2,8 @@ import { type ReactNode, useRef, useState } from "react";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { connectionScope, scmSettings } from "@/areas/context/connections/lib/settings";
 import { Section } from "@/components/patterns/page/Section";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
 import { capitalise } from "@/lib/text";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +16,7 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 /** The section where a code tool connects again, or what the level shows until the data is erased. */

@@ -9,8 +9,8 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
-import { providerGrammar } from "@/integrations/items/grammar";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { providerGrammar } from "@/domain/items/grammar";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
 
 type Cause = (typeof ConnectionProblemTypeSchema)["examples"][number];

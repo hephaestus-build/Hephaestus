@@ -16,7 +16,7 @@ import type { BadgeVariant } from "@/components/patterns/status/status-def";
 import {
 	partialReviewScope,
 	reviewStopReasonSentence,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { durationBetween } from "@/lib/dates";
 import { hasText, countOf } from "@/lib/text";
 

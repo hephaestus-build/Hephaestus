@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { BracesIcon, FileIcon, LinkIcon, VideoIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Code } from "@/integrations/slack/components/Code";
 import { Canvas, Sound } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";

@@ -7,7 +7,7 @@ import {
 	type PasskeyChallengeState,
 } from "@/areas/accounts/signin/PasskeyChallengePage";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { pageHead } from "@/lib/page-title";
+import { pageHead } from "@/domain/navigation/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { passkeyLeaveTo, passkeyReturnTo } from "@/runtime/auth/passkey-challenge";
 

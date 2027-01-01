@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import type { EvidenceLine, GitLabDetail, WorkChanges, WorkFile } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { ItemLinks } from "@/integrations/define-integration";
+import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
 import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffStat";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
-import type { LineNotes } from "@/integrations/items/scm-conversation";
+import { ProviderLink } from "@/domain/items/ProviderLink";
+import type { LineNotes } from "@/domain/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 import { GitLabAlert } from "./Alert";

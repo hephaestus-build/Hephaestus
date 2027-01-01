@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { listWorkspaceGitLabGroupsOptions } from "@/api/@tanstack/react-query.gen";
-import { withoutHidden } from "@/areas/context/queries/hidden-places";
+import { withoutHidden } from "@/areas/context/items/hidden-places";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { nonEmpty } from "@/lib/search-params";
 

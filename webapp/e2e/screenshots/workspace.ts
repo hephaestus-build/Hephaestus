@@ -31,8 +31,8 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { releaseProposal } from "@/areas/learning/adoption/admin/fixtures";
-import { buildFeedbackModeFixture } from "@/areas/learning/adoption/admin/practice-feedback-mode/fixtures";
+import { releaseProposal } from "@/areas/learning/catalog/adoption/admin/fixtures";
+import { buildFeedbackModeFixture } from "@/areas/learning/catalog/adoption/admin/practice-feedback-mode/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,

@@ -1,5 +1,5 @@
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { REVIEWED_BY_DESCRIPTIONS } from "@/components/practice-vocabulary/reviewed-by-defs";
+import { REVIEWED_BY_DESCRIPTIONS } from "@/domain/reviews/reviewed-by-defs";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemStatusOf } from "@/lib/problem-detail";

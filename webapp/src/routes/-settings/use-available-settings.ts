@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { loginProvider } from "@/integrations/login";
+import { loginProvider } from "@/domain/integrations/login";
 
 import {
 	getAccountAiChoiceOptions,
@@ -7,7 +7,7 @@ import {
 	getProductFeedbackSharingOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
-import { SETTINGS, type SettingId } from "@/lib/commands/settings-pages";
+import { SETTINGS, type SettingId } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { useConnectedAccounts } from "./use-connected-accounts";

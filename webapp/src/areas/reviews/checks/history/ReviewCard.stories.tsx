@@ -5,7 +5,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import { outlineDocument, slackConversation } from "@/areas/reviews/runs/trace/fixtures";
 import { Timeline } from "@/components/ui/timeline";
-import { articleRef } from "@/integrations/items/token-fixtures";
+import { articleRef } from "@/domain/items/token-fixtures";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
 import {

@@ -1,4 +1,4 @@
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
 import { capitalise } from "@/lib/text";
 

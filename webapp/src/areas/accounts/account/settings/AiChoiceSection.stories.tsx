@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
+import type { MemberAiChoice } from "@/domain/learning/data-handling-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 

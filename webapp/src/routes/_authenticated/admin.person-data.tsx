@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { combineReadFailures } from "@/lib/panel-state";
 
 import {
@@ -22,8 +22,8 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { organizationAdminHead } from "@/lib/page-title";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 
 /** The body that records the administrator's resolution of the listed external copies. A resolution is one of two. */

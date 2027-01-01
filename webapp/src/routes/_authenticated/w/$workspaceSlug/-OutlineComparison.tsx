@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { getOutlineComparisonOptions } from "@/api/@tanstack/react-query.gen";
-import { type ComparisonProps, WorkComparison } from "@/integrations/items/WorkComparison";
+import { type ComparisonProps, WorkComparison } from "@/domain/items/WorkComparison";
 import { panelState, readRetry } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

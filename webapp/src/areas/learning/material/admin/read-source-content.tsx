@@ -1,7 +1,7 @@
 import type { ReadSourceOption } from "@/api/types.gen";
-import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
-import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
-import { isKnownItemKind } from "@/lib/item-kinds";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { isKnownItemKind } from "@/domain/items/item-kinds";
 
 export function readSourceContent({ source, label }: Pick<ReadSourceOption, "source" | "label">) {
 	const { workKind } = evidenceSourceDef(source);

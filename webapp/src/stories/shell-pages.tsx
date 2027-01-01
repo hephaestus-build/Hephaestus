@@ -1,25 +1,25 @@
 import { Link, linkOptions, useLocation, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { fn } from "storybook/test";
-import { AccountRef } from "@/integrations/items/AccountRef";
+import { AccountRef } from "@/domain/items/AccountRef";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
 import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
-import { WorkCharts } from "@/areas/context/queries/overview/WorkCharts";
-import { WorkPage } from "@/areas/context/queries/WorkPage";
-import { LandingPage } from "@/areas/operations/installation/site/landing/LandingPage";
+import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
+import { WorkPage } from "@/areas/context/items/WorkPage";
+import { LandingPage } from "@/site/landing/LandingPage";
 import { AdminFeedbackList } from "@/areas/operations/productfeedback/admin/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/productfeedback/admin/fixtures";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
-import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
-import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
-import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
-import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
-import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
-import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
-import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
+import { AccountMenu } from "@/app/shell/layout/AccountMenu";
+import { AppShell } from "@/app/shell/layout/AppShell";
+import { PhoneNavigationButton } from "@/app/shell/layout/PhoneNavigationButton";
+import { PublicFooter } from "@/app/shell/layout/PublicFooter";
+import { PublicHeader } from "@/app/shell/layout/PublicHeader";
+import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
+import { EnvironmentBadge } from "@/app/shell/sidebar/EnvironmentBadge";
+import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -27,17 +27,17 @@ import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { Section } from "@/components/patterns/page/Section";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { NoWorkspace, type WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 import {
 	organizationEntries,
 	organizationPage,
 	instanceEntries,
 	workspaceAdminEntries,
-} from "@/lib/commands/admin-pages";
-import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
-import { currentEntry, type NavigationEntry } from "@/lib/commands/navigation-entry";
-import { reportsWaiting } from "@/lib/commands/reports-waiting";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+} from "@/app/shell/commands/admin-pages";
+import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
+import { currentEntry, type NavigationEntry } from "@/domain/navigation/navigation-entry";
+import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
+import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import type { RunningBuild } from "@/lib/running-build";
 
 import { ada } from "./activity-story-data";

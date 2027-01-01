@@ -1,7 +1,7 @@
 import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { currentDefinition } from "@/lib/practice-definition";
+import { currentDefinition } from "@/domain/learning/practice-definition";
 import { listOpenedBy } from "@/test/detail-stack";
 
 import { workspacePractices } from "./fixtures";

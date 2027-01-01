@@ -3,7 +3,7 @@ import {
 	type LevelHeaderProps,
 } from "@/components/patterns/details/drawer/LevelHeader";
 import { DrawerBody } from "@/components/ui/drawer";
-import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
+import { LevelNotAvailable } from "@/components/patterns/status/LevelStates";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 /** A cleanup at the provider can outlive the connection that left the catalog. */

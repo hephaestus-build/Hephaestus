@@ -22,11 +22,11 @@ import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { setupByProvider } from "@/integrations/setup";
-import { toolSource } from "@/integrations/tools";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
+import { setupByProvider } from "@/domain/integrations/setup";
+import { toolSource } from "@/domain/integrations/tools";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

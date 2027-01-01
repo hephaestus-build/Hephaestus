@@ -13,10 +13,10 @@ import type {
 	Section,
 	PieceId,
 	Prefix,
-} from "@/integrations/define-integration";
+} from "@/domain/integrations/contract/define-integration";
 import { formatNumber } from "@/lib/numbers";
 import { ReviewFrame } from "@/stories/ReviewFrame";
-import s from "@/integrations/NativeSurface.module.css";
+import s from "@/domain/integrations/NativeSurface.module.css";
 
 const sections = [
 	["brand", "Brand"],

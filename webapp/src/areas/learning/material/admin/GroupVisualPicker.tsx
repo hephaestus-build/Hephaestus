@@ -14,7 +14,7 @@ import {
 	DEFAULT_GROUP_COLOR,
 	getGroupVisual,
 	PILL,
-} from "@/components/practice-vocabulary/group-visuals";
+} from "@/domain/learning/group-visuals";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toggleVariants } from "@/components/ui/toggle";

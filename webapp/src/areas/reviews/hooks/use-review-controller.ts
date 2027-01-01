@@ -20,7 +20,7 @@ import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-de
 import {
 	feedbackPending,
 	isActiveReview,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import {
 	combineReadFailures,
 	keepsLastRead,
@@ -33,7 +33,7 @@ import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-wo
 import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
+import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 
 export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;

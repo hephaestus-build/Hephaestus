@@ -18,7 +18,7 @@ import {
 import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
 import { usePagedChoices } from "@/areas/context/connections/hooks/use-paged-choices";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
-import { providerGrammar } from "@/integrations/items/grammar";
+import { providerGrammar } from "@/domain/items/grammar";
 
 import {
 	credentialConfirmation,

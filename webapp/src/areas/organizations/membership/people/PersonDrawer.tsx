@@ -4,11 +4,11 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { DrawerBody } from "@/components/ui/drawer";
-import { personLevel } from "@/integrations/levels/level-kinds";
-import { LevelActions } from "@/integrations/levels/LevelActions";
-import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
-import type { Structure } from "@/integrations/people/structure";
-import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
+import { personLevel } from "@/domain/items/levels/level-kinds";
+import { LevelActions } from "@/domain/items/levels/LevelActions";
+import { PersonLevelHeader } from "@/domain/people/PersonLevelHeader";
+import type { Structure } from "@/domain/people/structure";
+import { useFocusedShortcut } from "@/app/shell/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
 import { type PeopleException, searchFor } from "./people-address";
 import type { DirectoryEntry } from "./PeopleDirectory";

@@ -5,7 +5,7 @@ import type {
 	NativeState,
 	Piece,
 	Transition,
-} from "@/integrations/define-integration";
+} from "@/domain/integrations/contract/define-integration";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import {
 	health,

@@ -1,5 +1,5 @@
 import type { IntegrationCatalogEntry, ConnectionSyncStatus } from "@/api/types.gen";
-import { isVisibleReference, refKey } from "@/lib/item-reference";
+import { isVisibleReference, refKey } from "@/domain/items/item-reference";
 
 /**
  * The connection whose sync a page shows. The entry also names a disconnected one, which has none. One that is still in

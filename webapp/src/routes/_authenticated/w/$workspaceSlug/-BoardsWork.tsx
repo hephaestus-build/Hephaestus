@@ -8,21 +8,21 @@ import {
 	listFigmaFilesInfiniteOptions,
 	listFigJamBoardsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
-import { BoardNumbers } from "@/areas/context/queries/figma/BoardNumbers";
-import { BoardTable } from "@/areas/context/queries/figma/BoardTable";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import { BoardNumbers } from "@/areas/context/items/figma/BoardNumbers";
+import { BoardTable } from "@/areas/context/items/figma/BoardTable";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { useNow } from "@/hooks/use-now";
-import { itemLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+import { useNow } from "@/lib/hooks/use-now";
+import { itemLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { byProvider } from "@/integrations/registry";
+import { byProvider } from "@/domain/integrations/registry";
 import type { ToolWorkProps } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 

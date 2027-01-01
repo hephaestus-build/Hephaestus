@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import type { NativeState, Register } from "@/integrations/define-integration";
+import type { NativeState, Register } from "@/domain/integrations/contract/define-integration";
 import {
 	branchStates,
 	changed,

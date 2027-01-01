@@ -32,7 +32,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 
-import { initialLoginProvider, loginProvider, loginProviderChoices } from "@/integrations/login";
+import { initialLoginProvider, loginProvider, loginProviderChoices } from "@/domain/integrations/login";
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
 const IDENTIFIER_CLAIM_PATTERN = String.raw`\s*[A-Za-z0-9_.:\-]{1,64}\s*`;

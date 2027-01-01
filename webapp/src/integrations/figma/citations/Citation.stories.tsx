@@ -4,8 +4,8 @@ import { caption } from "@/integrations/figma/foundations/caption";
 import { boardExample, snapshot, commentExample } from "@/integrations/figma/foundations/fixtures";
 import { boardLink, boardReference } from "@/integrations/figma/foundations/reference-fixtures";
 import { NativeEvidence } from "@/integrations/figma/items/board/Preview";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import type { NativeProps } from "@/integrations/native";
+import { ItemReference } from "@/domain/items/ItemReference";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 
 const meta = preview.meta({
 	component: NativeEvidence,

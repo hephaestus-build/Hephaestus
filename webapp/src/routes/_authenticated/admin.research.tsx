@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -40,7 +40,7 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { saveBlobFile } from "@/lib/download";
-import { instanceAdminHead } from "@/lib/page-title";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/research")({
 	head: instanceAdminHead(PAGE_LABELS["research-datasets"]),

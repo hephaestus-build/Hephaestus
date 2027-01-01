@@ -15,7 +15,7 @@ import {
 } from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
 import { useRepositoryConnection } from "@/areas/context/connections/hooks/use-repository-connection";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
-import { toolSource } from "@/integrations/tools";
+import { toolSource } from "@/domain/integrations/tools";
 import { problemIsRetryable } from "@/lib/problem-detail";
 
 import {

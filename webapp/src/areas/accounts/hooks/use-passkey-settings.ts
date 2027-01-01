@@ -24,7 +24,7 @@ import {
 import { passkeyPromptCanceled, passkeysSupported } from "@/areas/accounts/lib/passkey-support";
 import { assertPasskey, createPasskey, defaultPasskeyLabel } from "@/areas/accounts/lib/passkeys";
 import type { ConfirmAccessDialogProps } from "@/components/patterns/access/ConfirmAccessDialog";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	isProblemType,
 	problemIsRetryable,

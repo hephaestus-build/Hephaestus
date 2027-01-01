@@ -2,8 +2,8 @@ import { cn } from "cn";
 import type { ItemEventOption, PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { useWorkGlyph } from "@/integrations/artwork";
-import { useWorkOptions } from "@/lib/work-options";
+import { useWorkGlyph } from "@/domain/integrations/artwork";
+import { useWorkOptions } from "@/domain/items/work-options";
 
 import { eventBands, eventDef, eventProvider, PHASE_LABEL, withdrawnEvents } from "./review-events";
 import { normalizeReviewOn, REVIEW_ON_ID_PREFIX, reviewOnFieldId } from "./review-settings";

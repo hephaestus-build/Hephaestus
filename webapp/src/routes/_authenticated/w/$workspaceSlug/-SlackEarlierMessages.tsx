@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { listSlackThreadMessagesInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { EarlierMessages, type EarlierMessagesProps } from "@/integrations/items/EarlierMessages";
+import { EarlierMessages, type EarlierMessagesProps } from "@/domain/items/EarlierMessages";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

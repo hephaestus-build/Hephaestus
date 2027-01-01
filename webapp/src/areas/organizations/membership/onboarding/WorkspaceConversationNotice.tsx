@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { memberAiChoiceTitle } from "@/components/practice-vocabulary/data-handling-defs";
+import { memberAiChoiceTitle } from "@/domain/learning/data-handling-defs";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Empty,

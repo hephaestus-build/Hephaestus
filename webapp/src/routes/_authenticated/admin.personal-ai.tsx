@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -15,7 +15,7 @@ import {
 } from "@/areas/ai/models/admin/instance-llm/PersonalAiSettingsCard";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { organizationAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

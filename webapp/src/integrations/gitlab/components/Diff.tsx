@@ -2,12 +2,12 @@ import { cn } from "cn";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
-import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
-import type { Register, ItemLinks } from "@/integrations/define-integration";
+import { diffLine, linkedGutter } from "@/domain/evidence/diff-line";
+import type { Register, ItemLinks } from "@/domain/integrations/contract/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
-import { pathWithBreaks } from "@/integrations/items/path-text";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
-import type { LineNotes } from "@/integrations/items/scm-conversation";
+import { pathWithBreaks } from "@/domain/items/path-text";
+import { ProviderLink } from "@/domain/items/ProviderLink";
+import type { LineNotes } from "@/domain/items/scm-conversation";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 

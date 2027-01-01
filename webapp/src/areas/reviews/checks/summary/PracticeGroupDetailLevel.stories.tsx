@@ -3,7 +3,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { GroupRef } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { text, work } from "@/components/practice-vocabulary/feedback-text";
+import { text, work } from "@/domain/feedback/feedback-text";
 import { withPageBehind } from "@/stories/decorators";
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";

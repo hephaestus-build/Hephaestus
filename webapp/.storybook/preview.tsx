@@ -33,7 +33,7 @@ import "./preview.css";
 // A component reads the time from `useNow`; in a story that is the story clock, so the fixtures and
 // the render read one instant even when a run crosses midnight (`src/stories/story-clock.ts`).
 // oxlint-disable-next-line import/no-relative-parent-imports -- sb.mock resolves its path with Node's resolver, which does not know the "@/" alias.
-sb.mock(import("../src/hooks/use-now.ts"));
+sb.mock(import("../src/lib/hooks/use-now.ts"));
 
 initialize(
 	{

@@ -1,6 +1,6 @@
 import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { conversationDeletion } from "@/integrations/items/conversation";
+import { conversationDeletion } from "@/domain/integrations/conversation";
 
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";

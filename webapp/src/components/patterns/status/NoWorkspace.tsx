@@ -3,7 +3,7 @@ import { Folders, PlusIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { buttonVariants } from "@/components/ui/button";
-import { memberships } from "@/runtime/tool-navigation";
+import { memberships } from "@/domain/integrations/tool-navigation";
 
 /** Whether the reader may create a workspace on this instance, or only an instance admin may. */
 export type WorkspaceCreation = "allowed" | "instance-admin-only";

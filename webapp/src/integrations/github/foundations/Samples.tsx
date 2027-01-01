@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Piece, Register } from "@/integrations/define-integration";
+import type { Piece, Register } from "@/domain/integrations/contract/define-integration";
 import { Link } from "@/integrations/github/components/Link";
 import { board } from "./board";
 import { id } from "./sources";

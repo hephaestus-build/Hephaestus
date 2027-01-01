@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { isVisibleReference, refKey } from "@/lib/item-reference";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { isVisibleReference, refKey } from "@/domain/items/item-reference";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/organizations/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

@@ -1,9 +1,9 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ProviderReference } from "@/api/types.gen";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
-import { type WorkOption, useWorkOptions } from "@/lib/work-options";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { type WorkOption, useWorkOptions } from "@/domain/items/work-options";
 
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
@@ -12,7 +12,7 @@ import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilt
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { fromDateRange, toDateRange } from "@/lib/date-range-search";
-import { workKindFilterLabel } from "@/lib/item-kinds";
+import { workKindFilterLabel } from "@/domain/items/item-kinds";
 import { nonEmpty } from "@/lib/search-params";
 
 import { AppliedFacetPills, facetPills } from "@/areas/reviews/vocabulary/AppliedFacetPills";

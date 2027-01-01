@@ -3,7 +3,7 @@ import { ClockAlertIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { asDate, timeAgo } from "@/lib/dates";
 
 /** `unknown` is a timestamp with no known cadence; `never` is no timestamp at all. */

@@ -3,18 +3,18 @@ import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
 import { listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ListWorkItemsData } from "@/api/types.gen";
-import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
 	WORK_SEARCH_DEFAULTS,
 	type WorkSearch,
 	workSearchSchema,
-} from "@/areas/context/queries/activity/activity-search";
+} from "@/areas/context/items/activity/activity-search";
 import { TabView } from "@/components/patterns/page/TabView";
-import type { PageView } from "@/lib/commands/navigation-entry";
-import { resolvePageView } from "@/lib/commands/page-view";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageTitle } from "@/lib/page-title";
+import type { PageView } from "@/domain/navigation/navigation-entry";
+import { resolvePageView } from "@/domain/navigation/page-view";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { pageTitle } from "@/domain/navigation/page-title";
 import { carriedSearchParams } from "@/lib/search-params";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
 

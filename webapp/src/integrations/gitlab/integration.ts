@@ -1,6 +1,6 @@
-import { nativeViews, type LibraryAdapter } from "@/integrations/define-integration";
-import { filePartLabel } from "@/integrations/items/file-part";
-import { columns } from "@/integrations/items/work-columns";
+import { nativeViews, type LibraryAdapter } from "@/domain/integrations/contract/define-integration";
+import { filePartLabel } from "@/domain/items/file-part";
+import { columns } from "@/domain/items/work-columns";
 import { tool } from "./tool";
 
 export const adapter = {

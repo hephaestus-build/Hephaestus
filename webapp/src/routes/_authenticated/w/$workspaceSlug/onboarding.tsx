@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 
 import {
@@ -24,8 +24,8 @@ import { workspaceReturnTo } from "@/areas/organizations/workspaces/lib/workspac
 import {
 	AI_CHOICE_WORDING_VERSION,
 	type MemberAiChoice,
-} from "@/components/practice-vocabulary/data-handling-defs";
-import { pageHead } from "@/lib/page-title";
+} from "@/domain/learning/data-handling-defs";
+import { pageHead } from "@/domain/navigation/page-title";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";

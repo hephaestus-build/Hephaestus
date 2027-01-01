@@ -4,7 +4,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { stepName, type WorkflowGraph, type WorkflowNode } from "./workflow-graph";
 import type { WorkflowEditorProps } from "./WorkflowEditor";

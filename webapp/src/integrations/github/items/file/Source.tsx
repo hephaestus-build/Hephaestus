@@ -1,6 +1,6 @@
 import { FileCodeIcon, GitCommitIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubBreadcrumbs, type GitHubPath } from "@/integrations/github/components/Breadcrumbs";
 import { GitHubIdentity, type GitHubActor } from "@/integrations/github/components/Identity";
 import c from "@/integrations/github/foundations/Pieces.module.css";

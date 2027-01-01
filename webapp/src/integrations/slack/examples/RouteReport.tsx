@@ -1,4 +1,4 @@
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Button } from "@/integrations/slack/components/Button";
 import { Context } from "@/integrations/slack/items/thread/Context";
 import { SlackMessage, type PostedMessage } from "@/integrations/slack/items/thread/Message";

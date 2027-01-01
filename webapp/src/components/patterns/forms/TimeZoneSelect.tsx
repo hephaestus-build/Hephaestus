@@ -2,7 +2,7 @@ import { ChevronsUpDownIcon } from "lucide-react";
 
 import { Select, SelectContent, SelectTrigger } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { timeZoneLabel, timeZoneOffset } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

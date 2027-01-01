@@ -1,4 +1,4 @@
-import type { Availability, Piece, Section } from "@/integrations/define-integration";
+import type { Availability, Piece, Section } from "@/domain/integrations/contract/define-integration";
 
 const docs = "https://docs.gitlab.com/";
 const project = `${docs}user/project/`;

@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewBoundFeedback, ReviewDetail, ReviewLineage, RunSummary } from "@/api/types.gen";
-import { REVIEW_STOP_REASON_SENTENCES } from "@/components/practice-vocabulary/review-status-defs";
+import { REVIEW_STOP_REASON_SENTENCES } from "@/domain/reviews/review-status-defs";
 
 import { reviewDetailCompleted } from "./fixtures";
 import { lineageRecords } from "./lineage-chain";

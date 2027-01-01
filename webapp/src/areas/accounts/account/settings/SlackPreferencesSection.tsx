@@ -8,8 +8,8 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { providerGrammar } from "@/integrations/items/grammar";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { providerGrammar } from "@/domain/items/grammar";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { SettingSkeleton, SettingsGroup, SettingsRow, SettingSwitch } from "./SettingsGroup";

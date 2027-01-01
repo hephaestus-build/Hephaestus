@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { GlobalScopeSlot } from "./GlobalScopeRow";
 import { type ReviewTabCounts, ReviewTabs } from "./ReviewTabs";

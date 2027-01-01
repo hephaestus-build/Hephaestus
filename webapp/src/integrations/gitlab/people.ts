@@ -7,7 +7,7 @@ import {
 	type PeopleColumn,
 	type StructureView,
 	type StructurePart,
-} from "@/integrations/people/structure";
+} from "@/domain/people/structure";
 import { Mark } from "./components/Mark";
 import { ProjectIcon } from "./scope";
 import { tool } from "./tool";

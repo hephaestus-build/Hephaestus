@@ -5,7 +5,7 @@ import {
 	OutcomeLegend,
 	OutcomeStrip,
 	type OutcomeStripSlot,
-} from "@/components/practice-vocabulary/OutcomeStrip";
+} from "@/domain/reviews/OutcomeStrip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 

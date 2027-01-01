@@ -2,15 +2,15 @@ import { ArrowRightIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { Sentence } from "@/integrations/items/sentence";
+import { Sentence } from "@/domain/items/sentence";
 
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { useNow } from "@/hooks/use-now";
-import { feedbackLocationSentence } from "@/integrations/items/feedback-location-defs";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { claimCurrentnessNote } from "@/domain/learning/claim-currentness";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
+import { useNow } from "@/lib/hooks/use-now";
+import { feedbackLocationSentence } from "@/domain/feedback/feedback-location-defs";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
 import { hasText, countOf } from "@/lib/text";
 

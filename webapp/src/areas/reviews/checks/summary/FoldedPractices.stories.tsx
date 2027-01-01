@@ -8,7 +8,7 @@ import {
 	StandingCell,
 	SubjectCell,
 } from "@/areas/reviews/vocabulary/PracticeTable";
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
+import { PracticePill } from "@/domain/learning/PracticePill";
 
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
 

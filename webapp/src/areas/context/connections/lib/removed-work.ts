@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import { panelState } from "@/lib/panel-state";
-import { type WorkspaceTools, workTypeOf } from "@/lib/workspace-tools";
+import { type WorkspaceTools, workTypeOf } from "@/domain/workspaces/workspace-tools";
 
 /**
  * What a removal erases and keeps, for its dialog. The server names each type of work by its key, and

@@ -3,8 +3,8 @@ import { useState } from "react";
 
 import { AuthErrorPage } from "@/areas/accounts/signin/AuthErrorPage";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { pageHead } from "@/lib/page-title";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { pageHead } from "@/domain/navigation/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 

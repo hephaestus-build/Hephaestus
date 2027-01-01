@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ArchiveRestoreIcon, BellIcon, CheckIcon, CircleIcon, UserPlusIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { type EmojiInfo, Emoji } from "@/integrations/slack/components/Emoji";
 import { CheckMark } from "@/integrations/slack/components/Option";

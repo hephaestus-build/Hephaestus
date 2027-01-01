@@ -29,7 +29,7 @@ import {
 	DuplicateIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubAvatar, type GitHubActor } from "@/integrations/github/components/Identity";
 import { Label as Badge } from "@/integrations/github/components/Label";
 import { GitHubBranch } from "@/integrations/github/components/Reference";

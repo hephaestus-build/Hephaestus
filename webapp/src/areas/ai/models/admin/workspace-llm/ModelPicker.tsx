@@ -9,7 +9,7 @@ import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,
 	type DataHandlingTier,
-} from "@/components/practice-vocabulary/data-handling-defs";
+} from "@/domain/learning/data-handling-defs";
 import {
 	requireSelection,
 	Select,

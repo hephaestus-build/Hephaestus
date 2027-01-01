@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	REVIEW_STATUS_DEFS,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";

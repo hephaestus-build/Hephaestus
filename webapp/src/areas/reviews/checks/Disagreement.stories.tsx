@@ -2,7 +2,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
-import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
+import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { daysBefore } from "@/stories/story-clock";
 
 import { Disagreement } from "./Disagreement";

@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
-import { mentoringEntry } from "@/lib/commands/member-pages";
-import type { NavigationEntry } from "@/lib/commands/navigation-entry";
-import { entryLabel } from "@/lib/navigation-labels";
+import { mentoringEntry } from "@/app/shell/commands/member-pages";
+import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 
 /** Mentoring as a member has it: Conversation, Feedback, Goals and Plans. */
 export const MENTORING = mentoringEntry({

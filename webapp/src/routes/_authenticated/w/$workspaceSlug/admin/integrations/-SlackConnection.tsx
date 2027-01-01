@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { listModelAssignmentsOptions } from "@/api/@tanstack/react-query.gen";
-import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { reviewModelServes } from "@/domain/reviews/review-readiness";
 
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
 import { WorkspaceSlackConnection } from "@/areas/context/connections/admin/integrations/WorkspaceSlackConnection";
 import { useSlackIntegration } from "@/areas/context/connections/hooks/use-slack-integration";
-import { toolSource } from "@/integrations/tools";
+import { toolSource } from "@/domain/integrations/tools";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { MissingConnection } from "./-MissingConnection";

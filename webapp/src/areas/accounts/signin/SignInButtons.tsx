@@ -14,8 +14,8 @@ import {
 } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { loginProvider, signInChoice } from "@/integrations/login";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { loginProvider, signInChoice } from "@/domain/integrations/login";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =

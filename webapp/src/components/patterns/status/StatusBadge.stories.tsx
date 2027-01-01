@@ -2,10 +2,10 @@ import { HistoryIcon } from "lucide-react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { StatusGallery } from "@/stories/status-gallery";
 import { definitionFor, type StatusDef } from "./status-def";
 import { StatusBadge } from "./StatusBadge";

@@ -4,7 +4,7 @@ import {
 	type DetailStackEntry,
 	detailStackSchema,
 } from "@/components/patterns/details/drawer/detail-stack";
-import { practiceKindFilter } from "@/lib/item-kinds";
+import { practiceKindFilter } from "@/domain/items/item-kinds";
 
 export const CATALOG_SEARCH_PARAMS: (keyof CatalogSearch)[] = ["q", "status", "kind", "review"];
 

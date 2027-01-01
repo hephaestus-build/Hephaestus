@@ -1,6 +1,6 @@
-import type { Setup } from "@/integrations/setup";
-import { selectForReview } from "@/integrations/setup-words";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import type { Setup } from "@/domain/integrations/setup";
+import { selectForReview } from "@/domain/integrations/setup-words";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { capitalise } from "@/lib/text";
 import { tool } from "./tool";
 import { project, mergeRequest, group } from "./vocabulary";

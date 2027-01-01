@@ -1,8 +1,8 @@
 import type { EvidenceCitation, ItemRef, Problem, CheckDetail } from "@/api/types.gen";
-import { text } from "@/components/practice-vocabulary/feedback-text";
-import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import { exampleChanges } from "@/integrations/items/example-changes";
-import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
+import { text } from "@/domain/feedback/feedback-text";
+import { getGroupVisual } from "@/domain/learning/group-visuals";
+import { exampleChanges } from "@/domain/items/example-changes";
+import type { PracticeFeedbackCardEntry } from "@/domain/feedback/PracticeFeedbackCard";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that

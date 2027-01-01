@@ -7,7 +7,7 @@ import {
 	withholdingFamily,
 } from "@/areas/reviews/vocabulary/withholding-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
-import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
+import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 
 import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-outcomes";
 

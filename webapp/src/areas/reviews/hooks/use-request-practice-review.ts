@@ -5,7 +5,7 @@ import { toast } from "@/lib/toast";
 import { requestReviewMutation } from "@/api/@tanstack/react-query.gen";
 import type { CreateReviewRequest, RequestReviewData, ReviewRequestOutcome } from "@/api/types.gen";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/admin/review-search";
-import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
+import { itemEventReasonSentence } from "@/domain/learning/item-event-defs";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 

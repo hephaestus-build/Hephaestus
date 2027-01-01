@@ -1,5 +1,5 @@
 import type { RunSummary } from "@/api/types.gen";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 
 export const REVIEWABLE_ON_DEMAND: ReadonlySet<string> = new Set([
 	ITEM_KIND.pullRequest,

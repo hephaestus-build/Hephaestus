@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 
 /** How long the sheen takes to cross, in milliseconds. */
 export const ARRIVAL_SHEEN_MS = 1300;

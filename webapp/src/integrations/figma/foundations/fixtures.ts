@@ -4,7 +4,7 @@ import type { Layer } from "@/integrations/figma/examples/Design";
 import type { Variable } from "@/integrations/figma/examples/VariableCollection";
 import type { Activity, Participant, Thread } from "@/integrations/figma/items/board/Collaboration";
 import type { FigJamExcerpt, Sticky, Vote } from "@/integrations/figma/items/board/FigJam";
-import type { NativeProps } from "@/integrations/native";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 import { formatDateTime } from "@/lib/dates";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";

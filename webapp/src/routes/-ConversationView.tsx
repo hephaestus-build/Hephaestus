@@ -31,7 +31,7 @@ import {
 import { type AskedSubject, chooseSubject } from "@/areas/mentoring/lib/question-subject";
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Marker, MarkerContent } from "@/components/ui/marker";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 

@@ -45,7 +45,7 @@ import {
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
-} from "@/areas/learning/adoption/admin/review/fixtures";
+} from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,

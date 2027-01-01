@@ -1,5 +1,5 @@
-import { refProps, type RefProps } from "@/integrations/items/ItemReference";
-import type { NativeProps } from "@/integrations/native";
+import { refProps, type RefProps } from "@/domain/items/ItemReference";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 import { samples } from "@/stories/integrations/ladder-examples";
 
 function boardSample(): NativeProps {

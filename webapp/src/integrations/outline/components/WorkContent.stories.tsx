@@ -1,12 +1,12 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
-import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
-import { ItemArrival } from "@/integrations/items/ArrivalTarget";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
+import { ItemArrival } from "@/domain/items/ArrivalTarget";
 import {
 	WorkComparison,
 	type ComparisonProps,
 	type ComparisonState,
-} from "@/integrations/items/WorkComparison";
+} from "@/domain/items/WorkComparison";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";

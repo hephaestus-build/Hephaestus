@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { getPracticeWorkflow, savePracticeDraft } from "@/api/sdk.gen";
 import type { PracticeFileCheckRequest } from "@/api/types.gen";
-import { WorkspacePracticeImportDialog } from "@/areas/learning/adoption/admin/WorkspacePracticeImportDialog";
+import { WorkspacePracticeImportDialog } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeImportDialog";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useRefreshPractices } from "./-refresh-practices";

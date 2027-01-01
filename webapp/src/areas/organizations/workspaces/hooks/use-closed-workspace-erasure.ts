@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { cancelErasureMutation, scheduleErasureMutation } from "@/api/@tanstack/react-query.gen";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 

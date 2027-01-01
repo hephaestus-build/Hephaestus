@@ -16,7 +16,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type * as ReactQueryGen from "@/api/@tanstack/react-query.gen";
 import type { Practice } from "@/api/types.gen";
-import { mockGroups, mockPractice } from "@/areas/learning/adoption/admin/fixtures";
+import { mockGroups, mockPractice } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { toast } from "@/lib/toast";
 import { chosenFeedbackMode } from "@/mocks/fixtures/practice";
 import { deferred } from "@/test/async";

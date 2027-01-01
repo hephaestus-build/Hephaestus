@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { LlmBudgetChoice, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { renderWithRouter } from "@/test/router-harness";
 
 import { eurRate, usageReport, withOwnProvider } from "./fixtures";

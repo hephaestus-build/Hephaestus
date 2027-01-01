@@ -13,7 +13,7 @@ import { CatalogFormLevel } from "@/areas/learning/catalog/admin/CatalogFormLeve
 import { CatalogPracticeForm } from "@/areas/learning/catalog/admin/CatalogPracticeForm";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
-import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

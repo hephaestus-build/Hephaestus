@@ -542,7 +542,7 @@ void test("webapp lint rejects inline workspace role comparisons", () => {
 			source: `export function allowed(readerRole: string) { return readerRole === "OWNER"; }`,
 		},
 		{
-			path: "src/lib/workspace-roles.ts",
+			path: "src/domain/workspaces/workspace-roles.ts",
 			code: null,
 			source: `export function hasMinimumWorkspaceRole(role: string, minimum: string) {
 	const membership = { role };
@@ -552,7 +552,7 @@ void test("webapp lint rejects inline workspace role comparisons", () => {
 		{
 			path: "src/lint-contract-workspace-role-valid.ts",
 			code: null,
-			source: `import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+			source: `import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 
 export function allowed(membership: { role: string; kind: string }) {
 	return membership.kind === "OWNER" && membership.role !== "presentation" && hasMinimumWorkspaceRole(membership.role, "OWNER");

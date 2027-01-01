@@ -1,7 +1,7 @@
 import type { PracticeStanding, TrendSupport } from "@/api/types.gen";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
+import { StatusTooltip } from "@/domain/learning/StatusTooltip";
 import { standingDefs, type StandingScope } from "./practice-group-standing-defs";
 import type { TrendDirection } from "./practice-trend-defs";
 import { explainStanding, shownTrendDirection } from "./practice-trend-presentation";

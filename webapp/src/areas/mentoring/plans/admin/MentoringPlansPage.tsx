@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, type SubmitEvent, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import type { MentoringPlanSummary } from "@/api/types.gen";
 import { MentoringIcon } from "@/components/icons/concept-icons";

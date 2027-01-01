@@ -1,5 +1,5 @@
 import type { EvidencePiece } from "@/api/types.gen";
-import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
 import {

@@ -1,6 +1,6 @@
 import { createElement, lazy } from "react";
 import { getFigmaFile } from "@/api/sdk.gen";
-import type { OwnItemRead } from "@/integrations/define-integration";
+import type { OwnItemRead } from "@/domain/integrations/contract/define-integration";
 import { linkedFrame } from "@/integrations/figma/selection";
 
 const FilePage = lazy(async () => {

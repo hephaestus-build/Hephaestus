@@ -1,6 +1,6 @@
 import { ScanSearchIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { ItemScope } from "@/integrations/items/ItemReference";
+import { ItemScope } from "@/domain/items/ItemReference";
 
 import type { ReviewCheck } from "@/api/types.gen";
 import {
@@ -16,12 +16,12 @@ import { ClaimCurrentnessBadge } from "@/areas/reviews/vocabulary/ClaimCurrentne
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { checkSummaryText } from "@/components/practice-vocabulary/check-summary";
-import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { checkSummaryText } from "@/domain/learning/check-summary";
+import { OUTCOME_DEFS, problemCount } from "@/domain/reviews/outcome-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";

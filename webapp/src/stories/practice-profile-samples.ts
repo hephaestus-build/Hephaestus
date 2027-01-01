@@ -3,7 +3,7 @@
 // story can never show a real developer's feedback.
 
 import type { ItemRef } from "@/api/types.gen";
-import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
+import type { PracticeFeedbackCardEntry } from "@/domain/feedback/PracticeFeedbackCard";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import {

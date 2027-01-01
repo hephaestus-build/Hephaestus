@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { setCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
+import { setCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -15,7 +15,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(async () => {
 	await loadRouteCode("/product-feedback", "/w/acme/work?view=workspace", "/w/acme/people");
 	await import("@/routes/-ProductFeedbackComposer");
-	await import("@/routes/-KeyboardShortcutsContainer");
+	await import("@/app/shell/KeyboardShortcutsContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
 // The choice lives in this browser's storage, so no test inherits another's.
@@ -41,7 +41,7 @@ describe("command palette", () => {
 	it("waits for a confirmation to close, then opens on Ctrl+K, offers a member no administration, and goes to the chosen page", async () => {
 		const user = userEvent.setup();
 		// Its code is here before the press, so an opened palette would show at once.
-		await import("@/routes/-CommandPaletteContainer");
+		await import("@/app/shell/CommandPaletteContainer");
 		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 

@@ -9,32 +9,32 @@ import {
 	periodLabel,
 	periodUtcDays,
 	previousPeriodLabel,
-} from "@/areas/context/queries/activity/activity-period";
-import { workStack } from "@/areas/context/queries/activity/activity-search";
-import { sourcesOfTools } from "@/areas/context/queries/activity/activity-source";
+} from "@/areas/context/items/activity/activity-period";
+import { workStack } from "@/areas/context/items/activity/activity-search";
+import { sourcesOfTools } from "@/areas/context/items/activity/activity-source";
 import {
 	allCharts,
 	countedTypes,
 	usePeriodCounts,
 	useYears,
-} from "@/areas/context/queries/hooks/use-overview-counts";
-import { NoCodeAccount } from "@/areas/context/queries/NoCodeAccount";
-import { overviewFromReads } from "@/areas/context/queries/overview/overview-reads";
-import { WorkCharts } from "@/areas/context/queries/overview/WorkCharts";
-import { narrowsTool } from "@/areas/context/queries/work-pages";
+} from "@/areas/context/items/hooks/use-overview-counts";
+import { NoCodeAccount } from "@/areas/context/items/NoCodeAccount";
+import { overviewFromReads } from "@/areas/context/items/overview/overview-reads";
+import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
+import { narrowsTool } from "@/areas/context/items/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/organizations/membership/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { buttonVariants } from "@/components/ui/button";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useNow } from "@/hooks/use-now";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { listLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { settingsLink } from "@/lib/commands/settings-pages";
-import { isAvailableReference } from "@/lib/item-reference";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useNow } from "@/lib/hooks/use-now";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { listLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { settingsLink } from "@/domain/navigation/settings-pages";
+import { isAvailableReference } from "@/domain/items/item-reference";
+import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { combineReadFailures } from "@/lib/panel-state";
-import { useWorkspaceTools } from "@/lib/workspace-tools";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 
 import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";

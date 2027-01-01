@@ -1,5 +1,5 @@
 import type { GitLabDetail } from "@/api/types.gen";
-import { merge, sam } from "@/integrations/items/token-fixtures";
+import { merge, sam } from "@/domain/items/token-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 

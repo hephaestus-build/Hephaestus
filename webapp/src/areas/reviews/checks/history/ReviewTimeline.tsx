@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { OwnFeedbackRef, CheckList } from "@/api/types.gen";
-import { ItemScope } from "@/integrations/items/ItemReference";
+import { ItemScope } from "@/domain/items/ItemReference";
 
 import { Timeline } from "@/components/ui/timeline";
 

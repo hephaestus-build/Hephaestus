@@ -10,7 +10,7 @@ import {
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
+import { SIDEBAR_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
 
 import { Button } from "@/components/ui/button";
 import {

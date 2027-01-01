@@ -7,7 +7,7 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { avatarOfSize } from "@/lib/avatar";
+import { avatarOfSize } from "@/domain/people/avatar";
 
 interface ContributorGridProps {
 	contributors: readonly Contributor[];

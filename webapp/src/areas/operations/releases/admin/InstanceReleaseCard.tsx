@@ -20,7 +20,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { asDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -30,7 +30,7 @@ import {
 	RELEASE_CHECK_STATUS_DEFS,
 } from "./release-check-status-defs";
 
-import { REPOSITORY_URL } from "@/lib/source-links";
+import { REPOSITORY_URL } from "@/domain/items/source-links";
 
 const RELEASES_URL = `${REPOSITORY_URL}/releases`;
 

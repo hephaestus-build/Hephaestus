@@ -14,7 +14,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { formatDate, formatUtcDayRange } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

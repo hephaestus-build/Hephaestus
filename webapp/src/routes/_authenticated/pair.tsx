@@ -20,9 +20,9 @@ import {
 	type PairingApprovalPageProps,
 	type PairingApprovalState,
 } from "@/areas/accounts/signin/PairingApprovalPage";
-import { loginProvider } from "@/integrations/login";
+import { loginProvider } from "@/domain/integrations/login";
 import { isRecord } from "@/lib/is-record";
-import { pageTitle } from "@/lib/page-title";
+import { pageTitle } from "@/domain/navigation/page-title";
 import { isProblemType, problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";

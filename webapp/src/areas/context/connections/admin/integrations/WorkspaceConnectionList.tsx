@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { formatDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import { count } from "@/lib/work-nouns";
+import { count } from "@/domain/items/work-nouns";
 import { connectionName } from "./connection-name";
 
 import { connectionProblemCopy, repairLinkLabel } from "./connection-problem-copy";

@@ -241,7 +241,7 @@ export interface FigJamExcerpt {
 	cursors?: readonly { person: Participant; message?: string }[];
 }
 
-declare module "@/integrations/items/ladder" {
+declare module "@/domain/items/ladder" {
 	interface EvidenceFacts {
 		board?: FigJamExcerpt;
 	}

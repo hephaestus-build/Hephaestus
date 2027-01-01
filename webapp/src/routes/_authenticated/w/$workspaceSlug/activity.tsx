@@ -18,7 +18,7 @@ import { HephaestusActivityPage } from "@/areas/mentoring/sessions/activity/Heph
 import { type NoteSave, PersonalNotes } from "@/areas/mentoring/sessions/activity/PersonalNotes";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
-import { pageHead } from "@/lib/page-title";
+import { pageHead } from "@/domain/navigation/page-title";
 import { lastReadState, panelState, readRetry } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";

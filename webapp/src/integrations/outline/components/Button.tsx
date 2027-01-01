@@ -1,4 +1,4 @@
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { CaretDown } from "@/integrations/outline/foundations/glyphs";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 import styles from "@/integrations/outline/foundations/Colors.module.css";

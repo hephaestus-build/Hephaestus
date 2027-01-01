@@ -6,7 +6,7 @@ import preview from "#.storybook/preview";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { Mark } from "@/integrations/slack/components/Mark";
 import { sources } from "@/integrations/slack/foundations/Brand/sources";
 import { formatNumber } from "@/lib/numbers";

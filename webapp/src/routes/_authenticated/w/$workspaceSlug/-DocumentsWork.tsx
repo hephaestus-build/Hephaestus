@@ -9,27 +9,27 @@ import {
 	listOutlineReadableCollectionsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
-import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
-import { readPerConnection } from "@/areas/context/queries/hooks/read-per-connection";
-import { DocumentFilters } from "@/areas/context/queries/outline/DocumentFilters";
-import { DocumentNumbers } from "@/areas/context/queries/outline/DocumentNumbers";
-import { DocumentTable } from "@/areas/context/queries/outline/DocumentTable";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
+import { DocumentFilters } from "@/areas/context/items/outline/DocumentFilters";
+import { DocumentNumbers } from "@/areas/context/items/outline/DocumentNumbers";
+import { DocumentTable } from "@/areas/context/items/outline/DocumentTable";
 import {
 	isCurrent,
 	NO_OUTLINE_FILTER,
 	type OutlineFilter,
 	outlineFilterOf,
 	outlineFilterSchema,
-} from "@/areas/context/queries/outline/outline-filter";
-import { toolKey } from "@/areas/context/queries/work-address";
-import { useNow } from "@/hooks/use-now";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { itemLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+} from "@/areas/context/items/outline/outline-filter";
+import { toolKey } from "@/areas/context/items/work-address";
+import { useNow } from "@/lib/hooks/use-now";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { itemLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { combineReadFailures } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
-import { useWorkspaceTools } from "@/lib/workspace-tools";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

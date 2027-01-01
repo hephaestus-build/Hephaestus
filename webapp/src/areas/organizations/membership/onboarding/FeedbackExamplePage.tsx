@@ -1,6 +1,6 @@
 import { ArrowRightIcon, CheckIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef } from "react";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
 
 import type { CheckDetail } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
@@ -10,12 +10,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { providerGrammar } from "@/integrations/items/grammar";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
-import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { providerGrammar } from "@/domain/items/grammar";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
+import { PracticeFeedbackCard } from "@/domain/feedback/PracticeFeedbackCard";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 
 import type { FeedbackExample } from "./feedback-example";
 

@@ -1,4 +1,4 @@
-import type { Setup } from "@/integrations/setup";
+import type { Setup } from "@/domain/integrations/setup";
 import { tool } from "./tool";
 
 export const setup = {

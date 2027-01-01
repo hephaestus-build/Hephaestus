@@ -1,5 +1,5 @@
 import type { MyProductFeedback } from "@/api/types.gen";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatTime } from "@/lib/dates";
 
 import { holdCountdown } from "./sharing-copy";

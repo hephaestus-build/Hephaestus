@@ -1,5 +1,5 @@
 import { UTC_DAY_TITLE } from "@/areas/reviews/vocabulary/review-content-state";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 export interface ReviewDayTimeProps {

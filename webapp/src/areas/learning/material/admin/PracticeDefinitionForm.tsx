@@ -34,8 +34,8 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import { hasText } from "@/lib/text";
 

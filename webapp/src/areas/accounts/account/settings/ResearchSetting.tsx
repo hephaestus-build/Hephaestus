@@ -1,6 +1,6 @@
 import { ResearchDetailList, ResearchSummary } from "@/areas/accounts/signin/consent-wording";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { LoadState } from "@/lib/panel-state";
 
 import { LongText } from "./LongText";

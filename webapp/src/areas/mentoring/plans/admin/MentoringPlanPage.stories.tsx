@@ -1,7 +1,7 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { PageBack } from "@/components/patterns/details/PageBack";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { withStandardPage } from "@/stories/decorators";
 
 import {

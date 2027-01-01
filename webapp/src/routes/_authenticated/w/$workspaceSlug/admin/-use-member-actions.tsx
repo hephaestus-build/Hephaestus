@@ -22,12 +22,12 @@ import {
 import { WorkspaceChangeRoleDialog } from "@/areas/organizations/membership/admin/members/WorkspaceChangeRoleDialog";
 import { WorkspaceRemoveMemberDialog } from "@/areas/organizations/membership/admin/members/WorkspaceRemoveMemberDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { filedUnder, pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
+import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import {
 	invalidateWorkspaceReads,

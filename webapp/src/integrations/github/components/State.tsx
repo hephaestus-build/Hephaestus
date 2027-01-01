@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import type { GitHubSignal } from "./states";
 import s from "@/integrations/github/foundations/Primer.module.css";

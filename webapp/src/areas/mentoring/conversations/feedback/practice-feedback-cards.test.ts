@@ -12,7 +12,7 @@ import type {
 	PracticePageFeedback,
 } from "@/api/types.gen";
 
-import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
+import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { toFeedbackCard } from "./practice-feedback-cards";

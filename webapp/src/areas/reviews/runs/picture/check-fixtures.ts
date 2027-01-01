@@ -1,5 +1,5 @@
 import type { EvidencePiece } from "@/api/types.gen";
-import { diff } from "@/integrations/citations/fixtures";
+import { diff } from "@/domain/evidence/fixtures";
 
 import type { PictureCheck } from "./picture";
 import {

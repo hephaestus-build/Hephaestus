@@ -4,7 +4,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { LazyEvidenceExcerpt } from "@/integrations/citations/evidence-scope";
+import { LazyEvidenceExcerpt } from "@/domain/evidence/evidence-scope";
 import { exactDurationText } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {

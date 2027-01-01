@@ -1,6 +1,6 @@
 import type { ProviderOrigin } from "@/api/types.gen";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { isVisibleReference } from "@/lib/item-reference";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { isVisibleReference } from "@/domain/items/item-reference";
 
 /**
  * The connections of the workspace whose work the reader sees, each once and by key. `undefined`

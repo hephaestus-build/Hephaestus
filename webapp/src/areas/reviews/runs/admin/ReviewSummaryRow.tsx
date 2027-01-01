@@ -1,7 +1,7 @@
 import type { ReviewSummary } from "@/api/types.gen";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
-import { refText } from "@/integrations/items/ladder";
+import { refText } from "@/domain/items/ladder";
 
 import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/runs/trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/runs/trace/ReviewDayTable";
@@ -12,17 +12,17 @@ import {
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	COMPLETED_WITHOUT_TEXT,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	reviewProgressWords,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
+} from "@/domain/reviews/review-status-defs";
+import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 import { TableCell } from "@/components/ui/table";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";

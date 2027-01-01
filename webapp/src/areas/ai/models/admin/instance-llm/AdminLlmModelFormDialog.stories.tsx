@@ -3,7 +3,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { renderDialog } from "@/stories/DialogExample";
 
 import type { LlmModel } from "@/api/types.gen";
-import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
+import { DATA_HANDLING_DEFS } from "@/domain/learning/data-handling-defs";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
 	expectControlOnScreen,

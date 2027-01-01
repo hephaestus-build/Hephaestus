@@ -7,7 +7,7 @@ import { NO_ITEM_FEEDBACK } from "@/areas/mentoring/conversations/feedback/ItemF
 import { OwnFeedbackList } from "@/areas/mentoring/conversations/feedback/OwnFeedbackList";
 import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
 import type { ReviewFeedState } from "@/areas/reviews/checks/history/reviews";
-import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";
+import type { FeedbackResponseControls } from "@/domain/feedback/feedback-response";
 
 import { useStoryFeedbackResponses } from "./feedback-ratings";
 

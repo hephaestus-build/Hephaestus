@@ -15,7 +15,7 @@ import {
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
-import { count } from "@/components/practice-vocabulary/feedback-text";
+import { count } from "@/domain/feedback/feedback-text";
 
 import type { InfoLine } from "@/components/patterns/content/InfoTip";
 

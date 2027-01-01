@@ -15,7 +15,7 @@ import {
 	hasMinimumWorkspaceRole,
 	WORKSPACE_ROLE_LABELS,
 	type WorkspaceRole,
-} from "@/lib/workspace-roles";
+} from "@/domain/workspaces/workspace-roles";
 import { PendingMembers, useMemberPending } from "./pending-members";
 import type { MemberAccessRow } from "./workspace-members";
 

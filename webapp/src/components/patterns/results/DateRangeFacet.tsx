@@ -13,7 +13,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { type DateRange, fromDayParam, toDayParam } from "@/lib/date-range-search";
 
 export interface DateRangeFacetProps {

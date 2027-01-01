@@ -1,6 +1,6 @@
 // GitLab Inc. · @gitlab/svgs 3.170.0 · See foundations/NOTICE.txt.
 import type { ComponentProps } from "react";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 
 type Props = ComponentProps<Glyph>;
 export function EyeSlash({ size = 16, className }: Props) {

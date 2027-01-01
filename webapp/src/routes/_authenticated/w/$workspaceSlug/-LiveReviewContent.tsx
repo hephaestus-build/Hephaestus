@@ -21,7 +21,7 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import type { ReviewPlace } from "./-review-search";
 
 /** A review opens without the record of a check or step: the reader loads it by opening one. */

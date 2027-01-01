@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { AtSignIcon, ChevronRightIcon, MessageSquareLockIcon, UsersIcon } from "lucide-react";
-import type { Availability, Board, Piece, Section } from "@/integrations/define-integration";
+import type { Availability, Board, Piece, Section } from "@/domain/integrations/contract/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { Code } from "@/integrations/slack/components/Code";
 import { Divider } from "@/integrations/slack/components/Divider";

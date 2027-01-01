@@ -13,12 +13,12 @@ import {
 	TableRow,
 	TableSkeleton,
 } from "@/components/ui/table";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime, formatTime, formatUtcShortDay } from "@/lib/dates";
 
 import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
 import { UTC_DAY_TITLE } from "@/areas/reviews/vocabulary/review-content-state";
-import { StatusGlyph, StatusIcon } from "@/components/practice-vocabulary/StatusTooltip";
+import { StatusGlyph, StatusIcon } from "@/domain/learning/StatusTooltip";
 
 /** One head of a record table; each row draws a cell under every one. */
 export interface RecordTableColumn {

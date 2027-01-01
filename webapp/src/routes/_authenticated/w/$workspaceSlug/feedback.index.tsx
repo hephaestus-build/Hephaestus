@@ -1,7 +1,7 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { pageHead } from "@/domain/navigation/page-title";
 
 import {
 	PRACTICES_SEARCH_DEFAULTS,

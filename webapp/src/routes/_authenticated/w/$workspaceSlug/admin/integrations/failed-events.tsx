@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { WorkspaceFailedEvents } from "@/areas/context/connections/admin/integrations/WorkspaceFailedEvents";
 import { useWorkspaceFailedEvents } from "@/areas/context/connections/hooks/use-failed-events";
 import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events",

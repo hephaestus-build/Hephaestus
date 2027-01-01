@@ -9,7 +9,7 @@ import type {
 import { PRACTICE_GROUP_STANDING_DEFS } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { STAT_TILE_GRID } from "@/components/patterns/metrics/StatTile";
 import { statusToneClass } from "@/components/patterns/status/status-def";
-import { FEEDBACK_STATE_DEFS } from "@/components/practice-vocabulary/feedback-state-defs";
+import { FEEDBACK_STATE_DEFS } from "@/domain/feedback/feedback-state-defs";
 
 import { windowPhrase } from "./across-workspace-copy";
 import { WorkspaceTile, WorkspaceTileSkeleton } from "./WorkspaceTile";

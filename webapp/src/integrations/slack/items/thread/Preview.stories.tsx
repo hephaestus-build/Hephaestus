@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import * as x from "@/integrations/slack/foundations/fixtures";
 import { NativePreview } from "./Preview";
 import { messageReference } from "./reference-fixtures";

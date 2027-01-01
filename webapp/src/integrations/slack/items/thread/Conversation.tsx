@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Divider } from "@/integrations/slack/components/Divider";
 import { External } from "@/integrations/slack/components/External";
 import { ChannelHeader, type ChannelDetails } from "./ChannelHeader";

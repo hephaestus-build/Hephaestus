@@ -4,8 +4,8 @@ import type { StandingCounts } from "@/areas/reviews/vocabulary/standing-counts"
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { countsTogether } from "@/components/practice-vocabulary/feedback-text";
-import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
+import { countsTogether } from "@/domain/feedback/feedback-text";
+import { ALL_PRACTICE_GROUPS_LEVEL } from "@/domain/navigation/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 
 export interface PracticeStandingSummaryProps {

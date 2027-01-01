@@ -2,7 +2,7 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { previewData } from "@/integrations/github/foundations/fixtures";
 import { Sample } from "@/integrations/github/foundations/Samples";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { NativePreview } from "./Preview";
 import { referenceExample } from "./reference-fixtures";

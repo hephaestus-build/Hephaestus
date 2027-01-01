@@ -1,13 +1,13 @@
 import { CircleAlertIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { CitationLocation } from "@/integrations/citations/CitationLocation";
-import { ItemScope } from "@/integrations/items/ItemReference";
+import { CitationLocation } from "@/domain/evidence/CitationLocation";
+import { ItemScope } from "@/domain/items/ItemReference";
 import {
 	describeText,
 	referenceScope,
 	emptyScope,
 	type RefIndex,
-} from "@/integrations/items/ladder";
+} from "@/domain/items/ladder";
 
 import type { ReviewProblem } from "@/api/types.gen";
 import {
@@ -19,10 +19,10 @@ import {
 import { ReviewItemCell } from "@/areas/reviews/runs/trace/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/citation-place";

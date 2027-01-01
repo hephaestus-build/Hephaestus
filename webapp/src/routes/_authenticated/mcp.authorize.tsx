@@ -15,8 +15,8 @@ import {
 	type McpConsentState,
 } from "@/areas/accounts/signin/McpConsentPage";
 import environment from "@/environment";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { pageTitle } from "@/lib/page-title";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { pageTitle } from "@/domain/navigation/page-title";
 import { problemDetailOf, problemStatusOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { multiValue, nonEmpty } from "@/lib/search-params";
 

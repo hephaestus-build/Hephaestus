@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -20,8 +20,8 @@ import {
 	WorkspaceLlmUsagePage,
 } from "@/areas/ai/usage/admin/WorkspaceLlmUsagePage";
 import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai/usage/admin/WorkspaceSetOwnProviderBudgetDialog";
-import { useNow } from "@/hooks/use-now";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { useNow } from "@/lib/hooks/use-now";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 

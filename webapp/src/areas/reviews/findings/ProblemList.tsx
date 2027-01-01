@@ -12,7 +12,7 @@ import {
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { hasText } from "@/lib/text";
 
 /** A problem in full, or as a list read sends it: its severity and summary only. */

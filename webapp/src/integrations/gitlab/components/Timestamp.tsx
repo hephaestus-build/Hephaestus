@@ -1,4 +1,4 @@
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { asDate, formatDate, formatTime, timeAgo } from "@/lib/dates";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 

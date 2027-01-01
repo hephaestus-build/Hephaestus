@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { entryLabel } from "@/lib/navigation-labels";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {

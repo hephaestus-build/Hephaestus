@@ -1,4 +1,4 @@
-import type { ConversationTool } from "@/integrations/items/conversation";
+import type { ConversationTool } from "@/domain/integrations/conversation";
 import { tool } from "./tool";
 
 export const conversation = {

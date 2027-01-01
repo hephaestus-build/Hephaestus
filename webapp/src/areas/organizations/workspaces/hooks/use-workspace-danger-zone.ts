@@ -7,7 +7,7 @@ import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { purgeWorkspace } from "@/api/sdk.gen";
 import type { ListWorkspacesResponse } from "@/api/types.gen";
 import type { WorkspaceDangerZoneSettingsProps } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	isProblemType,
 	problemDetailOf,
@@ -15,7 +15,7 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 /** The reader's ownership of the workspace and its deletion, for the danger zone of its settings. */

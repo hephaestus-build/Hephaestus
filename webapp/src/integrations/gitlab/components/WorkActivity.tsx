@@ -6,10 +6,10 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { ArrivalTarget, ItemArrival } from "@/integrations/items/ArrivalTarget";
+import { ArrivalTarget, ItemArrival } from "@/domain/items/ArrivalTarget";
 import { timeAgo } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { noteActor } from "./actor";

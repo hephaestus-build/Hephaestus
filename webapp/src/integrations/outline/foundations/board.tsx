@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Availability, Board, Piece, Section } from "@/integrations/define-integration";
+import type { Availability, Board, Piece, Section } from "@/domain/integrations/contract/define-integration";
 import { AvatarStack } from "@/integrations/outline/components/AvatarStack";
 import { Code } from "@/integrations/outline/components/Code";
 import { EditorHeading } from "@/integrations/outline/components/EditorHeading";

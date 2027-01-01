@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, useDeferredValue, useState } from "react";
 import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
@@ -23,9 +23,9 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { accountName } from "@/lib/account-name";
-import { organizationAdminHead } from "@/lib/page-title";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { accountName } from "@/domain/people/account-name";
+import { organizationAdminHead } from "@/domain/navigation/page-title";
 import {
 	problemDetailOf,
 	problemStatusOf,
@@ -34,7 +34,7 @@ import {
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { WORKSPACE_ROLE_LABELS } from "@/lib/workspace-roles";
+import { WORKSPACE_ROLE_LABELS } from "@/domain/workspaces/workspace-roles";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const AppointOwnerDialog = lazy(async () => {

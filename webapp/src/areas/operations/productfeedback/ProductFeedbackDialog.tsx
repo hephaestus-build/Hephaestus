@@ -37,7 +37,7 @@ import {
 	SEND_SHORTCUT,
 	shortcutAria,
 	shortcutLabel,
-} from "@/lib/keyboard-shortcuts";
+} from "@/app/shell/keyboard-shortcuts";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 

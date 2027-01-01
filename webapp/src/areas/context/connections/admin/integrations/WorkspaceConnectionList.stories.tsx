@@ -3,8 +3,8 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConnectionDetail, ConnectionProgress } from "@/api/types.gen";
-import { setupByProvider } from "@/integrations/setup";
-import { toolSource } from "@/integrations/tools";
+import { setupByProvider } from "@/domain/integrations/setup";
+import { toolSource } from "@/domain/integrations/tools";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysAfter, daysBefore, minutesBefore } from "@/stories/story-clock";

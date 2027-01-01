@@ -11,8 +11,8 @@ import {
 	InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { useMessageSubmitShortcut } from "@/lib/keyboard-shortcuts";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 

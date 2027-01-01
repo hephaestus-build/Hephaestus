@@ -3,7 +3,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { GroupPill } from "@/domain/learning/GroupPill";
 import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { withPageBehind } from "@/stories/decorators";

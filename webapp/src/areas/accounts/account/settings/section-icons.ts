@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 
 import { AiIcon, PrivacyIcon } from "@/components/icons/concept-icons";
-import type { SettingsSectionId } from "@/lib/commands/settings-pages";
+import type { SettingsSectionId } from "@/domain/navigation/settings-pages";
 
 export const SECTION_ICONS = {
 	account: CircleUserRoundIcon,

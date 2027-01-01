@@ -160,7 +160,7 @@ A render that reads a moving value never gives the same answer twice.
 Two components mounted in one commit disagree, and a story or snapshot never repeats.
 Only these two readings are permitted:
 
-- **Component code takes the time from `useNow`** (`@/hooks/use-now`).
+- **Component code takes the time from `useNow`** (`@/lib/hooks/use-now`).
   Every subscriber on the page shares this ticking `useSyncExternalStore` clock.
   Thus, a phrase derived from it ages instead of freezing at mount.
 - **A story takes it from `STORY_NOW` and the relative helpers beside it** (`@/stories/story-clock`).
@@ -233,7 +233,7 @@ Never re-invent `role === "ADMIN"`. Use the shared pieces:
   A file that maps to an `/admin` URL outside that layout silently skips the gate.
   `admin/-route.test.ts` drives every admin URL through the real router as a MEMBER to catch it. Do not weaken it.
 - **Individual controls**: `useWorkspaceAccess()` returns `role` and `isAdmin`. The role math is
-  `hasMinimumWorkspaceRole` (`src/lib/workspace-roles.ts`).
+  `hasMinimumWorkspaceRole` (`src/domain/workspaces/workspace-roles.ts`).
   Fetch membership only through `workspaceMembershipQueryOptions` (`src/runtime/auth/guard.ts`), so every caller shares one cache entry.
 - **Hide rather than disable** — specifically for permissions.
   If the user could still unlock a control, disabling it is the better default.

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { NativeState } from "@/integrations/define-integration";
+import type { NativeState } from "@/domain/integrations/contract/define-integration";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { formatNumber } from "@/lib/numbers";
 import { GitLabAvatar, type Actor } from "./Identity";

@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 
 /** Workspace-admin gate: a directory layout, so every route under `admin/` inherits it. */

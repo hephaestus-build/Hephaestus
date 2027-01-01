@@ -5,7 +5,7 @@ import {
 	isRemovedReference,
 	type ProviderReference,
 	type Visible,
-} from "@/lib/item-reference";
+} from "@/domain/items/item-reference";
 import { hasText } from "@/lib/text";
 import type { Actor } from "./Identity";
 

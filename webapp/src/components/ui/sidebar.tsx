@@ -15,7 +15,7 @@ import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add sidebar` restores the following; re-apply.

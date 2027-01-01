@@ -1,7 +1,7 @@
 import type { GitHubDetail, UserInfo } from "@/api/types.gen";
 import type { GitHubReviewer } from "@/integrations/github/items/pull-request/MergeBox";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 import type { GitHubActor } from "./Identity";
 import type { GitHubTag } from "./RepositoryLabel";

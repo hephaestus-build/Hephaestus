@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it } from "vitest";
-import { refText } from "@/integrations/items/ladder";
+import { refText } from "@/domain/items/ladder";
 
 import { server } from "@/mocks/server";
 import {

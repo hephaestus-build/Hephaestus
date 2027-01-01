@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { pageHead } from "@/lib/page-title";
+import { pageHead } from "@/domain/navigation/page-title";
 import { LiveReviewContent } from "./-LiveReviewContent";
 
 export const Route = createFileRoute(

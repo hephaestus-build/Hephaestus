@@ -1,6 +1,6 @@
 /**
  * Components under the webapp and extension `src/components/**`, and in the webapp's areas, are
- * presentational: they take data as props and never fetch. Fetching lives in the route file (or a `src/hooks/use-*.ts` it calls), which passes plain
+ * presentational: they take data as props and never fetch. Fetching lives in the route file (or a `src/lib/hooks/use-*.ts` it calls), which passes plain
  * props down. Their stories carry the second half of the rule: no MSW.
  *
  * Vitest cannot carry it: scanning the tree inside a worker starves the route tests sharing it.
@@ -26,7 +26,7 @@ const FETCHING_MODULES = [
 	"@/api/client",
 	"@/api/client.gen",
 	"@/runtime/auth/auth-client",
-	"@/areas/operations/installation/site/lib/resolve-legal-content",
+	"@/site/lib/resolve-legal-content",
 	"~/api",
 	"~/background",
 	"~/views",

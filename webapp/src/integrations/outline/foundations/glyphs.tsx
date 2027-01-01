@@ -23,7 +23,7 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 import { useId, type ReactNode, type ComponentProps } from "react";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { iconSize } from "./tokens";
 
 // These document marks have extra padding on the native 24 px canvas.

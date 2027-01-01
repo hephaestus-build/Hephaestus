@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
-import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
-import { entryLabel, type PageId } from "@/lib/navigation-labels";
+import { workspaceAdminEntries } from "@/app/shell/commands/admin-pages";
+import { entryLabel, type PageId } from "@/domain/navigation/navigation-labels";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 
 import { carriedScope, type ScopeSource } from "./review-scope";

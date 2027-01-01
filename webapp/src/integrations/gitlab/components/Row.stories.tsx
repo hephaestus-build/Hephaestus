@@ -4,7 +4,7 @@ import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSa
 import { GitLabRow } from "@/integrations/gitlab/items/pull-request/Work";
 
 import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 
 /** Use a work row to compare the title, project, people and pipeline results in a list. */
 const meta = preview.meta({

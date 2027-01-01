@@ -2,7 +2,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { EvidenceCitation, Problem, CheckDetail, CheckFollowUp } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
-import { EvidenceReaderContext } from "@/integrations/citations/readers";
+import { EvidenceReaderContext } from "@/domain/evidence/readers";
 import {
 	first,
 	second,
@@ -12,7 +12,7 @@ import {
 	readPair,
 	original,
 	revision,
-} from "@/integrations/citations/reviewed-fixtures";
+} from "@/domain/evidence/reviewed-fixtures";
 import { detailCheck } from "@/stories/practice-detail-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";

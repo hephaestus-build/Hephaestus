@@ -19,7 +19,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 
 beforeAll(async () => {
 	await loadRouteCode("/product-feedback", "/w/acme/people", "/w/acme/conversation");
-	await import("@/routes/-CommandPaletteContainer");
+	await import("@/app/shell/CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
 /** Hephaestus answers this member: they chose in-house models, and one is ready. */

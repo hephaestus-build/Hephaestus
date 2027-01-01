@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Navigate } from "@tanstack/react-router";
-import { entryLabel } from "@/lib/navigation-labels";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 
 import type {
 	PracticesAcrossWorkspace,
@@ -23,7 +23,7 @@ import { parseDetailStack } from "@/components/patterns/details/drawer/detail-st
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
+import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 import { type PanelState, panelState, queryLoadState } from "@/lib/panel-state";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 

@@ -3,9 +3,9 @@ import { expect, spyOn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { header } from "@/integrations/citations/fixtures";
-import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
-import { unavailable } from "@/integrations/items/token-fixtures";
+import { header } from "@/domain/evidence/fixtures";
+import { EvidenceReaderContext, type OwnReaderProps } from "@/domain/evidence/readers";
+import { unavailable } from "@/domain/items/token-fixtures";
 import { formatTime } from "@/lib/dates";
 import { parseSearch } from "@/lib/router-search";
 import { pull } from "@/stories/integrations/examples";

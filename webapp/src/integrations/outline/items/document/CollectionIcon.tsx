@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { initial } from "@/integrations/outline/components/initial";
 import {
 	Collection,

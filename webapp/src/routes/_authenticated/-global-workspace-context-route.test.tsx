@@ -14,11 +14,11 @@ import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
-import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
+import { AccountMenu } from "@/app/shell/layout/AccountMenu";
+import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
+import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { Route as rootDefinition } from "@/routes/__root";
@@ -28,7 +28,7 @@ import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 vi.mock("@/runtime/auth/AuthContext", () => ({
 	useAuth: () => ({ isAuthenticated: true, isLoading: false }),
 }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/lib/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 
 function Chrome() {
 	const active = useActiveWorkspaceSlug();

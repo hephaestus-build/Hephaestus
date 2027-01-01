@@ -1,9 +1,9 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { hasText } from "@/lib/text";
 import { Badge } from "./Badge";
 import { type Actor, GitLabAvatar } from "./Identity";

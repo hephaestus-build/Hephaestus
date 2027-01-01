@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanProgress } from "@/integrations/items/practice-feedback-timeline";
+import { cleanProgress } from "@/domain/feedback/practice-feedback-timeline";
 import { SAMPLE_PATTERN, sampleOpenCards } from "@/stories/practice-profile-samples";
 import { practicePatternOf } from "./practice-pattern";
 

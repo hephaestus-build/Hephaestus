@@ -2,7 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { reviewLevel } from "@/domain/navigation/practice-profile-address";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { ReviewRequestedNotice } from "./ReviewRequestedNotice";

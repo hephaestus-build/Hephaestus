@@ -6,7 +6,7 @@ import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { hasText } from "@/lib/text";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

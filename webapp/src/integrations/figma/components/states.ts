@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { NativeState } from "@/integrations/define-integration";
+import type { NativeState } from "@/domain/integrations/contract/define-integration";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
 import s from "@/integrations/figma/foundations/tokens.module.css";
 

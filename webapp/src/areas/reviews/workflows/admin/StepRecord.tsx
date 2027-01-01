@@ -1,6 +1,6 @@
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { questionText, sourceName, stepRecord, type Read } from "./run-evidence";
 import { outcome, refusalReason, runReason } from "./run-history";

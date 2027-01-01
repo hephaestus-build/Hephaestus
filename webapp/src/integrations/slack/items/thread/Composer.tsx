@@ -8,7 +8,7 @@ import {
 	SmileIcon,
 	VideoIcon,
 } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { messageState } from "@/integrations/slack/components/states";
 import { Up, Send } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";

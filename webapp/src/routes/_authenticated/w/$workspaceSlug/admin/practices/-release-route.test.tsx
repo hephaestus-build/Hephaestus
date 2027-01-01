@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
-import { releaseProposal } from "@/areas/learning/adoption/admin/fixtures";
-import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
+import { releaseProposal } from "@/areas/learning/catalog/adoption/admin/fixtures";
+import { removedPackage } from "@/domain/learning/practice-package-fixtures";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import {

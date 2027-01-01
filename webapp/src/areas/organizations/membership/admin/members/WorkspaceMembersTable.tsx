@@ -8,8 +8,8 @@ import {
 import { ChevronDown, EyeIcon, EyeOffIcon, Filter, Users } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
 import { type ReactElement, useId, useMemo, useState } from "react";
-import { refText } from "@/integrations/items/ladder";
-import { isVisibleReference, refKey } from "@/lib/item-reference";
+import { refText } from "@/domain/items/ladder";
+import { isVisibleReference, refKey } from "@/domain/items/item-reference";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import {
@@ -43,11 +43,11 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { formatDate } from "@/lib/dates";
 
 import { hasText } from "@/lib/text";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 
 import { PendingMembers } from "./pending-members";
 import type { WorkspaceMemberRow } from "./workspace-members";

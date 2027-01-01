@@ -11,9 +11,9 @@ import { StepIndicator } from "@/components/patterns/forms/StepIndicator";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 
 import { Integrations } from "./integrations/-Integrations";
 import { integrationsSearch } from "./integrations/-integrations-search";

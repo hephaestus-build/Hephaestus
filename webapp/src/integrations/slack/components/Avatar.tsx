@@ -2,7 +2,7 @@ import { Avatar as Frame, AvatarFallback, AvatarImage } from "@/components/ui/av
 import { Direct } from "@/integrations/slack/foundations/glyphs";
 import { portrait } from "@/integrations/slack/foundations/metrics";
 import type { Person } from "@/integrations/slack/items/thread/Person";
-import { getInitials } from "@/lib/avatar";
+import { getInitials } from "@/domain/people/avatar";
 import { Presence } from "./Presence";
 import p from "@/integrations/slack/items/thread/person.module.css";
 

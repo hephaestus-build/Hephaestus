@@ -12,10 +12,10 @@ import type {
 	PracticeReleaseProposal,
 	PreviewPracticeReleaseRequest,
 } from "@/api/types.gen";
-import { WorkspaceCatalogUpdatesPage } from "@/areas/learning/adoption/admin/WorkspaceCatalogUpdatesPage";
-import type { WorkspaceReleaseActions } from "@/areas/learning/adoption/admin/WorkspaceReleaseDecision";
+import { WorkspaceCatalogUpdatesPage } from "@/areas/learning/catalog/adoption/admin/WorkspaceCatalogUpdatesPage";
+import type { WorkspaceReleaseActions } from "@/areas/learning/catalog/adoption/admin/WorkspaceReleaseDecision";
 import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

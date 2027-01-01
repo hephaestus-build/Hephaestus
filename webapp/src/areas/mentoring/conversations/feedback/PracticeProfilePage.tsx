@@ -8,8 +8,8 @@ import { LineTabsRail, LineTabCount } from "@/components/patterns/details/LineTa
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
-import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
+import { isOpenFeedback } from "@/domain/feedback/feedback-state-defs";
+import { GROUP_COLORS_NOTE } from "@/domain/learning/group-visuals";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
 	type CopyOnlyFeedbackCardEntry,
@@ -19,7 +19,7 @@ import {
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
 	type WorkCheck,
-} from "@/integrations/items/PracticeFeedbackCard";
+} from "@/domain/feedback/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 
 import { MessageSquareTextIcon } from "lucide-react";

@@ -14,7 +14,7 @@ import type {
 } from "@/api/types.gen";
 import { purseCap } from "@/areas/ai/usage/admin/usage-utils";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
 import { DataHandlingMark } from "@/areas/ai/vocabulary/DataHandlingMark";
@@ -42,7 +42,7 @@ import {
 	DATA_HANDLING_TIERS,
 	MEMBER_AI_CHOICE_DEFS,
 	UNKNOWN_DATA_HANDLING_DEF,
-} from "@/components/practice-vocabulary/data-handling-defs";
+} from "@/domain/learning/data-handling-defs";
 import {
 	Accordion,
 	AccordionContent,

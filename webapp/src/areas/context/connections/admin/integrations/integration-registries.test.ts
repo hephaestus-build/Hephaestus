@@ -8,7 +8,7 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
-import { setupByProvider } from "@/integrations/setup";
+import { setupByProvider } from "@/domain/integrations/setup";
 import { connectionProblemCopy, PROBLEM_COPY, REPAIR_COPY } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
 

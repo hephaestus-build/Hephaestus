@@ -3,7 +3,7 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	LazyMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";

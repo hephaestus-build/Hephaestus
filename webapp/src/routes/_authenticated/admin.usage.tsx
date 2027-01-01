@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -32,8 +32,8 @@ import {
 import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { useNow } from "@/hooks/use-now";
-import { instanceAdminHead } from "@/lib/page-title";
+import { useNow } from "@/lib/hooks/use-now";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 

@@ -1,9 +1,9 @@
 import type {
 	OverviewMeasure,
 	WorkOverviewData,
-} from "@/areas/context/queries/overview/work-overview";
-import { adapters, byProvider } from "@/integrations/registry";
-import { ITEM_KIND } from "@/lib/item-kinds";
+} from "@/areas/context/items/overview/work-overview";
+import { adapters, byProvider } from "@/domain/integrations/registry";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { capitalise } from "@/lib/text";
 
 import { spanOf } from "./activity-story-data";

@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { NativeSourceProps } from "@/integrations/define-integration";
-import { describeRef, emptyScope } from "@/integrations/items/ladder";
-import { workListLinks } from "@/integrations/items/work-list-links";
+import type { NativeSourceProps } from "@/domain/integrations/contract/define-integration";
+import { describeRef, emptyScope } from "@/domain/items/ladder";
+import { workListLinks } from "@/domain/items/work-list-links";
 import { channelOf } from "@/integrations/slack/artwork";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";

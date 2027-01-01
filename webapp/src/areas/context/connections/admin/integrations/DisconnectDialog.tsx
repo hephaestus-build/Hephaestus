@@ -2,7 +2,7 @@ import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/context/connections/lib/disconnect-target";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 
 import { disconnectSettings, type DisconnectTool } from "@/areas/context/connections/lib/settings";
 import { disconnectWords, stopsWords } from "./disconnect-words";

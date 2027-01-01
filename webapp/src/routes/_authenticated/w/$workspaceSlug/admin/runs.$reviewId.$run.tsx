@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { entryLabel } from "@/lib/navigation-labels";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useSearchPatch } from "@/lib/search-params";
 import { LiveReviewContent } from "@/routes/_authenticated/w/$workspaceSlug/-LiveReviewContent";
 import {

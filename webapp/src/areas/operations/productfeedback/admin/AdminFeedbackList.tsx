@@ -24,7 +24,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Pagination } from "@/components/ui/pagination";
 import { GitHubReference } from "@/integrations/github/components/Reference";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { hasText } from "@/lib/text";
 
 import { FEEDBACK_KIND_DEFS } from "@/areas/operations/productfeedback/feedback-kind-defs";

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelInfo } from "@/components/patterns/details/drawer/level-info";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
+import { ALL_PRACTICE_GROUPS } from "@/domain/learning/practice-group-text";
 import { DrawerBody } from "@/components/ui/drawer";
 
 export interface AllPracticeGroupsLevelProps {

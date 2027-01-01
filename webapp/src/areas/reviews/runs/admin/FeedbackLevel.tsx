@@ -34,19 +34,19 @@ import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
+import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import {
 	copyCountsSentence,
 	FEEDBACK_COPY_KIND_DEFS,
 	copyStateDef,
 	isPartialPackage,
-} from "@/components/practice-vocabulary/feedback-copy-defs";
-import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
-import { isEmptyFeedbackResponse } from "@/components/practice-vocabulary/feedback-response";
+} from "@/domain/feedback/feedback-copy-defs";
+import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
+import { isEmptyFeedbackResponse } from "@/domain/feedback/feedback-response";
 import {
 	FEEDBACK_USEFULNESS_DEFS,
 	UNKNOWN_USEFULNESS_DEF,
-} from "@/components/practice-vocabulary/feedback-usefulness-defs";
+} from "@/domain/feedback/feedback-usefulness-defs";
 import {
 	CodeBlock,
 	CodeBlockActions,
@@ -57,14 +57,14 @@ import {
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { DotSeparator } from "@/components/ui/separator";
-import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { resultSummary } from "./check-words";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";

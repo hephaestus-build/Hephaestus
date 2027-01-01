@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 // GitLab Inc. · @gitlab/svgs 3.170.0 · See foundations/NOTICE.txt.
 import brand from "@/integrations/gitlab/foundations/Brand.module.css";
 

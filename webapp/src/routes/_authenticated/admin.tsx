@@ -14,15 +14,15 @@ import {
 	adminGetEmergencyStopOptions,
 	adminGetSilentModeOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeBanner } from "@/areas/context/commands/admin/SilentModeBanner";
-import { StoppedBanner } from "@/areas/context/commands/admin/StoppedBanner";
+import { SilentModeBanner } from "@/areas/context/items/commands/admin/SilentModeBanner";
+import { StoppedBanner } from "@/areas/context/items/commands/admin/StoppedBanner";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { isAppAdmin as hasInstanceRole, resolveCurrentUser } from "@/runtime/auth/guard";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { organizationPage } from "@/lib/commands/admin-pages";
+import { organizationPage } from "@/app/shell/commands/admin-pages";
 
 export const Route = createFileRoute("/_authenticated/admin")({
 	search: {

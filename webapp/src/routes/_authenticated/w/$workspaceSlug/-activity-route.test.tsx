@@ -2,9 +2,9 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { chartLevelId } from "@/areas/context/queries/chart-level";
+import { chartLevelId } from "@/areas/context/items/chart-level";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { listLevel } from "@/integrations/levels/level-kinds";
+import { listLevel } from "@/domain/items/levels/level-kinds";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";

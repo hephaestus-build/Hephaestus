@@ -1,10 +1,10 @@
 import type { CursorPageDtoWorkItemRow, VisibleReference, WorkCountGroup } from "@/api/types.gen";
-import { itemOfLatest } from "@/areas/context/queries/work-rows";
-import { groupsOfCounts } from "@/areas/context/queries/work-table";
-import { WorkAttention } from "@/areas/context/queries/WorkAttention";
-import { WorkTable, type WorkTableProps } from "@/areas/context/queries/WorkTable";
-import { apiPull, openPull } from "@/integrations/items/token-fixtures";
-import { workType } from "@/integrations/registry";
+import { itemOfLatest } from "@/areas/context/items/work-rows";
+import { groupsOfCounts } from "@/areas/context/items/work-table";
+import { WorkAttention } from "@/areas/context/items/WorkAttention";
+import { WorkTable, type WorkTableProps } from "@/areas/context/items/WorkTable";
+import { apiPull, openPull } from "@/domain/items/token-fixtures";
+import { workType } from "@/domain/integrations/registry";
 
 import { board, issue, merge, notes, thread } from "./integrations/examples";
 import { minutesBefore } from "./story-clock";

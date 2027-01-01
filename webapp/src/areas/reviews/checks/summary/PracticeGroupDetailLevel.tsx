@@ -24,13 +24,13 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { count, type FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
+import { count, type FeedbackTextSegment } from "@/domain/feedback/feedback-text";
 import {
 	getGroupVisual,
 	groupMark,
 	UNASSIGNED_GROUP_VISUAL,
-} from "@/components/practice-vocabulary/group-visuals";
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
+} from "@/domain/learning/group-visuals";
+import { PracticePill } from "@/domain/learning/PracticePill";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,7 +40,7 @@ import { rendersContent } from "@/lib/react-node";
 import { capitalise, hasText } from "@/lib/text";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
+import { PracticeLead } from "@/domain/learning/PracticeLead";
 import { FoldedPractices, FoldedStandingCell, NoStandingYetBadge } from "./FoldedPractices";
 import {
 	groupHasNoStandingYet,

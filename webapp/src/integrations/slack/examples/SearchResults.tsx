@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronDownIcon, SearchIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Modifier, type QueryFilter } from "@/integrations/slack/components/Modifier";
 import {
 	Canvas,

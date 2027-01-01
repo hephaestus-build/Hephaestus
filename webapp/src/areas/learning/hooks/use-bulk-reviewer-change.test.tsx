@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { Practice, ReviewedBy } from "@/api/types.gen";
-import { mockScriptedPractice } from "@/areas/learning/adoption/admin/fixtures";
+import { mockScriptedPractice } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { ToastHost } from "@/components/ui/ToastHost";
 import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";

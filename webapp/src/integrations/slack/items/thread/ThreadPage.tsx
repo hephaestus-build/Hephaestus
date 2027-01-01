@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import type { SlackThread } from "@/api/types.gen";
-import type { ItemParts } from "@/integrations/define-integration";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { ItemParts } from "@/domain/integrations/contract/define-integration";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { messageState } from "@/integrations/slack/components/states";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 import type { ChannelInfo } from "./Channel";
 import { ChannelName } from "./ChannelName";
@@ -13,7 +13,7 @@ import { openingOf } from "./thread-facts";
 import { ThreadFacts } from "./ThreadFacts";
 import { ThreadMessages } from "./ThreadMessages";
 import { WholeThread } from "./WholeThread";
-import layout from "@/integrations/items/item-page.module.css";
+import layout from "@/domain/items/item-page.module.css";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
 export interface ThreadPageProps extends ItemParts {

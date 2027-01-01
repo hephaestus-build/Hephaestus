@@ -2,7 +2,7 @@ import { ChevronDownIcon, ChevronUpIcon, NoteIcon, DownloadIcon } from "@primer/
 import { cn } from "cn";
 import { useState } from "react";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubBlankslate } from "@/integrations/github/components/Blankslate";
 import { Button } from "@/integrations/github/components/Button";
 import { GitHubDiff } from "@/integrations/github/components/Diff";

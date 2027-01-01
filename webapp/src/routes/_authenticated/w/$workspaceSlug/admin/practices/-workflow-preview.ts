@@ -1,9 +1,9 @@
 import type { PracticeWorkflow, PracticeVersion, WorkflowPackage } from "@/api/types.gen";
-import type { WorkflowSetup } from "@/areas/learning/adoption/admin/WorkspacePracticeWorkflow";
+import type { WorkflowSetup } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeWorkflow";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { formatNumber } from "@/lib/numbers";
-import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
+import { PRACTICE_DEFINITION_FIELDS } from "@/domain/learning/practice-definition";
 
 type Candidate = NonNullable<WorkflowSetup["candidate"]>;
 interface Actions {

@@ -14,9 +14,9 @@ import type { PracticeVersion, WorkflowBase } from "@/api/types.gen";
 import {
 	WorkspacePracticePanel,
 	type WorkspacePracticePanelProps,
-} from "@/areas/learning/adoption/admin/WorkspacePracticePanel";
-import type { WorkflowSetup } from "@/areas/learning/adoption/admin/WorkspacePracticeWorkflow";
-import type { WorkspaceSavedCasesProps } from "@/areas/learning/adoption/admin/WorkspaceSavedCases";
+} from "@/areas/learning/catalog/adoption/admin/WorkspacePracticePanel";
+import type { WorkflowSetup } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeWorkflow";
+import type { WorkspaceSavedCasesProps } from "@/areas/learning/catalog/adoption/admin/WorkspaceSavedCases";
 import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
 import { type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";

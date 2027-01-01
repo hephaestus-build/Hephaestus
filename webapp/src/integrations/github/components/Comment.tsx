@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import type { ReactElement, ReactNode } from "react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { GitHubAvatar, type GitHubActor } from "./Identity";
 import { Label as Badge } from "./Label";
 import s from "@/integrations/github/foundations/Primer.module.css";

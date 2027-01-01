@@ -1,5 +1,5 @@
 import preview from "#.storybook/preview";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { partDocs } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { messageReference } from "./reference-fixtures";
 

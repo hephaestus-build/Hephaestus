@@ -1,7 +1,7 @@
 import type { VisibleReference } from "@/api/types.gen";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { describeText, referenceScope } from "@/integrations/items/ladder";
-import { byProvider } from "@/integrations/registry";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { describeText, referenceScope } from "@/domain/items/ladder";
+import { byProvider } from "@/domain/integrations/registry";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 
 /**
  * Accounts of people, one row each with its tool and one action. Somebody with accounts in several

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { use, useId, type ReactNode } from "react";
-import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
+import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
 
 import type {
 	ConversationEntry,
@@ -16,16 +16,16 @@ import {
 	type Speaker,
 } from "@/components/patterns/conversation/MessageAttribution";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
-import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
-import { EvidenceReaderContext } from "@/integrations/citations/readers";
-import { ResultExcerpt } from "@/integrations/citations/ResultExcerpt";
-import { conversationSource } from "@/integrations/items/conversation";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
-import { typeOfReference } from "@/integrations/registry";
-import { isAvailableReference } from "@/lib/item-reference";
+import { EvidenceReaderContext } from "@/domain/evidence/readers";
+import { ResultExcerpt } from "@/domain/evidence/ResultExcerpt";
+import { conversationSource } from "@/domain/integrations/conversation";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { SourceLabel } from "@/domain/items/SourceLabel";
+import { typeOfReference } from "@/domain/integrations/registry";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 

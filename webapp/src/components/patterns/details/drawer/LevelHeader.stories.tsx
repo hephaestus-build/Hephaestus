@@ -4,7 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { GroupPill } from "@/domain/learning/GroupPill";
 import { DrawerBody } from "@/components/ui/drawer";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

@@ -4,7 +4,7 @@ import type {
 	Comparison,
 	Piece,
 	Transition,
-} from "@/integrations/define-integration";
+} from "@/domain/integrations/contract/define-integration";
 import { planning, project } from "@/integrations/github/components/library-states";
 import { State } from "@/integrations/github/components/State";
 import {

@@ -5,13 +5,13 @@ import {
 	type FeedbackTextSegment,
 	refs,
 	text,
-} from "@/components/practice-vocabulary/feedback-text";
-import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
+} from "@/domain/feedback/feedback-text";
+import { getGroupVisual } from "@/domain/learning/group-visuals";
 import type {
 	CopyOnlyFeedbackCardEntry,
 	PracticeFeedbackCardEntry,
 	ReviewedWorkOutcome,
-} from "@/integrations/items/PracticeFeedbackCard";
+} from "@/domain/feedback/PracticeFeedbackCard";
 import { formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 

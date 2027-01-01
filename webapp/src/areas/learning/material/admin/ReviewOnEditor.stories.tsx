@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { WorkOptionsContext } from "@/domain/items/work-options";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 

@@ -1,6 +1,6 @@
 import { createElement, lazy } from "react";
 import type { SlackThreadPage } from "@/api/types.gen";
-import type { ItemParts, OwnItem } from "@/integrations/define-integration";
+import type { ItemParts, OwnItem } from "@/domain/integrations/contract/define-integration";
 import { channelOf } from "@/integrations/slack/artwork";
 import { formatTime } from "@/lib/dates";
 import { authorOf } from "./thread-facts";

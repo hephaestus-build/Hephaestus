@@ -6,7 +6,7 @@ import { NativePreview } from "./Preview";
 import { expect } from "storybook/test";
 
 import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 
 /** Preview a GitLab merge request without leaving the current page. */
 const meta = preview.meta({

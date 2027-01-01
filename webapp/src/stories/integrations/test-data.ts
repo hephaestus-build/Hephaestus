@@ -1,4 +1,4 @@
-import type { PlaceReference, Visible } from "@/lib/item-reference";
+import type { PlaceReference, Visible } from "@/domain/items/item-reference";
 import { toWire } from "@/test/to-wire";
 
 // Story and test fixtures use invented, explicitly identified sources. Application data comes from the API.

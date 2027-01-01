@@ -7,7 +7,7 @@ import type { ThreadFocus } from "@/areas/mentoring/conversations/ConversationTi
 import { useConversationLive } from "@/areas/mentoring/hooks/use-conversation-live";
 import { type AskedSubject, useAskedSubject } from "@/areas/mentoring/lib/question-subject";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 
 import { showConversationUnavailable } from "./-conversation-unavailable";
 import { MainConversation, ThreadConversation } from "./-ConversationView";

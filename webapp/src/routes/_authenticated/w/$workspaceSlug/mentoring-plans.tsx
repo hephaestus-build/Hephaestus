@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import {
 	leaveMentoringPlanContactMutation,
@@ -23,8 +23,8 @@ import {
 	type OwnMentoringPlansPageProps,
 	type OwnMilestoneChange,
 } from "@/areas/mentoring/plans/OwnMentoringPlansPage";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
-import { pageHead } from "@/lib/page-title";
+import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
+import { pageHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

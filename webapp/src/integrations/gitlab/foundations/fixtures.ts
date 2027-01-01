@@ -18,7 +18,7 @@ import type {
 import type { TestReport } from "@/integrations/gitlab/items/pull-request/TestReport";
 import type { PipelineTests } from "@/integrations/gitlab/items/pull-request/Tests";
 import type { Change, Plan } from "@/integrations/gitlab/items/pull-request/Work";
-import type { NativeProps } from "@/integrations/native";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 
 export const nia = { name: "Nia Vale", handle: "nia-v" } satisfies Actor;
 export const remy = { name: "Remy Ives", handle: "remy", role: "Maintainer" } satisfies Actor;

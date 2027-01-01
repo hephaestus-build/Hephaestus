@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { BellIcon, ChevronDownIcon, SearchIcon, StarIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { AvatarStack, type Members } from "@/integrations/slack/components/AvatarStack";
 import { ChannelTabs, type ExtraTab } from "@/integrations/slack/examples/ChannelTabs";
 import { Huddle, More } from "@/integrations/slack/foundations/glyphs";

@@ -4,7 +4,7 @@ import { DescriptionList, DescriptionListRow } from "@/components/ui/description
 
 import { cn } from "cn";
 import type { PracticeReadSource, ReadSourceOption } from "@/api/types.gen";
-import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

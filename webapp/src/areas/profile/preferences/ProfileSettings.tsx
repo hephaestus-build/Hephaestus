@@ -12,7 +12,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { guidanceFor } from "@/integrations/guidance";
+import { guidanceFor } from "@/domain/integrations/guidance";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 import { type ProfileText, type SavedText, wordsOf } from "./profile-text";

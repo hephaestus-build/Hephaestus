@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { presentation } from "@/integrations/items/presentation";
+import { presentation } from "@/domain/items/presentation";
 import { adapter } from "@/integrations/outline/artwork";
 import { examples } from "@/integrations/outline/foundations/component-fixtures";
 import { reference } from "@/integrations/outline/foundations/fixtures";

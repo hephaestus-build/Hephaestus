@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { peopleSearch } from "@/areas/organizations/membership/people/people-address";
-import { pageHead } from "@/lib/page-title";
+import { pageHead } from "@/domain/navigation/page-title";
 import { PeopleScreen } from "./-PeopleScreen";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$personId")({

@@ -1,4 +1,4 @@
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { icon } from "./metrics";
 
 function symbol(path: string): Glyph {

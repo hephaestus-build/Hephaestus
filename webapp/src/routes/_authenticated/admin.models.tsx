@@ -5,7 +5,7 @@ import { lazy, type ReactNode, useState } from "react";
 import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-tool-choice-test";
 import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
 import { DocLink } from "@/components/patterns/details/DocLink";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -69,9 +69,9 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { instanceAdminHead } from "@/lib/page-title";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { filedUnder, pathNumber, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {

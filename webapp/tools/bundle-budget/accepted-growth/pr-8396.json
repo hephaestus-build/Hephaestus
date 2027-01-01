@@ -79,7 +79,7 @@
 			"reason": "The chart library, which main loaded with the overview and activity pages and which now loads only when a chart is drawn."
 		},
 		{
-			"load": "src/integrations/citations/EvidenceFrame.tsx",
+			"load": "src/domain/evidence/EvidenceFrame.tsx",
 			"growthBytes": 38798,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The frame of review evidence. It loads when a reader opens evidence."
@@ -175,7 +175,7 @@
 			"reason": "The summary of work of GitLab. It loads only when a reader opens work of GitLab."
 		},
 		{
-			"load": "src/integrations/items/ItemPreview.tsx",
+			"load": "src/domain/items/ItemPreview.tsx",
 			"growthBytes": 3354,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The preview of a reference. It loads when a reader opens the preview."
@@ -595,7 +595,7 @@
 			"reason": "The frame of Work: the switch between Yours and Workspace and the filters by tool, type, status, person and time."
 		},
 		{
-			"load": "src/routes/-CommandPaletteContainer.tsx",
+			"load": "src/app/shell/CommandPaletteContainer.tsx",
 			"growthBytes": 20909,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A result also opens as a level over the page."

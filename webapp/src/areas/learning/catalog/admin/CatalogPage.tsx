@@ -23,7 +23,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { hasText } from "@/lib/text";
-import { useWorkOptions } from "@/lib/work-options";
+import { useWorkOptions } from "@/domain/items/work-options";
 
 import { catalogChangeCounts, needsReview } from "./catalog-entry-state";
 import { type CatalogSearch, catalogPracticeLevel } from "./catalog-search";

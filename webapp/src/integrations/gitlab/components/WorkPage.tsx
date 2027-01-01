@@ -9,24 +9,24 @@ import type {
 } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ItemParts } from "@/integrations/define-integration";
+import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import { Milestone } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/GitLabReviewers";
-import { AccountRef } from "@/integrations/items/AccountRef";
-import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
-import { filePart } from "@/integrations/items/file-part";
-import { placeName } from "@/integrations/items/ladder";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { AccountRef } from "@/domain/items/AccountRef";
+import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
+import { filePart } from "@/domain/items/file-part";
+import { placeName } from "@/domain/items/ladder";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import {
 	commentLine,
 	ReviewLines,
 	type LineFinding,
 	type LineNotes,
-} from "@/integrations/items/scm-conversation";
+} from "@/domain/items/scm-conversation";
 import { formatCalendarDate } from "@/lib/dates";
-import { isAvailableReference, isVisibleReference, type Visible } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference, type Visible } from "@/domain/items/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { userActor } from "./actor";
@@ -49,7 +49,7 @@ import { CommitsPanel } from "./WorkCommits";
 import { hasPipeline, PipelinePanel, PipelineWidget } from "./WorkPipeline";
 import page from "./WorkPage.module.css";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
-import layout from "@/integrations/items/item-page.module.css";
+import layout from "@/domain/items/item-page.module.css";
 
 export interface WorkPageProps extends ItemParts {
 	detail: GitLabDetail;

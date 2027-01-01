@@ -16,7 +16,7 @@ import {
 	Avatar,
 } from "@/integrations/figma/items/board/Collaboration";
 import { BoardExcerpt, NativePreview } from "@/integrations/figma/items/board/Preview";
-import { Citation } from "@/integrations/items/ItemPreview";
+import { Citation } from "@/domain/items/ItemPreview";
 import {
 	boardExample,
 	branch,

@@ -3,7 +3,7 @@ import { Button } from "@/integrations/outline/components/Button";
 import { KeyboardShortcut } from "@/integrations/outline/components/KeyboardShortcut";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import type { Person } from "@/integrations/outline/components/Avatar";
 import { AvatarStack } from "@/integrations/outline/components/AvatarStack";
 import { type Page, PageIcon } from "@/integrations/outline/examples/CollectionTree";

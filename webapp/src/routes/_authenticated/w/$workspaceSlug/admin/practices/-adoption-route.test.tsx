@@ -14,10 +14,10 @@ import { definitionOf } from "@/mocks/fixtures/practice";
 import type {
 	AdoptablePractice,
 	PracticeAdoptionPreview,
-} from "@/areas/learning/adoption/admin/catalog-adoption";
+} from "@/areas/learning/catalog/adoption/admin/catalog-adoption";
 import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { commandList } from "@/lib/commands/command-list";
+import { commandList } from "@/app/shell/commands/command-list";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import {

@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { CitationLocation } from "@/integrations/citations/CitationLocation";
+import { CitationLocation } from "@/domain/evidence/CitationLocation";
 
 import type { ReviewProblemDetail } from "@/api/types.gen";
 import {
@@ -14,8 +14,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { DrawerBody } from "@/components/ui/drawer";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -23,7 +23,7 @@ import { hasText } from "@/lib/text";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { citationLocation } from "@/areas/reviews/vocabulary/citation-place";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";

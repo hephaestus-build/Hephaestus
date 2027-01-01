@@ -8,7 +8,7 @@ import type {
 	PracticeGroup,
 	PracticeGuidanceDto,
 } from "@/api/types.gen";
-import { practiceGroup } from "@/areas/learning/adoption/admin/fixtures";
+import { practiceGroup } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import type { Wire } from "@/lib/dates";
 import { mockPracticeOf, mockAdmin, OWN_ORIGIN } from "@/mocks/fixtures/practice";

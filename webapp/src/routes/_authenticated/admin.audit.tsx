@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import {
@@ -14,7 +14,7 @@ import { useAdminConfigAuditRead } from "@/areas/platform/audit/hooks/use-config
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { instanceAdminHead, organizationAdminHead } from "@/lib/page-title";
+import { instanceAdminHead, organizationAdminHead } from "@/domain/navigation/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({

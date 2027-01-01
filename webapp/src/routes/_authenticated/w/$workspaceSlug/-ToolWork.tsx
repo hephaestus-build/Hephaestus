@@ -1,9 +1,9 @@
 import { type ComponentType, lazy, type ReactElement, type ReactNode, Suspense } from "react";
 
-import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
-import type { WorkPage } from "@/integrations/define-integration";
-import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { byProvider } from "@/integrations/registry";
+import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import type { WorkPage } from "@/domain/integrations/contract/define-integration";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
+import { byProvider } from "@/domain/integrations/registry";
 
 /** What the page of one tool puts into the frame of Work. */
 export interface ToolWorkParts {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { ItemScope } from "@/integrations/items/ItemReference";
-import { describeText, referenceScope } from "@/integrations/items/ladder";
-import { isAvailableReference } from "@/lib/item-reference";
+import { ItemScope } from "@/domain/items/ItemReference";
+import { describeText, referenceScope } from "@/domain/items/ladder";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";
@@ -11,7 +11,7 @@ import { ReviewIcon } from "@/components/icons/concept-icons";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";

@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { useNow } from "@/hooks/use-now";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime, formatTime } from "@/lib/dates";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
 

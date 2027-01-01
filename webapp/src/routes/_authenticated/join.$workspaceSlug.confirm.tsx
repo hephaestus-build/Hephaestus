@@ -6,7 +6,7 @@ import { joinWorkspace, previewWorkspaceJoin } from "@/api/sdk.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
-import { pageHead } from "@/lib/page-title";
+import { pageHead } from "@/domain/navigation/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { forgetJoinToken, readJoinToken } from "@/routes/-workspace-join-token";
 

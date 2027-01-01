@@ -12,7 +12,7 @@ import {
 	expectSectionsFold,
 } from "@/stories/section-lines";
 
-import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
+import { removedPackage } from "@/domain/learning/practice-package-fixtures";
 import { practiceVersions, workspacePractices } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { PracticeLevel } from "./PracticeLevel";

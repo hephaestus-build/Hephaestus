@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";

@@ -6,7 +6,7 @@ import {
 	updateUserSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { UpdateUserSettings, UserSettings } from "@/api/types.gen";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
+import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { toast } from "@/lib/toast";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 

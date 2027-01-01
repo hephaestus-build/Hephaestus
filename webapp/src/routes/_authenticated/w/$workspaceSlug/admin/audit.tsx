@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import {
 	type ConfigAuditSearch,
@@ -9,7 +9,7 @@ import { ConfigAuditPanel } from "@/areas/platform/audit/admin/ConfigAuditPanel"
 import { useWorkspaceConfigAuditRead } from "@/areas/platform/audit/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/audit")({

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Counter } from "@/integrations/slack/components/Counter";
 import { External } from "@/integrations/slack/components/External";
 import { icon } from "@/integrations/slack/foundations/metrics";

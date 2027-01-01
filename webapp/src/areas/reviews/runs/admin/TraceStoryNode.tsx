@@ -3,7 +3,7 @@ import { createContext, type ReactElement, type ReactNode, use } from "react";
 
 import { cn } from "cn";
 import type { ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";
+import type { ReviewOrigin } from "@/domain/reviews/review-origin-defs";
 import { CurrentListItem } from "@/components/ui/current-list";
 
 import type { NumberedById, NumberedResult } from "./lineage-chain";

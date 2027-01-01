@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { WorkCommits } from "@/api/types.gen";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { GitLabAlert } from "./Alert";
 import { CommitRef } from "./CommitRef";
 import { Person } from "./Person";

@@ -3,14 +3,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 
 import { getAccountAiChoiceOptions } from "@/api/@tanstack/react-query.gen";
-import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { commandList } from "@/lib/commands/command-list";
+import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { commandList } from "@/app/shell/commands/command-list";
 import { aiChoiceAllowsBrowserAssistant } from "@/lib/page-tools/browser-grant";
 import type { PageToOpen } from "@/lib/page-tools/browser-tools";
 import { loadBrowserTools } from "@/lib/page-tools/load-browser-tools";
 import { openablePages } from "@/lib/page-tools/openable-pages";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**

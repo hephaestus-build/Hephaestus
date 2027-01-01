@@ -2,10 +2,10 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
-import { LandingPage } from "@/areas/operations/installation/site/landing/LandingPage";
+import { LandingPage } from "@/site/landing/LandingPage";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
-import { defaultWorkspace } from "@/hooks/use-active-workspace";
-import { pageHead } from "@/lib/page-title";
+import { defaultWorkspace } from "@/app/access/use-active-workspace";
+import { pageHead } from "@/domain/navigation/page-title";
 import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";

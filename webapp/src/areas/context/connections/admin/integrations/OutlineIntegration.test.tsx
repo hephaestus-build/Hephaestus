@@ -15,7 +15,7 @@ import { useOutlineIntegration } from "@/areas/context/connections/hooks/use-out
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Wire } from "@/lib/dates";
-import { WorkspaceToolsContext } from "@/lib/workspace-tools";
+import { WorkspaceToolsContext } from "@/domain/workspaces/workspace-tools";
 import { server } from "@/mocks/server";
 import { type Deferred, deferred } from "@/test/async";
 

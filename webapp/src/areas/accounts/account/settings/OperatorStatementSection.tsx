@@ -2,7 +2,7 @@ import type { OperatorStatement } from "@/api/types.gen";
 import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithLinks";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 
 import { SettingSkeleton, SettingsGroup, SettingsRow } from "./SettingsGroup";
 

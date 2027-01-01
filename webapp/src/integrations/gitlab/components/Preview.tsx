@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import { GitLabUsersIcon } from "@/components/icons/gitlab-icons";
-import type { CitationViews } from "@/integrations/citations/views";
-import type { Register } from "@/integrations/define-integration";
+import type { CitationViews } from "@/domain/integrations/contract/views";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import type { NativeProps } from "@/integrations/native";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 import { formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
@@ -13,7 +13,7 @@ import {
 	isRemovedReference,
 	isVisibleReference,
 	type ProviderReference,
-} from "@/lib/item-reference";
+} from "@/domain/items/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { actorFor } from "./actor";

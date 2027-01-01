@@ -1,8 +1,8 @@
 // The pattern of a practice, read from the open feedback card the developer's own page already
 // holds. Nothing here names another developer.
 
-import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
-import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
+import { isOpenFeedback } from "@/domain/feedback/feedback-state-defs";
+import type { PracticeFeedbackCardEntry } from "@/domain/feedback/PracticeFeedbackCard";
 
 import { newestFirst } from "./practice-feedback-cards";
 

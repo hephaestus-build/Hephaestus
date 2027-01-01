@@ -2,7 +2,7 @@ import { CheckIcon, Link2Icon, SparklesIcon } from "lucide-react";
 import { type SubmitEvent, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceAiModel, WorkspaceOnboarding } from "@/api/types.gen";
@@ -23,8 +23,8 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	type MemberAiChoice,
 	memberAiChoiceTitle,
-} from "@/components/practice-vocabulary/data-handling-defs";
-import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
+} from "@/domain/learning/data-handling-defs";
+import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,9 +39,9 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 
-import { AiChoiceField } from "@/components/practice-vocabulary/AiChoiceField";
+import { AiChoiceField } from "@/domain/ai/AiChoiceField";
 
 export type OnboardingAction = "save" | "continue";
 export type OnboardingSubmission =

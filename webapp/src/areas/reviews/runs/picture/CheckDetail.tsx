@@ -5,13 +5,13 @@ import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { ShareBar } from "@/components/patterns/metrics/ShareBar";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
+import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { InlineLink } from "@/components/ui/inline-link";
-import { LazyEvidenceExcerpt } from "@/integrations/citations/evidence-scope";
-import type { EvidenceState } from "@/integrations/citations/readers";
+import { LazyEvidenceExcerpt } from "@/domain/evidence/evidence-scope";
+import type { EvidenceState } from "@/domain/evidence/readers";
 import { formatNumber } from "@/lib/numbers";
 import { andList, hasText } from "@/lib/text";
 

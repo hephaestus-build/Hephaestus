@@ -113,7 +113,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 				"src/**/__mocks__/**",
 				"src/mocks/**",
 				"src/routes/**/-*-server.ts",
-				"src/components/patterns/navigation/sidebar/sidebar-story-frame.tsx",
+				"src/app/shell/sidebar/sidebar-story-frame.tsx",
 				"src/stories/**",
 				"src/test/**",
 			],

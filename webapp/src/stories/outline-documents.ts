@@ -1,7 +1,7 @@
 import { millisecondsInDay } from "date-fns/constants";
 
 import type { OutlineCollectionRow, OutlineDocumentRow, OutlineInsights } from "@/api/types.gen";
-import { sam } from "@/integrations/items/token-fixtures";
+import { sam } from "@/domain/items/token-fixtures";
 import { notes } from "@/stories/integrations/examples";
 import { daysBefore, hoursBefore, STORY_NOW } from "@/stories/story-clock";
 

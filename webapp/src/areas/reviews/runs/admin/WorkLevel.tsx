@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { address } from "@/lib/external-address";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
 import { RefusalFixLink } from "@/areas/reviews/runs/trace/RefusalFixLink";
@@ -15,12 +15,12 @@ import {
 	ITEM_EVENT_FOUND_BY,
 	itemEventReasonSentence,
 	ITEM_EVENT_STATE_DEFS,
-} from "@/components/practice-vocabulary/item-event-defs";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+} from "@/domain/learning/item-event-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	shownReviewStatusDef,
 	REVIEW_STATUS_DEFS,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
@@ -29,7 +29,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
