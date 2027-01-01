@@ -995,7 +995,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
         var backup = Backup.of(jdbc, workspace.getId());
-        beans.getBean(SlackDirectChanges.class).changed(workspace.getId(), "T-restore", "D-restore", ts, true);
+        beans.getBean(SlackDirectChanges.class)
+                .changed(workspace.getId(), "T-restore", "D-restore", ts, SlackDirectChanges.Change.DELETE);
         assertThat(held).isEmpty();
         var fact = jdbc.queryForMap(
                 "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
