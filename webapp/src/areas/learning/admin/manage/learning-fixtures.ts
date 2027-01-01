@@ -3,6 +3,8 @@ import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
 import type {
+	CatalogItem,
+	CatalogRef,
 	DraftContent,
 	EntryVersion,
 	LearningRef,
@@ -286,3 +288,130 @@ export const releases: Release[] = [
 		hasDraft: false,
 	},
 ];
+
+const offered = (
+	kind: "COMPETENCY" | "PRACTICE",
+	key: string,
+	name: string,
+	summary: string,
+	rest: Partial<CatalogItem> = {},
+): CatalogItem => ({
+	key,
+	kind,
+	name,
+	summary,
+	taken: false,
+	keyInUse: false,
+	icon: null,
+	color: null,
+	material: [],
+	...rest,
+});
+
+const catalogRef = ({ key, kind, name, taken, keyInUse }: CatalogRef): CatalogRef => ({
+	key,
+	kind,
+	name,
+	taken,
+	keyInUse,
+});
+
+const catalogPractices = {
+	reviewable: offered(
+		"PRACTICE",
+		reviewable.key,
+		reviewable.name,
+		"A reviewer can read the whole change in one sitting.",
+		{ taken: true },
+	),
+	oneConcern: offered(
+		"PRACTICE",
+		oneConcern.key,
+		oneConcern.name,
+		"One issue asks for one thing, so it is done when that thing is done.",
+		{ taken: true },
+	),
+	splitLarge: offered(
+		"PRACTICE",
+		"split-a-large-change",
+		"Split a large change before review",
+		"A change that is too large for one sitting goes to review in parts that each work alone.",
+	),
+	sayWhy: offered(
+		"PRACTICE",
+		"say-why-in-the-review",
+		"Say why in a review comment",
+		"A comment names the reason, so the author can decide and learn from it.",
+	),
+	askEarly: offered(
+		"PRACTICE",
+		askEarly.key,
+		"Ask early",
+		"A question after half an hour costs less than a day on the wrong path.",
+		{ keyInUse: true },
+	),
+	reviewInADay: offered(
+		"PRACTICE",
+		"review-within-a-day",
+		"Review within a working day",
+		"A change that waits for its review loses its context, for the author and for the reviewer.",
+	),
+	writeItDown: offered(
+		"PRACTICE",
+		"write-the-decision-down",
+		"Write the decision down",
+		"A decision that is written where the team works can be found when the question returns.",
+	),
+	testFirst: offered(
+		"PRACTICE",
+		"write-the-test-first",
+		"Write the test first",
+		"The test says what the change must do before the code does it.",
+		{ taken: true },
+	),
+};
+
+/**
+ * The offer of the catalog: a competency that the workspace has, with one practice that is new; a
+ * competency that it does not have, with one practice whose key the workspace uses; and two practices
+ * without a competency.
+ */
+export const catalogItems: CatalogItem[] = [
+	offered("COMPETENCY", limitingWork.key, limitingWork.name, limitingWorkText.summary, {
+		taken: true,
+		icon: "Target",
+		color: "blue",
+		material: [
+			catalogPractices.reviewable,
+			catalogPractices.oneConcern,
+			catalogPractices.splitLarge,
+		].map(catalogRef),
+	}),
+	offered(
+		"COMPETENCY",
+		"reviewing-the-work-of-others",
+		"Reviewing the work of others",
+		"How to read a change, say what matters and help the author to finish it.",
+		{
+			icon: "Eye",
+			color: "violet",
+			material: [
+				catalogPractices.sayWhy,
+				catalogPractices.askEarly,
+				catalogPractices.reviewInADay,
+			].map(catalogRef),
+		},
+	),
+	...Object.values(catalogPractices),
+];
+
+/** Nothing is left to take. */
+export const takenCatalogItems: CatalogItem[] = catalogItems
+	.filter((item) => !item.keyInUse)
+	.map((item) => ({
+		...item,
+		taken: true,
+		material: item.material
+			.filter((practice) => !practice.keyInUse)
+			.map((practice) => ({ ...practice, taken: true })),
+	}));

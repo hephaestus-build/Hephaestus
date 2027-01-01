@@ -99,3 +99,23 @@ export interface Release {
 	/** Taking the new text leaves the draft as it is. */
 	hasDraft: boolean;
 }
+
+/** An entry that the catalog offers to the workspace. */
+export interface CatalogRef {
+	key: string;
+	kind: LearningKind;
+	name: string;
+	/** The workspace has it, in any state. */
+	taken: boolean;
+	/** The workspace has an entry of its own with this key. The server refuses to take this one. */
+	keyInUse: boolean;
+}
+
+export interface CatalogItem extends CatalogRef {
+	summary: string;
+	/** Only a competency has a mark. */
+	icon: string | null;
+	color: string | null;
+	/** Of a competency: in order. */
+	material: CatalogRef[];
+}
