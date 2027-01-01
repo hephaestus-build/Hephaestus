@@ -57,7 +57,7 @@ export const GitLab = meta.story({
 		await expect(closed).toBeChecked();
 		await expect(args.onChange).toHaveBeenCalledWith({
 			...args.reviewOn,
-			events: [...args.reviewOn.events, "scm.pull_request.closed"].sort(),
+			events: [...args.reviewOn.events, "closed"].sort(),
 		});
 	},
 });
@@ -74,7 +74,7 @@ export const PullRequest = meta.story({
 export const PullRequestReview = meta.story({
 	args: {
 		itemType: mockPullRequestReviewItemType,
-		reviewOn: { events: ["scm.pull_request_review.submitted"], state: {} },
+		reviewOn: { events: ["submitted"], state: {} },
 	},
 	play: async ({ canvas }) => {
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
@@ -87,7 +87,7 @@ export const PullRequestReview = meta.story({
 });
 
 export const Conversation = meta.story({
-	args: { itemType: mockThreadItemType, reviewOn: { events: ["chat.thread.settled"], state: {} } },
+	args: { itemType: mockThreadItemType, reviewOn: { events: ["settled"], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Ends")).toBeNull();
 	},
@@ -117,9 +117,9 @@ export const AnItemWithoutEvents = meta.story({
 
 const ALL_ITEM_TYPES: { itemType: PracticeItemTypeOption; reviewOn: ReviewOn }[] = [
 	{ itemType: mockPullRequestItemType, reviewOn: definitionOf().reviewOn },
-	{ itemType: mockIssueItemType, reviewOn: { events: ["scm.issue.opened"], state: {} } },
-	{ itemType: mockDocumentItemType, reviewOn: { events: ["docs.document.published"], state: {} } },
-	{ itemType: mockThreadItemType, reviewOn: { events: ["chat.thread.settled"], state: {} } },
+	{ itemType: mockIssueItemType, reviewOn: { events: ["opened"], state: {} } },
+	{ itemType: mockDocumentItemType, reviewOn: { events: ["published"], state: {} } },
+	{ itemType: mockThreadItemType, reviewOn: { events: ["settled"], state: {} } },
 ];
 
 export const EveryItemType = meta.story({
@@ -141,7 +141,7 @@ export const EveryItemType = meta.story({
 // Retain unsupported selected events so the author can remove them before saving.
 export const AnEventTheItemTypeNoLongerOffers = meta.story({
 	args: {
-		reviewOn: { events: ["scm.pull_request.opened", "scm.pull_request.reviewed"], state: {} },
+		reviewOn: { events: ["opened", "reviewed"], state: {} },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		const stray = canvas.getByRole("checkbox", { name: "An event this version no longer offers" });
@@ -149,7 +149,7 @@ export const AnEventTheItemTypeNoLongerOffers = meta.story({
 
 		await userEvent.click(stray);
 		await expect(args.onChange).toHaveBeenCalledWith({
-			events: ["scm.pull_request.opened"],
+			events: ["opened"],
 			state: {},
 		});
 		await expect(
@@ -160,7 +160,7 @@ export const AnEventTheItemTypeNoLongerOffers = meta.story({
 
 export const Invalid = meta.story({
 	args: {
-		reviewOn: { events: ["scm.pull_request.reviewed"], state: {} },
+		reviewOn: { events: ["reviewed"], state: {} },
 		eventsErrorId: "practice-review-settings-error",
 	},
 	play: async ({ canvas }) => {
@@ -186,7 +186,7 @@ export const TogglingEventsAndStates = meta.story({
 		await userEvent.click(strip.getByText("Merged"));
 		await expect(strip.getByRole("checkbox", { name: /^Merged/u })).toBeChecked();
 		await expect(args.onChange).toHaveBeenLastCalledWith({
-			events: ["scm.pull_request.merged", "scm.pull_request.opened", "scm.pull_request.ready"],
+			events: ["merged", "opened", "ready_for_review"],
 			state: { draftStatus: ["NOT_DRAFT"] },
 		});
 

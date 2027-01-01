@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -97,7 +97,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
         var practice = new Practice();
         practice.setId(40L);
         practice.setWorkspaceId(workspace.getId());
-        practice.setKind(new ItemKind("scm.pull_request"));
+        practice.setKind(new PracticeKind("change"));
         practice.setGroup(original);
         practice.setPosition(9);
         practice.setFeedbackMode(FeedbackMode.OFF);

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Instant;
@@ -269,9 +269,9 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
         var work = data.onOtherWork(scenario, kind, scenario.item().getId()).item();
         var definition = DefinitionTestFixtures.withReviewOn(
                 DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.REVIEWER),
-                new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of()));
+                new ReviewOn(List.of("submitted"), Map.of()));
         var practice = versions.create(
-                new PracticeVersionService.NewPractice(ws, "review-quality", kind, definition, null, 0, reader));
+                new PracticeVersionService.NewPractice(ws, "review-quality", PracticeKind.of(kind), definition, null, 0, reader));
         var check = data.check(
                 new Scenario(scenario.workspace(), reviewer, practice, work), CheckOutcome.MET, Instant.now());
         jdbc.sql("""

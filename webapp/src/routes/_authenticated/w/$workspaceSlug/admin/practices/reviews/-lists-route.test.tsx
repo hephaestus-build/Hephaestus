@@ -390,7 +390,7 @@ describe("practice review list routes", () => {
 
 		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
 		const table = screen.getByRole("table", { name: "Checks" });
-		const withheldText = "This check is withheld because its sources may not be used here.";
+		const withheldText = "This Check is withheld because its sources may not be used here.";
 		const noSummaryText = "This check has no summary.";
 		const withheld = within(table).getByText(withheldText);
 		const withoutSummary = within(table).getByText(noSummaryText);

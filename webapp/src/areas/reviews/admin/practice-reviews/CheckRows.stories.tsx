@@ -247,10 +247,10 @@ export const WithheldCheck = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("This check is withheld because its sources may not be used here."),
+			canvas.getByText("This Check is withheld because its sources may not be used here."),
 		).toBeVisible();
 		const link = canvas.getByRole("link", {
-			name: /Open check This check is withheld/u,
+			name: /Open check This Check is withheld/u,
 		});
 		await expect(levelsOpenedBy(link)).toEqual([`check:${firstResult.id}`]);
 	},

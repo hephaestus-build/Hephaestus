@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -158,7 +159,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         return versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition("Checked title", "Checked criteria."),
                 null,
                 0,

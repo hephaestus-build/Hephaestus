@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFieldChangeDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticePackageChangesDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
@@ -220,7 +220,7 @@ public class PracticeVersionService {
      * Whether this release can check work with the stored version. It could when somebody saved it, but a later release can
      * read another format or offer other sources.
      */
-    public boolean canRun(ItemKind kind, PracticeVersion version) {
+    public boolean canRun(PracticeKind kind, PracticeVersion version) {
         if (!canReview(kind, version)) return false;
         try {
             workflows.requireFit(version.getWorkspaceId(), kind, definitionOf(version), version.getWorkflow());
@@ -231,7 +231,7 @@ public class PracticeVersionService {
     }
 
     /** As {@link #canRun}, without checking the fit of a new workflow. */
-    public boolean canReview(ItemKind kind, PracticeVersion version) {
+    public boolean canReview(PracticeKind kind, PracticeVersion version) {
         try {
             validator.validate(kind, definitionOf(version));
             return true;
@@ -315,7 +315,7 @@ public class PracticeVersionService {
     public record NewPractice(
             long workspaceId,
             String slug,
-            ItemKind kind,
+            PracticeKind kind,
             PracticeDefinition definition,
             @Nullable Long groupId,
             int position,
@@ -326,7 +326,7 @@ public class PracticeVersionService {
         public NewPractice(
                 long workspaceId,
                 String slug,
-                ItemKind kind,
+                PracticeKind kind,
                 PracticeDefinition definition,
                 @Nullable Long groupId,
                 int position,
@@ -339,7 +339,7 @@ public class PracticeVersionService {
         public NewPractice(
                 long workspaceId,
                 String slug,
-                ItemKind kind,
+                PracticeKind kind,
                 PracticeDefinition definition,
                 @Nullable Long groupId,
                 int position,

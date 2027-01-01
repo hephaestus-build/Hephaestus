@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -24,11 +26,15 @@ public class PracticeDefinitionValidator {
     private final ClasspathSourceCatalogRegistry sources;
     private final ItemDescriptorRegistry items;
 
-    public void validate(ItemKind kind, PracticeDefinition definition) {
+    public void validate(PracticeKind kind, PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
-        var descriptor = items.require(kind);
-        if (!descriptor.reviewable())
+        var descriptors = kind.descriptors(items.all());
+        if (descriptors.isEmpty())
             throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
+        for (var descriptor : descriptors) validate(descriptor, definition);
+    }
+
+    private void validate(ItemDescriptor descriptor, PracticeDefinition definition) {
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");
         text(definition.criteria(), 1, 50_000, "criteria");
@@ -39,7 +45,7 @@ public class PracticeDefinitionValidator {
         if ((unoffered != null && !unoffered.events().isEmpty())
                 || descriptor.events().stream()
                         .anyMatch(option -> !option.bindableForAuthoring()
-                                && definition.reviewOn().events().contains(option.name()))) {
+                                && definition.reviewOn().events().contains(option.name().common()))) {
             throw new InvalidInputException("Choose review events offered for this item kind.");
         }
         if (unoffered != null && unoffered.about() != null) {
@@ -61,7 +67,7 @@ public class PracticeDefinitionValidator {
             }
         });
         boolean automated = definition.reviewedBy().by() == ReviewedByKind.HEPHAESTUS;
-        validateReads(kind, definition.reads(), automated);
+        validateReads(descriptor.kind(), definition.reads(), automated);
         if (definition.appliesWhen() != null) {
             for (var clause : definition.appliesWhen().anyOf()) {
                 String aspect = clause.changedPath() != null

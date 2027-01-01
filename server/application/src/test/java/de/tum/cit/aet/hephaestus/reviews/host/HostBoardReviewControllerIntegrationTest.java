@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.host;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.problem;
 import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -1012,7 +1013,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 .create(new PracticeVersionService.NewPractice(
                         workspace(),
                         "board-" + UUID.randomUUID().toString().substring(0, 8),
-                        new ItemKind(ItemKind.CAPTURED_BOARD),
+                        new PracticeKind("design"),
                         DefinitionTestFixtures.capturedBoard(),
                         null,
                         0,

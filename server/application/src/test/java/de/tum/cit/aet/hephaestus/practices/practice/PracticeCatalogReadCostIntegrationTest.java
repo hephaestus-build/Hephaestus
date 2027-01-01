@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -152,7 +152,7 @@ class PracticeCatalogReadCostIntegrationTest extends AbstractWorkspaceIntegratio
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "first-without-creator",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 10,
@@ -201,7 +201,7 @@ class PracticeCatalogReadCostIntegrationTest extends AbstractWorkspaceIntegratio
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 owner.getId(),
                 "catalog-practice-" + index,
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 index,

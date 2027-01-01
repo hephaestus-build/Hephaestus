@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Merge only after someone else approved
-kind: scm.pull_request
+kind: change
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.pull_request.merged
+    - merged
   state: {}
 about: MERGER
 reads:

@@ -1,9 +1,7 @@
 import {
 	ArchiveIcon,
 	BookOpenCheckIcon,
-	CircleCheckIcon,
 	CircleDashedIcon,
-	CircleDotIcon,
 	EyeIcon,
 	FilePenLineIcon,
 	GitCommitHorizontalIcon,
@@ -54,34 +52,30 @@ export interface EventDef {
  * declare an event this build has never met; `eventDef` answers one with its fallback.
  */
 const EVENTS: Record<string, EventDef> = {
-	"scm.pull_request.opened": { icon: GitPullRequestArrowIcon, phase: "start", repeats: false },
-	"scm.pull_request.ready": { icon: EyeIcon, phase: "during", repeats: false },
-	"scm.pull_request.synchronized": {
+	opened: { icon: GitPullRequestArrowIcon, phase: "start", repeats: false },
+	ready_for_review: { icon: EyeIcon, phase: "during", repeats: false },
+	new_version: {
 		icon: GitCommitHorizontalIcon,
 		phase: "during",
 		repeats: true,
 	},
-	"scm.pull_request.checks_completed": { icon: ListChecksIcon, phase: "during", repeats: true },
-	"scm.pull_request.edited": { icon: FilePenLineIcon, phase: "during", repeats: true },
-	"scm.pull_request.linked_issue_updated": { icon: LinkIcon, phase: "during", repeats: true },
-	"scm.pull_request.merged": { icon: GitMergeIcon, phase: "end", repeats: false },
-	"scm.pull_request.closed": { icon: GitPullRequestClosedIcon, phase: "end", repeats: false },
+	checks_completed: { icon: ListChecksIcon, phase: "during", repeats: true },
+	edited: { icon: FilePenLineIcon, phase: "during", repeats: true },
+	linked_issue_updated: { icon: LinkIcon, phase: "during", repeats: true },
+	merged: { icon: GitMergeIcon, phase: "end", repeats: false },
+	closed: { icon: GitPullRequestClosedIcon, phase: "end", repeats: false },
 
-	"scm.pull_request_review.submitted": {
+	submitted: {
 		icon: MessageSquareTextIcon,
 		phase: "start",
 		repeats: false,
 	},
 
-	"scm.issue.opened": { icon: CircleDotIcon, phase: "start", repeats: false },
-	"scm.issue.updated": { icon: FilePenLineIcon, phase: "during", repeats: true },
-	"scm.issue.closed": { icon: CircleCheckIcon, phase: "end", repeats: false },
+	settled: { icon: MessagesSquareIcon, phase: "end", repeats: false },
 
-	"chat.thread.settled": { icon: MessagesSquareIcon, phase: "end", repeats: false },
+	published: { icon: BookOpenCheckIcon, phase: "start", repeats: false },
 
-	"docs.document.published": { icon: BookOpenCheckIcon, phase: "start", repeats: false },
-	"docs.document.updated": { icon: FilePenLineIcon, phase: "during", repeats: true },
-	"docs.document.archived": { icon: ArchiveIcon, phase: "end", repeats: false },
+	archived: { icon: ArchiveIcon, phase: "end", repeats: false },
 };
 
 const UNKNOWN_EVENT: EventDef = { icon: CircleDashedIcon, phase: "during", repeats: false };
@@ -94,11 +88,7 @@ export function eventProvider(option: ItemEventOption, sources: readonly WorkOpt
 	if (option.raisedBy.length === 1) {
 		return option.raisedBy[0];
 	}
-	const matches = sources.filter(
-		(source) =>
-			option.raisedBy.includes(source.provider) &&
-			source.events.some((event) => event.key === option.name),
-	);
+	const matches = sources.filter((source) => option.raisedBy.includes(source.provider) && source.events.length > 0);
 	return matches.length === 1 ? matches[0]?.provider : undefined;
 }
 

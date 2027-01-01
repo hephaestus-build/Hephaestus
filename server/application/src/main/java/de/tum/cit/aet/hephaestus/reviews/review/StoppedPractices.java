@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import java.util.Optional;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -10,12 +11,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPract
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -39,15 +38,17 @@ class StoppedPractices {
     private final PracticeWorkflows workflows;
 
     List<Problem> problems(long workspaceId, List<PracticeFacts> inUse) {
-        var descriptors = items.all().stream().collect(Collectors.toMap(ItemDescriptor::kind, Function.identity()));
         var reviewed = new ArrayList<String>();
         var fromActivity = new ArrayList<String>();
         var onlyOnRequest = new ArrayList<String>();
         var unoffered = new ArrayList<String>();
         var uncapturable = new ArrayList<String>();
         for (var practice : inUse) {
-            var refusal =
-                    gate.refusal(practice, descriptors.get(practice.kind())).orElse(null);
+            var descriptors = practice.kind().descriptors(items.all());
+            var refusal = descriptors.isEmpty()
+                    ? gate.refusal(practice, null).orElse(null)
+                    : descriptors.stream().map(item -> gate.refusal(practice, item))
+                            .flatMap(Optional::stream).findFirst().orElse(null);
             if (refusal == TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS) continue;
             reviewed.add(practice.slug());
             (gate.startsFromActivity(practice) ? fromActivity : onlyOnRequest).add(practice.slug());

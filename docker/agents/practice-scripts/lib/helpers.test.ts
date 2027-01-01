@@ -12,7 +12,7 @@ void test("branches keep their order and report one failure each", async () => {
 	const delivered: unknown[] = [];
 	bindWorkflow({
 		work: {
-			kind: "chat.thread",
+			kind: "conversation",
 			name: "thread",
 			parts: async () => [],
 			as: () => {

@@ -13,7 +13,7 @@ const { work } = z
 	.object({ work: z.record(z.string(), z.unknown()) })
 	.parse(JSON.parse(readFileSync(example, "utf8")));
 const primary = (state: string) => ({
-	kind: "scm.issue",
+	kind: "issue",
 	name: "metadata.json",
 	value: { ...work, state },
 });

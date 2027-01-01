@@ -63,7 +63,7 @@ export interface OutcomeScope {
 export const OUTCOME_LEGEND_LABELS = {
 	reviews: "Reviews by outcome",
 	checks: "Checks by outcome",
-	checkedResults: "Checks checked by an admin",
+	checkedResults: "Checks reviewed by an admin",
 	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
 	openReviews: "Reviews not finished yet",
 	feedback: "Feedback by delivery",

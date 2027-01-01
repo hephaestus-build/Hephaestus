@@ -18,7 +18,7 @@ const input = {
 	people,
 	by: { "11": "a", "22": "b" },
 	primary: {
-		kind: "chat.thread",
+		kind: "conversation",
 		name: "conversation_thread.json",
 		value: {
 			channel: "sample",
