@@ -101,7 +101,6 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
 
     Optional<ConnectedRepository> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
-    @Transactional(readOnly = true)
     List<ConnectedRepository> findByWorkspaceId(Long workspaceId);
 
     List<ConnectedRepository> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);

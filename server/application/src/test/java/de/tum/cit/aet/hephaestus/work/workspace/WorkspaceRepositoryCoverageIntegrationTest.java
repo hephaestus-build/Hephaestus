@@ -1306,6 +1306,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // alongside the Workspace.
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, INSTALLATION_ID);
+        // Direct fixture inserts skip the server binding that ConnectionLifecycle makes on activation.
+        jdbc.update(
+                "UPDATE connection SET server_id=? WHERE workspace_id=? AND kind='GITHUB'",
+                IdentityProviderFixtures.gitHub(gitProviderRepository).getId(),
+                workspace.getId());
         WorkspaceTestFixtures.selectRepositories(workspace, selection);
         return workspace;
     }

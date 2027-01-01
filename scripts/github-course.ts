@@ -118,6 +118,15 @@ function graph(raw: string): unknown {
 			avatarUrl: account.avatar_url,
 		},
 	};
+	const writer = {
+		__typename: "User",
+		id: author.node_id,
+		databaseId: author.id,
+		login: author.login,
+		name: author.name,
+		avatarUrl: author.avatar_url,
+		url: author.html_url,
+	};
 	const rateLimit = {
 		cost: 1,
 		limit: 5000,
@@ -125,7 +134,36 @@ function graph(raw: string): unknown {
 		resetAt: new Date(Date.now() + 3_600_000).toISOString(),
 	};
 	switch (operation) {
+		case "GetOrganization":
+		case "GetOrganizationMembers":
+		case "GetOrganizationTeams":
+		case "GetOrganizationIssueTypes": {
+			return {
+				data: {
+					rateLimit,
+					organization: {
+						...project.owner,
+						name: "Course",
+						url: "https://github.com/course",
+						createdAt: now,
+						updatedAt: now,
+						membersWithRole: {
+							totalCount: 1,
+							pageInfo: empty.pageInfo,
+							edges: [{ role: "MEMBER", node: writer }],
+						},
+						teams: empty,
+						issueTypes: empty,
+					},
+				},
+			};
+		}
 		case "GetRepository":
+		case "GetRepositoryCollaborators":
+		case "GetRepositoryLabels":
+		case "GetRepositoryMilestones":
+		case "GetRepositoryIssueNumbers":
+		case "GetRepositoryPullRequestNumbers":
 		case "GetRepositoryIssueCount":
 		case "GetRepositoryIssues":
 		case "GetRepositoryPullRequestLatestUpdate":
@@ -139,6 +177,11 @@ function graph(raw: string): unknown {
 						pullRequests: empty,
 						labels: empty,
 						milestones: empty,
+						collaborators: {
+							totalCount: 1,
+							pageInfo: empty.pageInfo,
+							edges: [{ permission: "WRITE", node: writer }],
+						},
 					},
 				},
 			};
@@ -177,15 +220,7 @@ function graph(raw: string): unknown {
 				headRefOid: pull.head.sha,
 				baseRefName: pull.base.ref,
 				baseRefOid: pull.base.sha,
-				author: {
-					__typename: "User",
-					id: author.node_id,
-					databaseId: author.id,
-					login: author.login,
-					name: author.name,
-					avatarUrl: author.avatar_url,
-					url: author.html_url,
-				},
+				author: writer,
 				mergedBy: null,
 				timelineItems: empty,
 				assignees: empty,
