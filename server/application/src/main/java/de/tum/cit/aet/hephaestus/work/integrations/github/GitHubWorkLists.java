@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.NEVER)
 class GitHubWorkLists {
     private static final Map<String, String> ORGANIZATION = Map.of("organization", """
-            root.source_id IN (SELECT own.id FROM github.repository own
+            place.id IN (SELECT own.id FROM github.repository own
               WHERE CAST(own.organization_id AS text)=ANY(CAST(:organization AS text[])))
             """);
     static final ToolWork CHANGES = work("github.pull_request", "pull_request");
@@ -46,10 +46,10 @@ class GitHubWorkLists {
                 ORGANIZATION,
                 Map.of("label", """
                 EXISTS (SELECT 1 FROM github.%1$s_label tag JOIN github.label own ON own.id=tag.label_id
-                  WHERE tag.%1$s_id=i.source_id AND own.name=ANY(CAST(:label AS text[])))
+                  WHERE tag.%1$s_id=w.id AND own.name=ANY(CAST(:label AS text[])))
                 """.formatted(table), "milestone", """
                 EXISTS (SELECT 1 FROM github.%s held JOIN github.milestone own ON own.id=held.milestone_id
-                  WHERE held.id=i.source_id AND NOT own.authored_text_erased
+                  WHERE held.id=w.id AND NOT own.authored_text_erased
                     AND own.title=ANY(CAST(:milestone AS text[])))
                 """.formatted(table)));
     }
