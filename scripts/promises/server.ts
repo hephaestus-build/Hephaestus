@@ -126,6 +126,25 @@ export class Person {
 		return new Person(this.name, asString(session.accessToken, "access token"));
 	}
 
+	/** Follow the server's redirects with this person's session and the cookies that bind the OAuth flow. */
+	redirects() {
+		const cookies = new Map([["HEPHAESTUS_AT", this.#token]]);
+		return async (url: URL) => {
+			assert.equal(url.origin, new URL(SERVER_URL).origin);
+			const response = await fetch(url, {
+				redirect: "manual",
+				headers: { cookie: Array.from(cookies, ([key, value]) => `${key}=${value}`).join("; ") },
+			});
+			assert.equal(response.status, 302, url.pathname);
+			for (const cookie of response.headers.getSetCookie()) {
+				const pair = cookie.slice(0, cookie.indexOf(";"));
+				const index = pair.indexOf("=");
+				cookies.set(pair.slice(0, index), pair.slice(index + 1));
+			}
+			return new URL(asString(response.headers.get("location"), "redirect"), url);
+		};
+	}
+
 	async request(
 		method: string,
 		path: string,

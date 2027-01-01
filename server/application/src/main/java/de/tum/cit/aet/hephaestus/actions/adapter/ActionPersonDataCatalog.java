@@ -90,7 +90,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "feedback_thread_resolution_actor",
                         "thread_actor_receipt",
-                        "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN identity_provider_view p"
+                        "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN integration_server_view p"
                                 + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
                         "id,workspace_id,item_id,thread_ref,actor,provider",
                         "id,workspace_id",

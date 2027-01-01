@@ -704,7 +704,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             otherConnection(() -> {
                 for (var identity : jdbc.queryForList(
                         "SELECT p.type, p.server_url, i.provider_user_key FROM identity i"
-                                + " JOIN identity_provider p ON p.id = i.provider_id WHERE i.account_id = ?",
+                                + " JOIN integration_server p ON p.id = i.provider_id WHERE i.account_id = ?",
                         developerId)) {
                     identities++;
                     var origin =

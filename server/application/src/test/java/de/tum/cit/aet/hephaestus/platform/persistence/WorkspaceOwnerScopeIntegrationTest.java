@@ -85,7 +85,7 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNeverHoldAPersonsSlackUsersTogetherWithAWorkspace() {
         long slack = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO identity_provider (type, server_url, created_at)
+                INSERT INTO integration_server (type, server_url, created_at)
                 VALUES ('SLACK', 'https://slack.com', now()) RETURNING id
                 """, Long.class));
         var people = List.of(new PersonIdentity(slack, "U1", "T1"));

@@ -35,7 +35,7 @@ public class ConnectionReviewsController {
             @Schema(
                     requiredMode = Schema.RequiredMode.REQUIRED,
                     description =
-                            "Allow Hephaestus to comment, reply, react and edit its own comments on this connection.")
+                            "Allow Hephaestus to use the comment, reply, reaction and editing actions that this connection supports.")
             @NotNull
             Boolean enabled) {}
 

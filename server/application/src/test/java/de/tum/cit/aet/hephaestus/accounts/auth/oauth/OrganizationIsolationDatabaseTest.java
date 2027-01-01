@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.SQLException;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -111,6 +114,17 @@ class OrganizationIsolationDatabaseTest {
                         .isEmpty();
             }
             checks.assertAll();
+
+            var jobs = new OrganizationJobs(JdbcClient.create(jdbc));
+            var first = new OrganizationContext(a.id(), "one.example.test", false);
+            var second = new OrganizationContext(b.id(), "two.example.test", false);
+            assertThat(jobs.active()).containsExactly(first, second);
+            assertThat(jobs.active(b.id())).contains(second);
+            owner.update("UPDATE organization SET state = 'SUSPENDED' WHERE id = ?", b.id());
+            assertThat(jobs.active(b.id())).isEmpty();
+            assertThat(jobs.active()).containsExactly(first);
+            assertThat(jobs.require(b.id())).isEqualTo(second);
+            assertThat(jobs.all()).containsExactly(first, second);
         }
     }
 
