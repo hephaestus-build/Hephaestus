@@ -95,6 +95,9 @@ const file = {
 const pages = new Set<string>();
 const notes: Record<string, unknown>[] = [];
 const edits: string[] = [];
+const awards = `${mr}/notes/901/award_emoji`;
+const eyes = { id: 999, name: "eyes", user: bot };
+let acknowledged = false;
 let hook: { url: string; token: string } | undefined;
 const list = (nodes: unknown[] = [], endCursor: string | null = null) => ({
 	nodes,
@@ -316,6 +319,19 @@ function registration(method: string, path: string, raw: string) {
 }
 
 function discussion(method: string, path: string, raw: string) {
+	if (path === awards && method === "GET") {
+		return acknowledged ? [eyes] : [];
+	}
+	if (path === awards && method === "POST") {
+		assert.equal(asRecord(parseJson(raw), "reaction").name, "eyes");
+		assert.equal(acknowledged, false);
+		acknowledged = true;
+		return eyes;
+	}
+	if (path === `${awards}/999` && method === "DELETE" && acknowledged) {
+		acknowledged = false;
+		return eyes;
+	}
 	if (path === mr) {
 		return merge;
 	}
@@ -351,6 +367,7 @@ function discussion(method: string, path: string, raw: string) {
 		const original = notes[0];
 		assert.ok(original);
 		original.body = body;
+		original.updated_at = new Date().toISOString();
 		edits.push(body);
 		return original;
 	}
@@ -359,6 +376,7 @@ function discussion(method: string, path: string, raw: string) {
 }
 
 function note(id: number, user: typeof bot, body: string) {
+	const created = new Date().toISOString();
 	return {
 		id,
 		author: user,
@@ -368,8 +386,8 @@ function note(id: number, user: typeof bot, body: string) {
 		noteable_id: merge.id,
 		noteable_type: "MergeRequest",
 		project_id: project.id,
-		created_at: now,
-		updated_at: now,
+		created_at: created,
+		updated_at: created,
 	};
 }
 
