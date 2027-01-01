@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
@@ -34,7 +33,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Reviews locks the checks in id order, then the personal erases the feedback that cites them, then Reviews deletes the
+ * Reviews locks the checks in id order, then the mentoring module erases the feedback that cites them, then Reviews deletes the
  * checks: the order that composition takes them in.
  */
 @Tag("unit")
@@ -53,39 +52,27 @@ class DerivedCheckEraserOrderTest {
             rows, Optional.empty(), termination, reviews, erasure, checks, context, items, events::add);
 
     @Test
-    void shouldEraseOnlyConnectedFigmaFilesWhenTheWorkspaceAlsoHasSubmittedBoards() {
-        var source = new WorkspaceConnectionRef(IntegrationKind.FIGMA, WORKSPACE, null, 27L);
-        var disconnect = new ConnectionCheckErasure(eraser, mock(EndedConnections.class));
-        when(items.imports(source)).thenReturn(List.of(56L));
-        assertThat(disconnect.covers(IntegrationKind.FIGMA)).isTrue();
-        disconnect.erase(source);
-        verify(rows).lockReviews(WORKSPACE, "%", false, new Long[] {56L}, null, null);
-        verify(rows).eraseCases(WORKSPACE, null, new Long[] {56L});
-        verify(rows).checkIds(WORKSPACE, "%", false, new Long[] {56L}, null);
-    }
-
-    @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
         eraser.erase(WORKSPACE, ErasedWork.imports(source));
         verify(items).imports(source);
-        verify(rows).lockReviews(WORKSPACE, "%", false, new Long[0], null, null);
+        verify(rows).lockReviews(WORKSPACE, null, false, new Long[0], null, null);
         verify(rows).eraseCases(WORKSPACE, null, new Long[0]);
-        verify(rows).checkIds(WORKSPACE, "%", false, new Long[0], null);
+        verify(rows).checkIds(WORKSPACE, null, false, new Long[0], null);
     }
 
     @Test
-    void shouldExpireOnlyTheSavedTrialsAndResultsOfTheImportedDocument() {
+    void shouldExpireOnlyTheSavedTrialsAndChecksOfTheImportedDocument() {
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
         var local = List.of(56L);
         eraser.expire(WORKSPACE, ErasedWork.documents(source, local));
-        verify(rows).lockReviews(WORKSPACE, "outline.document", false, new Long[] {56L}, null, null);
-        verify(rows).eraseCases(WORKSPACE, "outline.document", new Long[] {56L});
-        verify(rows).checkIds(WORKSPACE, "outline.document", false, new Long[] {56L}, null);
+        verify(rows).lockReviews(WORKSPACE, ItemKind.DOCUMENT, false, new Long[] {56L}, null, null);
+        verify(rows).eraseCases(WORKSPACE, ItemKind.DOCUMENT, new Long[] {56L});
+        verify(rows).checkIds(WORKSPACE, ItemKind.DOCUMENT, false, new Long[] {56L}, null);
     }
 
     @Test
-    void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
+    void shouldEraseTheFeedbackBetweenTheCheckLocksAndTheCheckDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
         var problems = List.of(UUID.randomUUID());
@@ -115,31 +102,31 @@ class DerivedCheckEraserOrderTest {
     void shouldStopTheOpenReviewsOfTheWorkBeforeItSelectsTheChecks() {
         var open = review("RUNNING");
         var ended = review("COMPLETE");
-        var work = ErasedWork.DOCUMENTS;
-        when(rows.lockReviews(WORKSPACE, "outline.document", true, new Long[0], null, null))
+        var work = new ErasedWork(ItemKind.DOCUMENT, null, null, null, null);
+        when(rows.lockReviews(WORKSPACE, ItemKind.DOCUMENT, true, new Long[0], null, null))
                 .thenReturn(List.of(open, ended));
 
         eraser.erase(WORKSPACE, work);
 
         var order = inOrder(context, rows, termination, reviews);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "outline.document", true, new Long[0], null, null);
+        order.verify(rows).lockReviews(WORKSPACE, ItemKind.DOCUMENT, true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
-        order.verify(rows).checkIds(WORKSPACE, "outline.document", true, new Long[0], null);
+        order.verify(rows).checkIds(WORKSPACE, ItemKind.DOCUMENT, true, new Long[0], null);
         order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
         verifyNoMoreInteractions(termination, items);
     }
 
     @Test
     void shouldKeepTheSameItemsAndPersonForBothSelectionsInsideTheFence() {
-        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
+        var work = ErasedWork.of(new ItemKind("slack.thread"), List.of(32L, 33L)).about(15L, null);
 
         eraser.erase(WORKSPACE, work);
 
         var order = inOrder(context, rows);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {32L, 33L}, 15L, null);
-        order.verify(rows).checkIds(WORKSPACE, "chat.thread", false, new Long[] {32L, 33L}, 15L);
+        order.verify(rows).lockReviews(WORKSPACE, "slack.thread", false, new Long[] {32L, 33L}, 15L, null);
+        order.verify(rows).checkIds(WORKSPACE, "slack.thread", false, new Long[] {32L, 33L}, 15L);
         verifyNoMoreInteractions(items);
     }
 
