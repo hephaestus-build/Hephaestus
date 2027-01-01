@@ -112,6 +112,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     }
 
     /** A removed comment still came from Hephaestus. Never attribute it to a contributor during sync. */
+    @Override
     public List<String> comments(long workspaceId, List<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
         var items = itemIds.stream().map(String::valueOf).distinct().toList();
