@@ -441,17 +441,22 @@ public class WorkTools {
                             .flatMap(reader -> reader.kinds().keySet().stream())
                             .collect(Collectors.toSet()));
         var first = candidates.getFirst();
-        if (candidates.size() == 1) return list(connections, Matches.local(first, first.find(query)));
         if (candidates.stream().anyMatch(reader -> !reader.provider().equals(first.provider())))
             return gap(Gap.UNSUPPORTED);
-        return list(
-                connections,
-                work.find(
+        var matches = candidates.size() == 1
+                ? Matches.local(first, first.find(query))
+                : work.find(
                         first.workspaceId(),
                         first.provider(),
                         first.accountId(),
                         ItemReaders.Purpose.valueOf(first.purpose()),
-                        query));
+                        query);
+        var result = list(connections, matches);
+        if (!query.filter().isBlank() && matches.gap().equals(Optional.of(Gap.INCOMPLETE))) {
+            var skipped = Objects.requireNonNull(first.kinds().get(query.kind())).notSearched();
+            if (!skipped.isEmpty()) result.set("notSearched", JSON.valueToTree(skipped));
+        }
+        return result;
     }
 
     private JsonNode open(
@@ -532,7 +537,7 @@ public class WorkTools {
         accounts.apply(writer).ifPresent(account -> entry.put("accountId", account));
     }
 
-    private JsonNode list(Map<Long, Authorized> connections, Matches matches) {
+    private ObjectNode list(Map<Long, Authorized> connections, Matches matches) {
         if (matches.items().isEmpty()
                 && matches.gap().isPresent()
                 && matches.next().isEmpty()) return gap(matches.gap().orElseThrow());
