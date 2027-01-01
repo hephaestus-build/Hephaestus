@@ -4,7 +4,7 @@ import { address } from "@/lib/external-address";
 
 const adapters = new Map(
 	Object.values(
-		import.meta.glob<PeopleAdapter>("/src/integrations/*/people.ts", {
+		import.meta.glob<PeopleAdapter>("../../integrations/*/people.ts", {
 			eager: true,
 			import: "people",
 		}),

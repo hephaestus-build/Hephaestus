@@ -4,7 +4,7 @@ import {
 	COMPLETED_WITHOUT_TEXT,
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 
 import { cn } from "cn";
 import { Button } from "~/components/common/Button";

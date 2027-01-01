@@ -273,11 +273,11 @@ void test("a domain view stays below areas and a pattern stays below domain and 
 void test("only the lookup can discover tools and artwork stays lazy", () => {
 	const from = "domain/integrations/artwork.ts";
 	const wrong = "domain/items/table.ts";
-	const lazy = 'import.meta.glob("/src/integrations/*/artwork.ts")';
+	const lazy = 'import.meta.glob("../../integrations/*/artwork.ts")';
 	assert.deepEqual(violations({ [from]: lazy }), []);
 	for (const [file, source] of [
 		[wrong, lazy],
-		[from, 'import.meta.glob("/src/integrations/*/artwork.ts", { eager: true })'],
+		[from, 'import.meta.glob("../../integrations/*/artwork.ts", { eager: true })'],
 	] as const) {
 		assert.deepEqual(violations({ [file]: source }), [`${file} has an invalid tool lookup`]);
 	}

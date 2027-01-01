@@ -17,10 +17,10 @@ import { isAvailableReference, type ProviderReference } from "@/domain/items/ite
 import type { Artwork, Glyph, Tool } from "./contract/define-integration";
 import { toolByProvider } from "./tools";
 
-const files = import.meta.glob<Artwork>("/src/integrations/*/artwork.ts", { import: "adapter" });
+const files = import.meta.glob<Artwork>("../../integrations/*/artwork.ts", { import: "adapter" });
 const loads = new Map(
 	Object.entries(
-		import.meta.glob<Tool>("/src/integrations/*/tool.ts", { eager: true, import: "tool" }),
+		import.meta.glob<Tool>("../../integrations/*/tool.ts", { eager: true, import: "tool" }),
 	).flatMap(([path, { provider }]) => {
 		const load = files[path.replace("tool.ts", "artwork.ts")];
 		return load ? [[provider, load] as const] : [];

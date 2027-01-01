@@ -2,7 +2,7 @@ import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } f
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { presentation } from "@/integrations/items/presentation";
+import { presentation } from "@/domain/items/presentation";
 import { Button } from "~/components/common/Button";
 import { ExternalLink } from "~/components/common/ExternalLink";
 import { Notice } from "~/components/common/Notice";

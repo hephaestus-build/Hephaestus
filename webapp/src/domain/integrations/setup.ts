@@ -78,7 +78,7 @@ export interface Setup {
 }
 
 const setups = Object.values(
-	import.meta.glob<Setup>("/src/integrations/*/setup.ts", { eager: true, import: "setup" }),
+	import.meta.glob<Setup>("../../integrations/*/setup.ts", { eager: true, import: "setup" }),
 ).sort((a, b) => (a.source.order ?? Infinity) - (b.source.order ?? Infinity));
 export const setupByProvider = new Map(setups.map((setup) => [setup.source.provider, setup]));
 if (setupByProvider.size !== setups.length) {

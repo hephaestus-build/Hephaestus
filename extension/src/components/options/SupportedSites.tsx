@@ -1,5 +1,5 @@
-import { providerGrammar } from "@/integrations/items/grammar";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { providerGrammar } from "@/domain/items/grammar";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 import { WORK_PAGE_PROVIDERS } from "~/shared/work-url";
 
 const grammar = providerGrammar({ kinds: [] });

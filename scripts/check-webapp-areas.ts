@@ -145,7 +145,7 @@ function globViolations(from: string, program: ESTree.Program, source: string) {
 			const file = lookup === "artwork" && eager ? "tool" : lookups.get(lookup);
 			if (
 				file === undefined ||
-				glob !== `/src/integrations/*/${file}.ts` ||
+				glob !== `../../integrations/*/${file}.ts` ||
 				(file === "artwork") === eager
 			) {
 				errors.push(`${from} has an invalid tool lookup`);

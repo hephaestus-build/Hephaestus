@@ -3,7 +3,7 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	COMPLETED_WITHOUT_TEXT,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 
 import type { ReviewRef } from "~/api/types.gen";
 import { formatRelative } from "~/components/common/format";

@@ -18,7 +18,7 @@ export const reviewKeywords = tools.flatMap(({ nouns, evidenceKinds }) => {
 
 export const memberships = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
 	Object.values(
-		import.meta.glob<string>("/src/integrations/*/membership.ts", {
+		import.meta.glob<string>("../../integrations/*/membership.ts", {
 			eager: true,
 			import: "membership",
 		}),

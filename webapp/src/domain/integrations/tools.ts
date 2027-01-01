@@ -2,7 +2,7 @@ import type { Tool } from "./contract/define-integration";
 
 /** The tools for the first load. A page that shows the work of a tool reads `registry.ts`. */
 export const tools = Object.values(
-	import.meta.glob<Tool>("/src/integrations/*/tool.ts", { eager: true, import: "tool" }),
+	import.meta.glob<Tool>("../../integrations/*/tool.ts", { eager: true, import: "tool" }),
 ).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
 
 export const toolByProvider = new Map(tools.map((tool) => [tool.provider, tool]));

@@ -22,7 +22,10 @@ export type LoginSettings = (
 
 /** Sign-in registrations are independent of the tools a workspace connects. */
 const registrations = Object.values(
-	import.meta.glob<LoginSettings>("/src/integrations/*/login.ts", { eager: true, import: "login" }),
+	import.meta.glob<LoginSettings>("../../integrations/*/login.ts", {
+		eager: true,
+		import: "login",
+	}),
 );
 const settings = new Map<string, LoginSettings>(registrations.map((login) => [login.type, login]));
 if (settings.size !== registrations.length) {

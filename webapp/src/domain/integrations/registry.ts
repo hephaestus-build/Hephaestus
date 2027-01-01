@@ -8,7 +8,7 @@ export { displayHost } from "./tools";
 
 /** A mark needs neither the tool's state vocabulary nor its native views. */
 export const adapters = Object.values(
-	import.meta.glob<LibraryAdapter>("/src/integrations/*/integration.ts", {
+	import.meta.glob<LibraryAdapter>("../../integrations/*/integration.ts", {
 		eager: true,
 		import: "adapter",
 	}),

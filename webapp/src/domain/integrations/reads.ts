@@ -6,7 +6,7 @@ import type { PeopleReads } from "@/domain/people/structure";
  */
 export const peopleReads = new Map(
 	Object.values(
-		import.meta.glob<PeopleReads>("/src/integrations/*/people-reads.ts", {
+		import.meta.glob<PeopleReads>("../../integrations/*/people-reads.ts", {
 			eager: true,
 			import: "reads",
 		}),

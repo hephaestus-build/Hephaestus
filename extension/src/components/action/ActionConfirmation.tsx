@@ -1,6 +1,6 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { isVisibleReference, type Visible } from "@/lib/item-reference";
+import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,8 +11,8 @@ import {
 	nativeText,
 	richDetails,
 	unavailableText,
-} from "@/integrations/items/ladder";
-import { usePresentation } from "@/integrations/items/presentation";
+} from "@/domain/items/ladder";
+import { usePresentation } from "@/domain/items/presentation";
 import { Button } from "~/components/common/Button";
 import { conversationMessage } from "~/lib/conversation-copy";
 import { isolated } from "~/lib/isolate-text";

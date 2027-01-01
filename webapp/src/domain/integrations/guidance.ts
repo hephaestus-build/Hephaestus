@@ -16,7 +16,7 @@ export interface Guidance {
 }
 
 const guides = Object.values(
-	import.meta.glob<Guidance>("/src/integrations/*/guidance.ts", {
+	import.meta.glob<Guidance>("../../integrations/*/guidance.ts", {
 		eager: true,
 		import: "guidance",
 	}),

@@ -11,7 +11,7 @@ export interface ConversationTool {
 }
 
 const tools = Object.values(
-	import.meta.glob<ConversationTool>("/src/integrations/*/conversation-source.ts", {
+	import.meta.glob<ConversationTool>("../../integrations/*/conversation-source.ts", {
 		eager: true,
 		import: "conversation",
 	}),

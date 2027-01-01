@@ -1,4 +1,4 @@
-import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
+import { isAvailableReference, isRemovedReference } from "@/domain/items/item-reference";
 import type {
 	DeliveredWorkFeedback,
 	ItemRef,
