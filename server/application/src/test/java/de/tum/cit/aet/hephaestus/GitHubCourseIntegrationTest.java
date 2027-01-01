@@ -60,7 +60,7 @@ class GitHubCourseIntegrationTest {
     private static final int BUCKET = port();
 
     private static int port() {
-        try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return socket.getLocalPort();
         } catch (IOException unavailable) {
             throw new IllegalStateException(unavailable);
