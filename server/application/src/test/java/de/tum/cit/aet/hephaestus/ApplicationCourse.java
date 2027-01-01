@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -10,15 +11,19 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.boot.restclient.RestTemplateCustomizer;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeFunctions;
@@ -29,6 +34,8 @@ final class ApplicationCourse {
 
     private static final String BUCKET = "evidence";
     private static final String TOKEN = "course-runtime-credential-for-an-isolated-test";
+    private final CourseTrace trace = new CourseTrace();
+    private PostgreSQLTestContainer.@Nullable TestDatabase courseDatabase;
     private final String name;
     private final Set<String> hosts;
     private final int recording = port();
@@ -53,8 +60,13 @@ final class ApplicationCourse {
         return LOCAL + recording;
     }
 
+    JdbcTemplate database() {
+        return PostgreSQLTestContainer.ownerJdbc(Objects.requireNonNull(courseDatabase));
+    }
+
     void configure(DynamicPropertyRegistry registry) {
         var database = PostgreSQLTestContainer.createApplicationDatabase(name + "_course");
+        courseDatabase = database;
         registry.add("spring.liquibase.enabled", () -> false);
         registry.add("spring.datasource.url", database::jdbcUrl);
         registry.add("spring.datasource.username", database::username);
@@ -76,6 +88,11 @@ final class ApplicationCourse {
 
         Recording(ApplicationCourse course) {
             this.course = course;
+        }
+
+        @Bean
+        FilterRegistrationBean<Filter> courseCallbacks() {
+            return course.trace.callbacks();
         }
 
         private URI endpoint(URI uri) {
@@ -132,14 +149,26 @@ final class ApplicationCourse {
         env.put("HEPHAESTUS_E2E_RUNTIME_STATE", directory.toString());
         env.put("HEPHAESTUS_EVIDENCE_ENDPOINT", LOCAL + bucket);
         env.put("HEPHAESTUS_EVIDENCE_BUCKET", BUCKET);
-        var test = command.start();
         try {
-            assertThat(test.waitFor(5, TimeUnit.MINUTES))
-                    .as("The %s course finished", name)
-                    .isTrue();
-            assertThat(test.exitValue()).isZero();
-        } finally {
-            if (test.isAlive()) test.destroy();
+            var test = command.start();
+            try {
+                assertThat(test.waitFor(5, TimeUnit.MINUTES))
+                        .as("The %s course finished", name)
+                        .isTrue();
+                assertThat(test.exitValue()).isZero();
+            } finally {
+                if (test.isAlive()) {
+                    test.destroy();
+                    if (!test.waitFor(5, TimeUnit.SECONDS)) test.destroyForcibly();
+                }
+            }
+        } catch (IOException | InterruptedException | AssertionError | RuntimeException failure) {
+            try {
+                trace.save(root, name, directory, database());
+            } catch (IOException | InterruptedException | RuntimeException diagnostic) {
+                failure.addSuppressed(diagnostic);
+            }
+            throw failure;
         }
     }
 }
