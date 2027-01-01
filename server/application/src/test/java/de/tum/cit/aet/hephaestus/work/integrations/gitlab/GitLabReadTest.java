@@ -109,4 +109,23 @@ class GitLabReadTest extends BaseUnitTest {
         when(removals.isRemoved(3, "8", null)).thenReturn(true);
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }
+
+    @Test
+    void followsTheRightNamespaceAndDistinguishesMergeRequestsFromIssues() {
+        var provider = read;
+        ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
+        var source = new GitLabSelection.Work(OWNER, "5", "gitlab.work_item",
+                45, 33, "org/repo", 13, 89, 77, "now", "now", "Fix !12", "Related group/sub/project#12 and #12",
+                Set.of(), "OPENED", Instant.EPOCH, null, null, null, null);
+        var target = WORK;
+        when(selection.one(access, source.id(), false)).thenReturn(Optional.of(source));
+        when(selection.mentions(access, source, Set.of("org/repo!12", "group/sub/project#12", "org/repo#12"), 0, 11))
+                .thenReturn(List.of(target));
+        var page = new ItemParts.Page(0, 10);
+        var result = provider.query(access, new ItemParts.Follow(source.address(), "mentions", false, page));
+        assertThat(result.items()).containsExactly(target.address());
+        assertThat(result.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        var stale = provider.query(access, new ItemParts.Follow(source.address().at("before"), "mentions", false, page));
+        assertThat(stale.gap()).contains(ItemParts.Gap.UNAVAILABLE);
+    }
 }

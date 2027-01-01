@@ -214,6 +214,14 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .list();
     }
 
+    List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
+        if (keys.isEmpty()) return List.of();
+        return rows(access.parameters(), visible(access, false, """
+                AND i.id<>? AND (lower(r.name_with_owner) || '#' || w.number)=ANY(?)
+                ORDER BY i.id LIMIT ? OFFSET ?
+                """).params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
+    }
+
     List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
         boolean incoming = ItemKind.GITHUB_ISSUE.equals(source.kind());
         String linked = incoming

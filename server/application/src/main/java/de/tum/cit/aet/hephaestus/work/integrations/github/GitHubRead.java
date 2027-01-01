@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -53,14 +54,14 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "repository", "Search files at the head commit and open one by path",
                                     "reviews", "Read the visible review decisions in submission order",
                                     "discussion", "Search comments or open one issue: or review: member"),
-                            Map.of("closes", "Issues this pull request closes"), Set.of("description", "reviews", "discussion")),
+                            Map.of("closes", "Issues this pull request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "discussion")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
                             "Open the issue or follow its closing pull requests.",
                             "Search by title, repository or #number.",
                             Map.of("description", "Title and description", "discussion", "Issue comments"),
-                            Map.of("closes", "Pull requests that close this issue"), Set.of("discussion")));
+                            Map.of("closes", "Pull requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitHubSelection selection;
@@ -273,6 +274,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     Optional.of(version));
         }
         var follow = (Follow) query;
+        if (follow.relation().equals("mentions")) {
+            if (follow.incoming() || !root.part().equals("description")) return gap(Gap.UNSUPPORTED);
+            return mentions(access, row, page);
+        }
         if (!follow.relation().equals("closes")
                 || follow.incoming() != row.kind().equals(GITHUB_ISSUE)) return gap(Gap.UNSUPPORTED);
         var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
@@ -282,6 +287,24 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                 Optional.of(Gap.INCOMPLETE),
                 next(page, linked.size()),
                 Optional.empty());
+    }
+
+    private static final Pattern REFERENCE = Pattern.compile(
+            "(?<![A-Za-z0-9_./#])([A-Za-z0-9_-]++/[A-Za-z0-9_.-]++)?#([1-9][0-9]{0,8})(?![A-Za-z0-9_])");
+
+    private Candidates mentions(ItemAccess<Scope> access, Work source, Page page) {
+        var keys = new LinkedHashSet<String>();
+        for (String text : List.of(source.title(), source.body())) {
+            var match = REFERENCE.matcher(text);
+            while (match.find()) {
+                String path = Objects.requireNonNullElse(match.group(1), source.repository());
+                keys.add(path.toLowerCase(Locale.ROOT) + "#" + match.group(2));
+            }
+        }
+        var items = selection.mentions(access, source, keys, page.offset(), page.limit() + 1).stream()
+                .map(Work::address).toList();
+        return new Candidates(items.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()), Optional.empty());
     }
 
     @Override

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -48,10 +49,10 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "commits", "Read the commits from base to head, or open one by SHA",
                                     "repository", "Search files at the head commit and open one by path",
                                     "reviews", "Read the visible review decisions in submission order", "discussion", "Search or open a note in a discussion", "checks", "The tested commit and reported test failures"),
-                    Map.of("closes", "Issues this merge request closes"), Set.of("description", "reviews", "checks", "discussion")),
+                    Map.of("closes", "Issues this merge request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "checks", "discussion")),
             GITLAB_WORK_ITEM, new Kind("issue", "Open the issue or follow its closing merge requests.",
                     "Search by title, project or #number.", Map.of("description", "Title and description", "discussion", "Issue notes"),
-                    Map.of("closes", "Merge requests that close this issue"), Set.of("discussion")));
+                    Map.of("closes", "Merge requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitLabSelection selection;
@@ -245,12 +246,34 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     Optional.empty(), Optional.of(version));
         }
         var follow = (Follow) query;
+        if (follow.relation().equals("mentions")) {
+            if (follow.incoming() || !root.part().equals("description")) return gap(Gap.UNSUPPORTED);
+            return mentions(access, row, page);
+        }
         if (!follow.relation().equals("closes") || follow.incoming() != row.kind().equals(GITLAB_WORK_ITEM))
             return gap(Gap.UNSUPPORTED);
         var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
         // A missing local issue cannot disprove a link to a repository outside the selection.
         return new Candidates(linked.stream().limit(page.limit()).map(Work::address).toList(),
                 Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty());
+    }
+
+    private static final Pattern REFERENCE = Pattern.compile(
+            "(?<![A-Za-z0-9_./#!])([A-Za-z0-9_.-]++(?:/[A-Za-z0-9_.-]++)++)?([#!])([1-9][0-9]{0,8})(?![A-Za-z0-9_])");
+
+    private Candidates mentions(ItemAccess<Scope> access, Work source, Page page) {
+        var keys = new LinkedHashSet<String>();
+        for (String text : List.of(source.title(), source.body())) {
+            var match = REFERENCE.matcher(text);
+            while (match.find()) {
+                String path = Objects.requireNonNullElse(match.group(1), source.path());
+                keys.add(path + match.group(2) + match.group(3));
+            }
+        }
+        var items = selection.mentions(access, source, keys, page.offset(), page.limit() + 1).stream()
+                .map(Work::address).toList();
+        return new Candidates(items.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()), Optional.empty());
     }
 
     @Override

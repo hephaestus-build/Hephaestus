@@ -233,6 +233,14 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
+    List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
+        if (keys.isEmpty()) return List.of();
+        return rows(receiver(access), visible(access, false, """
+                AND i.id<>? AND (r.path_with_namespace || CASE WHEN i.kind='gitlab.work_item' THEN '#' ELSE '!' END || w.iid)=ANY(?)
+                ORDER BY i.id LIMIT ? OFFSET ?
+                """).params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
+    }
+
     List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
         boolean incoming = ItemKind.GITLAB_WORK_ITEM.equals(source.kind());
         String linked = incoming
