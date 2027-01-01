@@ -230,8 +230,13 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> rows.arrived(
                 elsewhere.workspaceId(), elsewhere.itemId(), pending.target().key()));
         var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "2", repository);
-        transactions.executeWithoutResult(
-                status -> rows.arrived(ws, issue.itemId(), pending.target().key()));
+        transactions.executeWithoutResult(status -> {
+            rows.lockLinks(ws);
+            assertThat(rows.lookup(ws, pending.target().key())).isEmpty();
+            rows.identify(
+                    ws, connection, issue.itemId(), List.of(pending.target().key()));
+            assertThat(rows.lookup(ws, pending.target().key())).contains(issue.itemId());
+        });
         assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
             assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
             assertThat(edge.target().member()).contains("3:4");

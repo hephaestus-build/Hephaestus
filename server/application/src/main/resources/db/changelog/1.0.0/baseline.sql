@@ -6644,6 +6644,7 @@ CREATE TABLE public.item_connection (
     source_tool varchar(48) NOT NULL,
     server_id bigint NOT NULL,
     parent_item_id bigint,
+    link_keys text[],
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
 
@@ -14057,6 +14058,7 @@ CREATE TABLE public.item_relation (
         REFERENCES public.item(workspace_id, id) ON DELETE CASCADE
 );
 
+CREATE INDEX idx_item_connection_links ON public.item_connection USING gin (link_keys);
 CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
 CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
