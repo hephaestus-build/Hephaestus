@@ -167,8 +167,8 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .itemId();
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
-                VALUES(gen_random_uuid(),?,?,?,'1',now(),repeat('a',64),
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                VALUES(gen_random_uuid(),?,?,?,'1',now(),
                 '{"kind":"github.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
                 """, link.workspace(), account, item);
         var trial = UUID.randomUUID();

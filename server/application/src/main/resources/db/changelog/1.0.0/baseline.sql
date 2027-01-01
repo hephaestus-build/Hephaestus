@@ -5791,26 +5791,13 @@ CREATE TABLE public.calibration_capture (
     item_id bigint NOT NULL,
     item_version character varying(1024) NOT NULL,
     captured_at timestamp with time zone NOT NULL,
-    digest character varying(64) NOT NULL,
     dependencies jsonb NOT NULL,
     note character varying(4000),
     note_edited_at timestamp with time zone,
     runtime_case jsonb,
     CONSTRAINT ck_calibration_capture_note CHECK (((note IS NULL) OR (note_edited_at IS NOT NULL))),
     CONSTRAINT ck_calibration_capture_runtime_case CHECK ((jsonb_typeof(runtime_case) = 'object'::text)),
-    CONSTRAINT ck_calibration_capture_shape CHECK ((((digest)::text ~ '^[0-9a-f]{64}$'::text) AND (((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE)))
-);
-
-CREATE TABLE public.calibration_file (
-    id uuid NOT NULL,
-    workspace_id bigint NOT NULL,
-    account_id bigint NOT NULL,
-    capture_id uuid NOT NULL,
-    path character varying(1024) NOT NULL,
-    sha256 character varying(64) NOT NULL,
-    permissions character varying(9) NOT NULL,
-    content bytea NOT NULL,
-    CONSTRAINT ck_calibration_file_shape CHECK (((length((path)::text) > 0) AND ((sha256)::text ~ '^[0-9a-f]{64}$'::text) AND (octet_length(content) <= 16777216)))
+    CONSTRAINT ck_calibration_capture_shape CHECK ((((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE))
 );
 
 CREATE TABLE public.calibration_session (
@@ -9008,9 +8995,6 @@ ALTER TABLE ONLY public.board_feedback_source
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT calibration_capture_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT calibration_file_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.calibration_session
     ADD CONSTRAINT calibration_session_pkey PRIMARY KEY (id);
 
@@ -9469,9 +9453,6 @@ ALTER TABLE ONLY public.calibration_capture
 
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT uk_calibration_capture_workspace UNIQUE (id, workspace_id);
-
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT uk_calibration_file_path UNIQUE (account_id, workspace_id, capture_id, path);
 
 ALTER TABLE ONLY public.captured_version
     ADD CONSTRAINT uk_captured_version_request UNIQUE (workspace_id, account_id, request_key);
@@ -11712,9 +11693,6 @@ ALTER TABLE ONLY public.calibration_capture
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT sfk_calibration_capture_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT sfk_calibration_file_capture FOREIGN KEY (capture_id, workspace_id, account_id) REFERENCES public.calibration_capture(id, workspace_id, account_id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.calibration_session
     ADD CONSTRAINT sfk_calibration_session_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
@@ -12482,9 +12460,7 @@ ALTER TABLE public.calibration_capture ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY calibration_capture_owner ON public.calibration_capture TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
-ALTER TABLE public.calibration_file ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY calibration_file_owner ON public.calibration_file TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 
@@ -13171,8 +13147,6 @@ GRANT UPDATE(note_edited_at) ON TABLE public.calibration_capture TO hephaestus_a
 
 GRANT UPDATE(runtime_case) ON TABLE public.calibration_capture TO hephaestus_app;
 
-REVOKE ALL ON TABLE public.calibration_file FROM hephaestus_app;
-GRANT SELECT,INSERT,DELETE ON TABLE public.calibration_file TO hephaestus_app;
 
 REVOKE UPDATE ON public.item FROM hephaestus_app;
 GRANT UPDATE(removed_at, acting_connection_id) ON public.item TO hephaestus_app;
