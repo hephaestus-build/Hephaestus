@@ -1,16 +1,32 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class OutlineConnectConfiguration {
+    @Bean
+    AppRegistration outlineRegistration(
+            @Value("${hephaestus.integration.outline.allowed-origins:}") Set<String> origins) {
+        return new AppRegistration(
+                IntegrationKind.OUTLINE,
+                origins.stream()
+                        .filter(s -> !s.isBlank())
+                        .map(OutlineOriginPolicy::originOf)
+                        .collect(Collectors.toUnmodifiableSet()),
+                Set.of("read"),
+                Set.of(),
+                false);
+    }
 
     @Bean
     ConnectableTool outlineTool(@Value("${hephaestus.integration.outline.enabled:false}") boolean turnedOn) {

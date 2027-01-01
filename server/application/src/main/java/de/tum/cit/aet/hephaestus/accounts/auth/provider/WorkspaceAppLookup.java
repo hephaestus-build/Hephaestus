@@ -43,6 +43,8 @@ public class WorkspaceAppLookup implements WorkspaceApps {
                         (a.workspace_id=w.id OR (a.workspace_id IS NULL AND s.workspace_id IS NULL)))
                     OR (a.organization_id IS NULL AND a.type=s.type AND a.server_url=s.server_url)
                 WHERE w.id=:workspaceId AND w.organization_id=current_organization() AND w.status='ACTIVE'
+                    AND a.disabled_at IS NULL
+                    AND NOT EXISTS (SELECT FROM login_provider p WHERE p.app_id=a.id)
                     AND (CAST(:appId AS uuid) IS NULL OR a.id=:appId)
                 ORDER BY shared, offered
                 FETCH FIRST 1 ROW WITH TIES

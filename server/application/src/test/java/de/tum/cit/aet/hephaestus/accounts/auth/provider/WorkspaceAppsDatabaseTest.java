@@ -62,6 +62,14 @@ class WorkspaceAppsDatabaseTest {
                 assertThat(apps.find(second, FIGMA, local.appId())).isEmpty();
                 assertThat(apps.find(first, FIGMA, UUID.randomUUID())).isEmpty();
                 assertThat(local.toString()).doesNotContain(local.clientSecret(), local.clientId());
+                owner.sql("UPDATE integration_app SET disabled_at=now() WHERE id=?")
+                        .param(local.appId())
+                        .update();
+                assertThat(apps.select(first, FIGMA)).contains(shared);
+                assertThat(apps.find(first, FIGMA, local.appId())).isEmpty();
+                owner.sql("UPDATE integration_app SET disabled_at=NULL WHERE id=?")
+                        .param(local.appId())
+                        .update();
                 app(owner, organization, first, server);
                 assertThat(apps.select(first, FIGMA)).isEmpty();
                 assertThat(apps.find(first, FIGMA, local.appId())).contains(local);
