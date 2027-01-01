@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import org.springframework.modulith.NamedInterface;
 
@@ -149,7 +150,7 @@ public final class Requests {
         /** A transport that prepares the HTTP request itself asks immediately before the write leaves. */
         public <Q, R> R sendAtTransport(Change<Q, R> operation, Function<ProviderWriteGuard, Q> request) {
             begin(operation);
-            var checked = new java.util.concurrent.atomic.AtomicBoolean();
+            var checked = new AtomicBoolean();
             Q input = request.apply(name -> {
                 checkActive();
                 if (!operation.operation().equals(name) || !checked.compareAndSet(false, true))
