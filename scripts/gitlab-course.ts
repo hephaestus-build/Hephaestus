@@ -299,6 +299,9 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 		const registered = hooks.get(path);
 		return registered ? [registered] : [];
 	}
+	if (method === "GET" && path === "/api/v4/groups/21/hooks/34/events") {
+		return [];
+	}
 	if (path.endsWith("/hooks/34")) {
 		return hooks.get(path.slice(0, -3));
 	}
