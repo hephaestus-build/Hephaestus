@@ -141,7 +141,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         return rows(new Receiver(scope.workspaceId(), scope.connectionId()), query);
     }
 
-    /** Only for a verified message on the selected installation. A reader still needs its own grant. */
+    // Only for a verified message on the selected installation. A reader still needs its own grant.
     Optional<Work> delivered(Receiver receiver, GitHubSubjects.Subject item) {
         var query = jdbc.sql(GitHubSubjects.SUBJECTS
                         + " AND i.id=? AND w.node_id=? AND i.acting_connection_id=c.connection_id")
