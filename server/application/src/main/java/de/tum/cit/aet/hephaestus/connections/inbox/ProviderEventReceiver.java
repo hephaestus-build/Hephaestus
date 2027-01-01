@@ -14,9 +14,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -128,19 +130,29 @@ public class ProviderEventReceiver {
                 // A failed organization must not prevent the others from receiving an uninstall.
                 // The provider retries the delivery. Committed rows deduplicate it per connection.
                 int count = 0;
+                boolean taken = false;
+                var refusals = new LinkedHashSet<String>();
                 RuntimeException failure = null;
                 for (var owner : organizations.active()) {
                     try {
-                        count += owner.bind().call(() -> store(kind, event, deliveryKey, stored, body));
+                        var outcome = owner.bind().call(() -> store(kind, event, deliveryKey, stored, body));
+                        count += outcome.events();
+                        taken |= outcome.taken();
+                        if (outcome.taken()) outcome.refusals().forEach(reason -> rejected(kind, reason));
+                        else refusals.addAll(outcome.refusals());
                     } catch (RuntimeException error) {
                         if (failure == null) failure = error;
                         else if (!failure.equals(error)) failure.addSuppressed(error);
                     }
                 }
                 if (failure != null) throw failure;
+                // An organization that does not use the installation refused nothing, if another one took the delivery.
+                if (!taken) refusals.forEach(reason -> rejected(kind, reason));
                 return count;
             }
-            return organization.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
+            var outcome = organization.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
+            outcome.refusals().forEach(reason -> rejected(kind, reason));
+            return outcome.events();
         });
         try {
             return new Reception.Stored(pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS));
@@ -165,15 +177,20 @@ public class ProviderEventReceiver {
         return new IllegalStateException(failed);
     }
 
-    private int store(
+    /**
+     * What one organization did with a delivery.
+     *
+     * @param events how many events it added; a delivery that it stored before adds none
+     * @param taken whether a connection of it receives the delivery
+     */
+    private record Outcome(int events, boolean taken, List<String> refusals) {}
+
+    private Outcome store(
             IntegrationKind kind, VerifiedEvent event, String deliveryKey, Map<String, String> stored, byte[] body) {
-        String provider = kind.path();
-        Integer count = transactions.execute(status -> {
+        return Objects.requireNonNull(transactions.execute(status -> {
             store.boundStatements(STATEMENT_TIMEOUT);
             var recipients = connections.recipients(kind, event);
             var active = recipients.active();
-            var refusals = recipients.refusals();
-            refusals.forEach(reason -> rejected(provider, reason));
             List<Arrival> arrivals = new ArrayList<>();
             var admission = admission(kind, event.subject());
             int received = 0;
@@ -192,9 +209,8 @@ public class ProviderEventReceiver {
                 if (admission == null) arrivals.add(arrival);
                 else if (inboxArrivals.receive(arrival, admission)) received++;
             }
-            return received + store.store(arrivals);
-        });
-        return count == null ? 0 : count;
+            return new Outcome(received + store.store(arrivals), !active.isEmpty(), recipients.refusals());
+        }));
     }
 
     /** Whether an admission handles the event without the queue, so no handler of the queue has to read it. */
@@ -243,7 +259,8 @@ public class ProviderEventReceiver {
                 body);
     }
 
-    private void rejected(String provider, String reason) {
+    private void rejected(IntegrationKind kind, String reason) {
+        String provider = kind.path();
         log.info("Webhook admission refused: provider={}, reason={}", provider, reason);
         meters.counter(InboxMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
                 .increment();
