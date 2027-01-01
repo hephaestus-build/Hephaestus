@@ -153,12 +153,12 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldFindTheFullScanWhenAQueryLeavesOutThePartialIndexPredicate() {
-        String withoutPredicate = "SELECT account_id FROM identity WHERE identifier = ?";
+        String withoutPredicate = "SELECT payload FROM account_export WHERE expires_at < ?";
 
         assertThat(plans.fullScans(List.of(withoutPredicate)))
                 .extracting(QueryPlans.FullScan::table)
-                .containsExactly("identity");
-        assertThat(plans.fullScans(List.of(withoutPredicate + " AND disabled_at IS NULL")))
+                .containsExactly("account_export");
+        assertThat(plans.fullScans(List.of(withoutPredicate + " AND status = 'READY'")))
                 .isEmpty();
     }
 }
