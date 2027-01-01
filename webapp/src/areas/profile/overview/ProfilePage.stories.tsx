@@ -35,16 +35,20 @@ const areas = { competencies, competencyLink: storyLink, state: { status: "ready
 
 const statuses = (row: HTMLElement) => within(row).getByRole("list", { name: /by status$/u });
 
-/** The page with today's cards and tabs that change, as its route gives them. */
-function WithCards(props: ProfilePageProps) {
-	const cards = useExampleCards();
+/** The page with tabs that change, as its route gives them. */
+function WithTabs(props: ProfilePageProps) {
 	return (
-		<Stateful<ProfileFeedbackTab> initial="open">
+		<Stateful<ProfileFeedbackTab> initial={props.feedback.tab}>
 			{(tab, setTab) => (
-				<ProfilePage {...props} feedback={{ ...props.feedback, cards, tab, onTabChange: setTab }} />
+				<ProfilePage {...props} feedback={{ ...props.feedback, tab, onTabChange: setTab }} />
 			)}
 		</Stateful>
 	);
+}
+
+/** The page with today's cards. */
+function WithCards(props: ProfilePageProps) {
+	return <WithTabs {...props} feedback={{ ...props.feedback, cards: useExampleCards() }} />;
 }
 
 const meta = preview.meta({
@@ -116,7 +120,7 @@ export const AnotherReaderStartsAgain = meta.story({
 
 /** A first visit: each section says what comes there and how. */
 export const FirstVisit = meta.story({
-	render: (args) => <ProfilePage {...args} />,
+	render: (args) => <WithTabs {...args} />,
 	args: {
 		// Nothing is in focus, so every competency is a choice.
 		focus: { ...focus, items: [], choices: everyChoice },
@@ -129,6 +133,8 @@ export const FirstVisit = meta.story({
 		await expect(canvas.getByText("No open feedback")).toBeVisible();
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
 		await expect(canvas.getByText(/^No questions to show\./u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved and closed/u }));
+		await expect(await canvas.findByText("No resolved or closed feedback yet")).toBeVisible();
 	},
 });
 
