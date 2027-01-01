@@ -98,6 +98,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @AutoConfigureWebTestClient(timeout = "30s")
 @Import({
     EvaluationIntegrationTest.EventHandlerConfiguration.class,
+    FixtureSql.class,
     TestSecurityConfig.class,
     TestAsyncConfiguration.class
 })
