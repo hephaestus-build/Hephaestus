@@ -179,7 +179,8 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
                 row.root() == null ? null : row.root().path(),
                 row.activatedAt(),
                 problems.stream().map(ConnectionProblem::type).collect(Collectors.toUnmodifiableSet()),
-                facts(row.config(), access));
+                facts(row.config(), access),
+                row.serverId());
     }
 
     private static @Nullable ToolFacts facts(ConnectionConfig config, SourceAccess access) {

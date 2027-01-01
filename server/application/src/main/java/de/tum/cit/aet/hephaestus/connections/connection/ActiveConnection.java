@@ -23,6 +23,7 @@ import org.springframework.modulith.NamedInterface;
  * @param accountPath       the confirmed login or group path, if known
  * @param since             when it last became active; null when no record names the time
  * @param problems          what is wrong with it now
+ * @param serverId the registered server of this connection, absent before activation
  * @param facts             what only its tool has; null when it has nothing, as for a connection to GitHub with a token
  */
 @SourceControlContract
@@ -37,7 +38,8 @@ public record ActiveConnection(
         @Nullable String accountPath,
         @Nullable Instant since,
         Set<ConnectionProblemType> problems,
-        @Nullable ToolFacts facts) {
+        @Nullable ToolFacts facts,
+        @Nullable Long serverId) {
     public long connectionId() {
         return fencingToken.connectionId();
     }

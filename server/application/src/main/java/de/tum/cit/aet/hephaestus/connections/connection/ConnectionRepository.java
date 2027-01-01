@@ -70,10 +70,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             """)
     List<SourcePath> findActiveSourcePaths(Collection<IntegrationKind> kinds);
 
-    record MonitorSource(String kind, String serverUrl) {}
+    record MonitorSource(String kind, @Nullable Long serverId) {}
 
     @NativeQuery("""
-            SELECT kind, server_url FROM connection
+            SELECT kind, server_id FROM connection
             WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE' FOR SHARE
             """)
     Optional<MonitorSource> lockMonitorSource(long workspaceId, long connectionId);
@@ -83,15 +83,15 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
                repository_access_changed_at, problems -> 'CREDENTIAL_REFUSED' IS NOT NULL AS refused,
                public.repository_sync_problem(kind, problems) IS NOT NULL AS blocked, statement_timestamp() AS observed_at
         FROM connection
-        WHERE workspace_id = :workspaceId AND kind = :kind AND server_url = :serverUrl AND state = 'ACTIVE'
+        WHERE workspace_id = :workspaceId AND kind = :kind AND server_id = :serverId AND state = 'ACTIVE'
         """;
 
     @NativeQuery(REPOSITORY_ACCESS + " AND id = :connectionId")
     Optional<RepositorySources.Access> repositoryAccess(
-            long workspaceId, String kind, String serverUrl, long connectionId);
+            long workspaceId, String kind, long serverId, long connectionId);
 
     @NativeQuery(REPOSITORY_ACCESS)
-    List<RepositorySources.Access> repositoryAccess(long workspaceId, String kind, String serverUrl);
+    List<RepositorySources.Access> repositoryAccess(long workspaceId, String kind, long serverId);
 
     @NativeQuery(REPOSITORY_ACCESS + """
         AND id = :connectionId AND credentials_generation = :credentialGeneration
@@ -100,7 +100,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     Optional<RepositorySources.Access> lockRepositoryAnswer(
             long workspaceId,
             String kind,
-            String serverUrl,
+            long serverId,
             long connectionId,
             long credentialGeneration,
             long lifecycleGeneration);
@@ -120,7 +120,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             Connection.@Nullable Root root,
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
-            Map<ConnectionProblemType, ReportedProblem> reported) {}
+            Map<ConnectionProblemType, ReportedProblem> reported,
+            @Nullable Long serverId) {}
 
     /**
      * The active connections of a workspace, or the named one in any state, of every kind. The caller chooses the kinds,
@@ -130,7 +131,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -141,7 +142,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
