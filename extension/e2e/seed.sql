@@ -73,6 +73,11 @@ JOIN integration_server server ON server.organization_id = current_organization(
   AND server.type = 'GITLAB' AND server.server_url = 'https://gitlab.example.test'
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
+-- Only the workspace with the two reviews sends comments to the GitLab stand-in.
+INSERT INTO mentoring_connection (connection_id, workspace_id, shared_enabled)
+SELECT id, workspace_id, true FROM connection WHERE workspace_id = 20 AND kind = 'GITLAB'
+ON CONFLICT DO NOTHING;
+
 INSERT INTO gitlab.project (id, server_id, native_id, path_with_namespace, name, web_url, visibility, archived,
   issues_access, merge_requests_access, repository_access, feature_access_read_at, created_at, updated_at)
 SELECT r.id, p.id, r.id, 'ext/' || r.name, r.name, 'https://gitlab.example.test/ext/' || r.name, 'PUBLIC', false,
