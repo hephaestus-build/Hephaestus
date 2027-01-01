@@ -1,5 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
+import java.util.Map;
+import java.util.HashSet;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visibility;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -222,14 +231,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var second = issues.get(1);
         var third = issues.getLast();
         long connection = github.getId();
-        PartReads<?> reader = mock(PartReads.class);
-        when(reader.workspaceId()).thenReturn(ws);
-        when(reader.connectionId()).thenReturn(connection);
-        when(reader.visibility(first)).thenReturn(Optional.of("first"));
-        when(reader.visibility(second)).thenReturn(Optional.of("second"));
-        when(reader.covers(first)).thenReturn(true);
         var destination = new Address(second.kind(), second.item(), second.part(), Optional.empty(), Optional.empty());
-        when(reader.covers(destination)).thenReturn(true);
+        var reader = relationReader(ws, connection, first, Set.of(first, second, destination));
         var page = new Page(0, 10);
         OrganizationJobs.workspace(ws).run(() -> {
             assertThat(writer.replaceIssues(ws, connection, second, Inventory.BLOCKED_BY, List.of(first, third))).isEqualTo(2);
@@ -307,40 +310,71 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             var beans = new StaticListableBeanFactory();
             beans.addBean("readers", readers);
             var relations = new ItemRelations(rows, beans.getBeanProvider(ItemReaders.class));
-            PartReads<?> left = mock(PartReads.class);
-            PartReads<?> right = mock(PartReads.class);
-            when(left.workspaceId()).thenReturn(ws);
-            when(right.workspaceId()).thenReturn(ws);
-            when(left.connectionId()).thenReturn(from);
-            when(right.connectionId()).thenReturn(to);
-            when(left.visibility(source)).thenReturn(Optional.of("source"));
-            when(right.visibility(target)).thenReturn(Optional.of("destination"));
+            var visible = new HashSet<>(Set.of(source));
+            var left = relationReader(ws, from, source, visible);
+            var right = relationReader(ws, to, target, visible);
             when(readers.linked(left)).thenReturn(List.of(right));
             when(readers.linked(right)).thenReturn(List.of(left));
             var page = new Page(0, 10);
             var outgoing = new Follow(source, "mentions", false, page);
             var incoming = new Follow(target, "mentions", true, page);
             assertThat(relations.follow(left, outgoing).items()).isEmpty();
-            when(right.covers(target)).thenReturn(true);
+            visible.add(target);
             assertThat(relations.follow(left, outgoing).items())
                     .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
+            visible.remove(source);
             assertThat(relations.follow(right, incoming).items()).isEmpty();
-            when(left.covers(source)).thenReturn(true);
-            assertThat(relations.follow(right, incoming).items()).extracting(Located::address)
+            visible.add(source);
+            assertThat(relations.follow(right, incoming).items())
+                    .extracting(Located::address)
                     .containsExactly(source, source);
 
-            assertThatThrownBy(() -> writer.replace(ws, from, source, "mentions",
-                    List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
-                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> writer.replace(
+                            ws,
+                            from,
+                            source,
+                            "mentions",
+                            List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
             assertThat(relations.follow(left, outgoing).items()).hasSize(1);
             writer.replace(ws, from, source.at("v2"), "mentions", List.of());
             assertThat(relations.follow(right, incoming).items()).isEmpty();
             writer.replace(ws, from, source, "mentions", List.of(mention));
-            transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
+            transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId()))
+                    .isTrue());
             assertThat(relations.follow(right, incoming).items()).isEmpty();
-            when(right.visibility(target)).thenReturn(Optional.empty());
+            visible.remove(target);
             assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);
         });
+    }
+
+    private static PartReads<Visibility> relationReader(
+            long workspace, long connection, Address address, Set<Address> visible) {
+        var provider = new NotebookProvider(Map.of());
+        Integration.Read<Object, Object, Visibility> read = mock();
+        ItemParts<Visibility> parts = mock();
+        when(read.parts()).thenReturn(parts);
+        when(parts.kinds())
+                .thenReturn(Map.of(
+                        address.kind(),
+                        new ItemParts.Kind(
+                                "change",
+                                "Read the work.",
+                                "Find by ID.",
+                                Map.of(address.part(), "Read the description."),
+                                Map.of())));
+        when(parts.visibility(any(), any()))
+                .thenAnswer(call -> visible.contains(call.<Address>getArgument(1)) ? Optional.of("visible") : Optional.empty());
+        var grants = mock(ItemReads.Grants.class);
+        when(grants.check(any()))
+                .thenReturn(new AccessRule.Reader(
+                        workspace,
+                        connection,
+                        1,
+                        "https://example.test",
+                        new ConnectionVersion(1, 1),
+                        Set.of("author")));
+        return new PartReads<>(new Integration<>(provider, read, provider, provider, List.of()), grants, "VIEW");
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
