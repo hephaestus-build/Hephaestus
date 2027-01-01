@@ -63,7 +63,8 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                                     .containsExactly(source.getId().toString());
                         }));
 
-        assertThat(reads(request)).hasSizeLessThanOrEqualTo(8);
+        // One of them finds the organization of the host.
+        assertThat(reads(request)).hasSizeLessThanOrEqualTo(9);
         assertThat(plans.fullScans(request.sql())).isEmpty();
     }
 
