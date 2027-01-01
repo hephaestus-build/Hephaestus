@@ -75,18 +75,16 @@ public class SlackChannelMembers {
         rows.deleteChannel(workspaceId, slackChannelId);
     }
 
-    /**
-     * Takes these people out of every channel of the workspace. It binds the people and no workspace, because the same
-     * transaction can go on to erase what belongs to one of their accounts. The binding of the people ends here.
-     */
-    public void removePeople(long workspaceId, Collection<PersonIdentity> people) {
-        owners.ofPerson(null, people);
-        rows.deleteBoundPeople(workspaceId);
-        rows.deleteTeamMembers(workspaceId);
-        owners.ofPerson(null, List.of());
+    /** A withdrawal from one workspace also invalidates its member lists. */
+    public void removePeople(long workspaceId, String team, Collection<String> users) {
+        if (users.isEmpty()) return;
+        owners.inWorkspaceJob(workspaceId, () -> {
+            rows.deleteMembers(workspaceId, team, users);
+            rows.deleteTeamMembers(workspaceId, team, users);
+        });
     }
 
-    /** Takes these people out of every channel in every workspace, as {@link #removePeople(long, Collection)}. */
+    /** An account unlink affects every workspace that holds the identity. */
     public void removePeople(Collection<PersonIdentity> people) {
         owners.ofPerson(null, people);
         rows.deleteBoundPeopleEverywhere();

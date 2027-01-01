@@ -57,8 +57,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         consents.decide(workspaceId, slackTeamId, slackUserId, true, decidedAt);
         channelEvents.endWaiting(workspaceId, slackTeamId, List.of(slackUserId));
         Optional<Long> provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
-        provider.ifPresent(
-                id -> members.removePeople(workspaceId, List.of(new PersonIdentity(id, slackUserId, slackTeamId))));
+        members.removePeople(workspaceId, slackTeamId, List.of(slackUserId));
         // As the live opt-out, but with the context fence first: no turn runs during a recovery.
         contextFence.exclude(List.of(workspaceId));
         threads.forgetReplies(workspaceId, slackTeamId, slackUserId);
