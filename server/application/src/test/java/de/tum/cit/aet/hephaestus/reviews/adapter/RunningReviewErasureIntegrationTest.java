@@ -532,8 +532,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         // The runtime names the copy that the review reads by the review.
         owner.update("""
                 INSERT INTO artifact(organization_id,workspace_id,id,review_id,request_key,state,created_at,expires_at,
-                    object_version,metadata)
-                SELECT organization_id,id,?,?,?,'ready',now(),now()+interval '1 day','1','{}' FROM workspace WHERE id=?
+                    object_version,object_key,metadata)
+                SELECT organization_id,id,?,?,?,'ready',now(),now()+interval '1 day','1',decode(repeat('00',65),'hex'),'{}'
+                FROM workspace WHERE id=?
                 """, review, review, review.toString(), ws);
         owner.update(
                 "INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,1,?)",
