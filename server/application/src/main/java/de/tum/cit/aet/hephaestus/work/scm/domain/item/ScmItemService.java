@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ModelItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Clock;
@@ -65,7 +65,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmItemService implements ItemSource, ModelItemLabels {
+public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
     private final ScmWorkLookup workLookup;
