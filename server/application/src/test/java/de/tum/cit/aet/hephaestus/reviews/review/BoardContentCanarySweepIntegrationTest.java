@@ -361,6 +361,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
+                    W + "/work/items/{itemId}/history",
+                    "Events and replies from GitHub or GitLab. Boards have no history reader."),
+            Map.entry(W + "/work/links/resolve", "The item and place of a link that the reader can open."),
+            Map.entry(
+                    W + "/work/figma/files", "References to files from Figma. A board submission is a separate item."),
+            Map.entry(
+                    W + "/work/figma/files/{itemId}",
+                    "Opens only a figma.file item. A submission is a figma.board item."),
+            Map.entry(W + "/work/outline/collections/{id}/members", "People who can open an Outline collection."),
+            Map.entry(W + "/work/outline/groups", "Groups that give access to a collection the reader can open."),
+            Map.entry(W + "/work/outline/groups/{id}/members", "People in an Outline group."),
+            Map.entry(W + "/work/outline/memberships", "The Outline collections and groups of the requested people."),
+            Map.entry(
                     W + "/work/figma/insights",
                     "FigJamInsightsDTO: how many boards the member submitted on which days."),
             Map.entry(W + "/work/outline/documents", "Outline documents that the member may list; no board is one."),
