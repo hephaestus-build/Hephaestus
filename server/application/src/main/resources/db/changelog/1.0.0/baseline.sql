@@ -6601,7 +6601,10 @@ CREATE TABLE public.item (
     server_id bigint,
     source_tool varchar(48),
     native_id text,
-    native_number bigint GENERATED ALWAYS AS (CASE WHEN source_tool IN ('GITHUB','GITLAB') THEN native_id::bigint END) STORED,
+    -- The ID as a number, for the kinds whose tool numbers them. A GitHub discussion and a project have an opaque ID.
+    native_number bigint GENERATED ALWAYS AS (CASE WHEN kind IN (
+        'github.repository', 'github.issue', 'github.pull_request', 'github.pull_request_review',
+        'gitlab.project', 'gitlab.work_item', 'gitlab.merge_request') THEN native_id::bigint END) STORED,
     submission_id bigint,
     acting_connection_id bigint,
     created_at timestamptz NOT NULL DEFAULT now(),
