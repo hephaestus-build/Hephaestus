@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -63,6 +64,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private LlmModelPriceRepository prices;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -128,6 +130,17 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(exchange(HttpMethod.GET, "/user/personal-ai"))
                 .as("the only assigned model is a cloud model")
                 .isEqualTo(Map.of("readiness", "NOT_SET_UP"));
+    }
+
+    @Test
+    void shouldNameTheBlockedBudgetWithoutDisclosingAmountsAndAllowWithdrawal() {
+        choose("CLOUD", true);
+        jdbc.update("UPDATE llm_budget SET account_limit_usd = 0 WHERE purse = 'PERSONAL'");
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "PERSONAL_LIMIT"));
+        jdbc.update("UPDATE llm_budget SET monthly_usd = 0,account_limit_usd = 1 WHERE purse = 'PERSONAL'");
+        assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "ORGANIZATION_LIMIT"));
+        assertThat(exchange(HttpMethod.DELETE, "/user/personal-ai/scope"))
+                .isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));
     }
 
     @Test

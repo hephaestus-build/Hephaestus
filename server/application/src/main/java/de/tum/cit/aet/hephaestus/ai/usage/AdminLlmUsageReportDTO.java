@@ -23,16 +23,23 @@ public record AdminLlmUsageReportDTO(
                         + "Absent = show USD only. Applies to every USD amount in this response.")
         FxRateInfoDTO fx,
 
-        @NonNull @Schema(description = "One row per workspace, including workspaces with no ledger activity this month")
+        @NonNull
+        @Schema(description = "Workspaces in the acting organization, including those with no charges this month")
         List<AdminWorkspaceLlmUsageDTO> workspaces,
 
-        @NonNull
-        @Schema(
-                description =
-                        "Current installation budget and the selected month's spending on model tests and report drafts.")
+        @NonNull @Schema(description = "Shared model costs by organization, excluding installation-only calls")
+        List<OrganizationUsageDTO> organizations,
+
+        @NonNull @Schema(description = "Installation budget and all shared model costs for the selected month")
         InstallationUsageDTO installation) {
 
-    /** The current choice and the selected month's spend on instance model tests and report drafts. */
+    public record OrganizationUsageDTO(
+            @NonNull Long organizationId,
+            @NonNull BigDecimal confirmedCostUsd,
+            @NonNull LlmUnmeasuredUsageDTO unmeasured,
+            boolean unknown) {}
+
+    /** The current choice and the selected month's spend on all installation-funded calls. */
     public record InstallationUsageDTO(
             @Nullable @Schema(description = "Current monthly limit in USD. Null means no limit.")
             BigDecimal monthlyBudgetUsd,

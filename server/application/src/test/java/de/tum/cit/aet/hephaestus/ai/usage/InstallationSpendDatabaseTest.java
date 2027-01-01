@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.math.BigDecimal;
 import java.sql.DriverManager;
@@ -17,7 +18,9 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @Tag("database")
@@ -61,7 +64,7 @@ class InstallationSpendDatabaseTest {
             assertCents(people, "account", 6 * batches);
             assertThat(people).containsEntry("unknown", true);
 
-            // The installation pays for all instance calls. The workspace's own calls stay out.
+            // Shared workspaces, probes, drafts and personal calls all count. The workspace provider does not.
             var installation = jdbc.queryForMap(INSTALLATION, PARAMS);
             assertCents(installation, "confirmed_usd", 92 * batches);
             assertCents(installation, "upper_bound_usd", 18 * batches);
@@ -83,6 +86,58 @@ class InstallationSpendDatabaseTest {
                 System.out.print(report);
             }
         }
+    }
+
+    @Test
+    void shouldKeepPersonalSpendInItsOrganizationAfterErasureAndExposeOnlyTotalsToTheFirstHost() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_spend");
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PostgreSQLTestContainer.ownerJdbc(database).update("""
+                INSERT INTO organization(id,name,host,first_organization)
+                VALUES (978000,'Setup','setup.example.test',true)
+                """);
+        var first = client(PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database)));
+        var other = client(NativeOrganization.otherApplication(owner));
+        personalCall(first, 980010, 7);
+        personalCall(other, 980011, 9);
+        assertThat(other.update("UPDATE llm_usage_event SET payer_account_id=NULL WHERE payer_account_id=980011"))
+                .isOne();
+
+        String personal = "SELECT confirmed_usd FROM llm_budget WHERE purse='PERSONAL'";
+        assertThat(first.queryForObject(personal, BigDecimal.class)).isEqualByComparingTo("7");
+        assertThat(other.queryForObject(personal, BigDecimal.class)).isEqualByComparingTo("9");
+        assertThat(other.queryForList(
+                        "SELECT payer_account_id FROM llm_usage_event WHERE payer_account_id IS NOT NULL"))
+                .isEmpty();
+        assertThat(first.queryForList("SELECT payer_account_id FROM llm_usage_event", Long.class))
+                .containsExactly(980010L);
+        String totals = "SELECT * FROM public.llm_organization_totals(?) ORDER BY organization_id";
+        var rows = first.queryForList(totals, FROM.toLocalDate());
+        assertThat(rows).hasSize(2);
+        assertThat(rows.getFirst())
+                .containsOnlyKeys("organization_id", "confirmed_usd", "upper_bound_usd", "unmeasured_calls", "unknown");
+        assertCents(rows.getFirst(), "confirmed_usd", 700);
+        assertCents(rows.getLast(), "confirmed_usd", 900);
+        assertThat(other.queryForList(totals, FROM.toLocalDate())).isEmpty();
+        assertThat(first.queryForObject(
+                        "SELECT confirmed_usd FROM llm_budget WHERE purse='INSTALLATION'", BigDecimal.class))
+                .isEqualByComparingTo("16");
+    }
+
+    private static JdbcTemplate client(PostgreSQLTestContainer.TestDatabase database) {
+        return new JdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+    }
+
+    private static void personalCall(JdbcTemplate jdbc, long account, int charge) {
+        jdbc.update("INSERT INTO account(id,display_name) VALUES (?, 'Same person')", account);
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id,payer_account_id,job_type,source_type,source_id,model_kind,call_state,
+                        cost_usd,cost_bound_usd,funding_source,pricing_state,initial_pricing_state,
+                        measurement_verification,unreported_calls,lease_epoch,started_at,occurred_at)
+                VALUES (gen_random_uuid(),?,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),
+                        'CHAT','ENDED',?,?,'INSTANCE','PRICED','PRICED','VERIFIED',0,1,?,?)
+                """, account, charge, charge, FROM, FROM);
     }
 
     private static Map<String, Object> month(OffsetDateTime from) {
