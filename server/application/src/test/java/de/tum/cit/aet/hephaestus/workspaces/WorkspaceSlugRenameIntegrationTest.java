@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDT
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
@@ -180,7 +179,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void installationKeepsTheChosenSlugWhenItsLoginMatchesAFormerSlug() {
-        User owner = persistUser("install-owner");
+        User owner = persistUserWithAccount("install-owner");
         User installationAccount = persistUser("install-alpha");
         Workspace workspace = createWorkspace("install-alpha", "Alpha", "alpha", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
@@ -202,18 +201,20 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void installationWithTheSameOrganizationIdentityPreservesTheWorkspaceAndSlug() {
-        User existingOwner = persistUser("existing-owner");
+        User existingOwner = persistUserWithAccount("existing-owner");
         Workspace existing = createWorkspace("collision", "Collision", "collision", AccountType.ORG, existingOwner);
         ensureOwnerMembership(existing);
         workspaceRepository.saveAndFlush(existing);
-        WorkspaceTestFixtures.linkOrganization(
+        keepEarlierOrganization(
                 existing,
                 organizationService
                         .upsertIdentity(
                                 1112L,
                                 "collision",
                                 Objects.requireNonNull(ensureGitHubProvider().getId()))
-                        .getId());
+                        .getId(),
+                1112L,
+                "collision");
 
         Workspace linked =
                 connectInstallation(existing, 1111L, 1112L, "collision", GitHubAccountType.ORGANIZATION, null);

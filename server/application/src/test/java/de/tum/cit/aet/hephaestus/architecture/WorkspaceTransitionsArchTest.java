@@ -64,7 +64,7 @@ class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
                                 .stream()
                                 .filter(access -> inProduction(access.getOriginOwner())))
                 .extracting(access -> access.getOrigin().getName())
-                .containsOnly("pause", "close", "resume", "reopen", "markPurged");
+                .containsOnly("pause", "close", "resume", "markPurged");
         assertThat(workspace.getMethod("pause").getAccessesToSelf().stream()
                         .filter(access -> inProduction(access.getOriginOwner())))
                 .extracting(access -> access.getOrigin().getName())

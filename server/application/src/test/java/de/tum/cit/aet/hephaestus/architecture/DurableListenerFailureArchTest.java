@@ -72,6 +72,16 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " FilingLifecycle lets a draft end from each of those states. The walk sees the"
                                     + " refusal of any other state, which no report can reach here")),
             Map.entry(
+                    "connections.connection.ActivationChecks.on(connections.connection.ConnectionLifecycleEvent$Activated)",
+                    new Escape(
+                            Set.of(
+                                    "connections.integrations.github.InstallationNotFoundException",
+                                    "platform.errors.EntityNotFoundException"),
+                            "The walk sees only catches in this class. GitHubInstallationRecheck settles an"
+                                    + " installation that GitHub no longer knows: it ends the connection. A connection"
+                                    + " or workspace deleted between two reads is absent in the next attempt, which"
+                                    + " then has nothing to check")),
+            Map.entry(
                     "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(

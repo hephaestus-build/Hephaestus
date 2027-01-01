@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -45,6 +48,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ProviderEventPersonDataCatalog privacy;
+
+    @Autowired
+    private PersonDataRows personRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -182,19 +188,18 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long actor = Objects.requireNonNull(
                 fixtureRows.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id));
         var scope = new PersonScope(actor, List.of(), List.of());
-        var replays = store("provider_event_replay");
 
-        var selected = replays.select(scope);
-        assertThat(PersonDataBundles.records(replays, selected, scope))
+        var selected = select("provider_event_replay", scope);
+        assertThat(personRows.export(store("provider_event_replay"), selected, scope))
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.path("id").asLong()).isEqualTo(id);
                     assertThat(row.has("payload")).isFalse();
                 });
         // The actor's replay names no one in its payload, so the content store selects nothing.
-        assertThat(store("provider_event").select(scope).rows()).isEmpty();
-        transactions.executeWithoutResult(
-                status -> assertThat(replays.erase(selected, scope)).isEqualTo(1));
+        assertThat(select("provider_event", scope).rows()).isEmpty();
+        transactions.executeWithoutResult(status ->
+                assertThat(erase("provider_event_replay", selected, scope)).isEqualTo(1));
         assertThat(fixtureRows.queryForMap("SELECT state, replayed_by FROM provider_event WHERE id = ?", id))
                 .containsEntry("state", "QUEUED")
                 .containsEntry("replayed_by", null);
@@ -207,10 +212,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long numberOnly = dead(workspace.getId(), "y", "{\"issue\":{\"number\":4711,\"id\":99}}");
         long otherUser = dead(workspace.getId(), "z", "{\"sender\":{\"login\":\"kept\",\"id\":47110}}");
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "4711", null)), List.of());
-        var events = store("provider_event");
 
-        var selected = events.select(scope);
-        transactions.executeWithoutResult(status -> events.erase(selected, scope));
+        var selected = select("provider_event", scope);
+        transactions.executeWithoutResult(status -> erase("provider_event", selected, scope));
 
         assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?, ?)",
@@ -236,10 +240,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "https://other.gitlab.example.test",
                 otherSource);
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "90001", null)), List.of());
-        var events = store("provider_event");
 
-        var selected = events.select(scope);
-        transactions.executeWithoutResult(status -> events.erase(selected, scope));
+        var selected = select("provider_event", scope);
+        transactions.executeWithoutResult(status -> erase("provider_event", selected, scope));
 
         assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?, ?, ?)",
@@ -266,10 +269,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long entityOnly =
                 dead(workspace.getId(), "entity", "{\"object_attributes\":{\"id\":90001,\"iid\":90001}}", "gitlab");
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "90001", null)), List.of());
-        var events = store("provider_event");
 
-        var selected = events.select(scope);
-        transactions.executeWithoutResult(status -> events.erase(selected, scope));
+        var selected = select("provider_event", scope);
+        transactions.executeWithoutResult(status -> erase("provider_event", selected, scope));
 
         assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, entityOnly))
@@ -282,10 +284,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long named = dead(workspace.getId(), "named", "{\"sender\":{\"login\":\"erased\",\"id\":4712}}");
         long otherUser = dead(workspace.getId(), "other", "{\"sender\":{\"login\":\"kept\",\"id\":47120}}");
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "4712", null)), List.of());
-        var events = store("provider_event");
 
-        var selected = events.select(scope);
-        transactions.executeWithoutResult(status -> events.erase(selected, scope));
+        var selected = select("provider_event", scope);
+        transactions.executeWithoutResult(status -> erase("provider_event", selected, scope));
 
         assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, otherUser))
@@ -310,11 +311,18 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(kept);
     }
 
-    private PersonDataContributor store(String name) {
-        return privacy.contributors().stream()
-                .filter(candidate -> candidate.store().equals(name))
-                .findFirst()
-                .orElseThrow();
+    private PersonDataCatalog.Store store(String name) {
+        return Objects.requireNonNull(
+                OwnedStores.of(personRows, privacy).stores().get(name));
+    }
+
+    private PersonDataSelection select(String store, PersonScope scope) {
+        return personRows.select(store(store), scope);
+    }
+
+    private long erase(String store, PersonDataSelection selection, PersonScope scope) {
+        var erased = OwnedStores.of(personRows, privacy).erase(new DataOwner.EraseRows(store, selection, scope));
+        return ((DataOwner.Done) erased).count();
     }
 
     /** A dead event of {@code workspaceId}, whose payload carries {@code marker}. */
@@ -328,14 +336,15 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long dead(Long workspaceId, String marker, String payload, String provider) {
         String delivery = UUID.randomUUID().toString() + "-" + marker;
-        store.store(List.of(new InboxArrivals.Arrival(
+        var arrival = new InboxArrivals.Arrival(
                 workspaceId,
                 IntegrationKind.fromName(provider.toUpperCase(Locale.ROOT)),
                 provider + ".acme.repo.issues",
                 delivery,
                 false,
                 ProviderEvents.from("https://" + provider + ".com"),
-                payload.getBytes(StandardCharsets.UTF_8))));
+                payload.getBytes(StandardCharsets.UTF_8));
+        fixtureSql.first().bind().run(() -> store.store(List.of(arrival)));
         fixtureRows.update(
                 "UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'com.example.Failure' "
                         + "WHERE delivery_key = ?",

@@ -124,12 +124,17 @@ public abstract class BaseIntegrationTest {
     }
 
     protected <T> void handleOn(long workspaceId, long connectionId, EventHandler handler, T payload) {
+        handleOn(workspaceId, connectionId, handler, payload, Instant.now());
+    }
+
+    protected <T> void handleOn(
+            long workspaceId, long connectionId, EventHandler handler, T payload, Instant receivedAt) {
         TestEventAttempt.handleIn(
                 workspaceId,
                 connectionId,
                 handler,
                 payload,
-                TestEventAttempt.receivedAt(Instant.now(), eventTransactions));
+                TestEventAttempt.receivedAt(receivedAt, eventTransactions));
     }
 
     protected <T> void handle(EventHandler handler, T payload) {
