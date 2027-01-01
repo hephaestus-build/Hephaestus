@@ -137,7 +137,10 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         assertNothingIsLeft();
 
         var lateCompletion = new ReviewCompletion(ReviewStatus.COMPLETE, null, Instant.now(), ordered);
-        assertThatThrownBy(() -> called(() -> reviews.complete(workspace, active.getId(), lateCompletion)))
+        assertThatThrownBy(() -> called(() -> {
+                    reviews.complete(workspace, active.getId(), lateCompletion);
+                    return true;
+                }))
                 .isInstanceOf(NoSuchElementException.class);
 
         // The wakes that were stored before the purge arrive now.
