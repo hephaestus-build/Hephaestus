@@ -28,13 +28,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.LimitWaits;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.MirrorRead;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -58,11 +59,15 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -87,6 +92,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -129,6 +135,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
     @Mock
+    private ApplicationEventPublisher events;
+
+    @Mock
     private ConnectionLocks locks;
 
     @Mock
@@ -150,6 +159,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private StoredEvents inbox;
 
     private OutlineCollection collection;
+    private OutlineContent content;
+
+    @Mock
+    private OutlineMembershipSync memberships;
 
     private OutlineDocumentSyncService service(int exportBudget) {
         var properties = new OutlineProperties(new OutlineProperties.Sync(exportBudget), Duration.ofDays(30));
@@ -160,13 +173,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var access = access();
         OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
         OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
-        var content = Mockito.spy(OutlineClientFixture.content(access, outlineApiClient));
         lenient()
                 .doReturn(Optional.of(new OutlineContent.CollectionAccess(List.of(), List.of())))
                 .when(content)
                 .collectionAccess(any(), anyString(), any());
         lenient().doReturn(List.of()).when(content).listDocumentUsers(any(), anyString(), any(), any());
-        var memberships = mock(OutlineMembershipSync.class);
         lenient().when(memberships.store(any(), any(), any(), any(), any())).thenReturn(Optional.of(Set.of()));
         return new OutlineDocumentSyncService(
                 OutlineClientFixture.sources(access),
@@ -177,7 +188,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 properties,
                 mirrorWriter,
                 retention,
-                mock(OutlineDocumentEventRecorder.class),
                 mock(OutlineDocumentAccessSync.class),
                 memberships);
     }
@@ -197,6 +207,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         ? Optional.of(collection.getId())
                         : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
+                events,
                 OutlineClientFixture.sources(access),
                 mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
                 locks,
@@ -211,6 +222,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @BeforeEach
     void setUp() {
+        content = Mockito.spy(OutlineClientFixture.content(access(), outlineApiClient));
         lenient().when(collectionRepository.databaseNow()).thenReturn(T2);
         lenient()
                 .when(locks.tryShare(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
@@ -389,7 +401,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
         assertThat(workspaces.tokenReads()).isZero();
         var grant = sources.access(WORKSPACE, CONNECTION).orElseThrow();
-        service(10).syncWorkspace(grant, EventSteps.untracked());
+        service(10).syncWorkspace(grant, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
         verify(outlineApiClient).listCollections(SERVER_URL, "token", LimitWaits.JOB);
     }
 
@@ -1242,6 +1254,57 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(row.getBodyMarkdown()).isEqualTo("# fresh");
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = {2, 3})
+    void shouldOnlyRefreshReadersForTheExactRevisionBeforeRecordingAnUpdate(long upstreamRevision) {
+        var row = mirrored("doc-1");
+        row.setOutlineUpdatedAt(T2);
+        row.setBodyMarkdown("content");
+        row.setContentHash("hash");
+        row.setOutlineRevision(2L);
+        row.setVersion(5L);
+        row.setPublishedAt(T1);
+        inMirror(row);
+        collection.recordAccess(collection.selection(), T1, "read");
+        var sync = service(10);
+        var document = new OutlineContent.Document(
+                "doc-1",
+                COLLECTION_ID,
+                null,
+                "title",
+                null,
+                null,
+                T1,
+                T2,
+                T1,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                BigDecimal.valueOf(upstreamRevision),
+                "content");
+        Mockito.doReturn(document)
+                .when(content)
+                .text(REF, OutlineContent.Part.DOCUMENT, "doc-1", OutlineContent.Mode.DELIVERY);
+        var steps = TestEventAttempt.receivedAt(T2);
+        sync.refreshDocument(REF, "documents.update", "doc-1", noticed(T2), steps);
+
+        var order = inOrder(content, memberships);
+        if (upstreamRevision == 2) {
+            order.verify(content).listDocumentUsers(REF, "doc-1", null, OutlineContent.Mode.DELIVERY);
+            order.verify(memberships)
+                    .store(
+                            eq(REF),
+                            eq(collection.selection()),
+                            eq(T2),
+                            any(),
+                            argThat(users -> users.keySet().equals(Set.of(OutlineDocumentSnapshot.of(row)))));
+        } else {
+            verifyNoInteractions(memberships);
+        }
+    }
+
     @Test
     void shouldReadTheDocumentFromOutlineBecauseANoticeHasNoTitleAndNoAuthor() {
         when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
@@ -1436,6 +1499,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void syncWorkspace_archivedDocument_isSeenNotTombstoned_andNotReExportedWhenBodyPresent() {
         OutlineDocument existingArchived = mirrored("doc-archived");
+        existingArchived.setItemId(71L);
         existingArchived.setBodyMarkdown("# already have it");
         existingArchived.setContentHash("hash");
         inMirror(existingArchived);
@@ -1448,6 +1512,16 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(existingArchived.isDeleted()).isFalse();
         assertThat(existingArchived.getArchivedAt()).isEqualTo(T2);
+        verify(events)
+                .publishEvent(new ProviderOccasion(
+                        new ItemRef(WORKSPACE, 71L, DocumentEvents.DOCUMENT, CONNECTION),
+                        DocumentEvents.ARCHIVED,
+                        null,
+                        T2,
+                        FoundBy.SYNC,
+                        null,
+                        null,
+                        new ProviderTime(T2)));
         assertThat(existingArchived.getBodyMarkdown()).isEqualTo("# already have it");
         // A body is already present — never re-export just because it is archived.
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq("doc-archived"));
@@ -1874,6 +1948,28 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .isZero();
 
         verify(documentRepository, never()).deleteByWorkspaceIdAndDeletedAtBefore(anyLong(), any());
+    }
+
+    @Test
+    void firstPendingReadChecksTheCatalogAndMembersEvenWhenTheConnectionAlreadySynced() {
+        assertThat(collection.getReadersSyncedAt()).isNull();
+        service(10).syncPendingCollections(REF, null);
+
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(T2);
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verify(memberships).store(eq(REF), eq(collection.selection()), eq(T2), any(), any());
+    }
+
+    @Test
+    void firstPendingReadDoesNotCompleteWhenTheCollectionIsHidden() {
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
+                .thenReturn(List.of());
+        service(10).syncPendingCollections(REF, null);
+
+        assertThat(collection.getReadersSyncedAt()).isNull();
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        verify(outlineApiClient, never()).listDocuments(anyString(), anyString(), anyString(), any());
+        verifyNoInteractions(memberships);
     }
 
     @Test

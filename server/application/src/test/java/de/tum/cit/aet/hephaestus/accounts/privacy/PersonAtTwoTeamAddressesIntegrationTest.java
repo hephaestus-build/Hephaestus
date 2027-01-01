@@ -440,7 +440,9 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertPersonLeft(OutlineDocument document) {
-        var erased = documents.findById(document.getId()).orElseThrow();
+        var erased = documents
+                .findByWorkspaceIdAndId(document.getWorkspaceId(), document.getId())
+                .orElseThrow();
         assertThat(erased.getCreatedBySubject()).isNull();
         assertThat(erased.getCreatedByName()).isNull();
         assertThat(erased.getUpdatedBySubject()).isNull();

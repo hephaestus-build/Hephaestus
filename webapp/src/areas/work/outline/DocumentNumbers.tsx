@@ -43,7 +43,7 @@ export interface DocumentNumbersProps {
 /** Outline in numbers: what changed in the period, what waits for an answer, and what went quiet. */
 export function DocumentNumbers({ state, span, listLink }: DocumentNumbersProps) {
 	const now = useNow();
-	const DocumentGlyph = useWorkGlyph("docs.document", "OUTLINE");
+	const DocumentGlyph = useWorkGlyph("outline.document", "OUTLINE");
 	const CommentGlyph = useWorkGlyph("docs.comment", "OUTLINE");
 	const RevisionGlyph = useWorkGlyph("docs.revision", "OUTLINE");
 	if (state.status === "error") {

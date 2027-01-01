@@ -13,7 +13,7 @@ export const adapter = {
 	activityMeasures: [
 		{
 			key: "outline.document",
-			kind: "docs.document",
+			kind: "outline.document",
 			states: ["ACTIVE", "ARCHIVED"],
 			label: "Documents",
 			columns: [columns.title("Document"), columns.author("Author"), columns.updated("Updated")],

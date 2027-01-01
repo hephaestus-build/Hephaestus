@@ -27,7 +27,7 @@ public class SourceItemsAdapter implements SourceItems {
                      w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                     WHERE w.id=ANY(:issues) AND i.kind IN ('github.issue','github.pull_request','gitlab.work_item','gitlab.merge_request')
                     UNION ALL SELECT workspace_id,item_id FROM slack.thread WHERE id=ANY(:threads)
-                    UNION ALL SELECT workspace_id,id FROM item WHERE kind='docs.document' AND id=ANY(:documentItems)
+                    UNION ALL SELECT workspace_id,id FROM item WHERE kind='outline.document' AND id=ANY(:documentItems)
                 )
                 SELECT workspace_id, id, bool_or(direct) FROM (
                     SELECT workspace_id, id, true AS direct FROM sources

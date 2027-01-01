@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
@@ -116,7 +115,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldFinishADeletionThatStoppedBeforeTheSweep() {
         records.retireDetails(workspace, List.of(review));
@@ -158,7 +156,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldEndOnlyTheNamedStep() {
         records.retireRequests(workspace, List.of("another step"));
@@ -173,7 +170,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         assertUntouched(other);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRemoveAnAbandonedDetailAfterTheRecoveryWindow() {
         sweep(objects);
@@ -189,7 +185,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         assertUntouched(other);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRemoveAnUnpublishedDetailAtOnceWhenThePersonIsErased() {
         var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
@@ -262,7 +257,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The writer of a comment had no account when the review captured it, so the copies name only the identity. */
-    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRemoveTheTextsOfAWriterWithoutAnAccountAtCapture(boolean linkedLater) {
@@ -396,7 +390,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A saved case keeps its copy for up to 30 days. Each of these ends removes the words before that. */
-    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(End.class)
     void shouldRemoveTheCopyOfASavedCaseWithItsPersonItsSourceAndItsConnection(End end) {
@@ -452,7 +445,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRemoveAnUnpublishedDetailAtOnceWhenTheWorkspaceIsErased() {
         transactions.executeWithoutResult(_ -> {

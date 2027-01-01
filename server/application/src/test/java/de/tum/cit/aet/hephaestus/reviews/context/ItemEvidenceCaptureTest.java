@@ -46,7 +46,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     @ValueSource(ints = {0, 2})
     void shouldRejectItemsWithoutExactlyOneCaptureOwner(int owners) {
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         when(snapshot.item()).thenReturn(item);
         var first = mock(ItemSource.class);
         var second = mock(ItemSource.class);
@@ -81,7 +81,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         when(registry.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(permitted);
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         when(snapshot.item()).thenReturn(item);
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);
@@ -110,7 +110,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var registry = ReviewDescriptors.all();
         var kind = new SourceKind("docs.document.core");
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         when(snapshot.item()).thenReturn(item);
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);
@@ -147,7 +147,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var registry = ReviewDescriptors.all();
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         when(snapshot.item()).thenReturn(item);
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);
@@ -201,7 +201,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
     void shouldReleaseCapturedInputsAndPreserveTheOriginalFailureWhenIndexingFails(boolean cleanupFails) {
         var registry = ReviewDescriptors.all();
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+        var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         when(snapshot.item()).thenReturn(item);
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);

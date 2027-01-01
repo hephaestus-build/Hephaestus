@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.CollectionAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.GroupAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.PersonAccess;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;

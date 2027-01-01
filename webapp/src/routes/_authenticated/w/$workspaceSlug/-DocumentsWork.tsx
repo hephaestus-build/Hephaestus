@@ -1,11 +1,14 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import {
+	getConnectionSyncStatusOptions,
+	listConnectionsOptions,
 	getOutlineInsightsOptions,
 	listOutlineDocumentsInfiniteOptions,
 	listOutlineReadableCollectionsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { readPerConnection } from "@/areas/work/hooks/read-per-connection";
@@ -20,10 +23,12 @@ import {
 	outlineFilterSchema,
 } from "@/areas/work/outline/outline-filter";
 import { useNow } from "@/hooks/use-now";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { itemLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { combineReadFailures } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -47,6 +52,64 @@ function filterLink(next: OutlineFilter) {
 			resetScroll={false}
 		/>
 	);
+}
+
+/** Sync jobs are private to admins. Members see only the freshness of tools they can read. */
+function useFirstOutlineImport(workspaceSlug: string, empty: boolean) {
+	const { isAdmin, adminWorkspaceSlug } = useWorkspaceAccess();
+	const { tools } = useWorkspaceTools();
+	const admin = empty && isAdmin && adminWorkspaceSlug === workspaceSlug;
+	const connections = useQuery({
+		...listConnectionsOptions({ path: { workspaceSlug } }),
+		enabled: admin,
+		refetchInterval: admin ? syncPollInterval(false) : false,
+	});
+	const pending =
+		admin && connections.isSuccess
+			? connections.data.filter(
+					(connection) =>
+						connection.kind === "OUTLINE" &&
+						connection.state === "ACTIVE" &&
+						connection.progress !== undefined &&
+						connection.progress.included.total > 0 &&
+						connection.progress.lastSuccessfulSyncAt === undefined,
+				)
+			: [];
+	const jobs = useQueries({
+		queries: pending.map(({ id }) => ({
+			...getConnectionSyncStatusOptions({ path: { workspaceSlug, connectionId: id } }),
+			refetchInterval: syncPollInterval(false),
+		})),
+	});
+	if (!empty) {
+		return;
+	}
+	if (
+		jobs.some(
+			(job) =>
+				job.isSuccess &&
+				!job.data.activeJob &&
+				!job.data.lastSuccessfulSyncAt &&
+				job.data.lastJob?.status === "FAILED",
+		) ||
+		pending.some(
+			(connection) =>
+				connection.progress !== undefined &&
+				!connection.progress.activeJob &&
+				connection.progress.included.errored > 0,
+		)
+	) {
+		return "failed";
+	}
+	return tools.some(
+		(tool) =>
+			tool.key === "OUTLINE" &&
+			tool.connected === true &&
+			tool.importing === false &&
+			tool.updatedAt === undefined,
+	)
+		? "unfinished"
+		: undefined;
 }
 
 /** The documents of Outline under Work: their own filters, their numbers and their list. */
@@ -73,6 +136,13 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 		getNextPageParam: nextCursorOf,
 	};
 	const documents = useInfiniteQuery({ ...documentsOptions, queryKeyHashFn });
+	const firstImport = useFirstOutlineImport(
+		workspaceSlug,
+		documents.isSuccess &&
+			documents.data.pages.every((page) => page.content.length === 0) &&
+			!documents.hasNextPage &&
+			importing.length === 0,
+	);
 	useQueryReadRefusal(documentsOptions.queryKey, documents.isError, documents.error);
 	const paused = usePausedNextPage(documentsOptions.queryKey, documents.fetchStatus);
 
@@ -123,6 +193,12 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 				)}
 				current={current}
 				importing={importing}
+				firstImport={firstImport}
+				integrationLink={
+					firstImport === "failed" ? (
+						<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />
+					) : undefined
+				}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				collectionLink={(id) => filterLink({ ...filter, collection: [id] })}
 			/>

@@ -74,6 +74,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
         var document =
                 new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, new String[0], null);
         // Simulate a stale row from the wrong workspace. Only the permission check can reject it.
+        when(documents.mirrorId(any())).thenReturn(SOURCE);
         when(documents.findAccess(anyLong(), eq(SOURCE))).thenReturn(Optional.of(document));
         var connections = mock(Outline.class);
         when(connections.recorded(anyLong(), eq(connection.getId())))

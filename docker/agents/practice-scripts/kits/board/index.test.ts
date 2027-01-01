@@ -154,7 +154,7 @@ void test("the board item record matches the server's contract and keeps bigint 
 	const design = { ...item, kind: "design.board" };
 	assert.deepEqual(boardRecordSchema.parse(design), design);
 	assert.equal(boardRecordSchema.safeParse({ ...item, id: 1 }).success, false);
-	assert.equal(boardRecordSchema.safeParse({ ...item, kind: "docs.document" }).success, false);
+	assert.equal(boardRecordSchema.safeParse({ ...item, kind: "outline.document" }).success, false);
 });
 
 void test("the board kit refuses a kind other than a board", async (t) => {

@@ -48,6 +48,52 @@ beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 });
 
+function firstSyncFailure(role: "MEMBER" | "ADMIN") {
+	serveOutline();
+	let adminReads = 0;
+	server.use(
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership(role))),
+		http.get("*/workspaces/acme/tools", () =>
+			HttpResponse.json([{ ...outline, connected: true, importing: false }]),
+		),
+		http.get("*/workspaces/acme/work/outline/documents", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/connections", () => {
+			adminReads += 1;
+			return HttpResponse.json([
+				{
+					kind: "OUTLINE",
+					state: "ACTIVE",
+					id: 9,
+					progress: { included: { total: 1, errored: 0, pending: 1, stale: 0 } },
+				},
+			]);
+		}),
+		http.get("*/workspaces/acme/connections/9/sync", () => {
+			adminReads += 1;
+			return HttpResponse.json({ lastJob: { status: "FAILED", type: "INITIAL" } });
+		}),
+	);
+	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=outline");
+	return () => adminReads;
+}
+
+it("links admins to the failed first import", async () => {
+	firstSyncFailure("ADMIN");
+	await screen.findByText("The first Outline sync failed", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("link", { name: "Open integrations" }).getAttribute("href")).toContain(
+		"/w/acme/admin/integrations",
+	);
+	expect(screen.queryByText("No documents in this period")).toBeNull();
+});
+
+it("shows only member-visible freshness without requesting admin details", async () => {
+	const adminReads = firstSyncFailure("MEMBER");
+	await screen.findByText(/a workspace admin can check/iu, undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("link", { name: "Open integrations" })).toBeNull();
+	expect(adminReads()).toBe(0);
+	expect(screen.queryByText("No documents in this period")).toBeNull();
+});
+
 it("lists the documents of the period, and a count opens the documents that it counts", async () => {
 	const lists = serveOutline();
 	const user = userEvent.setup();

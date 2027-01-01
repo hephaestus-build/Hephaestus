@@ -13,6 +13,12 @@ describe("Reviews on the selected connection", () => {
 		expect(reviewReading({ state, entries: [{ state: "reading" }] })).toBe("unavailable");
 		expect(reviewReading({ state, entries: [] })).toBe("empty");
 	});
+	it("checks collections without applying repository ownership rules", () => {
+		expect(reviewReading({ state, collections: [] })).toBe("empty");
+		expect(reviewReading({ state, collections: [{ state: "reading" }] })).toBe("ready");
+		expect(reviewReading({ state, collections: [{ state: "importing" }] })).toBe("waiting");
+		expect(reviewReading({ state, collections: [{ state: "paused" }] })).toBe("unavailable");
+	});
 	it.each(["paused", "failed", "archived", "not_found", undefined])(
 		"does not announce a %s copy as ready",
 		(value) => {

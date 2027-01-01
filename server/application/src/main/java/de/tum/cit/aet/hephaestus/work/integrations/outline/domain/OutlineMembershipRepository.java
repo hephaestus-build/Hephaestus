@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
 import static de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.MAX_AGE;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.CollectionAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
@@ -25,11 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @ConditionalOnServerRole
-@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class OutlineMembershipRepository {
-    private final OwnerScope owners;
     private final JdbcTemplate jdbc;
 
     /** Lock shared groups in ID order after the collection. A later sync must not lose its users to an earlier one. */
@@ -94,7 +91,6 @@ public class OutlineMembershipRepository {
             Instant requestedAt,
             List<DocumentUser> users,
             Map<String, Long> links) {
-        owners.keepWorkspaceJob(workspace);
         jdbc.update(
                 "DELETE FROM outline.document_user WHERE workspace_id=? AND connection_id=? AND document_id=?",
                 workspace,
@@ -146,12 +142,10 @@ public class OutlineMembershipRepository {
     }
 
     public void deleteWorkspace(long workspace) {
-        owners.keepWorkspaceJob(workspace);
         jdbc.update("DELETE FROM outline.\"group\" WHERE workspace_id=?", workspace);
     }
 
     public void deleteConnection(long workspace, long connection) {
-        owners.keepWorkspaceJob(workspace);
         jdbc.update("DELETE FROM outline.\"group\" WHERE workspace_id=? AND connection_id=?", workspace, connection);
     }
 
@@ -176,7 +170,6 @@ public class OutlineMembershipRepository {
 
     public List<Group> groups(Server server, Collection<Long> shown, Instant now) {
         if (shown.isEmpty()) return List.of();
-        owners.keepWorkspaceJob(server.workspaceId());
         return jdbc.query(
                 """
             SELECT c.id,g.group_id,g.name FROM outline.collection c
@@ -190,7 +183,6 @@ public class OutlineMembershipRepository {
 
     public List<Member> members(Server server, Collection<Long> shown, Instant now) {
         if (shown.isEmpty()) return List.of();
-        owners.keepWorkspaceJob(server.workspaceId());
         return jdbc.query(
                 """
             SELECT c.id,i.provider_user_key,m.group_id,m.permission FROM outline.collection c

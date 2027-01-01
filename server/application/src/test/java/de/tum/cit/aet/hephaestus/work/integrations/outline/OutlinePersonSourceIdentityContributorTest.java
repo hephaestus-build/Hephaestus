@@ -38,7 +38,7 @@ class OutlinePersonSourceIdentityContributorTest extends BaseUnitTest {
         when(documents.findIdsOfPerson(7L, 21L, "creator")).thenReturn(List.of(19L));
         when(documents.findIdsOfPerson(8L, 22L, "creator")).thenReturn(List.of(12L));
 
-        assertThat(contributor.itemKinds()).containsExactly("docs.document");
+        assertThat(contributor.itemKinds()).containsExactly("outline.document");
         assertThat(contributor.sourceIds(scope)).containsExactly(12L, 19L);
     }
 
@@ -49,6 +49,6 @@ class OutlinePersonSourceIdentityContributorTest extends BaseUnitTest {
         when(permission.identities(7L, 19L)).thenReturn(List.of(identity));
         var contributor = new OutlinePersonSourceIdentityContributor(documents, providers, subjects, permission);
 
-        assertThat(contributor.identitiesForSource(7L, "docs.document", 19L)).containsExactly(identity);
+        assertThat(contributor.identitiesForSource(7L, "outline.document", 19L)).containsExactly(identity);
     }
 }

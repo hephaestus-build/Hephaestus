@@ -164,6 +164,10 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
 		),
+		http.get(
+			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
+			() => HttpResponse.json({}),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/reviews", () =>
 			HttpResponse.json({ enabled: false }),
 		),

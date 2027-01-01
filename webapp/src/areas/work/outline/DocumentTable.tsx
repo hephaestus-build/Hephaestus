@@ -4,6 +4,7 @@ import type { OutlineDocumentRow, WorkCount } from "@/api/types.gen";
 import { NoWork, StillImporting } from "@/areas/work/NoWork";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -30,9 +31,46 @@ export interface DocumentTableProps {
 	current?: boolean;
 	/** The names of the tools of the list whose first import still runs. The table says so, also when it is empty. */
 	importing?: readonly string[];
+	firstImport?: "failed" | "unfinished";
+	integrationLink?: ReactElement;
 	itemLink: (id: string, type?: string) => ReactElement;
 	/** The documents of one collection. */
 	collectionLink: (collectionId: string) => ReactElement;
+}
+
+function EmptyDocuments({
+	firstImport,
+	integrationLink,
+	current,
+	importing,
+}: Pick<DocumentTableProps, "firstImport" | "integrationLink" | "current" | "importing">) {
+	if (firstImport === "failed") {
+		return (
+			<EmptyState
+				variant="plain"
+				title="The first Outline sync failed"
+				description="Check the connection and the selected collections, then try the sync again."
+				action={
+					integrationLink && <InlineLink render={integrationLink}>Open integrations</InlineLink>
+				}
+			/>
+		);
+	}
+	if (firstImport === "unfinished") {
+		return (
+			<EmptyState
+				variant="plain"
+				title="No documents yet"
+				description="The first Outline sync hasn’t finished. A workspace admin can check its status."
+			/>
+		);
+	}
+	return (
+		<NoWork
+			title={current === true ? "No documents here" : "No documents in this period"}
+			importing={importing}
+		/>
+	);
 }
 
 /** Outline documents, the last edited first, with what Outline knows of each. */
@@ -40,6 +78,8 @@ export function DocumentTable({
 	state,
 	current = false,
 	importing,
+	firstImport,
+	integrationLink,
 	itemLink,
 	collectionLink,
 }: DocumentTableProps) {
@@ -63,10 +103,7 @@ export function DocumentTable({
 				<QueryErrorAlert title="We could not refresh the documents" {...refreshFailure} />
 			)}
 			{documents.length === 0 && !more.hasMore ? (
-				<NoWork
-					title={current ? "No documents here" : "No documents in this period"}
-					importing={importing}
-				/>
+				<EmptyDocuments {...{ firstImport, integrationLink, current, importing }} />
 			) : (
 				<>
 					<StillImporting importing={importing} />
