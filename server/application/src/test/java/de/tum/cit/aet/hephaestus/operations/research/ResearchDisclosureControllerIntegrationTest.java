@@ -463,7 +463,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         prepareAdjacentDay();
         long before = researchAuditCount();
         fixtureRows.update(
-                "UPDATE workspace SET recovered_research_periods = ? WHERE id = ?",
+                "UPDATE workspace SET recovered_research_periods = CAST(? AS datemultirange) WHERE id = ?",
                 "{[" + day + "," + day.plusDays(1) + ")}",
                 workspaceId());
 
@@ -980,7 +980,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private void restoreReserved(String periods) {
-        fixtureRows.update("UPDATE workspace SET recovered_research_periods = ? WHERE id = ?", periods, workspaceId());
+        fixtureRows.update(
+                "UPDATE workspace SET recovered_research_periods = CAST(? AS datemultirange) WHERE id = ?",
+                periods,
+                workspaceId());
     }
 
     private WebTestClient.ResponseSpec narrow(ResearchDaysDTO reserved, ResearchDaysDTO... keep) {

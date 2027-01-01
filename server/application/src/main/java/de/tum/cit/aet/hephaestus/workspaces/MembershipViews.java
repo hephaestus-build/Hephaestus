@@ -81,7 +81,7 @@ public class MembershipViews {
                 account,
                 role,
                 member.getRoleSource(),
-                member.getJoinedAt(),
+                Objects.requireNonNull(member.getJoinedAt()),
                 member.getLeftAt(),
                 member.isHidden(),
                 eligible,

@@ -38,9 +38,6 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "connection.connection_counts_repository_access",
                     "counts a change of the access by setting NEW.repository_access_generation"),
-            Map.entry(
-                    "membership.membership_join_ends_never_joined",
-                    "clears the mark of a contributor who joins by setting NEW.never_joined"),
             Map.entry("membership.membership_last_left", "keeps when the member last left by setting NEW.last_left_at"),
             Map.entry(
                     "llm_model.llm_model_own_call_pool",

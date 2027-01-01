@@ -22,11 +22,11 @@ record MembershipRequest(long accountId, @Nullable Place place, Wish wish) {
             if (role == WorkspaceRole.OWNER) source = RoleSource.PERSON;
         }
 
-        static Place of(WorkspaceRole role, RoleSource source, @Nullable Instant leftAt, boolean neverJoined) {
+        static Place of(WorkspaceRole role, RoleSource source, @Nullable Instant joinedAt, @Nullable Instant leftAt) {
             return new Place(
                     role,
                     source,
-                    neverJoined ? Standing.NEVER_JOINED : leftAt == null ? Standing.CURRENT : Standing.ENDED);
+                    joinedAt == null ? Standing.NEVER_JOINED : leftAt == null ? Standing.CURRENT : Standing.ENDED);
         }
 
         private boolean is(Standing other) {

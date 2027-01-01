@@ -163,7 +163,9 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                 createWorkspace("deleted-notice", "Deleted notice", "deleted-notice", AccountType.ORG, owner);
         verified(accountId(owner));
         transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
-        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId());
+        jdbc.update(
+                "UPDATE workspace SET status = 'SUSPENDED', deletion_requested_at = now() WHERE id = ?",
+                workspace.getId());
 
         pass();
 

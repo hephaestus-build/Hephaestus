@@ -64,8 +64,14 @@ public class Workspace extends OrganizationOwned {
     @ColumnDefault("false")
     private boolean adminPasskeyRequired;
 
-    /** Canonical PostgreSQL date ranges. Recovery keeps days reserved after the journal is pruned. */
-    @Column(name = "recovered_research_periods", columnDefinition = "text", insertable = false, updatable = false)
+    /** Recovery keeps days reserved after the journal is pruned. */
+    @ColumnDefault("'{}'::datemultirange")
+    @Column(
+            name = "recovered_research_periods",
+            columnDefinition = "datemultirange",
+            nullable = false,
+            insertable = false,
+            updatable = false)
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     @ToString.Exclude

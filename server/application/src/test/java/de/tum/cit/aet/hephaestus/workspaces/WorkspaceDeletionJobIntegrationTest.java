@@ -40,7 +40,7 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
         job.finishStopped(TIME);
 
         assertThat(status(stopped)).isEqualTo("PURGED");
-        assertThat(status(running)).isEqualTo("ACTIVE");
+        assertThat(status(running)).isEqualTo("SUSPENDED");
         assertThat(status(kept)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject(
                         "SELECT deletion_requested_at FROM workspace WHERE id = ?", Timestamp.class, stopped))
@@ -66,7 +66,10 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "deletion-" + UUID.randomUUID().toString().substring(0, 8)))
                 .getId());
         if (deletedAt != null) {
-            jdbc.update("UPDATE workspace SET deletion_requested_at = ? WHERE id = ?", Timestamp.from(deletedAt), id);
+            jdbc.update(
+                    "UPDATE workspace SET status = 'SUSPENDED', deletion_requested_at = ? WHERE id = ?",
+                    Timestamp.from(deletedAt),
+                    id);
         }
         return id;
     }

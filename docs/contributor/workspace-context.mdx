@@ -417,11 +417,11 @@ Work that the person asked for before that time does not go on.
 A former member loses authorization while historical identity remains recorded.
 
 An admin can hide a contributor who never was a member.
-The choice needs a row, so this row has `never_joined` set.
+The choice needs a row, so this row has no `joined_at`.
 It grants nothing, and the member list and a role change do not see it.
-If the person joins, a trigger clears `never_joined`.
+If the person joins, the join sets `joined_at`. A constraint refuses a current member without it.
 
-A query that shows or counts former members must exclude this row with `NOT never_joined`.
+A query that shows or counts former members must exclude this row with `joined_at IS NOT NULL`.
 A query that reads the hidden preference must keep it. The export of a person's data, erasure and the merge of two accounts must also keep it.
 
 A role change applies only to a current or former member.

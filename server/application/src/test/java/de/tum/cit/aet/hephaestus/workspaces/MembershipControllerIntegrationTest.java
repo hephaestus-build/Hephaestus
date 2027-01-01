@@ -660,10 +660,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 createWorkspace("contributor-joins", "Contributor joins", "contributor-joins", AccountType.ORG, owner);
         long contributorId = accountId(persistUser("contributor-joins-outside"));
         hideContributor(workspace, contributorId, true);
-        Instant hiddenAt = workspaceMembershipRepository
-                .findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId)
-                .orElseThrow()
-                .getJoinedAt();
+        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
+                .hasValueSatisfying(row -> assertThat(row.getJoinedAt()).isNull());
 
         workspaceMembershipService.createMembership(workspace, contributorId, WorkspaceRole.MEMBER);
         workspaceMembershipService.leave(workspace.getId(), contributorId);
@@ -671,37 +669,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
                 .hasValueSatisfying(row -> {
                     assertThat(row.isNeverJoined()).isFalse();
-                    assertThat(row.getJoinedAt()).isAfter(hiddenAt);
+                    assertThat(row.getJoinedAt()).isNotNull();
                     assertThat(row.getLeftAt()).isNotNull();
                 });
-        assertThat(listedMembers(workspace)).contains(contributorId);
-    }
-
-    /** The previous release does not know the mark: it changes only the end of the row when the person joins and leaves. */
-    @Test
-    void shouldKeepAPersonOutWhoJoinedAndLeftOnAServerOfThePreviousRelease() {
-        User owner = persistUser("contributor-rolling-owner");
-        Workspace workspace = createWorkspace(
-                "contributor-rolling", "Contributor rolling", "contributor-rolling", AccountType.ORG, owner);
-        User contributor = persistUser("contributor-rolling-outside");
-        long contributorId = accountId(contributor);
-        hideContributor(workspace, contributorId, true);
-
-        jdbc.update(
-                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
-                workspace.getId(),
-                contributorId);
-        assertThat(listedMembers(workspace)).contains(contributorId);
-        jdbc.update(
-                "UPDATE membership SET left_at = now(), role_source = 'PERSON' WHERE workspace_id = ? AND account_id = ?",
-                workspace.getId(),
-                contributorId);
-
-        assertThat(roster.admitMembers(workspace.getId(), identityOf(contributor)))
-                .isEmpty();
-        listByATeam(workspace, contributorId);
-        assertThat(workspaceMembershipRepository.isCurrentMember(workspace.getId(), contributorId))
-                .isFalse();
         assertThat(listedMembers(workspace)).contains(contributorId);
     }
 

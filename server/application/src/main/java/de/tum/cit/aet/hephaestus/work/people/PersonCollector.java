@@ -97,7 +97,7 @@ class PersonCollector {
         for (var row : stored) {
             var membership = row.membership();
             var key = PersonKeys.ofMember(membership.accountId());
-            if (!membership.neverJoined())
+            if (membership.joinedAt() != null)
                 drafts.put(key, new Draft(key, row.account(), new LinkedHashMap<>(), membership, membership.hidden()));
             if (!hiddenOutside(row)) continue;
             linked(row.account()).forEach(reference -> {
@@ -194,7 +194,10 @@ class PersonCollector {
                 membership == null
                         ? null
                         : new PersonMembershipDTO(
-                                membership.role(), membership.roleSource(), membership.joinedAt(), membership.leftAt()),
+                                membership.role(),
+                                membership.roleSource(),
+                                Objects.requireNonNull(membership.joinedAt()),
+                                membership.leftAt()),
                 draft.hidden() ? true : null,
                 accounts,
                 null);

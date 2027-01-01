@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 interface ReviewMemberRepository extends Repository<Review, UUID> {
     @Query(
             value = "SELECT account_id FROM membership WHERE workspace_id=:ws AND account_id IN (:ids)"
-                    + " AND NOT never_joined",
+                    + " AND joined_at IS NOT NULL",
             nativeQuery = true)
     List<Long> memberAccountIds(long ws, Collection<Long> ids);
 }

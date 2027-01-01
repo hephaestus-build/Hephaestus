@@ -61,7 +61,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
                     "membership",
                     "membership",
                     OF_THE_PERSON,
-                    "workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,get_started_hidden_at,joined_at,left_at,last_left_at,never_joined,listed_by_connection_ids,joined_directly",
+                    "workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,get_started_hidden_at,joined_at,left_at,last_left_at,listed_by_connection_ids,joined_directly",
                     "workspace_id,account_id",
                     "");
         }

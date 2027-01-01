@@ -32,9 +32,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        UPDATE workspace SET recovered_research_periods = CAST(
-            CAST(COALESCE(recovered_research_periods, '{}') AS datemultirange)
-            + datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
+        UPDATE workspace SET recovered_research_periods = recovered_research_periods
+            + datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
         WHERE id = :workspaceId
         """, nativeQuery = true)
     void reserveResearchDays(
@@ -45,10 +44,9 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        UPDATE workspace SET recovered_research_periods = CAST(
-            CAST(recovered_research_periods AS datemultirange)
-            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
-        WHERE id = :workspaceId AND CAST(recovered_research_periods AS datemultirange)
+        UPDATE workspace SET recovered_research_periods = recovered_research_periods
+            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
+        WHERE id = :workspaceId AND recovered_research_periods
             @> daterange(CAST(:first AS date), CAST(:until AS date), '[)')
         """, nativeQuery = true)
     int releaseResearchDays(
@@ -58,14 +56,14 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query(value = """
         SELECT w.id, lower(period), upper(period)
-        FROM workspace w, unnest(CAST(w.recovered_research_periods AS datemultirange)) AS period
+        FROM workspace w, unnest(w.recovered_research_periods) AS period
         ORDER BY w.id, period
         """, nativeQuery = true)
     List<RecoveredResearchPeriods.Period> findRecoveredResearchPeriods();
 
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
-            AND CAST(recovered_research_periods AS datemultirange)
+            AND recovered_research_periods
                 && daterange(CAST(:first AS date), CAST(:until AS date), '[)'))
         """, nativeQuery = true)
     boolean overlapsRecoveredResearchPeriods(

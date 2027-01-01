@@ -2836,14 +2836,6 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION public.join_ends_never_joined() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    NEW.never_joined := false;
-    RETURN NEW;
-END $$;
-
 CREATE FUNCTION public.keep_board_feedback_of_review() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -6902,15 +6894,15 @@ CREATE TABLE public.membership (
     hidden boolean DEFAULT false NOT NULL,
     review_selected boolean DEFAULT false NOT NULL,
     onboarding_seen_revision bigint,
-    joined_at timestamp with time zone DEFAULT now() NOT NULL,
+    joined_at timestamp with time zone DEFAULT now(),
     left_at timestamp with time zone,
     role_source character varying(16) DEFAULT 'PROVIDER'::character varying NOT NULL,
-    never_joined boolean DEFAULT false NOT NULL,
     get_started_hidden_at timestamp with time zone,
     last_left_at timestamp with time zone,
     listed_by_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     joined_directly boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_membership_dates CHECK (((left_at IS NULL) OR (left_at >= joined_at))),
+    CONSTRAINT ck_membership_joined CHECK (((joined_at IS NOT NULL) OR (left_at IS NOT NULL))),
     CONSTRAINT ck_membership_listed_by_connection_ids CHECK ((array_position(listed_by_connection_ids, NULL::bigint) IS NULL)),
     CONSTRAINT ck_membership_owner_role_source CHECK ((((role)::text <> 'OWNER'::text) OR ((role_source)::text = 'PERSON'::text))),
     CONSTRAINT ck_membership_role CHECK (((role)::text = ANY (ARRAY[('OWNER'::character varying)::text, ('ADMIN'::character varying)::text, ('MEMBER'::character varying)::text]))),
@@ -6924,7 +6916,7 @@ CREATE VIEW public.member_view WITH (security_invoker='true') AS
     hidden,
     joined_at,
     (left_at IS NULL) AS is_current,
-    (NOT never_joined) AS has_joined
+    (joined_at IS NOT NULL) AS has_joined
    FROM public.membership;
 
 COMMENT ON VIEW public.member_view IS 'The membership records of each workspace. Workspaces owns it. A new statement of another module reads it instead of the table membership. It includes people who left and contributors who never joined, so each statement names its workspace and chooses its rows. It gives no access decision and no lock.';
@@ -6935,7 +6927,7 @@ COMMENT ON COLUMN public.member_view.account_id IS 'The account of the person.';
 
 COMMENT ON COLUMN public.member_view.hidden IS 'The workspace hides the person from activity. This also applies to a person who left or never joined.';
 
-COMMENT ON COLUMN public.member_view.joined_at IS 'The time in the membership record. Use it as a join time only if has_joined is true.';
+COMMENT ON COLUMN public.member_view.joined_at IS 'The time when the person joined. Empty if the person never joined.';
 
 COMMENT ON COLUMN public.member_view.is_current IS 'The person is a member now.';
 
@@ -8247,7 +8239,7 @@ CREATE TABLE public.workspace (
     namespace_erased_at timestamp(6) with time zone,
     namespace_erasure_pending_at timestamp(6) with time zone,
     suspended_by_admin_at timestamp with time zone,
-    recovered_research_periods text,
+    recovered_research_periods datemultirange DEFAULT '{}'::datemultirange NOT NULL,
     closing_at timestamp with time zone,
     erase_after timestamp with time zone,
     deletion_requested_at timestamp with time zone,
@@ -8266,6 +8258,7 @@ END),
     CONSTRAINT ck_workspace_personal_owner CHECK ((((kind)::text = 'PERSONAL'::text) = (personal_account_id IS NOT NULL))),
     CONSTRAINT ck_workspace_source_account CHECK (((((kind)::text = 'TEAM'::text) AND (account_login IS NULL) AND (account_type IS NULL)) OR ((account_login IS NOT NULL) AND (account_type IS NOT NULL)))),
     CONSTRAINT ck_workspace_status CHECK (((status)::text = ANY (ARRAY[('ACTIVE'::character varying)::text, ('SUSPENDED'::character varying)::text, ('PURGED'::character varying)::text]))),
+    CONSTRAINT ck_workspace_stopped CHECK ((((status)::text = 'SUSPENDED'::text) OR (num_nonnulls(suspended_by_admin_at, closing_at, deletion_requested_at) = 0))),
     CONSTRAINT ck_workspace_support_resources_not_blank CHECK (((support_resources)::text ~ '\S'::text))
 );
 
@@ -10811,9 +10804,7 @@ CREATE TRIGGER llm_usage_event_guards_call_transition AFTER UPDATE ON public.llm
 
 CREATE TRIGGER membership_end_mentoring_plan_names AFTER UPDATE OF left_at ON public.membership FOR EACH ROW WHEN ((new.left_at IS NOT NULL)) EXECUTE FUNCTION public.end_mentoring_plan_names();
 
-CREATE TRIGGER membership_join_ends_never_joined BEFORE UPDATE OF left_at ON public.membership FOR EACH ROW WHEN ((old.never_joined AND (new.left_at IS NULL))) EXECUTE FUNCTION public.join_ends_never_joined();
-
-CREATE TRIGGER membership_last_left BEFORE INSERT OR UPDATE OF left_at ON public.membership FOR EACH ROW WHEN (((new.left_at IS NOT NULL) AND (NOT new.never_joined))) EXECUTE FUNCTION public.membership_last_left();
+CREATE TRIGGER membership_last_left BEFORE INSERT OR UPDATE OF left_at ON public.membership FOR EACH ROW WHEN (((new.left_at IS NOT NULL) AND (new.joined_at IS NOT NULL))) EXECUTE FUNCTION public.membership_last_left();
 
 CREATE TRIGGER membership_narrows_authority AFTER DELETE OR UPDATE OF workspace_id, account_id, role, left_at ON public.membership FOR EACH ROW EXECUTE FUNCTION public.membership_narrows_authority();
 

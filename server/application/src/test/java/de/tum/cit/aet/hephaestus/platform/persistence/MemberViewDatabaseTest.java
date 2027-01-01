@@ -18,8 +18,8 @@ class MemberViewDatabaseTest {
             INSERT INTO account(id,display_name,status,feedback_delivery_enabled) VALUES
                 (994501,'Member','ACTIVE',false), (994502,'Former member','DELETING',true),
                 (994503,'Contributor','DELETED',true);
-            INSERT INTO membership(workspace_id,account_id,hidden,left_at,never_joined) VALUES
-                (992101,994501,false,NULL,false), (992101,994502,true,now(),false), (992101,994503,true,now(),true)
+            INSERT INTO membership(workspace_id,account_id,hidden,joined_at,left_at) VALUES
+                (992101,994501,false,now(),NULL), (992101,994502,true,now(),now()), (992101,994503,true,NULL,now())
             """);
         assertThat(column(database, """
                 SELECT concat_ws('|',m.account_id,m.is_current,m.has_joined,m.hidden,coalesce(a.display_name,'-'))

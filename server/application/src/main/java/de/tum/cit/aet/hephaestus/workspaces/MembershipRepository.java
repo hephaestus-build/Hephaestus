@@ -102,7 +102,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
 
     /** The accounts that are or were members. A contributor who only was hidden never was one. */
     @Query(
-            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.neverJoined = false ORDER BY m.id.accountId")
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.joinedAt IS NOT NULL ORDER BY m.id.accountId")
     List<Long> findAccountIdsEverJoined(@Param("workspaceId") long workspaceId);
 
     @Query(
@@ -180,7 +180,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.ManagedMembership(
-            m.id.accountId, m.role, m.roleSource, m.joinedAt, m.leftAt, m.hidden, m.neverJoined)
+            m.id.accountId, m.role, m.roleSource, m.joinedAt, m.leftAt, m.hidden)
         FROM Membership m WHERE m.workspace.id = :workspaceId ORDER BY m.id.accountId
         """)
     List<ManagedMembership> findManaged(@Param("workspaceId") long workspaceId);
@@ -284,10 +284,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,joined_at,left_at,last_left_at,never_joined,
+            get_started_hidden_at,joined_at,left_at,last_left_at,
             listed_by_connection_ids,joined_directly)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,joined_at,left_at,last_left_at,never_joined,
+            get_started_hidden_at,joined_at,left_at,last_left_at,
             listed_by_connection_ids,joined_directly
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
@@ -304,7 +304,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
             last_left_at=GREATEST(membership.last_left_at,EXCLUDED.last_left_at),
-            never_joined=membership.never_joined AND EXCLUDED.never_joined,
             listed_by_connection_ids=ARRAY(SELECT DISTINCT id FROM unnest(
                 membership.listed_by_connection_ids || EXCLUDED.listed_by_connection_ids) id ORDER BY id),
             joined_directly=membership.joined_directly OR EXCLUDED.joined_directly
@@ -413,7 +412,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Query(value = """
         SELECT count(*) AS listed, count(*) FILTER (WHERE joins) AS joining
         FROM (
-            SELECT bool_and(m.account_id IS NULL OR m.never_joined
+            SELECT bool_and(m.account_id IS NULL OR m.joined_at IS NULL
                     OR (m.left_at IS NOT NULL AND m.role_source <> 'PERSON')) AS joins
             FROM unnest(CAST(:serverIds AS bigint[]), CAST(:subjects AS text[])) listed(server_id, subject)
             LEFT JOIN person_view p ON p.server_id = listed.server_id AND p.provider_team_id = ''
@@ -454,16 +453,16 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     record PlaceFacts(
             Membership.WorkspaceRole role,
             Membership.RoleSource source,
-            @Nullable Instant leftAt,
-            boolean neverJoined) {
+            @Nullable Instant joinedAt,
+            @Nullable Instant leftAt) {
         MembershipRequest.Place place() {
-            return MembershipRequest.Place.of(role, source, leftAt, neverJoined);
+            return MembershipRequest.Place.of(role, source, joinedAt, leftAt);
         }
     }
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$PlaceFacts(
-            m.role, m.roleSource, m.leftAt, m.neverJoined)
+            m.role, m.roleSource, m.joinedAt, m.leftAt)
         FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
         """)
     Optional<PlaceFacts> findPlaceFacts(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
@@ -491,7 +490,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Modifying
     @Query(value = """
         UPDATE membership SET left_at = NULL, role = :role, role_source = :source, joined_directly = true,
-            joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
+            joined_at = COALESCE(joined_at, CURRENT_TIMESTAMP)
         WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
         """, nativeQuery = true)
     int rejoinByLink(
@@ -520,7 +519,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         WITH contributor_joins AS (
             UPDATE membership SET role = :role, joined_at = CURRENT_TIMESTAMP, left_at = NULL,
                 joined_directly = :joinedDirectly
-            WHERE workspace_id = :workspaceId AND account_id = :accountId AND never_joined)
+            WHERE workspace_id = :workspaceId AND account_id = :accountId AND joined_at IS NULL)
         INSERT INTO membership (workspace_id, account_id, role, hidden, review_selected, joined_at,
                                 joined_directly)
         VALUES (:workspaceId, :accountId, :role, :hidden, false, CURRENT_TIMESTAMP, :joinedDirectly)

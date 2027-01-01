@@ -80,8 +80,12 @@ public class Membership extends OrganizationOwned {
     @Column(name = "get_started_hidden_at")
     private @Nullable Instant getStartedHiddenAt;
 
-    @Column(name = "joined_at", nullable = false)
-    private Instant joinedAt = Instant.now();
+    /**
+     * Null if the row holds only {@link #hidden} for a contributor who never was a member. That row grants nothing and
+     * is nobody's former membership. The database refuses a current member without this time.
+     */
+    @Column(name = "joined_at")
+    private @Nullable Instant joinedAt = Instant.now();
 
     @Column(name = "left_at")
     private @Nullable Instant leftAt;
@@ -93,16 +97,6 @@ public class Membership extends OrganizationOwned {
     @Column(name = "last_left_at", insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private @Nullable Instant lastLeftAt;
-
-    /**
-     * The row holds only {@link #hidden} for a contributor who never was a member. It grants nothing and is nobody's
-     * former membership. The trigger {@code membership_join_ends_never_joined} clears it when {@code left_at} becomes
-     * empty, so no current member has it.
-     */
-    @ColumnDefault("false")
-    @Column(name = "never_joined", nullable = false)
-    @Setter(AccessLevel.NONE)
-    private boolean neverJoined;
 
     /** The connections that let people join and that listed this person when they were last read. */
     @JdbcTypeCode(SqlTypes.ARRAY)
@@ -139,17 +133,20 @@ public class Membership extends OrganizationOwned {
         row.workspace = workspace;
         row.id = new Id(workspace.getId(), accountId);
         row.leftAt = row.joinedAt;
-        row.neverJoined = true;
+        row.joinedAt = null;
         return row;
+    }
+
+    public boolean isNeverJoined() {
+        return joinedAt == null;
     }
 
     /** Ends the membership, or makes it current with {@code null}. A first join starts it now. */
     public void setLeftAt(@Nullable Instant leftAt) {
-        if (leftAt == null && neverJoined) joinedAt = Instant.now();
+        if (leftAt == null && joinedAt == null) joinedAt = Instant.now();
         // An invitation does not outlive the membership that it made.
         if (leftAt != null) joinedDirectly = false;
         this.leftAt = leftAt;
-        this.neverJoined = false;
     }
 
     /** An owner role is always a person's decision, so setting it marks the role {@link RoleSource#PERSON}. */
@@ -204,7 +201,7 @@ public class Membership extends OrganizationOwned {
 
     /** What {@link MembershipRequest} asks about this row. */
     MembershipRequest.Place place() {
-        return MembershipRequest.Place.of(role, roleSource, leftAt, neverJoined);
+        return MembershipRequest.Place.of(role, roleSource, joinedAt, leftAt);
     }
 
     /** Takes over what {@link MembershipRequest} answered. An end is written with this time. */
