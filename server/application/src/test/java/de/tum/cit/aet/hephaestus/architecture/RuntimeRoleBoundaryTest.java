@@ -185,7 +185,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.accounts.auditlog.internal.web.AdminConfigAuditController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackIntegrationSyncRunner",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync",
                     RuntimeRole.SERVER_PROPERTY),
             // WorkspaceContextFilter lives outside accounts.auth, so allAuthStereotypeBeansAreServerGated()
             // doesn't cover it — pin it here. (The accounts.auth beans are covered by that structural test.)
