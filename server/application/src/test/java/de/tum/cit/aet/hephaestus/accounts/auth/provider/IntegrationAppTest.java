@@ -5,7 +5,9 @@ import static de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.Pro
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -57,5 +59,24 @@ class IntegrationAppTest {
                 .isFalse();
         assertThat(app.permits(2, null, 4, 21L, GITLAB, ADDRESS)).isFalse();
         assertThatThrownBy(() -> app.assign(1, null, 3)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldBindTheSigningSecretToTheAppAndKeepItOutOfLogs() {
+        var secrets = TestSystemSecrets.systemSecrets(TestSystemSecrets.DEFAULT_KEY);
+        var app = IntegrationApp.onServer(1, 21L, 3);
+        app.configureSigning("A123", "signed", secrets);
+        assertThat(app.getNativeAppId()).isEqualTo("A123");
+        assertThatThrownBy(() -> app.configureSigning("A456", "other", secrets))
+                .isInstanceOf(IllegalArgumentException.class);
+        app.configureSigning("A123", "replacement", secrets);
+        var sealed = secrets.sealText("signed", IntegrationApp.signingBinding(app.getId()));
+        assertThatThrownBy(() -> secrets.openText(sealed, IntegrationApp.secretBinding(app.getId())))
+                .isInstanceOf(RuntimeException.class);
+        var foreign = IntegrationApp.onServer(1, 21L, 3);
+        assertThatThrownBy(() -> secrets.openText(sealed, IntegrationApp.signingBinding(foreign.getId())))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(new WebhookRegistrations.Registration(app.getId(), "A123", "signed").toString())
+                .doesNotContain("signed");
     }
 }

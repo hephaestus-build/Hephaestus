@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.hibernate.metamodel.spi.ValueAccess;
 import org.jspecify.annotations.Nullable;
@@ -29,14 +30,45 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
 
     /** The order in which Hibernate numbers the attributes. */
     private static final List<String> COLUMNS = List.of(
-            "github_app_id", "gitlab_group_id", "github_installation_id", "server_url", "config", "provider_team_id");
+            "github_app_id",
+            "gitlab_group_id",
+            "github_installation_id",
+            "app_id",
+            "server_url",
+            "config",
+            "provider_team_id");
 
     private final ConnectionConfigType type = new ConnectionConfigType(List.of(
+            new ConnectionSettingsType(IntegrationKind.FIGMA, "REGISTERED", Registered.class),
             new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_APP", GitHubAppConfig.class),
             new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_PAT", GitHubPatConfig.class),
             new ConnectionSettingsType(IntegrationKind.GITLAB, "GITLAB", GitLabConfig.class),
             new ConnectionSettingsType(IntegrationKind.SLACK, "SLACK", SlackConfig.class),
             new ConnectionSettingsType(IntegrationKind.OUTLINE, "OUTLINE", OutlineConfig.class)));
+
+    private record Registered(UUID oauthAppId) implements ConnectionConfig {
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.ISSUED;
+        }
+
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.FIGMA;
+        }
+    }
+
+    @Test
+    void shouldBindTheAppInItsColumnOnly() {
+        var registered = new Registered(UUID.randomUUID());
+        var stored = store(registered);
+        assertThat(stored).containsEntry("app_id", registered.oauthAppId());
+        assertThat(json(stored)).doesNotContainKey("oauthAppId");
+        assertThat(read(stored)).isEqualTo(registered);
+        var wrong = store(new GitHubPatConfig("https://github.example.test"));
+        wrong.put("app_id", registered.oauthAppId());
+        assertThatThrownBy(() -> read(wrong)).isInstanceOf(IllegalStateException.class);
+    }
 
     static Stream<ConnectionConfig> configs() {
         return Stream.of(
