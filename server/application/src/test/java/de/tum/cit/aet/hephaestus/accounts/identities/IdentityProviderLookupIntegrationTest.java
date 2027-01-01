@@ -46,7 +46,7 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> registration.registerIdentityProvider(IdentityProviderType.GITLAB, url))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        var source = new PersonSourceNamespace("GITLAB", url);
+        var source = new PersonSourceNamespace(IdentityProviderType.GITLAB, url);
         assertThatThrownBy(() -> registration.ensureSource(source))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(lookup.findId(IdentityProviderType.GITLAB, url)).isEmpty();

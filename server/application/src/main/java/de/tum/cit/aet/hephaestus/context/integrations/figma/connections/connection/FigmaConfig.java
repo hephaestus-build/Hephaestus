@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
@@ -21,7 +22,8 @@ public record FigmaConfig(
 
     @Override
     public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
-        return Optional.of(new PersonSourceNamespace(kind.name(), FigmaApi.ORIGIN.toASCIIString()));
+        return Optional.of(
+                new PersonSourceNamespace(IdentityProviderType.valueOf(kind.name()), FigmaApi.ORIGIN.toASCIIString()));
     }
 
     @Override

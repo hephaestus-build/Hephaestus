@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.platform.security.JwtSession;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.experimental.Accessors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The account and session that authorized a request to act on personal data. */
@@ -33,17 +35,24 @@ public final class PersonAct {
         this.session = session;
     }
 
+    public interface InstalledPrincipal {
+        long accountId();
+
+        @Nullable
+        UUID sessionId();
+    }
+
     public static PersonAct fromPrincipal() {
-        var installed = CurrentAccount.principalOrNull();
-        if (installed != null) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof InstalledPrincipal installed) {
             UUID held = installed.sessionId();
             if (held == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "You are not signed in.");
             return new PersonAct(installed.accountId(), Actor.SELF, Client.INSTALLED, held);
         }
-        long account = CurrentAccount.requireId();
-        UUID session = CurrentAccount.sessionIdOrNull();
+        long account = JwtSession.requireId();
+        UUID session = JwtSession.sessionIdOrNull();
         return session == null
-                ? new PersonAct(account, Actor.SELF, Client.BROWSER, CurrentAccount.requireJti())
+                ? new PersonAct(account, Actor.SELF, Client.BROWSER, JwtSession.requireJti())
                 : new PersonAct(account, Actor.SELF, Client.INSTALLED, session);
     }
 

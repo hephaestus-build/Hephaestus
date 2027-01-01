@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -25,7 +26,7 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
         var equivalent = new GitLabConfig("HTTPS://GitLab.example:443/", 42L, null);
         connection.setConfig(equivalent);
 
-        assertThatThrownBy(() -> new PersonSourceNamespace("GITLAB", url + "/other"))
+        assertThatThrownBy(() -> new PersonSourceNamespace(IdentityProviderType.GITLAB, url + "/other"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> connection.setConfig(new GitLabConfig(url + "/other", 42L, null)))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -36,7 +37,7 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     void shouldUseTheFigmaLoginOriginForTheFileConnection() {
         var config = new FigmaConfig(UUID.randomUUID(), "member", false, null);
         assertThat(config.sourceNamespace(IntegrationKind.FIGMA))
-                .contains(new PersonSourceNamespace("FIGMA", "https://www.figma.com"));
+                .contains(new PersonSourceNamespace(IdentityProviderType.FIGMA, "https://www.figma.com"));
         assertThat(config.sourceOrigin(IntegrationKind.FIGMA)).contains("https://www.figma.com");
         assertThat(config.configuredUrl()).isNull();
     }
@@ -44,11 +45,12 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
     void shouldAdmitNoSourceForAProviderThatConnectsNoWorkspace() {
         for (String provider : List.of("OIDC", "UNKNOWN")) {
-            assertThatThrownBy(() -> new PersonSourceNamespace(provider, "https://provider.example"))
+            assertThatThrownBy(() -> new PersonSourceNamespace(
+                            IdentityProviderType.valueOf(provider), "https://provider.example"))
                     .as(provider)
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> new PersonSourceNamespace("OUTLINE", "not-a-provider-instance"))
+        assertThatThrownBy(() -> new PersonSourceNamespace(IdentityProviderType.OUTLINE, "not-a-provider-instance"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

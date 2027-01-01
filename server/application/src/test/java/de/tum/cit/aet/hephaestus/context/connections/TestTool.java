@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -91,7 +92,7 @@ public final class TestTool {
         /** The test server issues identities in the documentation namespace. */
         @Override
         public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
-            return Optional.of(new PersonSourceNamespace("OUTLINE", SERVER));
+            return Optional.of(new PersonSourceNamespace(IdentityProviderType.OUTLINE, SERVER));
         }
     }
 

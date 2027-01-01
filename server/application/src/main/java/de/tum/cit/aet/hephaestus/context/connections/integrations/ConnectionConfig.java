@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -164,7 +165,8 @@ public interface ConnectionConfig {
     /** Where the people of this source have their identity. A tool with one fixed address gives it here. */
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
         if (kind.providerType() == null) return Optional.empty();
-        return Optional.ofNullable(configuredUrl()).map(url -> new PersonSourceNamespace(kind.name(), url));
+        return Optional.ofNullable(configuredUrl())
+                .map(url -> new PersonSourceNamespace(IdentityProviderType.valueOf(kind.name()), url));
     }
 
     /** A tool can have a server without issuing identities for people. */

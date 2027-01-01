@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
@@ -37,13 +38,15 @@ class ConnectionConfigSourceTest {
     @Test
     void shouldGiveEachStoredKindOfSettingsItsProviderAndAddress() {
         var sources = Map.<ConnectionConfig, PersonSourceNamespace>of(
-                new GitHubAppConfig(7L, null), new PersonSourceNamespace("GITHUB", "https://github.com"),
-                new GitHubPatConfig(null), new PersonSourceNamespace("GITHUB", "https://github.com"),
+                new GitHubAppConfig(7L, null),
+                        new PersonSourceNamespace(IdentityProviderType.GITHUB, "https://github.com"),
+                new GitHubPatConfig(null), new PersonSourceNamespace(IdentityProviderType.GITHUB, "https://github.com"),
                 new GitLabConfig("https://gitlab.example.test", 42L, null),
-                        new PersonSourceNamespace("GITLAB", "https://gitlab.example.test"),
-                new SlackConfig("T1", null, null), new PersonSourceNamespace("SLACK", "https://slack.com"),
+                        new PersonSourceNamespace(IdentityProviderType.GITLAB, "https://gitlab.example.test"),
+                new SlackConfig("T1", null, null),
+                        new PersonSourceNamespace(IdentityProviderType.SLACK, "https://slack.com"),
                 new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", "team-id"),
-                        new PersonSourceNamespace("OUTLINE", "HTTPS://DOCS.EXAMPLE:443/"));
+                        new PersonSourceNamespace(IdentityProviderType.OUTLINE, "HTTPS://DOCS.EXAMPLE:443/"));
 
         sources.forEach((config, source) ->
                 assertThat(config.sourceNamespace(config.kind())).contains(source));

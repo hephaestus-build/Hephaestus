@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,8 +13,10 @@ public interface ErasureRequestRows {
     /** Every exact identity that an erasure restricts with no team, once per provider row and subject. */
     List<PersonIdentity> erasedWithoutTeam();
 
+    List<String> providerTypes();
+
     /** Every exact identity at a provider of this type that an erasure restricts, with its team if it has one. */
-    List<PersonIdentity> erased(IdentityProviderType type);
+    List<PersonIdentity> erased(String type);
 
     /**
      * The rows of an identity that belong to an unfinished request.

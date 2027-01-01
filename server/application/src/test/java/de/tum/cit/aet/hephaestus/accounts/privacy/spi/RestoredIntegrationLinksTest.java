@@ -32,7 +32,8 @@ class RestoredIntegrationLinksTest extends BaseUnitTest {
         var link = mock(IntegrationTable.class);
         when(link.owner()).thenReturn(IntegrationTable.Owner.LINK);
         when(link.stores()).thenReturn(List.of(store));
-        when(requests.erased(type)).thenReturn(List.of(identity));
+        when(requests.providerTypes()).thenReturn(List.of(type.name()));
+        when(requests.erased(type.name())).thenReturn(List.of(identity));
         when(requests.held(identity)).thenReturn(held);
         IntegrationTables tables =
                 () -> List.of(link, IntegrationTable.item("fixture.work", IntegrationTable.internal("id")));

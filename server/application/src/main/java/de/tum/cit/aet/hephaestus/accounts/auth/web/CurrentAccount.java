@@ -1,22 +1,20 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.platform.security.JwtSession;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Resolves the current Hephaestus account from the validated JWT in the security context.
  *
  * <p>Our JWTs carry {@code sub = Account.id} (decimal), {@code jti} (UUID), and optionally
- * session deadlines. This is the single place those are parsed so controllers
+ * session deadlines. JwtSession reads the session identifiers so controllers
  * stay declarative.
  */
 @NamedInterface("current-account")
@@ -26,17 +24,12 @@ public final class CurrentAccount {
 
     /** The authenticated account id ({@code sub}), or throws 401 if absent / unparseable. */
     public static Long requireId() {
-        Jwt jwt = requireJwt();
-        try {
-            return Long.parseLong(jwt.getSubject());
-        } catch (NumberFormatException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The token subject is not an account ID.", e);
-        }
+        return JwtSession.requireId();
     }
 
     /** Whether a validated token is present at all — i.e. someone, rather than a background job, is acting. */
     public static boolean isAuthenticated() {
-        return jwtOrNull() != null;
+        return JwtSession.jwtOrNull() != null;
     }
 
     /**
@@ -47,7 +40,7 @@ public final class CurrentAccount {
      */
     @Nullable
     public static Long idOrNull() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         if (jwt == null) {
             return null;
         }
@@ -60,16 +53,7 @@ public final class CurrentAccount {
 
     /** The jti of the current token, for revocation on logout / refresh. */
     public static UUID requireJti() {
-        Jwt jwt = requireJwt();
-        String id = jwt.getId();
-        if (id == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The token has no jti.");
-        }
-        try {
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The token jti is not valid.", e);
-        }
+        return JwtSession.requireJti();
     }
 
     /**
@@ -78,21 +62,12 @@ public final class CurrentAccount {
      */
     @Nullable
     public static UUID sessionIdOrNull() {
-        Jwt jwt = jwtOrNull();
-        String sid = jwt == null ? null : jwt.getClaimAsString("sid");
-        if (sid == null) {
-            return null;
-        }
-        try {
-            return UUID.fromString(sid);
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The token sid is not valid.", e);
-        }
+        return JwtSession.sessionIdOrNull();
     }
 
     /** Roles from the JWT's flat {@code roles} claim; empty if absent. */
     public static List<String> roles() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         if (jwt == null) {
             return List.of();
         }
@@ -112,7 +87,7 @@ public final class CurrentAccount {
      */
     @Nullable
     public static Long accessTokenExpiresAt() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         if (jwt == null || jwt.getExpiresAt() == null) {
             return null;
         }
@@ -126,7 +101,7 @@ public final class CurrentAccount {
      */
     @Nullable
     public static Instant sessionExpiresAt() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         if (jwt == null) {
             return null;
         }
@@ -144,7 +119,7 @@ public final class CurrentAccount {
      */
     @Nullable
     public static Instant authTime() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         if (jwt == null) {
             return null;
         }
@@ -154,7 +129,7 @@ public final class CurrentAccount {
 
     @Nullable
     public static Instant passkeyTime() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         Object time = jwt == null ? null : jwt.getClaim("passkey_time");
         return time instanceof Number seconds ? Instant.ofEpochSecond(seconds.longValue()) : null;
     }
@@ -162,7 +137,7 @@ public final class CurrentAccount {
     /** The passkey credential whose assertion set {@link #passkeyTime()}, or {@code null} when the token names none. */
     @Nullable
     public static String passkeyCredential() {
-        Jwt jwt = jwtOrNull();
+        Jwt jwt = JwtSession.jwtOrNull();
         return jwt == null || passkeyTime() == null ? null : jwt.getClaimAsString("passkey_credential");
     }
 
@@ -171,22 +146,5 @@ public final class CurrentAccount {
     public static AccountPrincipal principalOrNull() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getPrincipal() instanceof AccountPrincipal principal ? principal : null;
-    }
-
-    private static Jwt requireJwt() {
-        Jwt jwt = jwtOrNull();
-        if (jwt == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "You are not signed in.");
-        }
-        return jwt;
-    }
-
-    @Nullable
-    private static Jwt jwtOrNull() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth instanceof JwtAuthenticationToken token) {
-            return token.getToken();
-        }
-        return null;
     }
 }

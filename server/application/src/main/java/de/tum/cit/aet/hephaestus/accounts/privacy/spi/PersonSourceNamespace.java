@@ -1,18 +1,25 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-
 /** Exact source registration, including providers that have never authenticated an account. */
-public record PersonSourceNamespace(String providerType, String serverUrl) {
+public record PersonSourceNamespace(Source source, String serverUrl) {
     /** The one GitHub instance. */
     public static final String GITHUB_DEFAULT_URL = "https://github.com";
 
     /** The one Slack instance. */
     public static final String SLACK_URL = "https://slack.com";
 
+    public interface Source {
+        String name();
+
+        boolean acceptsSource(String serverUrl);
+    }
+
+    public String providerType() {
+        return source.name();
+    }
+
     public PersonSourceNamespace {
-        var type = IdentityProviderType.valueOf(providerType);
-        if (type == IdentityProviderType.OIDC || type.sourceOrigin(serverUrl).isEmpty())
+        if (!source.acceptsSource(serverUrl))
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
     }
 }

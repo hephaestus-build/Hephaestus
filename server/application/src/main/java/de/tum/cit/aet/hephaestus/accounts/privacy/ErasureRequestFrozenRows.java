@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,8 +37,13 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     }
 
     @Override
+    public List<String> providerTypes() {
+        return Arrays.stream(IdentityProviderType.values()).map(Enum::name).toList();
+    }
+
+    @Override
     @Transactional(readOnly = true)
-    public List<PersonIdentity> erased(IdentityProviderType type) {
+    public List<PersonIdentity> erased(String type) {
         return jdbc.query(
                 """
                 SELECT r.server_id, r.provider_user_key, NULLIF(r.provider_team_id, '')
@@ -47,7 +53,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                 """,
                 (rs, row) ->
                         new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), rs.getString(3)),
-                type.name());
+                type);
     }
 
     @Override

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -29,7 +28,7 @@ class RestoredIntegrationLinks implements RestrictedRowRepair {
                 .toList();
         if (links.isEmpty()) return 0;
         int repaired = 0;
-        for (var type : IdentityProviderType.values()) {
+        for (var type : requests.providerTypes()) {
             for (var identity : requests.erased(type)) {
                 if (Boolean.TRUE.equals(transactions.execute(status -> repair(identity, links)))) repaired++;
             }

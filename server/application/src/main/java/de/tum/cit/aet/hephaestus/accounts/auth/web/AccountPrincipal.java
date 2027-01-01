@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -11,10 +12,10 @@ import org.springframework.modulith.NamedInterface;
  * instance admin.
  */
 @NamedInterface("current-account")
-public interface AccountPrincipal {
-    long accountId();
+public interface AccountPrincipal extends PersonAct.InstalledPrincipal {
 
     /** The session that the request's credential belongs to, or null when the principal names none. */
+    @Override
     default @Nullable UUID sessionId() {
         return null;
     }

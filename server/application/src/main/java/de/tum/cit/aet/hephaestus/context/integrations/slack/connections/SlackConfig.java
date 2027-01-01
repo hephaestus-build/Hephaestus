@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.connections;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
@@ -79,7 +80,8 @@ public record SlackConfig(
 
     @Override
     public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
-        return Optional.of(new PersonSourceNamespace(kind.name(), PersonSourceNamespace.SLACK_URL));
+        return Optional.of(
+                new PersonSourceNamespace(IdentityProviderType.valueOf(kind.name()), PersonSourceNamespace.SLACK_URL));
     }
 
     @Override

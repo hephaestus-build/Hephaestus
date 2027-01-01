@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Optional;
 
@@ -13,7 +14,7 @@ import java.util.Optional;
  * document authorship attribution) — neither has an SCM sync surface. {@link #OIDC} is an OpenID Connect
  * sign-in issuer: it is no integration, so it has no connection, sync or activity.
  */
-public enum IdentityProviderType implements ProviderReference.Tool {
+public enum IdentityProviderType implements ProviderReference.Tool, PersonSourceNamespace.Source {
     GITHUB("GitHub", ProviderTeamId.NONE) {
         @Override
         public Optional<String> installationOrigin() {
@@ -88,6 +89,11 @@ public enum IdentityProviderType implements ProviderReference.Tool {
     /** True where {@code #4} can also name a pull request. False where issues and changes each count from one. */
     public boolean numbersIssuesAndChangesTogether() {
         return false;
+    }
+
+    @Override
+    public boolean acceptsSource(String serverUrl) {
+        return this != OIDC && sourceOrigin(serverUrl).isPresent();
     }
 
     /** The origin a source can register. Retained provider rows can still have legacy paths. */
