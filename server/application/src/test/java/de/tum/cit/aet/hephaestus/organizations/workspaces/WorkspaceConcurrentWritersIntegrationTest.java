@@ -123,8 +123,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug))
                 .getId());
 
-        Future<Throwable> suspend = whileFirstWriterHoldsItsTransaction(
-                () -> lifecycle.purgeWorkspace(slug), () -> lifecycle.suspendWorkspace(slug));
+        Future<Throwable> suspend = OrganizationJobs.workspace(workspaceId)
+                .call(() -> whileFirstWriterHoldsItsTransaction(
+                        () -> lifecycle.purgeWorkspace(slug), () -> lifecycle.suspendWorkspace(slug)));
 
         assertThat(suspend.get(30, SECONDS)).isInstanceOf(WorkspaceLifecycleViolationException.class);
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspaceId))

@@ -59,6 +59,7 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
                 : ws -> adminService.updateBudget(
                         ws.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(INSTANCE_CAP, null));
         race(
+                OrganizationJobs.workspace(removed.getId())::run,
                 removed,
                 ws -> lifecycle.purgeWorkspace(ws.getWorkspaceSlug()),
                 ws -> assertThatThrownBy(() -> edit.accept(ws)).isInstanceOf(EntityNotFoundException.class));
@@ -128,17 +129,24 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
      * after the fact.
      */
     private void race(Workspace workspace, Consumer<Workspace> holder, Consumer<Workspace> follower) throws Exception {
+        race(Runnable::run, workspace, holder, follower);
+    }
+
+    /** A purge selects its workspace before the transaction, so {@code asCaller} wraps the transaction of the holder. */
+    private void race(
+            Consumer<Runnable> asCaller, Workspace workspace, Consumer<Workspace> holder, Consumer<Workspace> follower)
+            throws Exception {
         CountDownLatch holderHasTheRow = new CountDownLatch(1);
         CountDownLatch followerDispatched = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> holding =
-                    pool.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(tx -> {
+            Future<?> holding = pool.submit(OrganizationJobs.capture(
+                    () -> asCaller.accept(() -> transactionTemplate.executeWithoutResult(tx -> {
                         holder.accept(workspace);
                         holderHasTheRow.countDown();
                         await(followerDispatched);
                         awaitFollowerBlockedOnThisRow();
-                    })));
+                    }))));
             Future<?> following = pool.submit(OrganizationJobs.capture(() -> {
                 await(holderHasTheRow);
                 followerDispatched.countDown();

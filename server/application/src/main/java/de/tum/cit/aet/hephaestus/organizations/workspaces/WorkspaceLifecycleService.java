@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -156,9 +157,14 @@ public class WorkspaceLifecycleService {
     }
 
     /** Purges an idle workspace. Repeated calls after a successful purge are no-ops. */
-    @Transactional
     public Workspace purgeWorkspace(String workspaceSlug) {
-        return purgeWorkspaceInTransaction(workspaceSlug);
+        long workspaceId = workspaceRepository
+                .findByWorkspaceSlug(workspaceSlug)
+                .map(Workspace::getId)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
+        return OrganizationJobs.workspace(workspaceId)
+                .call(() -> Objects.requireNonNull(
+                        transactions.execute(status -> purgeWorkspaceInTransaction(workspaceSlug))));
     }
 
     private Workspace purgeWorkspaceInTransaction(String workspaceSlug) {
@@ -387,7 +393,12 @@ public class WorkspaceLifecycleService {
         return eraseWhile(workspaceId, due, workspace -> {});
     }
 
+    /** A job visits the workspaces of an organization, so each erasure selects its workspace before its transactions. */
     private boolean eraseWhile(long workspaceId, Predicate<Workspace> due, Consumer<Workspace> onStart) {
+        return OrganizationJobs.workspace(workspaceId).call(() -> eraseSelected(workspaceId, due, onStart));
+    }
+
+    private boolean eraseSelected(long workspaceId, Predicate<Workspace> due, Consumer<Workspace> onStart) {
         BooleanSupplier stillDue = () -> Boolean.TRUE.equals(transactions.execute(
                 status -> workspaceRepository.findById(workspaceId).filter(due).isPresent()));
         if (!stillDue.getAsBoolean()) return false;
@@ -433,8 +444,8 @@ public class WorkspaceLifecycleService {
      * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
      * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
      * disconnect and send their removals at a provider, each in its own transaction. The workspace is suspended by then,
-     * so the look for its unsettled comments starts no new one. A purge without it, from inside a
-     * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
+     * so the look for its unsettled comments starts no new one. A purge without it
+     * ({@link #purgeWorkspace(String)}) leaves each removal recorded for authorization instead.
      */
     private void removeAtProviders(long workspaceId, BooleanSupplier stillRemoving) {
         // First, because a look needs the connection.
