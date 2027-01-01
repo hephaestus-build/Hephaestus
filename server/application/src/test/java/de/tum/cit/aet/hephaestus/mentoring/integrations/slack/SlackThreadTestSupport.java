@@ -220,7 +220,7 @@ public final class SlackThreadTestSupport {
                 kind.value(),
                 WorkspaceTestFixtures.toolOf(kind.value()),
                 sourceId));
-        var item = new ItemRef(workspaceId, itemId, kind, sourceId, null);
+        var item = new ItemRef(workspaceId, itemId, kind, null);
         return seedCheck(reviews, assignments, reviewItems, item, checks, workspaceId, practice, developerId);
     }
 

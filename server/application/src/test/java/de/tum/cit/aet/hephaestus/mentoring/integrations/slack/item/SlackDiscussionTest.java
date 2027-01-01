@@ -72,7 +72,7 @@ class SlackDiscussionTest extends BaseUnitTest {
             TransactionOperations.withoutTransaction(),
             authors);
     private final WorkspaceConnectionRef connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21);
-    private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 19L, null, 21L, "SLACK");
+    private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 21L);
     private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "mentor", "1", 1, "PERSONAL");
 
     @Test

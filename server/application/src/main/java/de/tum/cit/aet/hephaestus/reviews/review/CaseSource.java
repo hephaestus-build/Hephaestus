@@ -28,10 +28,10 @@ class CaseSource {
     private final SourceSuppressions suppressions;
 
     /** {@code AVAILABLE} says nothing about the reader. {@link CaseAccess} decides that. */
-    Access check(ItemRef item, long sourceId, CaseAccess.Dependencies deps) {
+    Access check(ItemRef item, CaseAccess.Dependencies deps) {
         var suppression = item.kind().isDocument()
                 ? suppressions.document(item)
-                : suppressions.cause(item.workspaceId(), deps.kind(), sourceId);
+                : suppressions.cause(item.workspaceId(), deps.kind(), item.itemId());
         if (suppression == SourceSuppression.PERSON_RESTRICTED) return Access.ENDED;
         // A paused connection can still lose a comment in the provider mirror.
         var present = discussions.stream()

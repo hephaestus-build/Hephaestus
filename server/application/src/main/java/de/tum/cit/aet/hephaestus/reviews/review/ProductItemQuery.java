@@ -44,7 +44,7 @@ public class ProductItemQuery {
     private static final Logger log = LoggerFactory.getLogger(ProductItemQuery.class);
 
     // A submitted review also embeds mutable parent context; its own events retain currentness authority.
-    private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
+    private static final Set<String> WORK_KINDS = Set.of(ItemKind.GITHUB_ISSUE, ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITLAB_WORK_ITEM, ItemKind.GITLAB_MERGE_REQUEST);
     private final WorkItems rows;
     private final List<ItemSource> sources;
     private final List<ItemHoldSource> holds;
@@ -69,16 +69,27 @@ public class ProductItemQuery {
 
     /** {@link #find} for many items, keyed by item id; an item that is gone or elsewhere is absent. */
     public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds) {
+        return findAll(workspaceId,itemIds,new HashMap<>());
+    }
+
+    public Optional<Long> submissionId(long workspaceId,long itemId) {
+        return rows.items(workspaceId,Set.of(itemId)).stream().findFirst().map(WorkItems.Stored::submissionId);
+    }
+
+    public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds, Map<Long,Long> parents) {
         if (itemIds.isEmpty()) return Map.of();
         Map<Long, ItemRef> refs = new HashMap<>();
         rows.items(workspaceId, Set.copyOf(itemIds)).stream()
                 .filter(row -> row.removedAt() == null)
-                .forEach(row -> refs.put(row.id(), ref(workspaceId, row)));
+                .forEach(row -> {
+                    refs.put(row.id(), ref(workspaceId, row));
+                    if(row.parentId()!=null) parents.put(row.id(),row.parentId());
+                });
         return refs;
     }
 
     static ItemRef ref(long workspaceId, WorkItems.Stored row) {
-        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), null);
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId());
     }
 
     public ItemRef require(long workspaceId, long itemId) {

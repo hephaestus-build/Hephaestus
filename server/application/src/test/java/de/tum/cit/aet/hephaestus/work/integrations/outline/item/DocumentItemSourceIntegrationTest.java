@@ -560,12 +560,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("doc-human-" + UUID.randomUUID()))
                 .getId();
         assertThat(resolver.permits(
-                        new ItemRef(
-                                foreignWorkspace,
-                                fixture.item().itemId(),
-                                DocumentEvents.DOCUMENT,
-                                fixture.item().sourceId(),
-                                null),
+                        new ItemRef(foreignWorkspace, fixture.item().itemId(), DocumentEvents.DOCUMENT, null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
                         human))
                 .isFalse();
@@ -652,12 +647,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("doc-foreign-" + UUID.randomUUID()))
                 .getId();
         assertUnavailable(
-                new ItemRef(
-                        foreignWorkspace,
-                        fixture.item().itemId(),
-                        DocumentEvents.DOCUMENT,
-                        fixture.item().sourceId(),
-                        null),
+                new ItemRef(foreignWorkspace, fixture.item().itemId(), DocumentEvents.DOCUMENT, null),
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
@@ -809,14 +799,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private static ItemRef item(long workspaceId, OutlineDocument document) {
-        return new ItemRef(
-                workspaceId,
-                document.getId(),
-                DocumentEvents.DOCUMENT,
-                document.getId(),
-                null,
-                document.getConnectionId(),
-                "OUTLINE");
+        return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getConnectionId());
     }
 
     private void collection(

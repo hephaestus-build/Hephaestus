@@ -1,4 +1,6 @@
 BEGIN;
+INSERT INTO organization(id, name, host) VALUES (978000, 'Native', 'native.example.test');
+SET LOCAL hephaestus.organization_id = '978000';
 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
 VALUES(978001,'native-results','Native results','native-results','ORG','ACTIVE'),
       (978002,'foreign-results','Foreign results','foreign-results','ORG','ACTIVE');

@@ -15,7 +15,7 @@ export const listOwnReviewsQueryKey = (options: Options<ListOwnReviewsData>) =>
 	createQueryKey("listOwnReviews", options, false, ["practice-profile-review"]);
 
 /**
- * List reviews with results about you
+ * List reviews with checks about you
  */
 export const listOwnReviewsOptions = (options: Options<ListOwnReviewsData>) =>
 	queryOptions<
@@ -41,7 +41,7 @@ export const listOwnReviewsInfiniteQueryKey = (
 ): QueryKey<Options<ListOwnReviewsData>> => createQueryKey("listOwnReviews", options, true);
 
 /**
- * List reviews with results about you
+ * List reviews with checks about you
  */
 export const listOwnReviewsInfiniteOptions = (options: Options<ListOwnReviewsData>) => {
 	const opts = infiniteQueryOptions<

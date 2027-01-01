@@ -234,8 +234,7 @@ public class PracticeTrialService {
         if (item == null) return false;
         if (item.kind().isDocument()) {
             if (sourceSuppressions.document(item).suppressed()) return false;
-        } else if (item.sourceId() != null
-                && sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.sourceId())) return false;
+        } else if (sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.itemId())) return false;
         var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }

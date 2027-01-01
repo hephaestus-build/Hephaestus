@@ -71,7 +71,7 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
-    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null);
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), null);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
@@ -171,7 +171,7 @@ class PracticeTrialServiceTest {
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(individualWorkTrial()));
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
-        var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 101L, null, 21L, "OUTLINE");
+        var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 21L);
         when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
         when(sources.document(document)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);

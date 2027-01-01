@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import java.net.URI;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -59,7 +60,7 @@ public class LoginProviderClientRegistrationRepository
     private record Built(String version, ClientRegistration registration) {}
 
     private String callback() {
-        return OrganizationContext.publicAddress(java.net.URI.create(callbackBase))
+        return OrganizationContext.publicAddress(URI.create(callbackBase))
                 .toString();
     }
 
@@ -102,9 +103,7 @@ public class LoginProviderClientRegistrationRepository
         Built built = cache.getIfPresent(provider.getRegistrationId());
         if (built != null
                 && built.version().equals(version)
-                && built.registration()
-                        .getRedirectUri()
-                        .equals(callback() + "/login/oauth2/code/" + provider.getRegistrationId()))
+                && (callback() + "/login/oauth2/code/" + provider.getRegistrationId()).equals(built.registration().getRedirectUri()))
             return Optional.of(built.registration());
         Optional<ClientRegistration> registration = toRegistration(provider, version);
         registration.ifPresent(value -> cache.put(provider.getRegistrationId(), new Built(version, value)));

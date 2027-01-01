@@ -87,7 +87,7 @@ final class NativePracticeFixture {
     /** The same result, recorded at the SQL expression {@code recordedAt}. */
     static String insertResult(String outcome, String facts, String recordedAt) {
         return "INSERT INTO"
-                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,facts,recorded_at)"
+                + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,facts,recorded_at)"
                 + " SELECT"
                 + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_kind,item_version,978003,'AUTHOR','"
                 + outcome + "','Review summary'," + facts

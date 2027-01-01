@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import static de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException.Reason.BUSY;
-import static de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException.Reason.CAPTURE_STORAGE_FULL;
 import static de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException.Reason.REQUEST_KEY_REUSED;
 import static de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException.Reason.UNSUPPORTED_KIND;
 
@@ -17,7 +16,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.StoredCapture;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
@@ -42,8 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>A capture locks, in this order: the person-data copy fence, the workspace, the account, the member row, the
  * captured work and its versions. An erasure, a leave and a purge that run beside it then wait for it, or came first
- * and refuse it. The account is locked for update, so two captures of one person never pass the storage limit together,
- * and no capture runs beside a deletion. A deletion takes its locks in the same order.
+ * and refuse it. The account lock prevents a capture from running beside a deletion. A deletion takes its locks in the same order.
  */
 @Service
 @ConditionalOnServerRole
@@ -52,9 +50,6 @@ class CapturedWorkService implements BoardCaptures {
     private static final Logger log = LoggerFactory.getLogger(CapturedWorkService.class);
 
     private static final ItemKind KIND = new ItemKind(ItemKind.CAPTURED_BOARD);
-
-    /** How much captured content one person may hold, over all workspaces. */
-    static final long MAX_STORED_BYTES = 20L * 1024 * 1024;
 
     private final SubmittedDraftReader reader;
     private final CapturedWorkRepository captures;
@@ -68,6 +63,7 @@ class CapturedWorkService implements BoardCaptures {
     private final OwnerScope owners;
     private final ItemIndexService itemIndex;
     private final ApplicationEventPublisher events;
+    private final Retention retention;
 
     @Override
     @Transactional(readOnly = true)
@@ -75,7 +71,6 @@ class CapturedWorkService implements BoardCaptures {
         long accountId = members.require(act, workspaceId);
         reviews.require(workspaceId, accountId);
         var reading = read(draft);
-        if (!holdsAlready(workspaceId, accountId, draft, extent)) requireSpace(accountId, draft.document());
         return new Preview(reading.title(), reading.elements(), reading.limitations());
     }
 
@@ -122,7 +117,6 @@ class CapturedWorkService implements BoardCaptures {
         var newest = captures.findNewest(workspaceId, accountId, workId);
         // The same document and extent as the newest version is that version; an older one again is a new version.
         if (newest.isPresent() && holds(newest.get(), digest, extent)) return existing(newest.get());
-        requireSpace(accountId, document);
         // The members of a workspace number the versions of one board together.
         int sequence = facts.ofWorks(workspaceId, List.of(workId)).stream()
                         .mapToInt(CapturedVersionFacts.Fact::sequence)
@@ -130,7 +124,7 @@ class CapturedWorkService implements BoardCaptures {
                         .orElse(0)
                 + 1;
         // Reviews and their observations name the work through this record (ADR 0167).
-        itemIndex.upsert(new ItemRegistration(workspaceId, KIND, workId, null));
+        itemIndex.submit(workspaceId, KIND, workId);
 
         var versionId = UUID.randomUUID();
         var times = captures.insertVersion(new CapturedWorkRepository.NewCapture(
@@ -146,7 +140,7 @@ class CapturedWorkService implements BoardCaptures {
                         reading.normalizerId(),
                         reading.normalizerVersion(),
                         extent.name(),
-                        SubmittedDocuments.CAPTURE_RETENTION_DAYS))
+                        retention.historyMonths()))
                 // A capture of another source took the request key beside this one.
                 .orElseThrow(() -> new CaptureRefusedException(REQUEST_KEY_REUSED));
         log.info(
@@ -226,21 +220,6 @@ class CapturedWorkService implements BoardCaptures {
     private SubmittedDraftReader.Reading read(Draft draft) {
         if (!draft.kind().equals(KIND)) throw new CaptureRefusedException(UNSUPPORTED_KIND);
         return reader.read(draft);
-    }
-
-    private void requireSpace(long accountId, byte[] document) {
-        long held = versions.findHeldBy(accountId).stream()
-                .mapToLong(CapturedVersionRepository.Held::contentBytes)
-                .sum();
-        if (held + document.length > MAX_STORED_BYTES) throw new CaptureRefusedException(CAPTURE_STORAGE_FULL);
-    }
-
-    /** Whether a submission of the draft would answer the newest version of its work, and so needs no space. */
-    private boolean holdsAlready(long workspaceId, long accountId, Draft draft, CapturedExtent extent) {
-        return captures.findWork(workspaceId, KIND.value(), draft.boardKey())
-                .flatMap(workId -> captures.findNewest(workspaceId, accountId, workId))
-                .filter(newest -> holds(newest, SubmittedDocuments.sha256(draft.document()), extent))
-                .isPresent();
     }
 
     private static boolean holds(StoredCapture version, String digest, CapturedExtent extent) {

@@ -79,8 +79,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies)
-                VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
+                VALUES(?,?,?,?,'version',now(),repeat('a',64),
                   jsonb_build_object('practiceId',?,'kind','scm.pull_request','identities','[]'::jsonb,
                     'repositories','[]'::jsonb,'roles','[]'::jsonb,'writers','[]'::jsonb))
                 """,
@@ -253,7 +253,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveNothingOfAPersonInTestCasesWhenTheirAccountIsDeleted(@Autowired AccountService service) {
         var account = accounts.findById(second).orElseThrow();
-        var answer = new Expectations.Answer(version, ResultOutcome.MET, "The issue has it.", 0);
+        var answer = new Expectations.Answer(version, CheckOutcome.MET, "The issue has it.", 0);
         var own = new Expectations.Key(
                 savedCase(new Scenario(scenario.workspace(), account, scenario.practice(), scenario.item())),
                 work.practiceId(),

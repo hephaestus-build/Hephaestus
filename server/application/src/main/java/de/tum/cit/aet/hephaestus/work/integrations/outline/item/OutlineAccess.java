@@ -44,14 +44,7 @@ class OutlineAccess {
 
     record Access(Server server, Reader reader, Origin origin) {
         ItemRef item(Occurrence row) {
-            return new ItemRef(
-                    server.workspaceId(),
-                    row.itemId(),
-                    DocumentEvents.DOCUMENT,
-                    row.documentId(),
-                    null,
-                    server.connectionId(),
-                    IntegrationKind.OUTLINE.name());
+            return new ItemRef(server.workspaceId(), row.itemId(), DocumentEvents.DOCUMENT, server.connectionId());
         }
     }
 

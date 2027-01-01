@@ -13,6 +13,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -25,13 +29,17 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvi
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -42,15 +50,15 @@ import tools.jackson.databind.JsonNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
-    private static final Address ADDRESS = new Address("note", "n", "body", Optional.empty(), Optional.empty());
+    private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
     private final Map<String, JsonNode> receipts = new HashMap<>();
-    private final ArtifactIndex index = mock(ArtifactIndex.class);
+    private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
-    private final ItemEvidence evidence = new ItemEvidence(index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = new NotebookProvider(Map.of("n", new Note(
-            "n", "book", "author", "The chosen words", Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+    private final ItemEvidence evidence = new ItemEvidence(mock(ItemReaders.class), index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+    private final NotebookProvider provider = new NotebookProvider(Map.of("3", new Note(
+            "3", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
     private boolean crash;
 
@@ -63,10 +71,10 @@ class ItemEvidenceTest {
 
             @Override
             public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
-                return Optional.of(blocked == account ? Set.of() : Set.of("n"));
+                return Optional.of(blocked == account ? Set.of() : Set.of("3"));
             }
         };
-        return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Instant.MAX);
+        return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
     }
 
     @BeforeEach
@@ -74,7 +82,8 @@ class ItemEvidenceTest {
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
         when(index.begin(eq(1L), anyString(), any(), any(), any())).thenAnswer(call ->
                 rows.putIfAbsent(call.getArgument(1), new ArtifactIndex.Stored(call.getArgument(2),
-                        call.getArgument(3), "pending", null, call.getArgument(4))) == null);
+                        call.getArgument(3), call.<ArtifactIndex.Metadata>getArgument(4).pin().has("ciphertext")
+                                ? "ready" : "pending", null, call.getArgument(4))) == null);
         when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
             if (crash) throw new IllegalStateException("lost reply");
             rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1)) && row.state().equals("pending")
@@ -88,10 +97,11 @@ class ItemEvidenceTest {
         when(index.hold(eq(1L), any())).thenAnswer(call -> rows.values().stream()
                 .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
         doAnswer(call -> {
-            var receipt = call.<ArtifactIndex.Metadata>getArgument(4);
-            receipts.put(receipt.authority(), receipt.pin());
+            var receipt = EvidenceService.JSON.createObjectNode().put("object", call.<UUID>getArgument(1).toString());
+            receipt.set("address", call.<JsonNode>getArgument(5));
+            receipts.put(call.getArgument(4), receipt);
             return null;
-        }).when(index).recordRead(eq(1L), anyString(), any(), any(), any());
+        }).when(index).recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
         when(index.reads(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(
                 receipts.get(call.<String>getArgument(1))).stream().toList());
     }
@@ -133,6 +143,58 @@ class ItemEvidenceTest {
         assertThat(receipts).isEmpty();
         blocked = -1;
         assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Opened.class);
+        verify(objects, times(1)).put(eq(1L), any(), any());
+    }
+
+    @Test
+    void rewritesSomeoneElsesQuoteOnceAndNeverReopensTheOriginal() {
+        var reader = read(3, "personal");
+        var original = (Opened) evidence.open(reader, ADDRESS);
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var service = new EvidenceService(null, index, objects, fence, clock);
+        var scan = new EvidenceText(index, service, clock);
+        var author = new TextErasure.Request(UUID.randomUUID(), 1,
+                new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
+        var other = new TextErasure.Request(UUID.randomUUID(), 1, new PersonScope(4L, List.of(), List.of()));
+        when(index.page(eq(1L), any())).thenAnswer(call -> call.getArgument(1).equals(new UUID(0, 0))
+                ? rows.entrySet().stream().map(entry -> new ArtifactRecords.Copy(entry.getValue().id(), entry.getKey()))
+                        .toList()
+                : List.of());
+        var words = new ArrayList<String>();
+        scan.collect(author, words::add);
+        assertThat(words).containsExactly("The chosen words" + " ".repeat(1100));
+        var matcher = new ErasedText(List.of("chosen", "erased"));
+        assertThat(scan.replace(author, matcher)).isZero();
+        doAnswer(call -> {
+            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1))
+                    ? new ArtifactIndex.Stored(row.id(), null, "deleted", null, null) : row);
+            return null;
+        }).when(index).redact(eq(1L), eq(original.reference().object()), any());
+        assertThat(scan.replace(other, matcher)).isOne();
+        assertThat(scan.replace(other, matcher)).isZero();
+        assertThat(evidence.open(reader, original.reference())).isEqualTo(new Unread(Gap.REFUSED));
+        var replacement = rows.values().stream().filter(row -> row.state().equals("ready")).findFirst().orElseThrow();
+        var reference = new Reference(
+                original.reference().address(), replacement.id());
+        var redacted = (Opened) evidence.open(reader, reference);
+        assertThat(redacted.verifies("paragraph", "The [erased] words")).isTrue();
+        assertThat(redacted.verifies("paragraph", "chosen")).isFalse();
+        verify(objects, times(2)).put(eq(1L), any(), any());
+    }
+
+    @Test
+    void keepsSmallCiphertextsInTheRowAndLargerOnesInTheBucket() {
+        var store = new SharedParts(index, objects, Clock.systemUTC());
+        for (int length : List.of(200, 1024, 1025)) {
+            var text = "a".repeat(length);
+            var part = store.keep(1, "projection", text, List.of("source"), List.of(), () -> true);
+            assertThat(store.keep(1, "projection", text, List.of("source"), List.of(), () -> true).id())
+                    .isEqualTo(part.id());
+            assertThat(store.open(1, "projection", part.id())).isEqualTo(text);
+            var pin = Objects.requireNonNull(part.metadata()).pin();
+            assertThat(pin.has("ciphertext")).isEqualTo(length <= 1024);
+            assertThat(pin.toString()).doesNotContain(text);
+        }
         verify(objects, times(1)).put(eq(1L), any(), any());
     }
 }

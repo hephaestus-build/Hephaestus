@@ -55,7 +55,7 @@ public class SendPlaces {
 
     private String url(long workspaceId, long itemId) {
         return work.items(workspaceId, Set.of(itemId)).stream()
-                .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), null))
+                .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId()))
                 .flatMap(item -> labels.labels(workspaceId, List.of(item)).values().stream())
                 .flatMap(label -> Optional.ofNullable(label.url()).stream())
                 .findFirst()

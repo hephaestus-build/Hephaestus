@@ -177,11 +177,9 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     private DeliveredWorkFeedbackService service() {
         var items = mock(ProductItemQuery.class);
         when(items.atUrl(scenario.workspace().getId(), URL))
-                .thenReturn(Optional.of(new ItemRef(
-                        scenario.workspace().getId(),
+                .thenReturn(Optional.of(new ItemRef(scenario.workspace().getId(),
                         Objects.requireNonNull(scenario.item().getId()),
                         scenario.item().getKind(),
-                        scenario.item().getSourceId(),
                         null)));
         var references = mock(ProductReferenceQuery.class);
         when(references.items(anyLong(), anyCollection())).thenReturn(Map.of());

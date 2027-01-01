@@ -130,7 +130,7 @@ public class BoardReviewReads {
 
     private Optional<Board> board(PersonAct act, long workspaceId, UUID boardKey) {
         return captures.boardWithKey(act, workspaceId, boardKey)
-                .flatMap(boardId -> items.findSource(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
+                .flatMap(boardId -> items.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
                         .map(item -> new Board(boardId, item.itemId())));
     }
 

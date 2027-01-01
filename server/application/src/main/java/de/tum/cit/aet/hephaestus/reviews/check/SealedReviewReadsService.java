@@ -66,7 +66,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     }
 
     private @Nullable Long item(long workspaceId, long boardId) {
-        return items.findSource(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
+        return items.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
                 .map(ItemRef::itemId)
                 .orElse(null);
     }

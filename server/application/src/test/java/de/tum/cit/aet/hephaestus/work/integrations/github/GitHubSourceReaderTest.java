@@ -81,7 +81,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
-        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 3L, 4L, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 5L);
         for (var access : List.of(
                 new SourceOperations.Access(2, 7, "review", "1", 1, "PERSONAL"),
                 new SourceOperations.Access(1, 0, "review", "1", 1, "PERSONAL"),
@@ -95,7 +95,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
 
     @Test
     void readsTheFilesOfASavedCaseAtItsOwnCommitAndThoseOfAReviewAtItsPin() {
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
         var head = "b".repeat(40);
         var version = new ItemVersion(
                 ScmVersion.pullRequest("a".repeat(40), head, "Title", null).value(), null);
@@ -123,7 +123,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     @Test
     void namesAWriterWhoHasNoAccount() {
         var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
-        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 3L, 4L, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 5L);
         var version = new ItemVersion("version", null);
         var writer = new PersonIdentity(9, "42", null);
         var ticket =
@@ -277,7 +277,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     @Test
     void saysThatNoIssueIsLinkedOnlyAfterGitHubConfirmsIt() {
         var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
         var read = pull("b".repeat(40), null, List.of(), List.of(), ChangeDiscussion.Gaps.NONE);
         var check = new GitHubActivity.ClosingCheck(mock(), "https://example.org/o/r/pull/1", Instant.EPOCH);
         var current = new GitHubActivity.Snapshot(
@@ -436,7 +436,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     @Test
     void splitsTheCapturedPatchAtFileBoundariesAndKeepsTheMergeBaseAndOriginalBytes() {
         var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
         String base = "a".repeat(40);
         String head = "b".repeat(40);
         String target = "c".repeat(40);

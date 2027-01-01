@@ -233,12 +233,19 @@ export const ActiveSyncStatusSchema = {
 export const ActivityOutcomeSchema = {
 	type: "object",
 	description:
-		"Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may\n read, so it can count fewer than the review recorded.",
+		"Counts by outcome code in this review, at the time of its last result. It counts only checks that this reader may\n read, so it can count fewer than the review recorded.",
 	properties: {
 		aboutYou: {
 			type: "array",
 			description:
-				"those of <code>resultIds</code> that are about the reader; every other one is about the work",
+				"those of <code>checkIds</code> that are about the reader; every other one is about the work",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		checkIds: {
+			type: "array",
 			items: {
 				type: "string",
 				format: "uuid",
@@ -255,13 +262,6 @@ export const ActivityOutcomeSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		resultIds: {
-			type: "array",
-			items: {
-				type: "string",
-				format: "uuid",
-			},
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -270,7 +270,7 @@ export const ActivityOutcomeSchema = {
 			$ref: "#/components/schemas/ReviewedPerson",
 		},
 	},
-	required: ["aboutYou", "counts", "recordedAt", "resultIds", "reviewId"],
+	required: ["aboutYou", "checkIds", "counts", "recordedAt", "reviewId"],
 } as const;
 
 export const ActivityWordSchema = {
@@ -553,6 +553,12 @@ export const AdmittedWorkDetailSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkCheck",
+			},
+		},
 		discussion: {
 			$ref: "#/components/schemas/WorkDiscussion",
 		},
@@ -585,12 +591,6 @@ export const AdmittedWorkDetailSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/WorkRelation",
-			},
-		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkResult",
 			},
 		},
 		revision: {
@@ -2171,6 +2171,446 @@ export const ChannelToIncludeSchema = {
 	required: ["nativeId"],
 } as const;
 
+export const CheckDetailSchema = {
+	type: "object",
+	properties: {
+		acceptedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		capturedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
+		},
+		evidence: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CheckEvidence",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		example: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CheckExample",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		explanation: {
+			type: ["string", "null"],
+		},
+		facts: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowFacts",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		feedback: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OwnFeedbackRef",
+			},
+		},
+		followUps: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckFollowUp",
+			},
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: ["string", "null"],
+		},
+		markedIncorrectAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		markedIncorrectReason: {
+			type: ["string", "null"],
+			description:
+				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
+		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		outcome: {
+			$ref: "#/components/schemas/CheckOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		practiceVersionId: {
+			type: ["string", "null"],
+			pattern: "^[1-9][0-9]*$",
+		},
+		practiceVersionNumber: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Problem",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		reviewedHead: {
+			type: ["string", "null"],
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+		unverifiableReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/UnverifiableReason",
+					description:
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+		},
+	},
+	required: [
+		"acceptedAt",
+		"capturedAt",
+		"currentness",
+		"evidence",
+		"example",
+		"explanation",
+		"facts",
+		"feedback",
+		"followUps",
+		"id",
+		"item",
+		"itemVersion",
+		"markedIncorrectAt",
+		"markedIncorrectReason",
+		"notRead",
+		"origin",
+		"outcome",
+		"practiceName",
+		"practiceSlug",
+		"practiceVersionId",
+		"practiceVersionNumber",
+		"problems",
+		"recordedAt",
+		"reviewId",
+		"reviewedHead",
+		"severity",
+		"summary",
+		"unverifiableReason",
+	],
+} as const;
+
+export const CheckEvidenceSchema = {
+	type: "object",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/EvidenceCitation",
+			},
+		},
+		inapplicability: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/InapplicabilityWarrant",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		openQuestions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OpenQuestion",
+			},
+		},
+		search: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/SearchWarrant",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+	},
+	required: ["citations", "inapplicability", "openQuestions", "search"],
+} as const;
+
+export const CheckExampleSchema = {
+	type: "object",
+	properties: {
+		citation: {
+			$ref: "#/components/schemas/EvidenceCitation",
+		},
+		note: {
+			type: "string",
+		},
+	},
+	required: ["citation", "note"],
+} as const;
+
+export const CheckFollowUpSchema = {
+	type: "object",
+	description:
+		"A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.",
+	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
+		comparison: {
+			$ref: "#/components/schemas/ProblemBaselineState",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		priorProblemId: {
+			type: "string",
+			format: "uuid",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewedHead: {
+			type: "string",
+		},
+	},
+	required: ["checkId", "comparison", "itemVersion", "priorProblemId", "recordedAt"],
+} as const;
+
+export const CheckListSchema = {
+	type: "object",
+	properties: {
+		acceptedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		capturedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Absent when the capture record is missing.",
+		},
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
+		},
+		currentnessLabel: {
+			$ref: "#/components/schemas/Label",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		markedIncorrectAt: {
+			type: "string",
+			format: "date-time",
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		originLabel: {
+			$ref: "#/components/schemas/Label",
+		},
+		outcome: {
+			$ref: "#/components/schemas/CheckOutcome",
+		},
+		outcomeLabel: {
+			$ref: "#/components/schemas/Label",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProblemSummary",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			$ref: "#/components/schemas/Severity",
+		},
+		severityLabel: {
+			$ref: "#/components/schemas/Label",
+		},
+		summary: {
+			type: "string",
+		},
+		unverifiableReason: {
+			$ref: "#/components/schemas/UnverifiableReason",
+			description:
+				"Why an unverifiable check cannot be checked against the work; absent unless currentness is UNVERIFIABLE.",
+		},
+		unverifiableReasonLabel: {
+			$ref: "#/components/schemas/Label",
+			description: "Absent unless currentness is UNVERIFIABLE.",
+		},
+	},
+	required: [
+		"currentness",
+		"id",
+		"item",
+		"origin",
+		"outcome",
+		"practiceName",
+		"practiceSlug",
+		"problems",
+		"recordedAt",
+		"reviewId",
+	],
+} as const;
+
+export const CheckMarkSchema = {
+	type: "object",
+	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		createdBy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/AccountRef",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			$ref: "#/components/schemas/CheckMarkKind",
+		},
+		reason: {
+			type: "string",
+		},
+		removalReason: {
+			type: ["string", "null"],
+		},
+		removedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		removedBy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/AccountRef",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+	},
+	required: [
+		"checkId",
+		"createdAt",
+		"createdBy",
+		"id",
+		"kind",
+		"reason",
+		"removalReason",
+		"removedAt",
+		"removedBy",
+	],
+} as const;
+
+export const CheckMarkKindSchema = {
+	type: "string",
+	enum: ["INCORRECT", "ACCEPTED"],
+} as const;
+
+export const CheckOutcomeSchema = {
+	type: "string",
+	enum: ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"],
+} as const;
+
+export const CheckSortSchema = {
+	type: "string",
+	enum: ["NEWEST", "OLDEST", "ACTIONABILITY"],
+} as const;
+
 export const CheckStateSchema = {
 	type: "string",
 	enum: ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
@@ -3684,7 +4124,7 @@ export const ConversationSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"Mentor session position of this snapshot. Zero before the first event or outside the session.",
+				"Personal session position of this snapshot. Zero before the first event or outside the session.",
 		},
 		scopeEpoch: {
 			type: "integer",
@@ -3723,7 +4163,7 @@ export const ConversationAnswerRefSchema = {
 export const ConversationAnswerRefKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "MESSAGE"],
+	examples: ["GOAL", "WORK_ITEM", "CHECK", "ADVICE", "PROBLEM", "MESSAGE"],
 } as const;
 
 export const ConversationAnswerUseSchema = {
@@ -3732,7 +4172,7 @@ export const ConversationAnswerUseSchema = {
 	properties: {
 		cited: {
 			type: "boolean",
-			description: "Whether a message of the answer links an observation, a problem or feedback",
+			description: "Whether a message of the answer links a check, a problem or feedback",
 		},
 		couldNotCheck: {
 			type: "array",
@@ -3815,7 +4255,7 @@ export const ConversationEntrySchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
+				"Personal session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
 		},
 		requestId: {
 			type: "string",
@@ -3955,7 +4395,7 @@ export const ConversationLinkSchema = {
 export const ConversationLinkKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["RESULT", "PROBLEM", "FEEDBACK"],
+	examples: ["CHECK", "PROBLEM", "FEEDBACK"],
 } as const;
 
 export const ConversationReadSchema = {
@@ -3971,7 +4411,7 @@ export const ConversationReadSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"Mentor session position of this read marker snapshot. Zero before the first event or outside the session.",
+				"Personal session position of this read marker snapshot. Zero before the first event or outside the session.",
 		},
 	},
 	required: ["position"],
@@ -4026,7 +4466,7 @@ export const ConversationSubjectSchema = {
 		part: {
 			type: "string",
 			description:
-				'The part of the item, as the page addresses it, for example "file:src/app.ts:NEW:42", "comment:<id>" or "result:<id>". Absent for the whole item.',
+				'The part of the item, as the page addresses it, for example "file:src/app.ts:NEW:42", "comment:<id>" or "check:<id>". Absent for the whole item.',
 			maxLength: 512,
 			minLength: 0,
 			pattern: "^[a-z]{1,20}:[\\s\\S]+$",
@@ -4101,7 +4541,7 @@ export const ConversationThreadSummarySchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"Mentor session position of the last change in this thread. Zero before the first event or outside the session.",
+				"Personal session position of the last change in this thread. Zero before the first event or outside the session.",
 		},
 		replyCount: {
 			type: "integer",
@@ -4171,7 +4611,7 @@ export const ConversationTurnSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"Mentor session position of the last change to this turn. Zero before the first event or outside the session.",
+				"Personal session position of the last change to this turn. Zero before the first event or outside the session.",
 		},
 		requestId: {
 			type: "string",
@@ -4393,6 +4833,19 @@ export const CopyWordsSchema = {
 		},
 	},
 	required: ["notes"],
+} as const;
+
+export const CreateCheckMarkRequestSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/CheckMarkKind",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["kind", "reason"],
 } as const;
 
 export const CreateConnectionRequestSchema = {
@@ -4700,19 +5153,6 @@ export const CreatePracticeRequestSchema = {
 		},
 	},
 	required: ["definition", "groupSlug", "kind", "position", "slug"],
-} as const;
-
-export const CreateResultMarkRequestSchema = {
-	type: "object",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/ResultMarkKind",
-		},
-		reason: {
-			type: "string",
-		},
-	},
-	required: ["kind", "reason"],
 } as const;
 
 export const CreateReviewBatchRequestSchema = {
@@ -5640,7 +6080,7 @@ export const DisconnectEffectsErasedSchema = {
 		"CONTEXT_PERMISSIONS",
 		"DOCUMENTS",
 		"COLLECTIONS",
-		"PRACTICE_RESULTS",
+		"PRACTICE_CHECKS",
 		"FEEDBACK",
 		"ANSWERS",
 	],
@@ -5655,7 +6095,7 @@ export const DisconnectEffectsKeptSchema = {
 		"CONVERSATIONS",
 		"MESSAGE_CHOICES",
 		"CHANNEL_HISTORY",
-		"OTHER_RESULTS",
+		"OTHER_CHECKS",
 		"REVIEW_RECORDS",
 		"CONNECTION_HISTORY",
 		"SHARED_WORK",
@@ -6505,7 +6945,7 @@ export const ExpectationSchema = {
 			format: "int32",
 		},
 		expected: {
-			$ref: "#/components/schemas/ResultOutcome",
+			$ref: "#/components/schemas/CheckOutcome",
 		},
 		practice: {
 			type: "string",
@@ -6536,7 +6976,7 @@ export const ExpectationRequestSchema = {
 			$ref: "#/components/schemas/About",
 		},
 		expected: {
-			$ref: "#/components/schemas/ResultOutcome",
+			$ref: "#/components/schemas/CheckOutcome",
 			description: "absent leaves the expectation open",
 		},
 		practiceVersion: {
@@ -6571,37 +7011,6 @@ export const ExpectationSavedSchema = {
 		},
 	},
 	required: ["state"],
-} as const;
-
-export const ExpectedAnswerSchema = {
-	type: "object",
-	properties: {
-		expectationVersion: {
-			type: "string",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		setAt: {
-			type: "string",
-			format: "date-time",
-		},
-		setByAccountId: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-	},
-	required: ["expectationVersion", "outcome", "setAt", "setByAccountId"],
-} as const;
-
-export const ExpectedAnswerRequestSchema = {
-	type: "object",
-	properties: {
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-	},
-	required: ["outcome"],
 } as const;
 
 export const ExportCreatedSchema = {
@@ -6779,6 +7188,13 @@ export const FeedbackAfterReviewSchema = {
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
+		check: {
+			$ref: "#/components/schemas/ReviewBoundCheck",
+		},
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		ordinal: {
 			type: "integer",
 			format: "int32",
@@ -6787,15 +7203,8 @@ export const FeedbackBasisSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 		},
-		result: {
-			$ref: "#/components/schemas/ReviewBoundResult",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 	},
-	required: ["ordinal", "problemId", "result", "resultId"],
+	required: ["check", "checkId", "ordinal", "problemId"],
 } as const;
 
 export const FeedbackCardSchema = {
@@ -7420,17 +7829,17 @@ export const FeedbackModeSourceSchema = {
 	enum: ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"],
 } as const;
 
-export const FeedbackOfResultsCopyStateSchema = {
+export const FeedbackOfChecksCopyStateSchema = {
 	type: "string",
 	enum: ["WAITING", "UNKNOWN", "POSTED", "NOT_POSTED", "REMOVED"],
 } as const;
 
-export const FeedbackOfResultsKindSchema = {
+export const FeedbackOfChecksKindSchema = {
 	type: "string",
 	enum: ["SUMMARY", "LINE_NOTE", "FILE_NOTE"],
 } as const;
 
-export const FeedbackOfResultsStateSchema = {
+export const FeedbackOfChecksStateSchema = {
 	type: "string",
 	enum: [
 		"AWAITING_APPROVAL",
@@ -7812,7 +8221,7 @@ export const FeedbackStopReasonSchema = {
 		"APPROVAL_RETIRED",
 		"WORK_COPY_OFF",
 		"BACKFILL_QUIET",
-		"RESULT_MARKED_INCORRECT",
+		"CHECK_MARKED_INCORRECT",
 		"REVIEWED_VERSION_CHANGED",
 		"WORK_CHANGED",
 		"PRACTICE_CHANGED",
@@ -8441,6 +8850,12 @@ export const FollowedItemTraceSchema = {
 	type: "object",
 	description: "The trace of a review of your work and its progress",
 	properties: {
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckList",
+			},
+		},
 		events: {
 			type: "array",
 			items: {
@@ -8459,12 +8874,6 @@ export const FollowedItemTraceSchema = {
 				$ref: "#/components/schemas/RunOutcome",
 			},
 		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultList",
-			},
-		},
 		review: {
 			$ref: "#/components/schemas/ReviewRef",
 		},
@@ -8475,7 +8884,7 @@ export const FollowedItemTraceSchema = {
 			},
 		},
 	},
-	required: ["events", "item", "live", "outcomes", "results", "review", "runs"],
+	required: ["checks", "events", "item", "live", "outcomes", "review", "runs"],
 } as const;
 
 export const FoundBySchema = {
@@ -9699,54 +10108,15 @@ export const HoldRestoreSendsRequestSchema = {
 	required: ["heldSince"],
 } as const;
 
-export const HostBoardCitationSchema = {
-	type: "object",
-	description:
-		"An element of the board that the observation cites. A host names it by <code>label</code>.",
-	properties: {
-		elementId: {
-			type: "string",
-		},
-		label: {
-			type: "string",
-			description: "The element as the reviewed board named it.",
-		},
-	},
-	required: ["elementId"],
-} as const;
-
-export const HostBoardFeedbackSchema = {
-	type: "object",
-	description: "One piece of feedback for everybody who opens the board.",
-	properties: {
-		feedbackId: {
-			type: "string",
-			format: "uuid",
-		},
-		observationIds: {
-			type: "array",
-			description: "The observations of the review that the feedback rests on, in its order.",
-			items: {
-				type: "string",
-				format: "uuid",
-			},
-		},
-		text: {
-			type: "string",
-		},
-		writtenAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["feedbackId", "observationIds", "text", "writtenAt"],
-} as const;
-
-export const HostBoardObservationSchema = {
+export const HostBoardCheckSchema = {
 	type: "object",
 	description:
 		"The summary is absent where its sources may not be used for feedback, and so are its citations.",
 	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		citations: {
 			type: "array",
 			items: {
@@ -9758,12 +10128,8 @@ export const HostBoardObservationSchema = {
 			description:
 				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
 		},
-		observationId: {
-			type: "string",
-			format: "uuid",
-		},
 		outcome: {
-			$ref: "#/components/schemas/HostObservationOutcome",
+			$ref: "#/components/schemas/HostCheckOutcome",
 		},
 		outcomeText: {
 			type: "string",
@@ -9786,14 +10152,57 @@ export const HostBoardObservationSchema = {
 		},
 	},
 	required: [
+		"checkId",
 		"citations",
-		"observationId",
 		"outcome",
 		"outcomeText",
 		"practiceName",
 		"problems",
 		"recordedAt",
 	],
+} as const;
+
+export const HostBoardCitationSchema = {
+	type: "object",
+	description:
+		"An element of the board that the check cites. A host names it by <code>label</code>.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+			description: "The element as the reviewed board named it.",
+		},
+	},
+	required: ["elementId"],
+} as const;
+
+export const HostBoardFeedbackSchema = {
+	type: "object",
+	description: "One piece of feedback for everybody who opens the board.",
+	properties: {
+		checkIds: {
+			type: "array",
+			description: "The checks of the review that the feedback rests on, in its order.",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		text: {
+			type: "string",
+		},
+		writtenAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["checkIds", "feedbackId", "text", "writtenAt"],
 } as const;
 
 export const HostBoardProblemSchema = {
@@ -9821,22 +10230,22 @@ export const HostBoardReviewSchema = {
 	description:
 		"A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and\n severity codes to style the server's text. It shows the text even when it does not recognize a code.",
 	properties: {
-		observations: {
+		checks: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/HostBoardObservation",
+				$ref: "#/components/schemas/HostBoardCheck",
 			},
 		},
-		observationsText: {
+		checksText: {
 			type: "string",
 			description:
-				"What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.",
+				"What a host shows in place of the checks: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows checks.",
 		},
 		review: {
 			$ref: "#/components/schemas/HostBoardReviewSummary",
 		},
 	},
-	required: ["observations", "review"],
+	required: ["checks", "review"],
 } as const;
 
 export const HostBoardReviewRequestSchema = {
@@ -9889,8 +10298,7 @@ export const HostBoardReviewSummarySchema = {
 		},
 		feedback: {
 			$ref: "#/components/schemas/HostBoardFeedback",
-			description:
-				"Absent while there is none. A closed review without it has only its observations.",
+			description: "Absent while there is none. A closed review without it has only its checks.",
 		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
@@ -10068,7 +10476,7 @@ export const HostCapturedVersionSchema = {
 	required: ["capturedAt", "created", "expiresAt", "versionId"],
 } as const;
 
-export const HostObservationOutcomeSchema = {
+export const HostCheckOutcomeSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"],
@@ -11182,7 +11590,7 @@ export const LearningGoalSchema = {
 
 export const LearningGoalStartedBySchema = {
 	type: "string",
-	enum: ["PERSON", "MENTOR"],
+	enum: ["PERSON", "HEPHAESTUS"],
 } as const;
 
 export const LearningGoalStateSchema = {
@@ -11222,7 +11630,7 @@ export const LineNoteSchema = {
 
 export const LineageKindSchema = {
 	type: "string",
-	enum: ["ITEM", "REVIEW", "RESULT", "PROBLEM", "FEEDBACK"],
+	enum: ["ITEM", "REVIEW", "CHECK", "PROBLEM", "FEEDBACK"],
 } as const;
 
 export const LinkedProviderSchema = {
@@ -12385,30 +12793,6 @@ export const MentorPositionSchema = {
 	required: ["position"],
 } as const;
 
-export const MentorProfileSchema = {
-	type: "object",
-	description:
-		"Your profile: your learning goals, how you want feedback, and what you wrote about yourself",
-	properties: {
-		goals: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/LearningGoal",
-			},
-		},
-		note: {
-			$ref: "#/components/schemas/OwnNote",
-		},
-		preferences: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/FeedbackPreference",
-			},
-		},
-	},
-	required: ["goals", "preferences"],
-} as const;
-
 export const MentoringPlanSchema = {
 	type: "object",
 	description: "A Mentoring Plan as the admins of its workspace see it.",
@@ -13055,6 +13439,40 @@ export const OffsetPageDTOAdminAccountViewSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OffsetPageDTOCheckListSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckList",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
 export const OffsetPageDTOFeedbackItemSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -13225,14 +13643,14 @@ export const OffsetPageDTOProviderResourceCleanupSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OffsetPageDTOResultListSchema = {
+export const OffsetPageDTOReviewBatchSchema = {
 	type: "object",
 	description: "One numbered page of a list",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ResultList",
+				$ref: "#/components/schemas/ReviewBatch",
 			},
 		},
 		page: {
@@ -13259,14 +13677,14 @@ export const OffsetPageDTOResultListSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OffsetPageDTOReviewBatchSchema = {
+export const OffsetPageDTOReviewCheckSchema = {
 	type: "object",
 	description: "One numbered page of a list",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ReviewBatch",
+				$ref: "#/components/schemas/ReviewCheck",
 			},
 		},
 		page: {
@@ -13335,40 +13753,6 @@ export const OffsetPageDTOReviewProblemSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ReviewProblem",
-			},
-		},
-		page: {
-			type: "integer",
-			format: "int32",
-			description: "This page's number, from 0",
-		},
-		size: {
-			type: "integer",
-			format: "int32",
-			description: "The most rows a page holds",
-		},
-		totalElements: {
-			type: "integer",
-			format: "int64",
-			description: "Rows in the whole list",
-		},
-		totalPages: {
-			type: "integer",
-			format: "int32",
-			description: "Pages in the whole list",
-		},
-	},
-	required: ["content", "page", "size", "totalElements", "totalPages"],
-} as const;
-
-export const OffsetPageDTOReviewResultSchema = {
-	type: "object",
-	description: "One numbered page of a list",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewResult",
 			},
 		},
 		page: {
@@ -14041,6 +14425,12 @@ export const OwnItemEventSchema = {
 export const OwnItemTraceSchema = {
 	type: "object",
 	properties: {
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckList",
+			},
+		},
 		events: {
 			type: "array",
 			items: {
@@ -14050,17 +14440,11 @@ export const OwnItemTraceSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultList",
-			},
-		},
 		review: {
 			$ref: "#/components/schemas/ReviewRef",
 		},
 	},
-	required: ["events", "item", "results", "review"],
+	required: ["checks", "events", "item", "review"],
 } as const;
 
 export const OwnMentoringPlanSchema = {
@@ -15540,6 +15924,12 @@ export const PracticeGroupStandingSchema = {
 			description:
 				"The weakest basis among the practice verdicts the group standing averages. Absent without a verdict",
 		},
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeStandingCheck",
+			},
+		},
 		direction: {
 			anyOf: [
 				{
@@ -15586,12 +15976,6 @@ export const PracticeGroupStandingSchema = {
 				},
 			],
 		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PracticeStandingResult",
-			},
-		},
 		sources: {
 			type: "array",
 			items: {
@@ -15614,6 +15998,7 @@ export const PracticeGroupStandingSchema = {
 	},
 	required: [
 		"basis",
+		"checks",
 		"direction",
 		"feedbackSince",
 		"feedbackSpanDays",
@@ -15624,7 +16009,6 @@ export const PracticeGroupStandingSchema = {
 		"groupSlug",
 		"guidance",
 		"guidanceSource",
-		"results",
 		"sources",
 		"standing",
 		"trendSupport",
@@ -15853,6 +16237,10 @@ export const PracticePageCardSchema = {
 export const PracticePageCleanWorkSchema = {
 	type: "object",
 	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
@@ -15860,16 +16248,12 @@ export const PracticePageCleanWorkSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
 		},
 	},
-	required: ["item", "recordedAt", "resultId", "reviewId"],
+	required: ["checkId", "item", "recordedAt", "reviewId"],
 } as const;
 
 export const PracticePageCopyOnlySchema = {
@@ -15908,16 +16292,16 @@ export const PracticePageCopyOnlySchema = {
 export const PracticePageEvidenceSchema = {
 	type: "object",
 	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
 		recordedAt: {
 			type: "string",
 			format: "date-time",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
 		},
 		reviewId: {
 			type: "string",
@@ -15927,7 +16311,7 @@ export const PracticePageEvidenceSchema = {
 			type: ["string", "null"],
 		},
 	},
-	required: ["item", "recordedAt", "resultId", "reviewId", "summary"],
+	required: ["checkId", "item", "recordedAt", "reviewId", "summary"],
 } as const;
 
 export const PracticePageFeedbackSchema = {
@@ -16069,14 +16453,14 @@ export const PracticeProfileOverviewSchema = {
 				{
 					$ref: "#/components/schemas/ProfileReviewRef",
 					description:
-						"The newest queued or running review of a piece of work whose subject is the reader and that has recorded no result about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work",
+						"The newest queued or running review of a piece of work whose subject is the reader and that has recorded no check about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The newest queued or running review of a piece of work whose subject is the reader and that has recorded no result about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work",
+				"The newest queued or running review of a piece of work whose subject is the reader and that has recorded no check about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work",
 		},
 		changes: {
 			type: "array",
@@ -16084,19 +16468,19 @@ export const PracticeProfileOverviewSchema = {
 				$ref: "#/components/schemas/ProfileChange",
 			},
 		},
-		finishedWithoutObservations: {
+		finishedWithoutChecks: {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ProfileReviewRef",
 					description:
-						"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
+						"The latest review attempt in the profile history that ended without a check about the reader. Excludes policy decisions. A review in progress or a later check takes precedence. The time is when the review was ordered.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions. A review in progress or a later observation takes precedence. The time is when the review was ordered.",
+				"The latest review attempt in the profile history that ended without a check about the reader. Excludes policy decisions. A review in progress or a later check takes precedence. The time is when the review was ordered.",
 		},
 		latestReview: {
 			anyOf: [
@@ -16135,7 +16519,7 @@ export const PracticeProfileOverviewSchema = {
 	required: [
 		"activeReview",
 		"changes",
-		"finishedWithoutObservations",
+		"finishedWithoutChecks",
 		"latestReview",
 		"reviewReadiness",
 		"reviewedItems",
@@ -16598,13 +16982,13 @@ export const PracticeStandingSchema = {
 		strengths: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/PracticeStandingResult",
+				$ref: "#/components/schemas/PracticeStandingCheck",
 			},
 		},
 		toWorkOn: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/PracticeStandingResult",
+				$ref: "#/components/schemas/PracticeStandingCheck",
 			},
 		},
 		trendSupport: {
@@ -16641,9 +17025,13 @@ export const PracticeStandingSchema = {
 	],
 } as const;
 
-export const PracticeStandingResultSchema = {
+export const PracticeStandingCheckSchema = {
 	type: "object",
 	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		deliveredFeedback: {
 			type: ["string", "null"],
 		},
@@ -16654,11 +17042,7 @@ export const PracticeStandingResultSchema = {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
 		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
+			$ref: "#/components/schemas/CheckOutcome",
 		},
 		severity: {
 			anyOf: [
@@ -16674,7 +17058,7 @@ export const PracticeStandingResultSchema = {
 			type: "string",
 		},
 	},
-	required: ["deliveredFeedback", "item", "origin", "outcome", "resultId", "severity", "title"],
+	required: ["checkId", "deliveredFeedback", "item", "origin", "outcome", "severity", "title"],
 } as const;
 
 export const PracticeStateSchema = {
@@ -16724,25 +17108,25 @@ export const PracticeTraceEntrySchema = {
 				},
 			],
 		},
-		feedbackMode: {
-			$ref: "#/components/schemas/FeedbackMode",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		results: {
+		checks: {
 			anyOf: [
 				{
-					$ref: "#/components/schemas/ReviewResultCounts",
+					$ref: "#/components/schemas/ReviewCheckCounts",
 					description:
-						"The outcome counts of the review; null without a review, and for a personal review, whose observations are private",
+						"The outcome counts of the review; null without a review, and for a personal review, whose checks are private",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"The outcome counts of the review; null without a review, and for a personal review, whose observations are private",
+				"The outcome counts of the review; null without a review, and for a personal review, whose checks are private",
+		},
+		feedbackMode: {
+			$ref: "#/components/schemas/FeedbackMode",
+		},
+		practiceSlug: {
+			type: "string",
 		},
 		review: {
 			anyOf: [
@@ -16766,9 +17150,9 @@ export const PracticeTraceEntrySchema = {
 	},
 	required: [
 		"about",
+		"checks",
 		"feedbackMode",
 		"practiceSlug",
-		"results",
 		"review",
 		"reviewOn",
 		"withheldReasons",
@@ -17226,6 +17610,10 @@ export const ProblemSchema = {
 				},
 			],
 		},
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		citations: {
 			type: "array",
 			items: {
@@ -17234,6 +17622,10 @@ export const ProblemSchema = {
 		},
 		explanation: {
 			type: ["string", "null"],
+		},
+		findingId: {
+			type: "string",
+			format: "uuid",
 		},
 		id: {
 			type: "string",
@@ -17249,10 +17641,6 @@ export const ProblemSchema = {
 			type: "integer",
 			format: "int32",
 		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 		severity: {
 			$ref: "#/components/schemas/Severity",
 		},
@@ -17262,13 +17650,14 @@ export const ProblemSchema = {
 	},
 	required: [
 		"basis",
+		"checkId",
 		"citations",
 		"explanation",
+		"findingId",
 		"id",
 		"key",
 		"nextStep",
 		"position",
-		"resultId",
 		"severity",
 		"summary",
 	],
@@ -17749,6 +18138,30 @@ export const ProductFeedbackSharingSchema = {
 	required: ["filesToGitHub", "mention"],
 } as const;
 
+export const ProfileSchema = {
+	type: "object",
+	description:
+		"Your profile: your learning goals, how you want feedback, and what you wrote about yourself",
+	properties: {
+		goals: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LearningGoal",
+			},
+		},
+		note: {
+			$ref: "#/components/schemas/OwnNote",
+		},
+		preferences: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FeedbackPreference",
+			},
+		},
+	},
+	required: ["goals", "preferences"],
+} as const;
+
 export const ProfileChangeSchema = {
 	type: "object",
 	properties: {
@@ -17827,6 +18240,12 @@ export const ProfileChangeTypeSchema = {
 export const ProfileReviewSchema = {
 	type: "object",
 	properties: {
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckList",
+			},
+		},
 		feedback: {
 			type: "array",
 			items: {
@@ -17839,12 +18258,6 @@ export const ProfileReviewSchema = {
 			description:
 				"This review's place among the reader's reviews of its work, oldest first, whatever the list's filters keep",
 		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultList",
-			},
-		},
 		review: {
 			$ref: "#/components/schemas/ReviewRef",
 		},
@@ -17854,12 +18267,18 @@ export const ProfileReviewSchema = {
 			description: "How many reviews of its work recorded something about the reader",
 		},
 	},
-	required: ["feedback", "positionOnWork", "results", "review", "totalOnWork"],
+	required: ["checks", "feedback", "positionOnWork", "review", "totalOnWork"],
 } as const;
 
 export const ProfileReviewDetailSchema = {
 	type: "object",
 	properties: {
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckList",
+			},
+		},
 		feedback: {
 			type: "array",
 			items: {
@@ -17869,12 +18288,6 @@ export const ProfileReviewDetailSchema = {
 		practiceOutcomes: {
 			$ref: "#/components/schemas/OutcomeVector",
 		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultList",
-			},
-		},
 		review: {
 			$ref: "#/components/schemas/ReviewRef",
 		},
@@ -17882,7 +18295,7 @@ export const ProfileReviewDetailSchema = {
 			$ref: "#/components/schemas/OwnItemTrace",
 		},
 	},
-	required: ["feedback", "practiceOutcomes", "results", "review", "trace"],
+	required: ["checks", "feedback", "practiceOutcomes", "review", "trace"],
 } as const;
 
 export const ProfileReviewRefSchema = {
@@ -18819,7 +19232,7 @@ export const RemovalCardSchema = {
 	required: ["copyState", "item"],
 } as const;
 
-export const RemoveResultMarkRequestSchema = {
+export const RemoveCheckMarkRequestSchema = {
 	type: "object",
 	properties: {
 		reason: {
@@ -19305,446 +19718,6 @@ export const RestoreSendSchema = {
 	required: ["createdAt", "id", "kind", "outcome"],
 } as const;
 
-export const ResultDetailSchema = {
-	type: "object",
-	properties: {
-		acceptedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		capturedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
-		},
-		currentness: {
-			$ref: "#/components/schemas/Currentness",
-		},
-		evidence: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ResultEvidence",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		example: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ResultExample",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		explanation: {
-			type: ["string", "null"],
-		},
-		facts: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/WorkflowFacts",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		feedback: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/OwnFeedbackRef",
-			},
-		},
-		followUps: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultFollowUp",
-			},
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		itemVersion: {
-			type: ["string", "null"],
-		},
-		markedIncorrectAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		markedIncorrectReason: {
-			type: ["string", "null"],
-			description:
-				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
-		},
-		notRead: {
-			type: ["string", "null"],
-			description:
-				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
-		},
-		origin: {
-			$ref: "#/components/schemas/ReviewOrigin",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		practiceVersionId: {
-			type: ["string", "null"],
-			pattern: "^[1-9][0-9]*$",
-		},
-		practiceVersionNumber: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/Problem",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		reviewedHead: {
-			type: ["string", "null"],
-		},
-		severity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/Severity",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		summary: {
-			type: ["string", "null"],
-		},
-		unverifiableReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/UnverifiableReason",
-					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-		},
-	},
-	required: [
-		"acceptedAt",
-		"capturedAt",
-		"currentness",
-		"evidence",
-		"example",
-		"explanation",
-		"facts",
-		"feedback",
-		"followUps",
-		"id",
-		"item",
-		"itemVersion",
-		"markedIncorrectAt",
-		"markedIncorrectReason",
-		"notRead",
-		"origin",
-		"outcome",
-		"practiceName",
-		"practiceSlug",
-		"practiceVersionId",
-		"practiceVersionNumber",
-		"problems",
-		"recordedAt",
-		"reviewId",
-		"reviewedHead",
-		"severity",
-		"summary",
-		"unverifiableReason",
-	],
-} as const;
-
-export const ResultEvidenceSchema = {
-	type: "object",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/EvidenceCitation",
-			},
-		},
-		inapplicability: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/InapplicabilityWarrant",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		openQuestions: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/OpenQuestion",
-			},
-		},
-		search: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/SearchWarrant",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-	},
-	required: ["citations", "inapplicability", "openQuestions", "search"],
-} as const;
-
-export const ResultExampleSchema = {
-	type: "object",
-	properties: {
-		citation: {
-			$ref: "#/components/schemas/EvidenceCitation",
-		},
-		note: {
-			type: "string",
-		},
-	},
-	required: ["citation", "note"],
-} as const;
-
-export const ResultFollowUpSchema = {
-	type: "object",
-	description:
-		"A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.",
-	properties: {
-		comparison: {
-			$ref: "#/components/schemas/ProblemBaselineState",
-		},
-		itemVersion: {
-			type: "string",
-		},
-		priorProblemId: {
-			type: "string",
-			format: "uuid",
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
-		reviewedHead: {
-			type: "string",
-		},
-	},
-	required: ["comparison", "itemVersion", "priorProblemId", "recordedAt", "resultId"],
-} as const;
-
-export const ResultListSchema = {
-	type: "object",
-	properties: {
-		acceptedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		capturedAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Absent when the capture record is missing.",
-		},
-		currentness: {
-			$ref: "#/components/schemas/Currentness",
-		},
-		currentnessLabel: {
-			$ref: "#/components/schemas/Label",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		markedIncorrectAt: {
-			type: "string",
-			format: "date-time",
-		},
-		origin: {
-			$ref: "#/components/schemas/ReviewOrigin",
-		},
-		originLabel: {
-			$ref: "#/components/schemas/Label",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		outcomeLabel: {
-			$ref: "#/components/schemas/Label",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ProblemSummary",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		severity: {
-			$ref: "#/components/schemas/Severity",
-		},
-		severityLabel: {
-			$ref: "#/components/schemas/Label",
-		},
-		summary: {
-			type: "string",
-		},
-		unverifiableReason: {
-			$ref: "#/components/schemas/UnverifiableReason",
-			description:
-				"Why an unverifiable observation cannot be checked against the work; absent unless currentness is UNVERIFIABLE.",
-		},
-		unverifiableReasonLabel: {
-			$ref: "#/components/schemas/Label",
-			description: "Absent unless currentness is UNVERIFIABLE.",
-		},
-	},
-	required: [
-		"currentness",
-		"id",
-		"item",
-		"origin",
-		"outcome",
-		"practiceName",
-		"practiceSlug",
-		"problems",
-		"recordedAt",
-		"reviewId",
-	],
-} as const;
-
-export const ResultMarkSchema = {
-	type: "object",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		createdBy: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/AccountRef",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		kind: {
-			$ref: "#/components/schemas/ResultMarkKind",
-		},
-		reason: {
-			type: "string",
-		},
-		removalReason: {
-			type: ["string", "null"],
-		},
-		removedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		removedBy: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/AccountRef",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: [
-		"createdAt",
-		"createdBy",
-		"id",
-		"kind",
-		"reason",
-		"removalReason",
-		"removedAt",
-		"removedBy",
-		"resultId",
-	],
-} as const;
-
-export const ResultMarkKindSchema = {
-	type: "string",
-	enum: ["INCORRECT", "ACCEPTED"],
-} as const;
-
-export const ResultOutcomeSchema = {
-	type: "string",
-	enum: ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"],
-} as const;
-
-export const ResultSortSchema = {
-	type: "string",
-	enum: ["NEWEST", "OLDEST", "ACTIONABILITY"],
-} as const;
-
 export const ReviewSchema = {
 	type: "object",
 	properties: {
@@ -19755,6 +19728,20 @@ export const ReviewSchema = {
 		batchId: {
 			type: ["string", "null"],
 			format: "uuid",
+		},
+		checks: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCheckCounts",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private",
 		},
 		completedAt: {
 			type: ["string", "null"],
@@ -19823,20 +19810,6 @@ export const ReviewSchema = {
 				},
 			],
 		},
-		results: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewResultCounts",
-					description:
-						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
-		},
 		startedBy: {
 			anyOf: [
 				{
@@ -19864,6 +19837,7 @@ export const ReviewSchema = {
 	required: [
 		"activeJobCount",
 		"batchId",
+		"checks",
 		"completedAt",
 		"contentState",
 		"createdAt",
@@ -19879,7 +19853,6 @@ export const ReviewSchema = {
 		"origin",
 		"practices",
 		"progress",
-		"results",
 		"startedBy",
 		"status",
 		"stopReason",
@@ -20078,38 +20051,14 @@ export const ReviewBatchStatusSchema = {
 	enum: ["AWAITING_CONFIRMATION", "RUNNING", "PAUSED", "COMPLETED", "CANCELLED"],
 } as const;
 
-export const ReviewBoundFeedbackSchema = {
-	type: "object",
-	properties: {
-		deliveredAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		destination: {
-			$ref: "#/components/schemas/FeedbackDestination",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		state: {
-			$ref: "#/components/schemas/FeedbackState",
-		},
-		withdrawn: {
-			type: "boolean",
-		},
-	},
-	required: ["deliveredAt", "destination", "id", "state", "withdrawn"],
-} as const;
-
-export const ReviewBoundResultSchema = {
+export const ReviewBoundCheckSchema = {
 	type: "object",
 	properties: {
 		capturedAt: {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
@@ -20122,7 +20071,7 @@ export const ReviewBoundResultSchema = {
 			$ref: "#/components/schemas/ItemRef",
 		},
 		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
+			$ref: "#/components/schemas/CheckOutcome",
 		},
 		practiceName: {
 			type: "string",
@@ -20156,14 +20105,14 @@ export const ReviewBoundResultSchema = {
 				{
 					$ref: "#/components/schemas/UnverifiableReason",
 					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
@@ -20182,16 +20131,40 @@ export const ReviewBoundResultSchema = {
 	],
 } as const;
 
+export const ReviewBoundFeedbackSchema = {
+	type: "object",
+	properties: {
+		deliveredAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		destination: {
+			$ref: "#/components/schemas/FeedbackDestination",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackState",
+		},
+		withdrawn: {
+			type: "boolean",
+		},
+	},
+	required: ["deliveredAt", "destination", "id", "state", "withdrawn"],
+} as const;
+
 export const ReviewBucketSchema = {
 	type: "object",
 	description:
-		"One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
+		"One UTC day, week or month. Its checks leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
 	properties: {
-		feedback: {
+		checks: {
 			type: ["null", "integer"],
 			format: "int32",
 		},
-		results: {
+		feedback: {
 			type: ["null", "integer"],
 			format: "int32",
 		},
@@ -20204,7 +20177,7 @@ export const ReviewBucketSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["feedback", "results", "reviews", "start"],
+	required: ["checks", "feedback", "reviews", "start"],
 } as const;
 
 export const ReviewCadenceSchema = {
@@ -20622,10 +20595,337 @@ export const ReviewCallsSchema = {
 	required: ["calls", "contentState", "reviewId", "workflows"],
 } as const;
 
+export const ReviewCheckSchema = {
+	type: "object",
+	description: "A check on a review list.",
+	properties: {
+		acceptedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		capturedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
+		},
+		feedback: {
+			$ref: "#/components/schemas/ReviewFeedbackCounts",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		markedIncorrectAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		outcome: {
+			$ref: "#/components/schemas/CheckOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProblemSummary",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+		unverifiableReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/UnverifiableReason",
+					description:
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+		},
+		withheld: {
+			type: "boolean",
+			description:
+				"whether the check's sources may not be used for this read's purpose. A null summary with\n     <code>withheld == false</code> means the check has no summary.",
+		},
+	},
+	required: [
+		"acceptedAt",
+		"capturedAt",
+		"currentness",
+		"feedback",
+		"id",
+		"item",
+		"markedIncorrectAt",
+		"notRead",
+		"origin",
+		"outcome",
+		"practiceName",
+		"practiceSlug",
+		"problemCount",
+		"problems",
+		"recordedAt",
+		"reviewId",
+		"severity",
+		"summary",
+		"unverifiableReason",
+		"withheld",
+	],
+} as const;
+
+export const ReviewCheckCountsSchema = {
+	type: "object",
+	properties: {
+		couldNotDetermine: {
+			type: "integer",
+			format: "int32",
+		},
+		doesNotApply: {
+			type: "integer",
+			format: "int32",
+		},
+		met: {
+			type: "integer",
+			format: "int32",
+		},
+		notMet: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
+} as const;
+
+export const ReviewCheckDetailSchema = {
+	type: "object",
+	properties: {
+		acceptedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		capturedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
+		},
+		evidence: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CheckEvidence",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		evidenceHidden: {
+			type: "boolean",
+		},
+		evidenceVersion: {
+			type: "integer",
+			format: "int32",
+		},
+		example: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CheckExample",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		explanation: {
+			type: ["string", "null"],
+		},
+		facts: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowFacts",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		feedback: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewBoundFeedback",
+			},
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: ["string", "null"],
+		},
+		markedIncorrectAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		marks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckMark",
+			},
+		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		outcome: {
+			$ref: "#/components/schemas/CheckOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		practiceVersionId: {
+			type: ["string", "null"],
+			pattern: "^[1-9][0-9]*$",
+		},
+		practiceVersionNumber: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Problem",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+		unverifiableReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/UnverifiableReason",
+					description:
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+		},
+	},
+	required: [
+		"acceptedAt",
+		"capturedAt",
+		"currentness",
+		"evidence",
+		"evidenceHidden",
+		"evidenceVersion",
+		"example",
+		"explanation",
+		"facts",
+		"feedback",
+		"id",
+		"item",
+		"itemVersion",
+		"markedIncorrectAt",
+		"marks",
+		"notRead",
+		"origin",
+		"outcome",
+		"practiceName",
+		"practiceSlug",
+		"practiceVersionId",
+		"practiceVersionNumber",
+		"problems",
+		"recordedAt",
+		"reviewId",
+		"severity",
+		"summary",
+		"unverifiableReason",
+	],
+} as const;
+
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.",
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its checks is null.",
 	examples: ["SHOWN", "HIDDEN"],
 } as const;
 
@@ -20695,6 +20995,20 @@ export const ReviewDetailSchema = {
 		batchId: {
 			type: ["string", "null"],
 			format: "uuid",
+		},
+		checks: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCheckCounts",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private",
 		},
 		completedAt: {
 			type: ["string", "null"],
@@ -20795,20 +21109,6 @@ export const ReviewDetailSchema = {
 			description:
 				"Who requested the review. Null for a review that no person requested, and after the erasure of the person",
 		},
-		results: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewResultCounts",
-					description:
-						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
-		},
 		runs: {
 			type: "array",
 			items: {
@@ -20818,7 +21118,7 @@ export const ReviewDetailSchema = {
 		sealedAt: {
 			type: ["string", "null"],
 			format: "date-time",
-			description: "When the review recorded its first observation. Null while it has none.",
+			description: "When the review recorded its first check. Null while it has none.",
 		},
 		startedBy: {
 			anyOf: [
@@ -20865,6 +21165,7 @@ export const ReviewDetailSchema = {
 		"activeJobCount",
 		"audience",
 		"batchId",
+		"checks",
 		"completedAt",
 		"contentState",
 		"cost",
@@ -20885,7 +21186,6 @@ export const ReviewDetailSchema = {
 		"practices",
 		"progress",
 		"requestedBy",
-		"results",
 		"runs",
 		"sealedAt",
 		"startedBy",
@@ -20904,6 +21204,10 @@ export const ReviewFeedbackSchema = {
 		},
 		bodyTruncated: {
 			type: "boolean",
+		},
+		checkCount: {
+			type: "integer",
+			format: "int32",
 		},
 		copyCounts: {
 			$ref: "#/components/schemas/FeedbackCopyCounts",
@@ -20954,10 +21258,6 @@ export const ReviewFeedbackSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 		},
-		resultCount: {
-			type: "integer",
-			format: "int32",
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -20988,6 +21288,7 @@ export const ReviewFeedbackSchema = {
 	required: [
 		"bodyPreview",
 		"bodyTruncated",
+		"checkCount",
 		"copyCounts",
 		"createdAt",
 		"deliveredAt",
@@ -20997,7 +21298,6 @@ export const ReviewFeedbackSchema = {
 		"location",
 		"person",
 		"replacesId",
-		"resultCount",
 		"reviewId",
 		"state",
 		"stopReason",
@@ -21010,7 +21310,7 @@ export const ReviewFeedbackSchema = {
 export const ReviewFeedbackCountsSchema = {
 	type: "object",
 	description:
-		"The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).",
+		"The feedback of one review or check, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).",
 	properties: {
 		delivered: {
 			type: "integer",
@@ -21061,6 +21361,10 @@ export const ReviewFeedbackDetailSchema = {
 		},
 		bodyTruncated: {
 			type: "boolean",
+		},
+		checkCount: {
+			type: "integer",
+			format: "int32",
 		},
 		checks: {
 			type: "array",
@@ -21157,10 +21461,6 @@ export const ReviewFeedbackDetailSchema = {
 			description:
 				"The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it",
 		},
-		resultCount: {
-			type: "integer",
-			format: "int32",
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -21199,6 +21499,7 @@ export const ReviewFeedbackDetailSchema = {
 		"body",
 		"bodyPreview",
 		"bodyTruncated",
+		"checkCount",
 		"checks",
 		"copies",
 		"copyCounts",
@@ -21213,7 +21514,6 @@ export const ReviewFeedbackDetailSchema = {
 		"person",
 		"replacesId",
 		"response",
-		"resultCount",
 		"reviewId",
 		"sends",
 		"state",
@@ -21235,7 +21535,7 @@ export const ReviewFeedbackOutcomeSchema = {
 		"REVIEW_NOT_FINISHED",
 		"NEWER_REVIEW",
 		"WORK_CHANGED",
-		"OBSERVATIONS_ONLY",
+		"CHECKS_ONLY",
 		"MODEL_UNAVAILABLE",
 		"WORK_ONLY",
 		"PERSON_ONLY",
@@ -21411,6 +21711,16 @@ export const ReviewLineageEdgeSchema = {
 export const ReviewLineageNodeSchema = {
 	type: "object",
 	properties: {
+		check: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewBoundCheck",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		feedback: {
 			anyOf: [
 				{
@@ -21447,16 +21757,6 @@ export const ReviewLineageNodeSchema = {
 				},
 			],
 		},
-		result: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewBoundResult",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		review: {
 			anyOf: [
 				{
@@ -21468,7 +21768,7 @@ export const ReviewLineageNodeSchema = {
 			],
 		},
 	},
-	required: ["feedback", "id", "item", "kind", "problem", "result", "review"],
+	required: ["check", "feedback", "id", "item", "kind", "problem", "review"],
 } as const;
 
 export const ReviewListOrderSchema = {
@@ -21575,7 +21875,7 @@ export const ReviewOriginSchema = {
 export const ReviewOverviewSchema = {
 	type: "object",
 	description:
-		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.",
+		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Checks leave out personal reviews.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -21585,6 +21885,16 @@ export const ReviewOverviewSchema = {
 			items: {
 				$ref: "#/components/schemas/ReviewBucket",
 			},
+		},
+		checks: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewCheckCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		feedback: {
 			anyOf: [
@@ -21606,16 +21916,6 @@ export const ReviewOverviewSchema = {
 				$ref: "#/components/schemas/ReviewPracticeCounts",
 			},
 		},
-		results: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewOverviewResultCounts",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		resultsMarkedIncorrect: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -21631,14 +21931,38 @@ export const ReviewOverviewSchema = {
 	required: [
 		"bucket",
 		"buckets",
+		"checks",
 		"feedback",
 		"from",
 		"practices",
-		"results",
 		"resultsMarkedIncorrect",
 		"reviews",
 		"to",
 	],
+} as const;
+
+export const ReviewOverviewCheckCountsSchema = {
+	type: "object",
+	description: "Checks by outcome. A count read from 1 to 4 reviews is null",
+	properties: {
+		couldNotDetermine: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		doesNotApply: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		met: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		notMet: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
 export const ReviewOverviewFeedbackCountsSchema = {
@@ -21677,30 +22001,6 @@ export const ReviewOverviewFeedbackCountsSchema = {
 	required: ["delivered", "failed", "ready", "rejected", "replaced", "unconfirmed", "withheld"],
 } as const;
 
-export const ReviewOverviewResultCountsSchema = {
-	type: "object",
-	description: "Observations by outcome. A count read from 1 to 4 reviews is null",
-	properties: {
-		couldNotDetermine: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		doesNotApply: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		met: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		notMet: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-	},
-	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
-} as const;
-
 export const ReviewPersonSchema = {
 	type: "object",
 	properties: {
@@ -21727,6 +22027,20 @@ export const ReviewPersonSchema = {
 export const ReviewPracticeSchema = {
 	type: "object",
 	properties: {
+		checks: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCheckCounts",
+					description:
+						"The practice's outcome counts; null for a personal review, whose checks are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The practice's outcome counts; null for a personal review, whose checks are private",
+		},
 		number: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -21744,31 +22058,17 @@ export const ReviewPracticeSchema = {
 		reason: {
 			type: ["string", "null"],
 		},
-		results: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewResultCounts",
-					description:
-						"The practice's outcome counts; null for a personal review, whose observations are private",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The practice's outcome counts; null for a personal review, whose observations are private",
-		},
 		status: {
 			$ref: "#/components/schemas/ReviewPracticeStage",
 		},
 	},
 	required: [
+		"checks",
 		"number",
 		"practiceName",
 		"practiceSlug",
 		"practiceVersionId",
 		"reason",
-		"results",
 		"status",
 	],
 } as const;
@@ -21778,6 +22078,16 @@ export const ReviewPracticeCountsSchema = {
 	description:
 		"One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
 	properties: {
+		checks: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewCheckCounts",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		feedback: {
 			anyOf: [
 				{
@@ -21804,27 +22114,17 @@ export const ReviewPracticeCountsSchema = {
 		practiceSlug: {
 			type: "string",
 		},
-		results: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewOverviewResultCounts",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		resultsMarkedIncorrect: {
 			type: ["null", "integer"],
 			format: "int32",
 		},
 	},
 	required: [
+		"checks",
 		"feedback",
 		"group",
 		"practiceName",
 		"practiceSlug",
-		"results",
 		"resultsMarkedIncorrect",
 	],
 } as const;
@@ -21847,7 +22147,11 @@ export const ReviewProblemSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		checkId: {
+			type: "string",
+			format: "uuid",
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
@@ -21893,10 +22197,6 @@ export const ReviewProblemSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -21929,19 +22229,20 @@ export const ReviewProblemSchema = {
 				{
 					$ref: "#/components/schemas/UnverifiableReason",
 					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
 		"acceptedAt",
 		"capturedAt",
+		"checkId",
 		"currentness",
 		"endLine",
 		"evidenceHidden",
@@ -21953,7 +22254,6 @@ export const ReviewProblemSchema = {
 		"practiceName",
 		"practiceSlug",
 		"recordedAt",
-		"resultId",
 		"reviewId",
 		"severity",
 		"side",
@@ -21975,7 +22275,14 @@ export const ReviewProblemDetailSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		check: {
+			$ref: "#/components/schemas/ReviewBoundCheck",
+		},
+		checkId: {
+			type: "string",
+			format: "uuid",
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
@@ -22024,13 +22331,6 @@ export const ReviewProblemDetailSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		result: {
-			$ref: "#/components/schemas/ReviewBoundResult",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -22063,19 +22363,21 @@ export const ReviewProblemDetailSchema = {
 				{
 					$ref: "#/components/schemas/UnverifiableReason",
 					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
 		"acceptedAt",
 		"capturedAt",
+		"check",
+		"checkId",
 		"currentness",
 		"endLine",
 		"evidenceHidden",
@@ -22088,8 +22390,6 @@ export const ReviewProblemDetailSchema = {
 		"practiceSlug",
 		"problem",
 		"recordedAt",
-		"result",
-		"resultId",
 		"reviewId",
 		"severity",
 		"side",
@@ -22113,7 +22413,7 @@ export const ReviewProgressSchema = {
 			type: "integer",
 			format: "int32",
 			description:
-				"Practices that the review ended for each person, with a result or a recorded reason.",
+				"Practices that the review ended for each person, with a check or a recorded reason.",
 		},
 		practicesTotal: {
 			type: "integer",
@@ -22352,333 +22652,6 @@ export const ReviewRequestStatusSchema = {
 	examples: ["SUBMITTED", "REFUSED"],
 } as const;
 
-export const ReviewResultSchema = {
-	type: "object",
-	description: "An observation on a review list.",
-	properties: {
-		acceptedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		capturedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
-		},
-		currentness: {
-			$ref: "#/components/schemas/Currentness",
-		},
-		feedback: {
-			$ref: "#/components/schemas/ReviewFeedbackCounts",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		markedIncorrectAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		notRead: {
-			type: ["string", "null"],
-			description:
-				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
-		},
-		origin: {
-			$ref: "#/components/schemas/ReviewOrigin",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		problemCount: {
-			type: "integer",
-			format: "int32",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ProblemSummary",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		severity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/Severity",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		summary: {
-			type: ["string", "null"],
-		},
-		unverifiableReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/UnverifiableReason",
-					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-		},
-		withheld: {
-			type: "boolean",
-			description:
-				"whether the observation's sources may not be used for this read's purpose. A null summary with\n     <code>withheld == false</code> means the observation has no summary.",
-		},
-	},
-	required: [
-		"acceptedAt",
-		"capturedAt",
-		"currentness",
-		"feedback",
-		"id",
-		"item",
-		"markedIncorrectAt",
-		"notRead",
-		"origin",
-		"outcome",
-		"practiceName",
-		"practiceSlug",
-		"problemCount",
-		"problems",
-		"recordedAt",
-		"reviewId",
-		"severity",
-		"summary",
-		"unverifiableReason",
-		"withheld",
-	],
-} as const;
-
-export const ReviewResultCountsSchema = {
-	type: "object",
-	properties: {
-		couldNotDetermine: {
-			type: "integer",
-			format: "int32",
-		},
-		doesNotApply: {
-			type: "integer",
-			format: "int32",
-		},
-		met: {
-			type: "integer",
-			format: "int32",
-		},
-		notMet: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
-} as const;
-
-export const ReviewResultDetailSchema = {
-	type: "object",
-	properties: {
-		acceptedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		capturedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
-		},
-		currentness: {
-			$ref: "#/components/schemas/Currentness",
-		},
-		evidence: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ResultEvidence",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		evidenceHidden: {
-			type: "boolean",
-		},
-		evidenceVersion: {
-			type: "integer",
-			format: "int32",
-		},
-		example: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ResultExample",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		explanation: {
-			type: ["string", "null"],
-		},
-		facts: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/WorkflowFacts",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		feedback: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewBoundFeedback",
-			},
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		itemVersion: {
-			type: ["string", "null"],
-		},
-		markedIncorrectAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		marks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultMark",
-			},
-		},
-		notRead: {
-			type: ["string", "null"],
-			description:
-				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
-		},
-		origin: {
-			$ref: "#/components/schemas/ReviewOrigin",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		practiceVersionId: {
-			type: ["string", "null"],
-			pattern: "^[1-9][0-9]*$",
-		},
-		practiceVersionNumber: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/Problem",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		severity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/Severity",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		summary: {
-			type: ["string", "null"],
-		},
-		unverifiableReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/UnverifiableReason",
-					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-		},
-	},
-	required: [
-		"acceptedAt",
-		"capturedAt",
-		"currentness",
-		"evidence",
-		"evidenceHidden",
-		"evidenceVersion",
-		"example",
-		"explanation",
-		"facts",
-		"feedback",
-		"id",
-		"item",
-		"itemVersion",
-		"markedIncorrectAt",
-		"marks",
-		"notRead",
-		"origin",
-		"outcome",
-		"practiceName",
-		"practiceSlug",
-		"practiceVersionId",
-		"practiceVersionNumber",
-		"problems",
-		"recordedAt",
-		"reviewId",
-		"severity",
-		"summary",
-		"unverifiableReason",
-	],
-} as const;
-
 export const ReviewScheduleSchema = {
 	type: "object",
 	properties: {
@@ -22820,12 +22793,12 @@ export const ReviewSettingsSchema = {
 export const ReviewStageSchema = {
 	type: "string",
 	description:
-		"The one state a status display shows for an item review. It follows from stored states only: it estimates no share of the work and no remaining time, and it carries no observation.",
+		"The one state a status display shows for an item review. It follows from stored states only: it estimates no share of the work and no remaining time, and it carries no check.",
 	enum: [
 		"QUEUED",
 		"CONTINUING",
 		"CHECKING",
-		"OBSERVATIONS_READY",
+		"CHECKS_READY",
 		"READY",
 		"PARTLY_CHECKED",
 		"WITHHELD",
@@ -22893,7 +22866,7 @@ export const ReviewStopReasonSchema = {
 		"REPLACED",
 		"LEGACY_FAILURE",
 		"EXECUTION_INCOMPLETE",
-		"RESULT_WITHHELD",
+		"CHECK_WITHHELD",
 		"READINESS_REFUSED",
 		"BUDGET",
 		"DEADLINE",
@@ -22933,6 +22906,20 @@ export const ReviewSummarySchema = {
 		batchId: {
 			type: ["string", "null"],
 			format: "uuid",
+		},
+		checks: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewCheckCounts",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private",
 		},
 		completedAt: {
 			type: ["string", "null"],
@@ -23001,24 +22988,10 @@ export const ReviewSummarySchema = {
 				},
 			],
 		},
-		results: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewResultCounts",
-					description:
-						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
-		},
 		sealedAt: {
 			type: ["string", "null"],
 			format: "date-time",
-			description: "When the review recorded its first observation. Null while it has none.",
+			description: "When the review recorded its first check. Null while it has none.",
 		},
 		startedBy: {
 			anyOf: [
@@ -23051,6 +23024,7 @@ export const ReviewSummarySchema = {
 		"activeJobCount",
 		"audience",
 		"batchId",
+		"checks",
 		"completedAt",
 		"contentState",
 		"createdAt",
@@ -23066,7 +23040,6 @@ export const ReviewSummarySchema = {
 		"origin",
 		"practices",
 		"progress",
-		"results",
 		"sealedAt",
 		"startedBy",
 		"status",
@@ -23079,6 +23052,10 @@ export const ReviewTabCountsSchema = {
 	type: "object",
 	description: "The totals of the four staff Practice reviews lists in the selected scope",
 	properties: {
+		checks: {
+			type: "integer",
+			format: "int64",
+		},
 		feedback: {
 			type: "integer",
 			format: "int64",
@@ -23087,16 +23064,12 @@ export const ReviewTabCountsSchema = {
 			type: "integer",
 			format: "int64",
 		},
-		results: {
-			type: "integer",
-			format: "int64",
-		},
 		reviews: {
 			type: "integer",
 			format: "int64",
 		},
 	},
-	required: ["feedback", "problems", "results", "reviews"],
+	required: ["checks", "feedback", "problems", "reviews"],
 } as const;
 
 export const ReviewTimeSharesSchema = {
@@ -23321,224 +23294,13 @@ export const ReviewTraceSchema = {
 	required: ["audience", "content", "contentState", "day", "reviewId", "status"],
 } as const;
 
-export const ReviewTraceCommentSchema = {
-	type: "object",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/FeedbackOfResultsKind",
-		},
-		postedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		state: {
-			$ref: "#/components/schemas/FeedbackOfResultsCopyState",
-		},
-		url: {
-			type: ["string", "null"],
-			description: "The address of a comment that is on the work now",
-		},
-	},
-	required: ["kind", "postedAt", "state", "url"],
-} as const;
-
-export const ReviewTraceContentSchema = {
-	type: "object",
-	properties: {
-		completedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		cost: {
-			$ref: "#/components/schemas/ReviewCost",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		feedback: {
-			$ref: "#/components/schemas/ReviewTraceFeedback",
-			description:
-				"The feedback that rests on the results shown. It never says how a person reacted.",
-		},
-		feedbackAfterReview: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/FeedbackAfterReview",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		itemVersion: {
-			type: ["string", "null"],
-		},
-		model: {
-			type: ["string", "null"],
-		},
-		origin: {
-			$ref: "#/components/schemas/ReviewOrigin",
-		},
-		practices: {
-			type: "array",
-			description: "Each planned practice once, also one that never started",
-			items: {
-				$ref: "#/components/schemas/ReviewPractice",
-			},
-		},
-		results: {
-			$ref: "#/components/schemas/ReviewTraceResults",
-		},
-		startedBy: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ItemEvent",
-					description: "The event that started the review. Null when no event did.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description: "The event that started the review. Null when no event did.",
-		},
-		stopReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewStopReason",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		usage: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewUsage",
-					description:
-						"The model calls in detail; null for a personal review, whose calls can show what it observed",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The model calls in detail; null for a personal review, whose calls can show what it observed",
-		},
-	},
-	required: [
-		"completedAt",
-		"cost",
-		"createdAt",
-		"feedback",
-		"feedbackAfterReview",
-		"item",
-		"itemVersion",
-		"model",
-		"origin",
-		"practices",
-		"results",
-		"startedBy",
-		"stopReason",
-		"usage",
-	],
-} as const;
-
-export const ReviewTraceFeedbackSchema = {
-	type: "object",
-	properties: {
-		loaded: {
-			type: "boolean",
-			description:
-				"False when the feedback could not be loaded. Then the lists are empty and say nothing.",
-		},
-		onPracticePage: {
-			type: "array",
-			description:
-				"Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.",
-			items: {
-				$ref: "#/components/schemas/ReviewTraceFeedbackOnPracticePage",
-			},
-		},
-		onWork: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewTraceFeedbackOnWork",
-			},
-		},
-	},
-	required: ["loaded", "onPracticePage", "onWork"],
-} as const;
-
-export const ReviewTraceFeedbackOnPracticePageSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		resultIds: {
-			type: "array",
-			items: {
-				type: "string",
-				format: "uuid",
-			},
-		},
-	},
-	required: ["id", "resultIds"],
-} as const;
-
-export const ReviewTraceFeedbackOnWorkSchema = {
-	type: "object",
-	description:
-		"Feedback on the reviewed work. <code>resultIds</code> can name a result of another review.",
-	properties: {
-		comments: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewTraceComment",
-			},
-		},
-		deliveredAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		resultIds: {
-			type: "array",
-			items: {
-				type: "string",
-				format: "uuid",
-			},
-		},
-		state: {
-			$ref: "#/components/schemas/FeedbackOfResultsState",
-		},
-		text: {
-			type: ["string", "null"],
-		},
-		textHidden: {
-			type: "boolean",
-			description: "Whether there is a text that the reader may not read",
-		},
-	},
-	required: ["comments", "deliveredAt", "id", "resultIds", "state", "text", "textHidden"],
-} as const;
-
-export const ReviewTraceResultSchema = {
+export const ReviewTraceCheckSchema = {
 	type: "object",
 	properties: {
 		evidenceHidden: {
 			type: "boolean",
 			description:
-				"Whether the evidence may not be read any more. Then the result has no summary, no problems and no places.",
+				"Whether the evidence may not be read any more. Then the check has no summary, no problems and no places.",
 		},
 		id: {
 			type: "string",
@@ -23547,15 +23309,15 @@ export const ReviewTraceResultSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 			description:
-				"What the result is about: the reviewed work, or one file of a reviewed repository",
+				"What the check is about: the reviewed work, or one file of a reviewed repository",
 		},
 		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
+			$ref: "#/components/schemas/CheckOutcome",
 		},
 		places: {
 			type: "array",
 			description:
-				"Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the earlier result model with a citation that names no source.",
+				"Where the evidence is. getReviewCheck has the quotes. Empty as well for a check of the earlier check model with a citation that names no source.",
 			items: {
 				$ref: "#/components/schemas/EvidencePlace",
 			},
@@ -23601,24 +23363,235 @@ export const ReviewTraceResultSchema = {
 	],
 } as const;
 
-export const ReviewTraceResultsSchema = {
+export const ReviewTraceChecksSchema = {
 	type: "object",
 	properties: {
 		shown: {
 			type: "array",
 			description:
-				"The results that the review recorded, those that ask for a change first. At most 200.",
+				"The checks that the review recorded, those that ask for a change first. At most 200.",
 			items: {
-				$ref: "#/components/schemas/ReviewTraceResult",
+				$ref: "#/components/schemas/ReviewTraceCheck",
 			},
 		},
 		total: {
 			type: "integer",
 			format: "int64",
-			description: "How many results the review recorded. A trial records none.",
+			description: "How many checks the review recorded. A trial records none.",
 		},
 	},
 	required: ["shown", "total"],
+} as const;
+
+export const ReviewTraceCommentSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/FeedbackOfChecksKind",
+		},
+		postedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackOfChecksCopyState",
+		},
+		url: {
+			type: ["string", "null"],
+			description: "The address of a comment that is on the work now",
+		},
+	},
+	required: ["kind", "postedAt", "state", "url"],
+} as const;
+
+export const ReviewTraceContentSchema = {
+	type: "object",
+	properties: {
+		checks: {
+			$ref: "#/components/schemas/ReviewTraceChecks",
+		},
+		completedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		cost: {
+			$ref: "#/components/schemas/ReviewCost",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		feedback: {
+			$ref: "#/components/schemas/ReviewTraceFeedback",
+			description:
+				"The feedback that rests on the checks shown. It never says how a person reacted.",
+		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: ["string", "null"],
+		},
+		model: {
+			type: ["string", "null"],
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		practices: {
+			type: "array",
+			description: "Each planned practice once, also one that never started",
+			items: {
+				$ref: "#/components/schemas/ReviewPractice",
+			},
+		},
+		startedBy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ItemEvent",
+					description: "The event that started the review. Null when no event did.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The event that started the review. Null when no event did.",
+		},
+		stopReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewStopReason",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		usage: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewUsage",
+					description:
+						"The model calls in detail; null for a personal review, whose calls can show what it observed",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The model calls in detail; null for a personal review, whose calls can show what it observed",
+		},
+	},
+	required: [
+		"checks",
+		"completedAt",
+		"cost",
+		"createdAt",
+		"feedback",
+		"feedbackAfterReview",
+		"item",
+		"itemVersion",
+		"model",
+		"origin",
+		"practices",
+		"startedBy",
+		"stopReason",
+		"usage",
+	],
+} as const;
+
+export const ReviewTraceFeedbackSchema = {
+	type: "object",
+	properties: {
+		loaded: {
+			type: "boolean",
+			description:
+				"False when the feedback could not be loaded. Then the lists are empty and say nothing.",
+		},
+		onPracticePage: {
+			type: "array",
+			description:
+				"Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceFeedbackOnPracticePage",
+			},
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceFeedbackOnWork",
+			},
+		},
+	},
+	required: ["loaded", "onPracticePage", "onWork"],
+} as const;
+
+export const ReviewTraceFeedbackOnPracticePageSchema = {
+	type: "object",
+	properties: {
+		checkIds: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["checkIds", "id"],
+} as const;
+
+export const ReviewTraceFeedbackOnWorkSchema = {
+	type: "object",
+	description:
+		"Feedback on the reviewed work. <code>checkIds</code> can name a check of another review.",
+	properties: {
+		checkIds: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		comments: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewTraceComment",
+			},
+		},
+		deliveredAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackOfChecksState",
+		},
+		text: {
+			type: ["string", "null"],
+		},
+		textHidden: {
+			type: "boolean",
+			description: "Whether there is a text that the reader may not read",
+		},
+	},
+	required: ["checkIds", "comments", "deliveredAt", "id", "state", "text", "textHidden"],
 } as const;
 
 export const ReviewUsageSchema = {
@@ -24030,6 +24003,10 @@ export const RunFailureSchema = {
 export const RunOutcomeSchema = {
 	type: "object",
 	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		practiceId: {
 			type: "integer",
 			format: "int64",
@@ -24043,10 +24020,6 @@ export const RunOutcomeSchema = {
 		},
 		reason: {
 			type: "string",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
 		},
 		run: {
 			type: "string",
@@ -24389,16 +24362,6 @@ export const SavedCaseSchema = {
 			type: "string",
 			format: "uuid",
 		},
-		expected: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ExpectedAnswer",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		expiresAt: {
 			type: "string",
 			format: "date-time",
@@ -24429,7 +24392,6 @@ export const SavedCaseSchema = {
 	required: [
 		"capturedAt",
 		"caseRef",
-		"expected",
 		"expiresAt",
 		"itemId",
 		"itemVersion",
@@ -24481,7 +24443,7 @@ export const SearchWarrantSchema = {
 		hits: {
 			type: "string",
 			description:
-				"what the matches of the search are, and why they do not show what the result calls absent",
+				"what the matches of the search are, and why they do not show what the check calls absent",
 		},
 		lookedFor: {
 			type: "string",
@@ -25937,7 +25899,7 @@ export const TestRowSchema = {
 	properties: {
 		about: {
 			$ref: "#/components/schemas/About",
-			description: "the target of the result, absent for the work",
+			description: "the target of the check, absent for the work",
 		},
 		caseId: {
 			type: "string",
@@ -26304,8 +26266,7 @@ export const TrialCitationSchema = {
 
 export const TrialOutcomeSchema = {
 	type: "object",
-	description:
-		"What a trial's practice found, as admission accepted it. No observation records it.",
+	description: "What a trial's practice found, as admission accepted it. No check records it.",
 	properties: {
 		citations: {
 			type: "array",
@@ -26322,7 +26283,7 @@ export const TrialOutcomeSchema = {
 				"What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.",
 		},
 		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
+			$ref: "#/components/schemas/CheckOutcome",
 		},
 		problems: {
 			type: "array",
@@ -27943,6 +27904,27 @@ export const WorkChangesSchema = {
 	required: ["baseSha", "files", "headSha", "partial"],
 } as const;
 
+export const WorkCheckSchema = {
+	type: "object",
+	properties: {
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
+		explanation: {
+			type: "string",
+		},
+		outcome: {
+			type: "string",
+			$ref: "#/components/schemas/CheckOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+	},
+	required: ["checkId", "outcome", "practiceName"],
+} as const;
+
 export const WorkCheckRunSchema = {
 	type: "object",
 	properties: {
@@ -28505,6 +28487,12 @@ export const WorkItemPageSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		checks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkCheck",
+			},
+		},
 		item: {
 			$ref: "#/components/schemas/AdmittedWorkItem",
 		},
@@ -28515,12 +28503,6 @@ export const WorkItemPageSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/WorkRelation",
-			},
-		},
-		results: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkResult",
 			},
 		},
 		revision: {
@@ -29009,27 +28991,6 @@ export const WorkReplySchema = {
 		},
 	},
 	required: ["body", "createdAt", "id"],
-} as const;
-
-export const WorkResultSchema = {
-	type: "object",
-	properties: {
-		explanation: {
-			type: "string",
-		},
-		outcome: {
-			type: "string",
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		practiceName: {
-			type: "string",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["outcome", "practiceName", "resultId"],
 } as const;
 
 export const WorkReviewThreadSchema = {
@@ -30869,6 +30830,240 @@ export const WriteStartedCardSchema = {
 	required: ["checkable", "copyState", "item", "startedAt"],
 } as const;
 
+export const CheckDetailWritableSchema = {
+	type: "object",
+	properties: {
+		acceptedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		capturedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
+		},
+		evidence: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CheckEvidenceWritable",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		example: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/CheckExampleWritable",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		explanation: {
+			type: ["string", "null"],
+		},
+		facts: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowFacts",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		feedback: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OwnFeedbackRef",
+			},
+		},
+		followUps: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckFollowUp",
+			},
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: ["string", "null"],
+		},
+		markedIncorrectAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		markedIncorrectReason: {
+			type: ["string", "null"],
+			description:
+				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
+		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
+		origin: {
+			$ref: "#/components/schemas/ReviewOrigin",
+		},
+		outcome: {
+			$ref: "#/components/schemas/CheckOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		practiceVersionId: {
+			type: ["string", "null"],
+			pattern: "^[1-9][0-9]*$",
+		},
+		practiceVersionNumber: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProblemWritable",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		reviewedHead: {
+			type: ["string", "null"],
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+		unverifiableReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/UnverifiableReason",
+					description:
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+		},
+	},
+	required: [
+		"acceptedAt",
+		"capturedAt",
+		"currentness",
+		"evidence",
+		"example",
+		"explanation",
+		"facts",
+		"feedback",
+		"followUps",
+		"id",
+		"item",
+		"itemVersion",
+		"markedIncorrectAt",
+		"markedIncorrectReason",
+		"notRead",
+		"origin",
+		"outcome",
+		"practiceName",
+		"practiceSlug",
+		"practiceVersionId",
+		"practiceVersionNumber",
+		"problems",
+		"recordedAt",
+		"reviewId",
+		"reviewedHead",
+		"severity",
+		"summary",
+		"unverifiableReason",
+	],
+} as const;
+
+export const CheckEvidenceWritableSchema = {
+	type: "object",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/EvidenceCitationWritable",
+			},
+		},
+		inapplicability: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/InapplicabilityWarrant",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		openQuestions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OpenQuestionWritable",
+			},
+		},
+		search: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/SearchWarrant",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+	},
+	required: ["citations", "inapplicability", "openQuestions", "search"],
+} as const;
+
+export const CheckExampleWritableSchema = {
+	type: "object",
+	properties: {
+		citation: {
+			$ref: "#/components/schemas/EvidenceCitationWritable",
+		},
+		note: {
+			type: "string",
+		},
+	},
+	required: ["citation", "note"],
+} as const;
+
 export const EvidenceCitationWritableSchema = {
 	type: "object",
 	properties: {
@@ -30995,6 +31190,10 @@ export const ProblemWritableSchema = {
 				},
 			],
 		},
+		checkId: {
+			type: "string",
+			format: "uuid",
+		},
 		citations: {
 			type: "array",
 			items: {
@@ -31003,6 +31202,10 @@ export const ProblemWritableSchema = {
 		},
 		explanation: {
 			type: ["string", "null"],
+		},
+		findingId: {
+			type: "string",
+			format: "uuid",
 		},
 		id: {
 			type: "string",
@@ -31018,10 +31221,6 @@ export const ProblemWritableSchema = {
 			type: "integer",
 			format: "int32",
 		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 		severity: {
 			$ref: "#/components/schemas/Severity",
 		},
@@ -31031,19 +31230,20 @@ export const ProblemWritableSchema = {
 	},
 	required: [
 		"basis",
+		"checkId",
 		"citations",
 		"explanation",
+		"findingId",
 		"id",
 		"key",
 		"nextStep",
 		"position",
-		"resultId",
 		"severity",
 		"summary",
 	],
 } as const;
 
-export const ResultDetailWritableSchema = {
+export const ReviewCheckDetailWritableSchema = {
 	type: "object",
 	properties: {
 		acceptedAt: {
@@ -31054,7 +31254,7 @@ export const ResultDetailWritableSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
@@ -31062,17 +31262,24 @@ export const ResultDetailWritableSchema = {
 		evidence: {
 			anyOf: [
 				{
-					$ref: "#/components/schemas/ResultEvidenceWritable",
+					$ref: "#/components/schemas/CheckEvidenceWritable",
 				},
 				{
 					type: "null",
 				},
 			],
 		},
+		evidenceHidden: {
+			type: "boolean",
+		},
+		evidenceVersion: {
+			type: "integer",
+			format: "int32",
+		},
 		example: {
 			anyOf: [
 				{
-					$ref: "#/components/schemas/ResultExampleWritable",
+					$ref: "#/components/schemas/CheckExampleWritable",
 				},
 				{
 					type: "null",
@@ -31095,13 +31302,7 @@ export const ResultDetailWritableSchema = {
 		feedback: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/OwnFeedbackRef",
-			},
-		},
-		followUps: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultFollowUp",
+				$ref: "#/components/schemas/ReviewBoundFeedback",
 			},
 		},
 		id: {
@@ -31118,21 +31319,22 @@ export const ResultDetailWritableSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
-		markedIncorrectReason: {
-			type: ["string", "null"],
-			description:
-				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
+		marks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CheckMark",
+			},
 		},
 		notRead: {
 			type: ["string", "null"],
 			description:
-				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+				"What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
 		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
 		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
+			$ref: "#/components/schemas/CheckOutcome",
 		},
 		practiceName: {
 			type: "string",
@@ -31162,9 +31364,6 @@ export const ResultDetailWritableSchema = {
 			type: "string",
 			format: "uuid",
 		},
-		reviewedHead: {
-			type: ["string", "null"],
-		},
 		severity: {
 			anyOf: [
 				{
@@ -31183,14 +31382,14 @@ export const ResultDetailWritableSchema = {
 				{
 					$ref: "#/components/schemas/UnverifiableReason",
 					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
@@ -31198,16 +31397,17 @@ export const ResultDetailWritableSchema = {
 		"capturedAt",
 		"currentness",
 		"evidence",
+		"evidenceHidden",
+		"evidenceVersion",
 		"example",
 		"explanation",
 		"facts",
 		"feedback",
-		"followUps",
 		"id",
 		"item",
 		"itemVersion",
 		"markedIncorrectAt",
-		"markedIncorrectReason",
+		"marks",
 		"notRead",
 		"origin",
 		"outcome",
@@ -31218,63 +31418,10 @@ export const ResultDetailWritableSchema = {
 		"problems",
 		"recordedAt",
 		"reviewId",
-		"reviewedHead",
 		"severity",
 		"summary",
 		"unverifiableReason",
 	],
-} as const;
-
-export const ResultEvidenceWritableSchema = {
-	type: "object",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/EvidenceCitationWritable",
-			},
-		},
-		inapplicability: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/InapplicabilityWarrant",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		openQuestions: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/OpenQuestionWritable",
-			},
-		},
-		search: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/SearchWarrant",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-	},
-	required: ["citations", "inapplicability", "openQuestions", "search"],
-} as const;
-
-export const ResultExampleWritableSchema = {
-	type: "object",
-	properties: {
-		citation: {
-			$ref: "#/components/schemas/EvidenceCitationWritable",
-		},
-		note: {
-			type: "string",
-		},
-	},
-	required: ["citation", "note"],
 } as const;
 
 export const ReviewProblemDetailWritableSchema = {
@@ -31288,7 +31435,14 @@ export const ReviewProblemDetailWritableSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+				"When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
+		},
+		check: {
+			$ref: "#/components/schemas/ReviewBoundCheck",
+		},
+		checkId: {
+			type: "string",
+			format: "uuid",
 		},
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
@@ -31337,13 +31491,6 @@ export const ReviewProblemDetailWritableSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		result: {
-			$ref: "#/components/schemas/ReviewBoundResult",
-		},
-		resultId: {
-			type: "string",
-			format: "uuid",
-		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
@@ -31376,19 +31523,21 @@ export const ReviewProblemDetailWritableSchema = {
 				{
 					$ref: "#/components/schemas/UnverifiableReason",
 					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+						"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 				},
 				{
 					type: "null",
 				},
 			],
 			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
+				"Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
 		"acceptedAt",
 		"capturedAt",
+		"check",
+		"checkId",
 		"currentness",
 		"endLine",
 		"evidenceHidden",
@@ -31401,194 +31550,11 @@ export const ReviewProblemDetailWritableSchema = {
 		"practiceSlug",
 		"problem",
 		"recordedAt",
-		"result",
-		"resultId",
 		"reviewId",
 		"severity",
 		"side",
 		"sourceKind",
 		"startLine",
-		"summary",
-		"unverifiableReason",
-	],
-} as const;
-
-export const ReviewResultDetailWritableSchema = {
-	type: "object",
-	properties: {
-		acceptedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		capturedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.",
-		},
-		currentness: {
-			$ref: "#/components/schemas/Currentness",
-		},
-		evidence: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ResultEvidenceWritable",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		evidenceHidden: {
-			type: "boolean",
-		},
-		evidenceVersion: {
-			type: "integer",
-			format: "int32",
-		},
-		example: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ResultExampleWritable",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		explanation: {
-			type: ["string", "null"],
-		},
-		facts: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/WorkflowFacts",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		feedback: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewBoundFeedback",
-			},
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		itemVersion: {
-			type: ["string", "null"],
-		},
-		markedIncorrectAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		marks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ResultMark",
-			},
-		},
-		notRead: {
-			type: ["string", "null"],
-			description:
-				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
-		},
-		origin: {
-			$ref: "#/components/schemas/ReviewOrigin",
-		},
-		outcome: {
-			$ref: "#/components/schemas/ResultOutcome",
-		},
-		practiceName: {
-			type: "string",
-		},
-		practiceSlug: {
-			type: "string",
-		},
-		practiceVersionId: {
-			type: ["string", "null"],
-			pattern: "^[1-9][0-9]*$",
-		},
-		practiceVersionNumber: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
-		problems: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ProblemWritable",
-			},
-		},
-		recordedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
-		severity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/Severity",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		summary: {
-			type: ["string", "null"],
-		},
-		unverifiableReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/UnverifiableReason",
-					description:
-						"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
-		},
-	},
-	required: [
-		"acceptedAt",
-		"capturedAt",
-		"currentness",
-		"evidence",
-		"evidenceHidden",
-		"evidenceVersion",
-		"example",
-		"explanation",
-		"facts",
-		"feedback",
-		"id",
-		"item",
-		"itemVersion",
-		"markedIncorrectAt",
-		"marks",
-		"notRead",
-		"origin",
-		"outcome",
-		"practiceName",
-		"practiceSlug",
-		"practiceVersionId",
-		"practiceVersionNumber",
-		"problems",
-		"recordedAt",
-		"reviewId",
-		"severity",
 		"summary",
 		"unverifiableReason",
 	],

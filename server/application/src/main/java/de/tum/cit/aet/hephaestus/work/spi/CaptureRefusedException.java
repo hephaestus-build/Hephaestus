@@ -36,11 +36,6 @@ public final class CaptureRefusedException extends ErrorResponseException {
                 HttpStatus.CONFLICT,
                 "Your AI choice allows no AI model that is ready for reviews in this workspace, so Hephaestus does not"
                         + " store the board."),
-        /** The member holds as much captured content as one person may. */
-        CAPTURE_STORAGE_FULL(
-                ProblemType.CAPTURE_STORAGE_FULL,
-                HttpStatus.CONFLICT,
-                "Your stored boards take up all the space you have. Delete a board you no longer need, then try again."),
         /** No indexer reads this normalizer for this kind of work. */
         UNSUPPORTED_KIND(
                 ProblemType.UNSUPPORTED_KIND,

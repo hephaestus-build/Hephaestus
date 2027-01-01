@@ -184,17 +184,17 @@ class ScmReferencesTest extends BaseUnitTest {
         when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         var url = SERVER + "/group/project/-/merge_requests/3";
         assertThat(resolver.resolve(4L, url, null))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
         assertThat(resolver.resolve(4L, url, "8")).isEmpty();
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         assertThat(resolver.resolve(4L, url, null))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
         var second = ScmItemRowFixtures.work(
                 ScmItemRowFixtures.repository(4L, 36L, 31L, "GITLAB", 8L), 46L, ScmItemEvents.PULL_REQUEST, 51L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
         assertThat(resolver.resolve(4L, url, "9"))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
     }
 
     private static ScmItemRows.Row repositoryRow(
@@ -237,7 +237,7 @@ class ScmReferencesTest extends BaseUnitTest {
                         "a".repeat(40)));
         when(queries.find(4L, List.of(41L))).thenReturn(List.of(row));
         when(queries.readers(4L, List.of(row))).thenReturn(Map.of(40L, List.of(8L, 9L)));
-        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, kind.name());
+        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 9L);
         for (var refused : List.of(
                 Map.<RepositoryReadAccess.Source, Set<Feature>>of(),
                 Map.of(new RepositoryReadAccess.Source(9, 52), Feature.ALL),
@@ -273,7 +273,7 @@ class ScmReferencesTest extends BaseUnitTest {
         var source = new ScmItemReferences(queries, access, references);
         var ids = LongStream.rangeClosed(1, 100).boxed().toList();
         var items = ids.stream()
-                .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null))
+                .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, null))
                 .toList();
         var rows = ids.stream()
                 .map(id -> repositoryRow(IntegrationKind.GITHUB, id, id, 8L))

@@ -39,7 +39,7 @@ interface WorkFeedback {
 }
 
 function feedbackData(reader: Reader, onWork?: WorkFeedback) {
-	const base = { reviewChecks: reader.reviewChecks, said: reader.said };
+	const base = { checks: reader.checks, said: reader.said };
 	if (reader.place === "WORK") {
 		return { input: base, asked: base };
 	}

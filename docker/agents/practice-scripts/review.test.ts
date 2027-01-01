@@ -245,14 +245,14 @@ const publicReader = {
 	id: "work",
 	person: "41",
 	place: "WORK",
-	reviewChecks: [{ id: "public-reviewCheck", lineNotes: true }],
+	checks: [{ id: "public-reviewCheck", lineNotes: true }],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Public earlier advice" }],
 } as const;
 const privateReader = {
 	id: "page",
 	person: "41",
 	place: "PAGE",
-	reviewChecks: [{ id: "private-reviewCheck", reason: "Private source material" }],
+	checks: [{ id: "private-reviewCheck", reason: "Private source material" }],
 	earlier: [
 		{ id: "earlier-private-reviewCheck", practice: "P", reason: "Private history of person 41" },
 	],
@@ -263,7 +263,7 @@ const pageForAnotherPerson = {
 	...privateReader,
 	id: "another-page",
 	person: "42",
-	reviewChecks: [{ id: "another-reviewCheck", reason: "The second reader's private source" }],
+	checks: [{ id: "another-reviewCheck", reason: "The second reader's private source" }],
 	earlier: [
 		{ id: "earlier-another-reviewCheck", practice: "P", reason: "Private history of person 42" },
 	],

@@ -37,22 +37,28 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Kind(Set<String> parts, Set<String> relations) {
+    record Kind(String common, String instructions, String filterHelp,
+            Map<String, String> parts, Map<String, String> relations) {
         public Kind {
-            parts = Set.copyOf(parts);
-            relations = Set.copyOf(relations);
-            if (parts.isEmpty()
-                    || parts.stream().anyMatch(String::isBlank)
-                    || relations.stream().anyMatch(String::isBlank)) throw new IllegalArgumentException();
+            parts = Map.copyOf(parts);
+            relations = Map.copyOf(relations);
+            if (common.isBlank() || instructions.isBlank() || filterHelp.isBlank() || parts.isEmpty()
+                    || !valid(parts) || !valid(relations)) throw new IllegalArgumentException("Invalid item declaration");
+        }
+
+        private static boolean valid(Map<String, String> entries) {
+            return entries.entrySet().stream().allMatch(entry -> !entry.getKey().isBlank()
+                    && !entry.getValue().isBlank() && entry.getValue().length() <= 1024);
         }
     }
 
-    /** The member names an independently readable file, thread or other native unit. */
+    /** The item is the decimal Work ID. The member identifies one independently readable file or comment. */
     @NamedInterface(name = "integrations", propagate = false)
     record Address(String kind, String item, String part, Optional<String> member, Optional<String> version) {
         public Address {
             if (kind.isBlank()
-                    || item.isBlank()
+                    || !item.matches("[1-9][0-9]{0,18}")
+                    || Long.parseLong(item) <= 0
                     || part.isBlank()
                     || member.filter(String::isBlank).isPresent()
                     || version.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
@@ -77,7 +83,11 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Find(String kind, String filter, Page page) implements Query {}
+    record Find(String kind, String filter, Page page) implements Query {
+        public Find {
+            if (kind.isBlank() || filter.length() > 1024) throw new IllegalArgumentException();
+        }
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
@@ -99,9 +109,10 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Candidates(List<Address> items, Optional<Gap> gap) {
+    record Candidates(List<Address> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
         public Candidates {
             items = List.copyOf(items);
+            coverage(gap, next, completeAt);
         }
     }
 
@@ -114,6 +125,37 @@ public interface ItemParts<A extends AccessParameters> {
         public Content {
             writers = Set.copyOf(writers);
         }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Located(long connectionId, Address address, Optional<String> place) {
+        public Located {
+            if (connectionId <= 0 || place.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Matches(List<Located> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+        public Matches {
+            items = List.copyOf(items);
+            coverage(gap, next, completeAt);
+        }
+    }
+
+    /** Only an exhaustive list at a known revision can establish absence. */
+    private static void coverage(Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+        if (completeAt.filter(String::isBlank).isPresent() || completeAt.isPresent() == gap.isPresent()
+                || (next.isPresent() && !gap.equals(Optional.of(Gap.INCOMPLETE))))
+            throw new IllegalArgumentException("A result needs a fixed revision or a gap");
+    }
+
+    /** Choose one permitted import per item before filtering, sorting and paging. */
+    default Matches find(List<ItemAccess<A>> imports, Find find) {
+        if (imports.size() != 1) return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        var access = imports.getFirst();
+        var result = query(access, find);
+        return new Matches(result.items().stream()
+                .map(item -> new Located(access.parameters().connectionId(), item, Optional.empty())).toList(), result.gap(), result.next(), result.completeAt());
     }
 
     Map<String, Kind> kinds();

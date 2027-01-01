@@ -259,6 +259,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
      * read and dropped with it, so no later read can see a stale answer.
      */
     private final class Lookups implements CheckWorkRefusals.Reads {
+        private final Map<Long, Long> parentIds = new HashMap<>();
         private final Map<Long, Optional<ItemRef>> items = new HashMap<>();
         private final Map<SourceKey, Boolean> sources = new HashMap<>();
         // Suppression does not depend on the purpose or the audience, so every source check of an item shares it.
@@ -374,11 +375,11 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             pendingItems.clear();
             var parents = new ArrayList<Long>();
             for (var chunk : chunks(unread)) {
-                var found = CheckSourceAuthorization.this.items.findAll(workspaceId, chunk);
+                var found = CheckSourceAuthorization.this.items.findAll(workspaceId, chunk, parentIds);
                 for (var id : chunk) {
                     var item = Optional.ofNullable(found.get(id));
                     items.put(id, item);
-                    item.map(ItemRef::parentId).ifPresent(parents::add);
+                    Optional.ofNullable(parentIds.get(id)).ifPresent(parents::add);
                 }
             }
             parents.stream().filter(id -> !items.containsKey(id)).forEach(pendingItems::add);
@@ -463,7 +464,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         @Override
         public Optional<ItemRef> item(long workspaceId, long itemId) {
             if (!items.containsKey(itemId) && pendingItems.contains(itemId)) readPendingItems(workspaceId);
-            return items.computeIfAbsent(itemId, id -> CheckSourceAuthorization.this.items.find(workspaceId, id));
+            return items.computeIfAbsent(itemId, id -> Optional.ofNullable(CheckSourceAuthorization.this.items.findAll(workspaceId, Set.of(id), parentIds).get(id)));
         }
 
         @Override
@@ -803,9 +804,11 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         var found = refusals.owner(item);
         if (found.isEmpty()) return false;
         var owner = found.orElseThrow();
-        if (!owner.checksParents() && item.parentId() != null) {
-            var parent = lookups.item(item.workspaceId(), item.parentId());
-            if (parent.isEmpty() || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
+        if (!owner.checksParents() && item.kind().isRepositoryWork() && !item.kind().isRepository()) {
+            var parentId = lookups.parentIds.get(item.itemId());
+            if (parentId == null) return false;
+            var parent = lookups.item(item.workspaceId(), parentId);
+            if (parent.isEmpty() || !Objects.equals(item.connectionId(),parent.orElseThrow().connectionId()) || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
         }
         var batched = lookups.ownerCheck(owner, item, purpose, audience);
         if (batched != null) return batched.getAsBoolean();

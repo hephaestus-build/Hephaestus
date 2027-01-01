@@ -84,13 +84,13 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient().when(check.isAdmissibleProof()).thenReturn(true);
         lenient().when(checks.findOfBoardReview(WORKSPACE, ITEM, review)).thenReturn(List.of(check));
         lenient().when(removals.held(eq(Removals.Held.CHECK), any())).thenReturn(Set.of());
-        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null);
+        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), null);
         lenient()
                 .when(items.findSource(WORKSPACE, ItemKind.CAPTURED_BOARD, BOARD))
                 .thenReturn(Optional.of(item));
         lenient()
                 .when(items.findAllIndexed(WORKSPACE, List.of(ITEM)))
-                .thenReturn(Map.of(ITEM, new ItemIndexService.IndexedItem(item, false, null, false)));
+                .thenReturn(Map.of(ITEM, new ItemIndexService.IndexedItem(item, false)));
         lenient()
                 .when(versions.states(eq(WORKSPACE), any()))
                 .thenReturn(Map.of(new SubmittedVersions.Ref(BOARD, version), SubmittedVersions.State.AVAILABLE));

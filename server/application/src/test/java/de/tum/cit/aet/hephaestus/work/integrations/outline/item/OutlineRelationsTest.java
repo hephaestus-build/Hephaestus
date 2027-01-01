@@ -25,8 +25,8 @@ class OutlineRelationsTest {
 
     @Test
     void shouldRequireTheSameAdmittedEndpointsAndOccurrenceAfterTheRead() {
-        var root = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, 21L, "OUTLINE");
-        var child = new ItemRef(7, 42, DocumentEvents.DOCUMENT, 20L, null, 21L, "OUTLINE");
+        var root = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 21L);
+        var child = new ItemRef(7, 42, DocumentEvents.DOCUMENT, 21L);
         var origin = ProviderReference.Origin.connection(21, IntegrationKind.OUTLINE, "https://wiki.example.com");
         var parent = mock(ProviderReference.Visible.class);
         var visible = mock(ProviderReference.Visible.class);

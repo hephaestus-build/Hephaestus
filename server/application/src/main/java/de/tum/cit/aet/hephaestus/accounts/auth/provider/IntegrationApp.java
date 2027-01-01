@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,16 +17,14 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Check;
 import org.jspecify.annotations.Nullable;
 
 /** The registration that holds the credentials. An instance offer has no server in any customer organization. */
 @Entity
-@Table(name = "integration_app")
-@Check(constraints = """
+@Table(name = "integration_app", check = @CheckConstraint(name = "ck_integration_app", constraint = """
     (organization_id IS NULL AND workspace_id IS NULL AND server_id IS NULL AND type IS NOT NULL AND server_url IS NOT NULL)
     OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL)
-    """)
+    """))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class IntegrationApp {

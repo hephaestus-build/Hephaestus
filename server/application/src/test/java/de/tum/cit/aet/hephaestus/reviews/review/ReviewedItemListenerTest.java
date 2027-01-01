@@ -35,7 +35,7 @@ class ReviewedItemListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSettleAnUnavailableItemButLetADatabaseFailureRetry() {
-        var item = new ItemRef(7L, 41L, new ItemKind("scm.issue"), 19L, null);
+        var item = new ItemRef(7L, 41L, new ItemKind("scm.issue"), null);
         var review = new ReviewSnapshot(
                 event.reviewId(),
                 7L,

@@ -46,7 +46,7 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
         when(locks.share(5L, ConnectionFencingToken.from(grant.grant()))).thenReturn(true);
         UUID id = UUID.randomUUID();
         when(items.importRoot(any(), eq(71L)))
-                .thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, 71L, "OUTLINE"));
+                .thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 71L));
         when(items.record(any())).thenReturn(id);
         assertThat(recorder.record(
                         grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK, EventSteps.untracked()))

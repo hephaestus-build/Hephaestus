@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Trace an item, review, result, problem or feedback
+ * Trace an item, review, check, problem or feedback
  */
 export const getReviewLineage = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewLineageData, ThrowOnError>,
