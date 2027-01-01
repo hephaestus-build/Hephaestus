@@ -26,11 +26,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "hephaestus.workspace.creation-policy=ADMIN_ONLY",
             "hephaestus.integration.gitlab.enabled=true",
             "hephaestus.integration.gitlab.default-server-url=https://gitlab.com",
-            "hephaestus.auth.login-providers.gitlab.base-url=https://gitlab.com",
-            "HEPHAESTUS_EVIDENCE_BUCKET=evidence",
-            "HEPHAESTUS_EVIDENCE_REGION=us-east-1",
-            "HEPHAESTUS_EVIDENCE_ACCESS_KEY=stand-in",
-            "HEPHAESTUS_EVIDENCE_SECRET_KEY=stand-in"
+            "hephaestus.auth.login-providers.gitlab.base-url=https://gitlab.com"
         })
 @ActiveProfiles("e2e")
 class GitLabCourseIntegrationTest {
