@@ -33,6 +33,7 @@ interface Question {
 	thread: string;
 	version: string;
 	seen: number;
+	stopped?: true;
 }
 const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: string }> }>({
 	kind: "session.questions",
@@ -112,7 +113,7 @@ export function questions(java: Java) {
 	const confirm = defineTask<Question, Phase, null>({
 		name: "session.question",
 		version: 1,
-		initial: () => ({ phase: "submit" }),
+		initial: ({ stopped }) => ({ phase: stopped === true ? "confirm" : "submit" }),
 		phases: {
 			async submit(task, runtime, ctx) {
 				const room = await runtime.conversation(runtime.conversationId, ctx);
@@ -207,8 +208,19 @@ export function questions(java: Java) {
 				);
 			},
 		},
-		abort: async (_, runtime, ctx) =>
-			runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+		abort: async (task, runtime, ctx) =>
+			runtime.commit(async (tx) => {
+				// Stop the answer, but still clear the acknowledgment if Java is down.
+				await tx.createTask(
+					confirm,
+					{ ...task.input, stopped: true },
+					{
+						ownership: { kind: "conversation" },
+						background: true,
+					},
+				);
+				return { status: "terminal", outcome: { status: "aborted" } };
+			}, ctx),
 	});
 	return {
 		confirm,

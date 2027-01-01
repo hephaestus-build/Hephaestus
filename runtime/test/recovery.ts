@@ -36,6 +36,12 @@ const config :Workerd.Config = (
 );
 const start = async () => workers.serve(name, [`--directory-path=do-storage=${disk.path}`]);
 let host = await start();
+async function restart() {
+	const exit = once(host.worker, "exit");
+	host.worker.kill("SIGKILL");
+	await exit;
+	host = await start();
+}
 async function request(body?: string) {
 	const r = await answered(async () =>
 		fetch(`http://127.0.0.1:${host.port}/`, body === undefined ? {} : { method: "POST", body }),
@@ -46,6 +52,8 @@ async function request(body?: string) {
 const attempts = z.array(z.object({ details: z.string(), key: z.string() })).default([]);
 const state = z.object({
 	question: attempts,
+	stopping: attempts,
+	stopConfirm: attempts,
 	reserve: attempts,
 	dispatch: attempts,
 	provider: attempts,
@@ -95,10 +103,7 @@ assert.equal(typeof first, "number");
 assert.equal(first, second);
 for (const kind of ["question", "open", "receipt", "reply", "done"] as const) {
 	await wait(kind, 1);
-	const exit = once(host.worker, "exit");
-	host.worker.kill("SIGKILL");
-	await exit;
-	host = await start();
+	await restart();
 	// Only the independently committed receiver is polled. The room must resume by alarm.
 }
 const final = await wait("done", 2);
@@ -199,7 +204,7 @@ assert.deepEqual(settled.settle, settled.reserve);
 for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
 }
-for (const version of ["silent", "withdrawn", "v2", "truncated", "budget", "blocked"]) {
+for (const version of ["stopping", "silent", "withdrawn", "v2", "truncated", "budget", "blocked"]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
 	await request(
@@ -209,12 +214,25 @@ for (const version of ["silent", "withdrawn", "v2", "truncated", "budget", "bloc
 			body: { ...wake.body, version, effect: "CLARIFY" },
 		}),
 	);
+	if (version === "stopping") {
+		await wait("stopping", 1);
+		const stopped = await fetch(`http://127.0.0.1:${host.port}/`, { method: "DELETE" });
+		assert.ok(stopped.ok);
+		await wait("stopConfirm", 1);
+		await restart();
+	}
 	const after = await wait("done", previous.done.length + 1);
 	assert.equal(after.done.at(-1)?.key, next);
 	const last = z
 		.object({ turn: z.uuid() })
 		.parse(JSON.parse(after.question.at(-1)?.details ?? "null"));
 	assert.notEqual(last.turn, turn);
+	if (version === "stopping") {
+		assert.deepEqual(
+			after.stopConfirm.map((row) => row.key),
+			[next, next],
+		);
+	}
 	if (version === "budget") {
 		assert.equal(after.reserve.at(-1)?.details, next);
 	}

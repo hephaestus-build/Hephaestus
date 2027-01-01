@@ -62,6 +62,11 @@ export class Room extends DurableObject<Env> {
 		}
 		this.session.resume();
 	}
+	async stop() {
+		const room = await this.session.root(cx);
+		await room.abort(cx, { background: true });
+		return true;
+	}
 	async admit(content: string) {
 		await this.arm();
 		const room = await this.session.root(cx, {
@@ -150,6 +155,10 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 			version: z.string(),
 		})
 		.parse(body.input);
+	if (input.version === "stopping") {
+		await receiver.record("stopping", z.object({ id: z.uuid() }).parse(body.cause).id, "");
+		await scheduler.wait(1000);
+	}
 	if (input.version === "budget") {
 		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
 	}
@@ -187,6 +196,27 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		],
 	});
 }
+async function payment(
+	receiver: DurableObjectStub<Receiver>,
+	{ op, key, body }: z.infer<typeof call>,
+) {
+	const { id } = z.object({ id: z.uuid() }).parse(body.cause);
+	await receiver.record(op, key, id);
+	if (op === "reserve") {
+		const state = await receiver.inspect();
+		if (state.denied?.some((r) => r.key === id) === true) {
+			return Response.json({ ok: false, reason: "budget" });
+		}
+		return ok({
+			state: "granted",
+			lease: "1",
+			expires: "2030-01-01T00:00:00Z",
+			binding: { id: "instance:17", digest: await sha("test") },
+			maxOutput: 2048,
+		});
+	}
+	return op === "dispatch" ? ok({ state: "send" }) : ok({ recorded: true });
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
@@ -202,22 +232,7 @@ const worker = {
 			const { op, key, body } = call.parse(await request.json());
 
 			if (op === "reserve" || op === "dispatch" || op === "settle") {
-				const { id } = z.object({ id: z.uuid() }).parse(body.cause);
-				await receiver.record(op, key, id);
-				if (op === "reserve") {
-					const state = await receiver.inspect();
-					if (state.denied?.some((r) => r.key === id) === true) {
-						return Response.json({ ok: false, reason: "budget" });
-					}
-					return ok({
-						state: "granted",
-						lease: "1",
-						expires: "2030-01-01T00:00:00Z",
-						binding: { id: "instance:17", digest: await sha("test") },
-						maxOutput: 2048,
-					});
-				}
-				return op === "dispatch" ? ok({ state: "send" }) : ok({ recorded: true });
+				return payment(receiver, { op, key, body });
 			}
 			if (op === "offers") {
 				const state = await receiver.inspect();
@@ -238,11 +253,18 @@ const worker = {
 				return ok({ state: sent === true ? "pending" : "missing" });
 			}
 			if (op === "decided") {
+				const state = await receiver.inspect();
+				if (state.stopping?.some((row) => row.key === key) === true) {
+					await record(env, "stopConfirm", key, body.id);
+				}
 				await record(env, "done", key, body.id);
 				return ok({ recorded: true });
 			}
 			await record(env, "reply", key, body.request);
 			return ok({ ok: true });
+		}
+		if (request.method === "DELETE") {
+			return Response.json(await env.ROOM.getByName("test").stop());
 		}
 		return Response.json(
 			request.method === "POST"
