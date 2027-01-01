@@ -1,0 +1,94 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    Artifact {
+        BYTEA object_key
+        TIMESTAMPTZ unreferenced_at
+        TIMESTAMPTZ expires_at
+        BIGINT workspace_id PK,UK
+        UUID id PK
+        UUID review_id
+        VARCHAR(64) request_key UK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TEXT object_version
+        JSONB metadata
+        TIMESTAMPTZ erased_at
+        BIGINT organization_id FK "NOT NULL"
+    }
+
+    ArtifactDependency {
+        BIGINT workspace_id PK,FK
+        UUID artifact_id PK,FK
+        INTEGER ordinal PK
+        BIGINT account_id
+        TEXT source_key
+    }
+
+    ArtifactReference {
+        BIGINT workspace_id PK,FK
+        UUID artifact_id PK,FK
+        VARCHAR(16) owner_kind PK
+        UUID owner_id PK
+        BIGINT connection_id FK
+        BIGINT item_id FK
+        VARCHAR(64) authority "NOT NULL"
+        TIMESTAMPTZ read_at "NOT NULL"
+        JSONB address "NOT NULL"
+    }
+
+    CapturedVersion {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id UK "NOT NULL"
+        BIGINT work_id FK,UK "NOT NULL"
+        INTEGER sequence_number UK "NOT NULL"
+        UUID request_key UK "NOT NULL"
+        VARCHAR(200) title
+        BYTEA content "NOT NULL"
+        VARCHAR(64) content_sha256 "NOT NULL"
+        VARCHAR(64) normalizer_id "NOT NULL"
+        INTEGER normalizer_version "NOT NULL"
+        VARCHAR(16) extent "NOT NULL"
+        TIMESTAMPTZ captured_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+    }
+
+    CapturedWork {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) kind UK "NOT NULL"
+        UUID source_key UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    ItemConnection["ItemConnection · Context entities"]
+    Organization["Organization · Organizations"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Organization ||--o{ Artifact : has
+    Artifact ||--o{ ArtifactDependency : references
+    Artifact ||--o{ ArtifactReference : references
+    ItemConnection ||--o{ ArtifactReference : references
+    CapturedWork ||--o{ CapturedVersion : has
+    Workspace ||--o{ CapturedWork : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class ItemConnection referenceEntity
+    class Organization referenceEntity
+    class Workspace referenceEntity

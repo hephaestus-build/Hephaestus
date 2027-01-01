@@ -1,0 +1,157 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    AgentAction {
+        JSONB action_source
+        UUID id PK
+        INTEGER attempts "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        TIMESTAMPTZ expires_at
+        VARCHAR(255) idempotency_key UK "NOT NULL"
+        VARCHAR(32) kind "NOT NULL"
+        VARCHAR(255) lane_key "NOT NULL"
+        BIGINT lease_epoch "NOT NULL"
+        TIMESTAMPTZ leased_until
+        INTEGER max_attempts "NOT NULL"
+        TIMESTAMPTZ next_attempt_at "NOT NULL"
+        JSONB payload
+        TEXT readback_ref
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) stop_reason
+        BIGINT subject_account_id FK
+        TIMESTAMPTZ updated_at "NOT NULL"
+        BIGINT workspace_id FK,UK
+        TIMESTAMPTZ write_started_at
+        JSONB native_recipient
+        TIMESTAMPTZ restore_barrier_at
+        VARCHAR(16) restore_outcome
+        TIMESTAMPTZ check_after
+        TIMESTAMPTZ check_leased_until
+        UUID check_token
+        INTEGER checks "NOT NULL"
+        TEXT restore_reason
+        TEXT delivery_key UK "NOT NULL"
+        VARCHAR(16) uncertainty_resolution
+        VARCHAR(16) wanted "NOT NULL"
+        VARCHAR(16) seen "NOT NULL"
+        INTEGER wanted_revision "NOT NULL"
+        TIMESTAMPTZ announced_at
+        VARCHAR(16) operation
+        BIGINT connection_id FK
+        BIGINT item_id
+        BIGINT target_account_id FK
+        BIGINT organization_id FK
+    }
+
+    CommentPlacement {
+        UUID copy_id PK
+        BIGINT workspace_id PK,FK
+        UUID owner_id UK "NOT NULL"
+        VARCHAR(16) wanted "NOT NULL"
+        VARCHAR(16) seen "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(16) readback
+        VARCHAR(512) last_error
+        VARCHAR(48) stop_reason
+        TIMESTAMPTZ write_started_at
+        TIMESTAMPTZ write_sent_at
+        TEXT write_key
+        TEXT write_marker
+        TEXT external_ref UK
+        TEXT external_url
+        TEXT thread_ref
+        TEXT edited_ref
+        TEXT edited_url
+        TEXT observed_key
+        TEXT observed_marker
+        TIMESTAMPTZ posted_at
+    }
+
+    EmergencyStop {
+        BIGINT id PK
+        BOOLEAN engaged "NOT NULL"
+        TIMESTAMPTZ stopped_at
+        UUID revision "NOT NULL"
+    }
+
+    RestoreTargetRead {
+        BIGINT workspace_id PK
+        TEXT provider_target PK
+        TIMESTAMPTZ barrier_held_since PK
+        TIMESTAMPTZ read_at "NOT NULL"
+    }
+
+    SilentMode {
+        BIGINT organization_id PK,FK
+        BOOLEAN engaged "NOT NULL"
+        VARCHAR(500) reason
+        TIMESTAMPTZ changed_at
+        BIGINT changed_by_account_id FK
+        UUID revision "NOT NULL"
+    }
+
+    ToolAction {
+        BIGINT workspace_id PK,FK
+        VARCHAR(200) action_key PK
+        VARCHAR(16) tool "NOT NULL"
+        VARCHAR(32) name "NOT NULL"
+        BIGINT connection_id "NOT NULL"
+        VARCHAR(64) item_kind "NOT NULL"
+        VARCHAR(200) item "NOT NULL"
+        VARCHAR(200) target_key
+        VARCHAR(16) outcome "NOT NULL"
+        TEXT native_id
+        TEXT reason
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+    }
+
+    WorkspaceActionSetting {
+        BIGINT workspace_id PK,FK
+        VARCHAR(16) tool PK
+        VARCHAR(32) action PK
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    Connection["Connection · Context connections"]
+    Organization["Organization · Organizations"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Organization ||--|| SilentMode : has
+    Account ||--|| SilentMode : references
+
+    %% One-to-Many relationships
+    Connection ||--o{ AgentAction : has
+    Organization ||--o{ AgentAction : has
+    Account ||--o{ AgentAction : organization_id
+    Account ||--o{ AgentAction : organization_id
+    Workspace ||--o{ AgentAction : references
+    Account ||--o{ AgentAction : has
+    Workspace ||--o{ AgentAction : has
+    Workspace ||--o{ CommentPlacement : commented_on
+    Workspace ||--o{ ToolAction : has
+    Workspace ||--o{ WorkspaceActionSetting : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Connection referenceEntity
+    class Organization referenceEntity
+    class Workspace referenceEntity
