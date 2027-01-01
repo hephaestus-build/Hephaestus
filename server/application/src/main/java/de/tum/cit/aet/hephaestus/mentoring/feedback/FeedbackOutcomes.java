@@ -97,21 +97,6 @@ public class FeedbackOutcomes {
         return updated;
     }
 
-    /** Records the developer's first read of ready practice-page feedback, which delivers it. */
-    public boolean firstRead(Feedback row, long developerId, Instant readAt) {
-        boolean read = feedback.recordFirstRead(
-                        row.getWorkspaceId(),
-                        row.getId(),
-                        developerId,
-                        readAt,
-                        FeedbackDestination.PRACTICE_PAGE,
-                        FeedbackState.READY,
-                        FeedbackState.DELIVERED)
-                == 1;
-        if (read) moved(row, FeedbackState.DELIVERED, null, readAt);
-        return read;
-    }
-
     private void moved(
             Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason, @Nullable Instant deliveredAt) {
         // A new reason counts too: a withholding that could still end can become one that lasts.

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -152,22 +151,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
             @Param("state") FeedbackState state,
             @Param("reason") @Nullable FeedbackStopReason reason,
             @Param("deliveredAt") @Nullable Instant deliveredAt);
-
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-        UPDATE Feedback f SET f.state = :delivered, f.deliveredAt = :readAt
-         WHERE f.id = :id AND f.workspaceId = :workspaceId AND f.developerId = :developerId
-           AND f.destination = :destination AND f.state = :ready AND f.deliveredAt IS NULL
-        """)
-    int recordFirstRead(
-            @Param("workspaceId") long workspaceId,
-            @Param("id") UUID id,
-            @Param("developerId") long developerId,
-            @Param("readAt") Instant readAt,
-            @Param("destination") FeedbackDestination destination,
-            @Param("ready") FeedbackState ready,
-            @Param("delivered") FeedbackState delivered);
 
     @Transactional
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")

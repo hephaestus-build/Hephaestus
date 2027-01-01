@@ -202,29 +202,6 @@ class FeedbackOutcomesTest {
     }
 
     @Test
-    void shouldDeliverPracticePageFeedbackAtItsFirstReadWithoutAPostedCopy() {
-        var row = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.PRACTICE_PAGE)
-                .state(FeedbackState.READY)
-                .build();
-        when(feedback.recordFirstRead(anyLong(), any(), anyLong(), any(), any(), any(), any()))
-                .thenReturn(1);
-        review(row, ReviewOrigin.REQUEST);
-
-        assertThat(outcomes.firstRead(row, 7, ORDERED.plusSeconds(5))).isTrue();
-
-        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
-                        .tags("destination", "practice_page", "state", "delivered", "reason", "none")
-                        .counter()
-                        .count())
-                .isEqualTo(1);
-        assertThat(firstDeliveries()).as("a read posts no copy").isZero();
-    }
-
-    @Test
     void shouldTimeAConversationDeliveryAndCountAPostBeforeItsOccasionAsNoWait() {
         var row = Feedback.builder()
                 .id(UUID.randomUUID())
