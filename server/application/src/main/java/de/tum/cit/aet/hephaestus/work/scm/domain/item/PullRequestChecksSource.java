@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PullRequestChecksSource implements ItemChecksSource {
+public class PullRequestChecksSource implements ItemChecksSource {
     private final StoredWorkReader stored;
     private final ScmItemAccess items;
     private final ScmRetainedOccasionEvidence occasionEvidence;

@@ -42,7 +42,7 @@ class GitHubReadTest extends BaseUnitTest {
     private final Requests.Transport transport = mock();
     private final GitHubSubjects subjects = mock();
     private final GitHubIntegration configuration = new GitHubIntegration();
-    private final GitHubRead read = new GitHubRead(mock(), mock(), mock(), subjects, mock(), mock(), mock());
+    private final GitHubRead read = new GitHubRead(mock(), mock(), mock(), subjects, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -156,7 +156,7 @@ class GitHubReadTest extends BaseUnitTest {
                 subjects,
                 mock(),
                 new GitHubDiscussion(clients, removals, selection),
-                mock());
+                mock(), mock(), mock(), mock(), mock(), mock());
         assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST))
                         .independentVersions())
                 .contains("discussion");

@@ -4,6 +4,16 @@ import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_ISSUE;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST_REVIEW;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestChecksSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmToolPause;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReviewHold;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -36,6 +46,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -45,7 +57,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope> {
+class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     private static final Pattern PATH =
             Pattern.compile("/([A-Za-z0-9_-]+/[A-Za-z0-9._-]+)/(pull|issues)/([1-9][0-9]{0,8})");
     private static final Pattern REVIEW = Pattern.compile("pullrequestreview-([1-9][0-9]{0,18})");
@@ -139,6 +151,38 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private final GitChanges changes;
     private final GitHubDiscussion discussion;
     private final GitHubIntegrationSyncRunner sync;
+
+    private final ScmItemService pins;
+    private final ScmItemSourceAccess permissions;
+    private final ScmReviewHold holds;
+    private final ScmToolPause pauses;
+
+    @Override
+    public ScmItemService pins() {
+        return pins;
+    }
+
+    @Override
+    public ScmItemSourceAccess permissions() {
+        return permissions;
+    }
+
+    @Override
+    public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
+        return holds.hold(pinned, eventId);
+    }
+
+    @Override
+    public boolean paused(ItemRef item) {
+        return pauses.paused(item);
+    }
+
+    private final PullRequestChecksSource checkSource;
+
+    @Override
+    public Optional<ItemChecksSource> checks() {
+        return Optional.of(checkSource);
+    }
 
     @Override
     public ItemParts<Scope> parts() {

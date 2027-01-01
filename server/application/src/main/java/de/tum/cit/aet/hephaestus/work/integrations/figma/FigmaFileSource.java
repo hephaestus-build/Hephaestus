@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ModelItemLabels;
@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
-class FigmaFileSource implements ItemSource, ItemSourceAccess, ModelItemLabels {
+class FigmaFileSource implements WorkPins, ItemSourceAccess, ModelItemLabels {
     private final FigmaFileRepository files;
 
     @Override

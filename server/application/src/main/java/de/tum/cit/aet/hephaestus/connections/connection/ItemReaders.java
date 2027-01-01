@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
@@ -20,6 +21,9 @@ public interface ItemReaders {
         VIEW,
         CASE
     }
+
+    /** Installed readers, also for stored work whose connection is paused. This grants no live access. */
+    Map<String, Integration.Read<?, ?, ?>> installed();
 
     /** The provider of each usable connection. A declaration gives no access to the data. */
     Map<Long, String> active(long workspaceId);

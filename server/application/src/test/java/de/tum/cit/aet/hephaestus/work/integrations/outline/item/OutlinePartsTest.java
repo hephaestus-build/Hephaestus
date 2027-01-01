@@ -101,7 +101,7 @@ class OutlinePartsTest {
                 permissions,
                 clients,
                 TransactionOperations.withoutTransaction());
-        reader = new OutlineIntegration(sources, mock(), mock(), parts, mock());
+        reader = new OutlineIntegration(sources, mock(), mock(), parts, mock(), mock());
         var integration = reader.outline(new OutlineActions(mock()));
         reads = new PartReads<>(integration, grants, "VIEW");
     }

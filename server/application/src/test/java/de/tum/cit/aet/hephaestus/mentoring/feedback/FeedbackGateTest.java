@@ -110,7 +110,7 @@ class FeedbackGateTest {
                 mock(EvidenceAuthorization.class),
                 removals,
                 mock(SilentModeQuery.class),
-                List.of(),
+                mock(),
                 Clock.systemUTC(),
                 members,
                 mock());

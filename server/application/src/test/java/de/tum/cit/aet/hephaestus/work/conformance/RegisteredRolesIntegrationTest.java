@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
@@ -123,6 +124,12 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(registry.registeredKinds().stream()
                         .map(IntegrationKind::path)
                         .toList());
+        assertThat(integrations).allSatisfy(tool -> {
+            assertThat(tool.read()).isInstanceOf(WorkRead.class);
+            var reader = (WorkRead<?, ?, ?>) tool.read();
+            assertThat(reader.pins()).isNotNull();
+            assertThat(reader.permissions()).isNotNull();
+        });
         var parts = integrations.stream()
                 .map(integration -> integration.read().parts())
                 .toList();

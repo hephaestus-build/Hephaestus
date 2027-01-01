@@ -33,7 +33,7 @@ class FigmaMetadataTest {
             new Selected("9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
 
     private PartReads<Access> reader(String purpose) {
-        var source = new FigmaRead(files, clients, mock(), mock());
+        var source = new FigmaRead(files, clients, mock(), mock(), mock());
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
@@ -42,7 +42,7 @@ class FigmaMetadataTest {
 
     @Test
     void everyOpenedFilePartHasItsOwnDeclaredSourceForFeedback() {
-        var source = new FigmaRead(files, clients, mock(), mock());
+        var source = new FigmaRead(files, clients, mock(), mock(), mock());
         var descriptors = ReviewDescriptors.all();
         var fileKind = Objects.requireNonNull(source.kinds().get("figma.file"));
         for (var part : fileKind.parts().keySet()) {

@@ -20,11 +20,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -41,10 +41,11 @@ import tools.jackson.databind.node.MissingNode;
 class FeedbackTargetResolverTest extends BaseUnitTest {
     private final WorkItems work = mock(WorkItems.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
-    private final ItemSource source = mock(ItemSource.class);
+    private final WorkPins source = mock(WorkPins.class);
+    private final StoredWorkReads stored = mock();
     private final Evidence evidence = mock(Evidence.class);
     private final FeedbackTargetResolver resolver =
-            new FeedbackTargetResolver(work, reviews, new ItemSourceRegistry(List.of(source)), evidence);
+            new FeedbackTargetResolver(work, reviews, stored, evidence);
     private final UUID reviewId = UUID.randomUUID();
     private final Feedback feedback = Feedback.builder()
             .id(UUID.randomUUID())
@@ -61,7 +62,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         when(reviews.target(1L, reviewId))
                 .thenReturn(Optional.of(new DeliveryTarget(
                         2L, "v1", null, ReviewOrigin.EVENT, ReviewKind.ITEM, MissingNode.getInstance())));
-        when(source.supports(any())).thenReturn(true);
+        when(stored.require(any())).thenReturn(source);
     }
 
     @Test

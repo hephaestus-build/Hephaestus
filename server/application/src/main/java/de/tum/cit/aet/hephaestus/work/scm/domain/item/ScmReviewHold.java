@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPrepare
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Optional;
@@ -24,13 +23,12 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmReviewHold implements ItemHoldSource {
+public class ScmReviewHold {
     private final ScmWorkCapture workCapture;
     private final ReviewRepositoryPreparer preparer;
     private final ScmRangeAuthors rangeAuthors;
     private final ScmItemTransactions transactions;
 
-    @Override
     public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
         if (!workCapture.readsCommits(pinned.item().kind())) return Optional.empty();
         var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, eventId));

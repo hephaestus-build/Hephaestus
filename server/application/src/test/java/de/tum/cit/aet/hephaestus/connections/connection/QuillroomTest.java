@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -118,7 +118,7 @@ class QuillroomTest extends BaseUnitTest {
                     .hasSingleBean(ConnectionDataErasure.class)
                     .hasSingleBean(HeldResources.class)
                     .doesNotHaveBean(ConnectionStrategy.class)
-                    .doesNotHaveBean(ItemSource.class)
+                    .doesNotHaveBean(WorkPins.class)
                     .doesNotHaveBean(EventHandler.class);
             assertThat(context.getBean(ConnectionDataErasure.class).covers(QuillroomConnection.KIND))
                     .isTrue();

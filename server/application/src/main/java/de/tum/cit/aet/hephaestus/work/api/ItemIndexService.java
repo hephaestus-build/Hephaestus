@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -11,7 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition.Signal;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import java.util.Collection;
@@ -34,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemIndexService {
     private final ItemRepository repository;
     private final ItemEventService events;
-    private final ObjectProvider<ItemSourceRegistry> sources;
+    private final ObjectProvider<StoredWorkReads> sources;
 
     @Transactional
     public void submit(long workspaceId, ItemKind kind, long submissionId) {
@@ -132,7 +133,7 @@ public class ItemIndexService {
                 ? events.opening(item, event.name())
                 : Optional.<Boolean>empty();
         if (opening.orElse(false)) return;
-        var reader = sources.getObject().sourceFor(item);
+        var reader = sources.getObject().require(item);
         ItemVersion version;
         try {
             version = reader.currentVersion(item)
@@ -164,7 +165,7 @@ public class ItemIndexService {
                     event.foundBy(),
                     event.actorUserId(),
                     null,
-                    reader.retain(item, null, event.foundBy()),
+                    reader instanceof RetainedOccasions retained ? retained.retain(item, null, event.foundBy()) : null,
                     event.sourceKey(),
                     event.providerTime()));
             return;
@@ -181,14 +182,14 @@ public class ItemIndexService {
                 event.foundBy(),
                 event.actorUserId(),
                 null,
-                reader.retain(item, version, event.foundBy()),
+                reader instanceof RetainedOccasions retained ? retained.retain(item, version, event.foundBy()) : null,
                 event.sourceKey(),
                 event.providerTime()));
     }
 
-    private static Optional<String> fence(ItemSource reader, ItemRef item) {
+    private static Optional<String> fence(WorkPins reader, ItemRef item) {
         try {
-            return reader.pendingFence(item);
+            return reader instanceof RetainedOccasions retained ? retained.pendingFence(item) : Optional.empty();
         } catch (ItemCaptureException unavailable) {
             if (unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE
                     || unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY

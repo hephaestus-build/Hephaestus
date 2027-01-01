@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import java.time.Clock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,12 +43,12 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context.getBeansOfType(ItemSource.class)).hasSize(expected);
+                    assertThat(context.getBeansOfType(WorkPins.class)).hasSize(expected);
                     assertThat(context.getBeansOfType(ScmCaptureConsent.class)).hasSize(expected == 0 ? 0 : 1);
                     assertThat(context.getBeansOfType(ExactPersonIdentityResolver.class))
                             .hasSize(expected == 0 ? 0 : 1);
                     if (expected > 0) {
-                        var source = context.getBean(ItemSource.class);
+                        var source = context.getBean(WorkPins.class);
                         for (var kind : ScmItemEvents.ALL)
                             assertThat(source.supports(new ItemRef(1, 2, kind, null)))
                                     .isTrue();

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -33,10 +35,27 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class SlackIntegration implements Integration.Connect, Integration.Read<Void, Void, Scope> {
+class SlackIntegration implements Integration.Connect, WorkRead<Void, Void, Scope> {
     // Sync can erase a channel. Erasure needs the evidence readers that this bean registers.
     private final ObjectProvider<SlackSync> scheduler;
     private final SlackParts threads;
+
+    private final ThreadItemSource pins;
+
+    @Override
+    public ThreadItemSource pins() {
+        return pins;
+    }
+
+    @Override
+    public ThreadItemSource permissions() {
+        return pins;
+    }
+
+    @Override
+    public boolean paused(ItemRef item) {
+        return pins.paused(item);
+    }
 
     @Bean
     Integration<Void, Void, SlackMessageEvents.Delivery, Scope> slackIntegrationProvider(

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent
 import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent.text;
 import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSync.KIND;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -36,8 +37,13 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members)
-        implements Integration.Read<File, List<File>, Access>, ItemParts<Access> {
+record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members, FigmaFileSource pins)
+        implements WorkRead<File, List<File>, Access>, ItemParts<Access> {
+    @Override
+    public FigmaFileSource permissions() {
+        return pins;
+    }
+
     @Override
     public ItemParts<Access> parts() {
         return this;

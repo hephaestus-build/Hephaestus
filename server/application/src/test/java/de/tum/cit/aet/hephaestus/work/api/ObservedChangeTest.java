@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import java.time.Instant;
@@ -38,12 +38,13 @@ import org.springframework.beans.factory.ObjectProvider;
 class ObservedChangeTest {
     private final ItemRepository items = mock(ItemRepository.class);
     private final ItemEventService events = mock(ItemEventService.class);
-    private final ItemSource reader = mock(ItemSource.class);
+    private final RetainedOccasions reader = mock(RetainedOccasions.class);
+    private final StoredWorkReads stored = mock();
     private final ItemIndexService index =
-            new ItemIndexService(items, events, new ObjectProvider<ItemSourceRegistry>() {
+            new ItemIndexService(items, events, new ObjectProvider<StoredWorkReads>() {
                 @Override
-                public ItemSourceRegistry getObject() {
-                    return new ItemSourceRegistry(List.of(reader));
+                public StoredWorkReads getObject() {
+                    return stored;
                 }
             });
 
@@ -55,7 +56,7 @@ class ObservedChangeTest {
         when(item.getKind()).thenReturn(kind);
         when(items.lockByIdAndWorkspaceId(3L, 1L)).thenReturn(Optional.of(item));
         var ref = new ItemRef(1, 3, kind, 2L);
-        when(reader.supports(ref)).thenReturn(true);
+        when(stored.require(ref)).thenReturn(reader);
         return ref;
     }
 

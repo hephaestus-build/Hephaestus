@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.Map;
 
 /**
- * An {@link ItemSource} whose model labels depend on author consent or the reader's access.
+ * An {@link WorkPins} whose model labels depend on author consent or the reader's access.
  */
 public interface ModelItemLabels {
     /** The labels a model may read: without the words that the source's capture of the item would leave out. */

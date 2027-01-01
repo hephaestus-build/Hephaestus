@@ -10,14 +10,13 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -50,8 +49,7 @@ class AdmittedSourceOperations implements SourceOperations {
     private final Connections connections;
     private final ItemReaders readers;
     private final ItemDescriptorRegistry descriptors;
-    private final ItemSourceRegistry sources;
-    private final List<ItemSourceAccess> permissions;
+    private final StoredWorkReads sources;
     private final Members members;
     private final People people;
     private final Clock clock;
@@ -322,9 +320,9 @@ class AdmittedSourceOperations implements SourceOperations {
         if (descriptor.isEmpty()) return Optional.empty();
         var operation = SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose);
         if (operation.isEmpty()) return Optional.empty();
-        var source = sources.findSource(item);
+        var source = sources.pins(item);
         if (source.isEmpty()) return Optional.empty();
-        var check = ItemSourceAccess.owner(permissions, item);
+        var check = sources.permissions(item);
         if (check.isEmpty() || !check.get().permits(item, purpose)) return Optional.empty();
         return dependencies(item, descriptor.get()).map(keys -> new Read(item, source.get(), operation.get(), keys));
     }
@@ -423,7 +421,7 @@ class AdmittedSourceOperations implements SourceOperations {
         return Optional.of(new Proof(grant.expiresAt(), dependencies, List.copyOf(accounts), grant.content()));
     }
 
-    private record Read(ItemRef item, ItemSource source, SourceOperation operation, List<String> dependencies) {
+    private record Read(ItemRef item, WorkPins source, SourceOperation operation, List<String> dependencies) {
         boolean matches(ItemSnapshot pin) {
             if (!item.equals(pin.item())) return false;
             var connection = pin.integration();

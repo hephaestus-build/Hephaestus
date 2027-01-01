@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -10,12 +12,10 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
@@ -24,7 +24,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -48,11 +47,8 @@ public class ProductItemQuery {
             ItemKind.GITLAB_WORK_ITEM,
             ItemKind.GITLAB_MERGE_REQUEST);
     private final WorkItems rows;
-    private final List<ItemSource> sources;
-    private final List<ItemHoldSource> holds;
-    private final List<ItemToolPause> pauses;
+    private final StoredWorkReads stored;
     private final ItemReaders readers;
-    private final List<ItemChecksSource> checks;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewWriters writers;
 
@@ -99,7 +95,7 @@ public class ProductItemQuery {
 
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
     public Optional<ItemChecksSource> checks(ItemKind kind) {
-        return checks.stream().filter(source -> source.kind().equals(kind)).findFirst();
+        return stored.reader(kind).flatMap(WorkRead::checks).filter(source -> source.kind().equals(kind));
     }
 
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion version) {
@@ -136,11 +132,9 @@ public class ProductItemQuery {
         return fact;
     }
 
-    /** {@link ItemHoldSource#hold}: the first reason that holds the item. */
+    /** {@link WorkRead#hold}: the first reason that holds the item. */
     public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
-        return holds.stream()
-                .flatMap(source -> source.hold(pinned, eventId).stream())
-                .findFirst();
+        return stored.reader(pinned.item()).flatMap(read -> read.hold(pinned, eventId));
     }
 
     /** {@link ReviewWriters#refusing}, for the source of the item. */
@@ -148,20 +142,18 @@ public class ProductItemQuery {
         return writers.refusing(source(pinned.item()), pinned);
     }
 
-    /** {@link ItemSource#refusedForNow}, for the source of the item. */
+    /** {@link WorkPins#refusedForNow}, for the source of the item. */
     public boolean refusedForNow(ItemRef item) {
-        return sources.stream().anyMatch(source -> source.supports(item) && source.refusedForNow(item));
+        return stored.pins(item).filter(read -> read.refusedForNow(item)).isPresent();
     }
 
-    /** {@link ItemToolPause#paused}, for the tool of the item. */
+    /** {@link WorkRead#paused}, for the tool of the item. */
     public boolean toolPaused(ItemRef item) {
-        return pauses.stream().anyMatch(pause -> pause.paused(item));
+        return stored.reader(item).filter(read -> read.paused(item)).isPresent();
     }
 
-    ItemSource source(ItemRef item) {
-        var matched = sources.stream().filter(s -> s.supports(item)).toList();
-        if (matched.size() != 1) throw new InvalidInputException("The item has no unambiguous source.");
-        return matched.getFirst();
+    WorkPins source(ItemRef item) {
+        return stored.pins(item).orElseThrow(() -> new InvalidInputException("The item has no reader."));
     }
 
     @Transactional(readOnly = true)

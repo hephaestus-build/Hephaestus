@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.registry;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ModelItemLabels;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,15 +17,15 @@ import org.springframework.stereotype.Component;
 @Component
 @NamedInterface(name = "registry", propagate = false)
 public class RegisteredItemLabels {
-    private final ItemSourceRegistry sources;
+    private final StoredWorkReads sources;
 
-    public RegisteredItemLabels(ItemSourceRegistry sources) {
+    public RegisteredItemLabels(StoredWorkReads sources) {
         this.sources = sources;
     }
 
     /** Labels for a person who reads the product. */
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
-        return read(workspaceId, items, ItemSource::labels);
+        return read(workspaceId, items, WorkPins::labels);
     }
 
     /** Labels a model may read; see {@link ModelItemLabels}. */
@@ -56,11 +56,11 @@ public class RegisteredItemLabels {
         for (ItemRef item : items)
             if (item.workspaceId() != workspaceId)
                 throw new IllegalArgumentException("Item belongs to another workspace");
-        Map<ItemSource, List<ItemRef>> grouped = new HashMap<>();
+        Map<WorkPins, List<ItemRef>> grouped = new HashMap<>();
         // Retained history outlives enabled adapters; absent labels use the product's descriptor fallback.
         items.stream()
                 .distinct()
-                .forEach(item -> sources.findSource(item)
+                .forEach(item -> sources.pins(item)
                         .ifPresent(source -> grouped.computeIfAbsent(source, ignored -> new ArrayList<>())
                                 .add(item)));
         grouped.forEach((source, refs) -> {
@@ -77,6 +77,6 @@ public class RegisteredItemLabels {
     }
 
     private interface Reader {
-        Map<Long, ItemLabel> labels(ItemSource source, long workspaceId, Collection<ItemRef> items);
+        Map<Long, ItemLabel> labels(WorkPins source, long workspaceId, Collection<ItemRef> items);
     }
 }

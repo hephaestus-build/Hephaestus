@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
@@ -45,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, ItemToolPause {
+public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
     private static final ItemReadRule READS = new ItemReadRule(Map.of(ThreadEvents.THREAD, ItemReadRule.Kind.THREAD));
 
     private final SlackThreadRepository threads;
@@ -292,15 +291,14 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
                 ItemCaptureCode.CONSENT_WITHHELD, "The consent of the thread's participants does not allow it");
     }
 
-    @Override
     @Transactional(readOnly = true)
     public boolean paused(ItemRef item) {
         var threadId = threads.threadId(item);
         return threadId != null && supports(item) && threads.isPaused(item.workspaceId(), threadId);
     }
 
-    @Override
     @Transactional(readOnly = true)
+    @Override
     public boolean refusedForNow(ItemRef item) {
         Long threadId = threads.threadId(item);
         return supports(item)

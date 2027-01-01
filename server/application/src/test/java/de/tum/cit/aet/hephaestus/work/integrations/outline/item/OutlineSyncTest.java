@@ -65,7 +65,7 @@ class OutlineSyncTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(access.access(REF.workspaceId(), REF.connectionId())).thenReturn(Optional.of(GRANT));
-        reader = new OutlineIntegration(access, syncService, mock(), mock(), collections);
+        reader = new OutlineIntegration(access, syncService, mock(), mock(), collections, mock());
     }
 
     /** The type decides whether a document that Outline did not list is deleted here, so an INITIAL job must keep it. */

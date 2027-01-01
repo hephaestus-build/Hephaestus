@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
@@ -40,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class CheckWorkRefusals {
-    private final List<ItemSourceAccess> access;
+    private final StoredWorkReads stored;
     private final SourceSuppressions sources;
     private final ReviewPracticeQueries practices;
     private final JsonMapper json;
@@ -81,7 +82,7 @@ class CheckWorkRefusals {
 
     /** The one source access that owns {@code item}; empty when none or more than one do. */
     Optional<ItemSourceAccess> owner(ItemRef item) {
-        return ItemSourceAccess.owner(access, item);
+        return stored.permissions(item);
     }
 
     /** Whether {@code purpose} may use each of these source kinds. A name that no source has refuses. */

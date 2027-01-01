@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
@@ -38,7 +39,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class OutlineIntegration implements Integration.Connect, Integration.Read<Document, Listing, Scope> {
+class OutlineIntegration implements Integration.Connect, WorkRead<Document, Listing, Scope> {
     private final Outline sources;
     private final OutlineDocumentSyncService sync;
     private final OutlineConversation conversation;
@@ -56,6 +57,18 @@ class OutlineIntegration implements Integration.Connect, Integration.Read<Docume
     @Override
     public boolean sourcesWait(Receiver receiver) {
         return collections.existsWaiting(receiver.workspaceId(), receiver.connectionId());
+    }
+
+    private final DocumentItemSource pins;
+
+    @Override
+    public DocumentItemSource pins() {
+        return pins;
+    }
+
+    @Override
+    public DocumentItemSource permissions() {
+        return pins;
     }
 
     @Bean

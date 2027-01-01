@@ -58,7 +58,7 @@ class GitLabReadTest extends BaseUnitTest {
             "base");
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
-    private final GitLabRead read = new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock());
+    private final GitLabRead read = new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -165,7 +165,7 @@ class GitLabReadTest extends BaseUnitTest {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
         var discussions = new GitLabDiscussionReads(clients, removals, selection);
-        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock());
+        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock(), mock(), mock());
         assertThat(provider.sharedPart(WORK.kind())).contains("change");
         ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());

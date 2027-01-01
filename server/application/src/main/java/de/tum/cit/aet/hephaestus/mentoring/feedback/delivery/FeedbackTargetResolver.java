@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 public class FeedbackTargetResolver {
     private final WorkItems work;
     private final FeedbackReviews reviews;
-    private final ItemSourceRegistry sources;
+    private final StoredWorkReads sources;
     private final Evidence evidence;
 
     /**
@@ -53,7 +53,7 @@ public class FeedbackTargetResolver {
                 .orElseThrow();
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());
         try {
-            var source = sources.sourceFor(item);
+            var source = sources.require(item);
             var snapshot = source.pin(item, null);
             // A board came through no connection. Its feedback is board feedback and never reaches this resolver.
             var integration = snapshot.integration();

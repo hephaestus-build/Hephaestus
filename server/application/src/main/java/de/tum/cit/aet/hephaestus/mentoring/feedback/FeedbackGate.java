@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -77,7 +77,7 @@ public class FeedbackGate {
     private final EvidenceAuthorization evidence;
     private final Removals removals;
     private final SilentModeQuery silentMode;
-    private final List<ItemSource> sources;
+    private final StoredWorkReads sources;
     private final Clock clock;
     private final Members members;
     private final WorkDeclarations declarations;
@@ -347,10 +347,10 @@ public class FeedbackGate {
         if (rows.size() != 1 || rows.getFirst().removedAt() != null)
             return new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_GONE);
         var ref = ref(workspaceId, rows.getFirst());
-        var matching = sources.stream().filter(source -> source.supports(ref)).toList();
-        if (matching.size() != 1) return new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        var matching = sources.pins(ref);
+        if (matching.isEmpty()) return new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
         try {
-            return new MaySpeak.Work.Read(matching.getFirst().pin(ref, null).state());
+            return new MaySpeak.Work.Read(matching.orElseThrow().pin(ref, null).state());
         } catch (ItemCaptureException unavailable) {
             return switch (unavailable.code()) {
                 case ITEM_REMOVED -> new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_GONE);
@@ -373,7 +373,7 @@ public class FeedbackGate {
                 .orElse(null);
         if (row == null) return Optional.empty();
         var ref = ref(workspaceId, row);
-        var source = sources.stream().filter(one -> one.supports(ref)).findFirst();
+        var source = sources.pins(ref);
         try {
             return source.map(one ->
                     one.currentVersion(ref).orElseGet(() -> one.pin(ref, null).version()));
@@ -386,8 +386,7 @@ public class FeedbackGate {
     private boolean refusedForNow(long workspaceId, long itemId) {
         return work.items(workspaceId, Set.of(itemId)).stream()
                 .map(row -> ref(workspaceId, row))
-                .anyMatch(
-                        ref -> sources.stream().anyMatch(source -> source.supports(ref) && source.refusedForNow(ref)));
+                .anyMatch(ref -> sources.pins(ref).filter(read -> read.refusedForNow(ref)).isPresent());
     }
 
     private static ItemRef ref(long workspaceId, WorkItems.Stored row) {

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -12,17 +11,10 @@ import java.util.function.BooleanSupplier;
 public interface ItemSourceAccess {
     Set<ItemKind> kinds();
 
-    /** Several tools can supply one kind. A missing or ambiguous reader cannot grant access. */
-    static Optional<ItemSourceAccess> owner(Collection<ItemSourceAccess> readers, ItemRef item) {
-        var matching =
-                readers.stream().filter(reader -> owns(reader, item)).limit(2).toList();
-        return matching.size() == 1 ? Optional.of(matching.getFirst()) : Optional.empty();
-    }
-
     static boolean owns(ItemSourceAccess reader, ItemRef item) {
         if (!reader.kinds().contains(item.kind())) return false;
         if (!item.kind().isDocument()) return true;
-        return item.connectionId() != null && reader instanceof ItemSource source && source.supports(item);
+        return item.connectionId() != null && reader instanceof WorkPins source && source.supports(item);
     }
 
     /** The check for {@link SourceReadAudience#PROCESSING}: every read by or for AI. */

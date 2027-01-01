@@ -72,7 +72,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -206,7 +206,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         var targets = new FeedbackTargetResolver(
                 mock(WorkItems.class),
                 mock(FeedbackReviews.class),
-                new ItemSourceRegistry(List.of()),
+                mock(StoredWorkReads.class),
                 mock(Evidence.class));
         return newSender(provider, mock(SilentModeQuery.class), targets);
     }

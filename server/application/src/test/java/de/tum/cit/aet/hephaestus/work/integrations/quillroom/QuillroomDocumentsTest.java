@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -17,14 +19,13 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -44,27 +45,30 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         var outline = new DocumentItemSource(documents, mock(), mock());
         var unbound = new ItemRef(7L, 44L, DocumentEvents.DOCUMENT, null);
         deliver(DRAFT, "Plan");
-        for (var order : List.of(List.<ItemSource>of(outline, source), List.<ItemSource>of(source, outline))) {
-            var registry = new ItemSourceRegistry(order);
-            assertThat(registry.sourceFor(WIKI)).isSameAs(outline);
-            assertThat(registry.sourceFor(DRAFT)).isSameAs(source);
-            assertThat(registry.findSource(unbound)).isEmpty();
-            var labels = new RegisteredItemLabels(registry).modelLabels(7L, List.of(DRAFT, PEER, unbound));
-            assertThat(labels).containsOnlyKeys(DRAFT.itemId());
-            assertThat(Objects.requireNonNull(labels.get(DRAFT.itemId())).title())
-                    .isEqualTo("Plan");
-        }
-        var readers = List.<ItemSourceAccess>of(outline, source);
-        assertThat(ItemSourceAccess.owner(readers, WIKI)).contains(outline);
-        assertThat(ItemSourceAccess.owner(readers, DRAFT)).contains(source);
-        assertThat(ItemSourceAccess.owner(readers, unbound)).isEmpty();
-        assertThat(ItemSourceAccess.owner(List.of(outline), DRAFT)).isEmpty();
-        assertThat(ItemSourceAccess.owner(List.of(source, source), DRAFT)).isEmpty();
+        var installed = mock(ItemReaders.class);
+        WorkRead<?, ?, ?> wiki = mock();
+        WorkRead<?, ?, ?> draft = mock();
+        when(wiki.pins()).thenReturn(outline);
+        when(wiki.permissions()).thenReturn(outline);
+        when(draft.pins()).thenReturn(source);
+        when(draft.permissions()).thenReturn(source);
+        when(installed.installed()).thenReturn(Map.of("outline", wiki, "quillroom", draft));
+        var stored = new StoredWorkReads(installed, mock());
+        assertThat(stored.require(WIKI)).isSameAs(outline);
+        assertThat(stored.require(DRAFT)).isSameAs(source);
+        assertThat(stored.pins(unbound)).isEmpty();
+        var labels = new RegisteredItemLabels(stored).modelLabels(7L, List.of(DRAFT, PEER, unbound));
+        assertThat(labels).containsOnlyKeys(DRAFT.itemId());
+        assertThat(Objects.requireNonNull(labels.get(DRAFT.itemId())).title()).isEqualTo("Plan");
+        assertThat(stored.permissions(WIKI)).contains(outline);
+        assertThat(stored.permissions(DRAFT)).contains(source);
+        assertThat(stored.permissions(unbound)).isEmpty();
         verifyNoInteractions(documents);
 
-        var withdrawn = new ItemSourceRegistry(List.of(outline));
-        assertThat(withdrawn.findSource(DRAFT)).isEmpty();
-        assertThat(withdrawn.sourceFor(WIKI)).isSameAs(outline);
+        when(installed.installed()).thenReturn(Map.of("outline", wiki));
+        assertThat(stored.pins(DRAFT)).isEmpty();
+        assertThat(stored.permissions(DRAFT)).isEmpty();
+        assertThat(stored.require(WIKI)).isSameAs(outline);
     }
 
     @Test
@@ -125,8 +129,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         deliver(DRAFT, "First");
         deliver(PEER, "Other server");
         store.deselect(DRAFT);
-        var withoutReader = new ItemSourceRegistry(List.of());
-        assertThat(withoutReader.findSource(DRAFT)).isEmpty();
+        var withoutReader = new StoredWorkReads(mock(), mock());
+        assertThat(withoutReader.pins(DRAFT)).isEmpty();
         var ended = new WorkspaceConnectionRef(QuillroomWork.KIND, 7L, null, 22L);
         assertThat(store.erase(ended)).isEqualTo(ErasureProgress.DONE);
         assertThat(store.erase(ended)).isEqualTo(ErasureProgress.DONE);

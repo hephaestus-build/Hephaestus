@@ -5,18 +5,9 @@ import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-public interface ItemSource {
+/** Stored versions, evidence and display labels. No operation here selects a provider. */
+public interface WorkPins {
     boolean supports(ItemRef item);
-
-    /** Only an unchanged fence lets the provider complete a version after the observation. */
-    default Optional<String> pendingFence(ItemRef item) {
-        return Optional.empty();
-    }
-
-    /** Evidence captured under the item lock, including the unversioned record for a pending fence. */
-    default @Nullable String retain(ItemRef item, @Nullable ItemVersion version, FoundBy foundBy) {
-        return null;
-    }
 
     Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items);
 
@@ -37,11 +28,7 @@ public interface ItemSource {
      */
     ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested);
 
-    /**
-     * Whether the tool refuses this server's access to {@code item} now and can accept it again, with the work itself
-     * still stored and consented. {@link #pin} then fails with {@link ItemCaptureCode#SOURCE_NOT_READY}. A caller waits
-     * for the item, and spends no attempt on it and decides nothing about it.
-     */
+    /** A recoverable tool refusal makes a review wait without consuming an attempt. */
     default boolean refusedForNow(ItemRef item) {
         return false;
     }

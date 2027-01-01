@@ -16,7 +16,7 @@ public final class OutlineTestIntegration {
     public static Integration<?, ?, Payload, ?> declared(
             Outline source, OutlineDocumentSyncService sync, OutlineDocumentRepository documents) {
         var conversation = new OutlineConversation(documents);
-        return new OutlineIntegration(source, sync, conversation, mock(), mock())
+        return new OutlineIntegration(source, sync, conversation, mock(), mock(), mock())
                 .outline(new OutlineActions(conversation));
     }
 }

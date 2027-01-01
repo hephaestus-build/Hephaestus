@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaReviewReader;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
@@ -102,7 +102,7 @@ class AdmittedSourceOperationsTest {
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final SourceOperationManifest.Reader reader = mock(SourceOperationManifest.Reader.class);
 
-    private interface CheckedSource extends ItemSource, ItemSourceAccess {}
+    private interface CheckedSource extends WorkPins, ItemSourceAccess {}
 
     private final CheckedSource source = mock(CheckedSource.class);
 
@@ -565,11 +565,15 @@ class AdmittedSourceOperationsTest {
 
     private SourceOperations service(
             ItemDescriptor descriptor,
-            ItemSource itemSource,
+            WorkPins itemSource,
             ItemSourceAccess access,
             List<SourceOperationManifest> tools) {
         var manifests = new IntegrationManifestRegistry(List.copyOf(tools));
         var descriptors = new ItemDescriptorRegistry(List.of(descriptor));
+        StoredWorkReads stored = mock();
+        when(stored.pins(any())).thenAnswer(call -> Optional.of(itemSource).filter(p -> p.supports(call.getArgument(0))));
+        when(stored.permissions(any())).thenAnswer(call ->
+                Optional.of(access).filter(check -> ItemSourceAccess.owns(check, call.getArgument(0))));
         return new AdmittedSourceOperations(
                 items,
                 new WorkReferences(manifests, descriptors),
@@ -577,8 +581,7 @@ class AdmittedSourceOperationsTest {
                 connections,
                 readers,
                 descriptors,
-                new ItemSourceRegistry(List.of(itemSource)),
-                List.of(access),
+                stored,
                 members,
                 people,
                 clock);

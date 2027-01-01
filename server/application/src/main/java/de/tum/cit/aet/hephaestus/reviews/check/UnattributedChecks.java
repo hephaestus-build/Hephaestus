@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class UnattributedChecks {
-    private final List<PartlyWrittenItems> access;
+    private final StoredWorkReads stored;
     private final CheckRepository checks;
     private final ReviewItemRepository assignments;
     private final ReviewItemCustody custodies;
@@ -41,7 +42,7 @@ public class UnattributedChecks {
     @Transactional(readOnly = true)
     public Set<UUID> of(PersonScope person) {
         Set<UUID> found = new HashSet<>();
-        for (var owner : access)
+        for (var owner : stored.contributors())
             owner.itemsPartlyWrittenBy(person).forEach((workspaceId, items) -> {
                 for (var chunk : CheckSourceAuthorization.chunks(List.copyOf(items)))
                     for (var ids : CheckSourceAuthorization.chunks(checks.findIdsOfItems(workspaceId, chunk)))

@@ -43,6 +43,11 @@ class ConnectionReaders implements ItemReaders {
     private final Clock clock;
 
     @Override
+    public Map<String, Integration.Read<?, ?, ?>> installed() {
+        return integrations.stream().collect(Collectors.toUnmodifiableMap(Integration::provider, Integration::read));
+    }
+
+    @Override
     public Map<Long, String> active(long workspaceId) {
         return connections.findActiveOrNamed(workspaceId, null).stream()
                 .filter(this::usable)

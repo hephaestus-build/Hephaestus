@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -35,13 +35,13 @@ public class ReviewWriters {
      * The accounts of the refusing writers. Empty when none refuses, or when somebody else also wrote a part of the work.
      * It fails as {@link ItemWriterSource#hasOtherWriters} does.
      */
-    Set<Long> refusing(ItemSource source, ItemSnapshot work) {
+    Set<Long> refusing(WorkPins source, ItemSnapshot work) {
         long workspaceId = work.item().workspaceId();
         return refusing(source, work, account -> bindings.choiceExcludesReadyModel(workspaceId, List.of(account)));
     }
 
-    /** {@link #refusing(ItemSource, ItemSnapshot)}, for the accounts whose choice {@code refuses}. */
-    public Set<Long> refusing(ItemSource source, ItemSnapshot work, LongPredicate refuses) {
+    /** {@link #refusing(WorkPins, ItemSnapshot)}, for the accounts whose choice {@code refuses}. */
+    public Set<Long> refusing(WorkPins source, ItemSnapshot work, LongPredicate refuses) {
         var writers = new HashSet<PersonIdentity>();
         var refusing = new HashSet<Long>();
         for (var holder : work.roles()) {

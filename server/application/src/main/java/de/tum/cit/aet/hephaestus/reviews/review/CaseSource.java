@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs.State;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 class CaseSource {
     private final List<DiscussionEntries> discussions;
     private final ProductItemQuery items;
-    private final List<ItemSourceAccess> permissions;
+    private final StoredWorkReads stored;
     private final SourceSuppressions suppressions;
 
     /** {@code AVAILABLE} says nothing about the reader. {@link CaseAccess} decides that. */
@@ -55,7 +55,7 @@ class CaseSource {
     }
 
     private boolean permits(ItemRef item) {
-        return ItemSourceAccess.owner(permissions, item)
+        return stored.permissions(item)
                 .filter(source -> source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isPresent();
     }

@@ -33,9 +33,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -84,8 +84,9 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 checks.toString(),
                 workspace.getId(),
                 reviewId);
-        var source = mock(ItemSource.class);
-        when(source.supports(any())).thenReturn(true);
+        var source = mock(WorkPins.class);
+        var stored = mock(StoredWorkReads.class);
+        when(stored.require(any())).thenReturn(source);
         when(source.pin(any(), any()))
                 .thenAnswer(call -> ItemFixtures.snapshot(call.getArgument(0), Map.of())
                         .version(call.getArgument(1))
@@ -97,7 +98,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var resolution = new FeedbackTargetResolver(
                 context.getBean(WorkItems.class),
                 context.getBean(FeedbackReviews.class),
-                new ItemSourceRegistry(List.of(source)),
+                stored,
                 workEvidence);
         prepare(true);
         target = resolution.resolve(current());

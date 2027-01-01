@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.spi.WorkRead;
+import de.tum.cit.aet.hephaestus.work.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -26,7 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.net.URI;
 import java.sql.Connection;
@@ -54,20 +56,18 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class ProductItemQueryTest extends BaseUnitTest {
     final ItemDescriptorRegistry descriptors = mock();
     final WorkItems rows = mock(WorkItems.class);
-    final ItemSource source = mock(ItemSource.class);
+    final WorkPins source = mock(WorkPins.class);
     final ItemReaders readers = mock();
+    final WorkRead<?, ?, ?> integration = mock();
     final ProductItemQuery query = queryFor(source);
 
-    private ProductItemQuery queryFor(ItemSource reader) {
-        return new ProductItemQuery(
-                rows,
-                List.of(reader),
-                List.of(),
-                List.of(),
-                readers,
-                List.of(),
-                descriptors,
-                mock(ReviewWriters.class));
+    private ProductItemQuery queryFor(WorkPins reader) {
+        StoredWorkReads stored = mock();
+        lenient().when(stored.pins(any())).thenAnswer(call ->
+                Optional.of(reader).filter(pin -> pin.supports(call.getArgument(0))));
+        lenient().when(stored.reader(any(ItemRef.class))).thenAnswer(call ->
+                Optional.of(integration).filter(read -> reader.supports(call.getArgument(0))));
+        return new ProductItemQuery(rows, stored, readers, descriptors, mock(ReviewWriters.class));
     }
 
     @Test
@@ -112,7 +112,7 @@ class ProductItemQueryTest extends BaseUnitTest {
         transactions.setTransactionAttributeSource(attributes);
         var proxy = new ProxyFactory(source);
         proxy.addAdvice(transactions);
-        var reader = (ItemSource) proxy.getProxy();
+        var reader = (WorkPins) proxy.getProxy();
         var item = new ItemRef(1, 2, new ItemKind("outline.document"), null);
         var version = new ItemVersion("42", null);
         var pinned = mock(ItemSnapshot.class);
