@@ -331,9 +331,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connectionId = connectionRepository.save(connection).getId();
+        connectionId = connectionRepository.saveAndFlush(connection).getId();
 
-        OrganizationJobs.workspace(workspaceId).run(this::registerCollection);
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            WorkFixtures.registerServer(workspaceId, connectionId);
+            registerCollection();
+        });
 
         lenient()
                 .when(outlineApiClient.collectionAccess(any(), any(), any()))
@@ -432,7 +435,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://other.example.test", "team-2"));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         if (state != ConnectionState.ACTIVE) ConnectionFixtures.reachState(other, state);
-        return connectionRepository.saveAndFlush(other).getId();
+        long id = connectionRepository.saveAndFlush(other).getId();
+        WorkFixtures.registerServer(workspaceId, id);
+        return id;
     }
 
     @Test
