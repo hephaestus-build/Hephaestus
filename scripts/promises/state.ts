@@ -177,7 +177,9 @@ async function selectItem(
         RETURNING item_id`,
 		[workspace.id, kind, workspace.providerId, nativeId, workspace.connectionId, parent],
 	);
-	if (!selected) throw new Error("No selected import");
+	if (!selected) {
+		throw new Error("No selected import");
+	}
 	return String(selected.item_id);
 }
 
@@ -783,18 +785,19 @@ function fields(...parts: (string | number)[]): string {
 	return digest.digest("hex");
 }
 
+function seal(secret: Buffer, aad: Buffer, value: Buffer) {
+	const nonce = randomBytes(12);
+	const cipher = createCipheriv("aes-256-gcm", secret, nonce);
+	cipher.setAAD(aad);
+	return Buffer.concat([nonce, cipher.update(value), cipher.final(), cipher.getAuthTag()]);
+}
+
 /** The browser suites use the same public fixture key as ci-browser-tests.yml. */
 function sealObject(workspace: string, id: string, text: string) {
 	const system = Buffer.from(
 		process.env.HEPHAESTUS_SECURITY_ENCRYPTION_KEY ?? "e2eFixtureSystemKeyNotForUse0001",
 	);
 	const key = randomBytes(32);
-	const seal = (secret: Buffer, aad: Buffer, value: Buffer) => {
-		const nonce = randomBytes(12);
-		const cipher = createCipheriv("aes-256-gcm", secret, nonce);
-		cipher.setAAD(aad);
-		return Buffer.concat([nonce, cipher.update(value), cipher.final(), cipher.getAuthTag()]);
-	};
 	try {
 		const header = Buffer.concat([
 			Buffer.from([2]),
@@ -805,7 +808,7 @@ function sealObject(workspace: string, id: string, text: string) {
 			length.writeUInt16BE(Buffer.byteLength(part));
 			return [length, Buffer.from(part)];
 		});
-		const row = Buffer.concat([Buffer.from("hephaestus-system-secret\u001f"), header, ...binding]);
+		const row = Buffer.concat([Buffer.from("hephaestus-system-secret\u001F"), header, ...binding]);
 		const address = Buffer.alloc(24);
 		address.writeBigInt64BE(BigInt(workspace));
 		address.write(id.replaceAll("-", ""), 8, "hex");
@@ -833,11 +836,15 @@ export async function makeRunReadable(
 		WHERE a.workspace_id = $1 AND a.run_id = $2`,
 		[ws, run],
 	);
-	if (!row || row.item_kind !== "gitlab.merge_request")
+	if (!row || row.item_kind !== "gitlab.merge_request") {
 		throw new Error(`No GitLab review for run ${run}`);
+	}
 	const endpoint = process.env.HEPHAESTUS_EVIDENCE_ENDPOINT;
 	const bucket = process.env.HEPHAESTUS_EVIDENCE_BUCKET;
-	if (!endpoint || !bucket) throw new Error("Missing stand-in evidence bucket");
+	if (endpoint === undefined || endpoint === "" || bucket === undefined || bucket === "") {
+		throw new Error("Missing stand-in evidence bucket");
+	}
+	const captures = new URL(`/${bucket}/captures/${ws}/`, endpoint);
 	const review = String(row.id);
 	const audience = String(row.audience);
 	const work = String(row.item_id);
@@ -892,12 +899,14 @@ export async function makeRunReadable(
 				dependencies,
 			],
 		);
-		const put = await fetch(new URL(`/${bucket}/captures/${ws}/${id}`, endpoint), {
+		const put = await fetch(new URL(id, captures), {
 			method: "PUT",
 			body: new Uint8Array(sealed.body),
 		});
 		const version = put.headers.get("x-amz-version-id");
-		if (!put.ok || !version) throw new Error(`Could not store the evidence: ${put.status}`);
+		if (!put.ok || version === null || version === "") {
+			throw new Error(`Could not store the evidence: ${put.status}`);
+		}
 		objects.push({ id, version, authority: metadata.authority });
 	}
 	const request = fields("review", review, work);
@@ -950,7 +959,9 @@ export async function makeRunReadable(
 				RETURNING artifact_id`,
 				[ws, saved.id, saved.version, saved.authority],
 			);
-			if (!kept) throw new Error("The requested evidence was retired");
+			if (!kept) {
+				throw new Error("The requested evidence was retired");
+			}
 		}
 		if (row.runtime_pin === null) {
 			await ask(
