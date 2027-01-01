@@ -131,7 +131,7 @@ class BoundClients implements ConnectionClients {
         var bound = prepare(grant, syncing);
         if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, syncing)))) return bound;
 
-        // A token can rotate while the first client is being built. Nothing has been sent yet.
+        // A token can rotate during the provider identity check. The caller has not used the client yet.
         var next = snapshot(receiver);
         if (next.version().lifecycle() != grant.version().lifecycle()
                 || next.version().credential() <= grant.version().credential()
