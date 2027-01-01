@@ -55,6 +55,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -69,6 +71,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
@@ -178,7 +181,7 @@ class ItemEvidenceTest {
         doReturn(new ItemParts.Image(bytes)).when(provider).image(any(), eq(address));
         var review = (Opened) evidence.open(read(0, "review"), address);
         assertThat(review.image().orElseThrow().data()).isEqualTo(bytes);
-        assertThat(review.verifies("frame", "Caption")).isFalse();
+        assertThat(review.verifies("frame", "Caption")).isTrue();
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
         var tools = new WorkTools(evidence, items, bindings);
@@ -200,10 +203,18 @@ class ItemEvidenceTest {
         assertThat(result.at("/image/mimeType").asString()).isEqualTo("image/png");
         assertThat(result.at("/image/sha256").asString()).isEqualTo(CanonicalDigest.sha256Hex(bytes));
         assertThat(result.at("/image/data").asString())
-                .isEqualTo(java.util.Base64.getEncoder().encodeToString(bytes));
+                .isEqualTo(Base64.getEncoder().encodeToString(bytes));
         assertThat(rows.values())
                 .singleElement()
                 .satisfies(row -> assertThat(row.version()).isNotNull());
+        var pin = new PinnedRead(input, "review", mock());
+        var query = PartReceipt.query("open", input);
+        var proof = PartReceipt.answer(pin, query, result);
+        assertThat(proof.at("/pages/0/text").asString()).isEqualTo("Caption");
+        var placeholder = (ObjectNode) result.deepCopy();
+        placeholder.remove("image");
+        assertThat(PartReceipt.answer(pin, query, placeholder).path("pages").isEmpty())
+                .isTrue();
         verify(provider).image(any(), eq(address));
         doReturn(Optional.empty()).when(provider).visibility(any(), eq(address));
         assertThat(evidence.open(session, review.reference())).isEqualTo(new Unread(Gap.REFUSED));
@@ -221,7 +232,7 @@ class ItemEvidenceTest {
                         Gap.REFUSED,
                         new ItemParts.Image(new byte[ItemParts.MAX_IMAGE_BYTES + 1]),
                         new ItemParts.Image(new byte[] {1, 2}),
-                        new ItemParts.Image(java.util.Arrays.copyOf(jpeg, 13)))
+                        new ItemParts.Image(Arrays.copyOf(jpeg, 13)))
                 .when(provider)
                 .image(any(), eq(address));
         for (var gap : List.of(Gap.REFUSED, Gap.TOO_LARGE, Gap.UNSUPPORTED, Gap.UNSUPPORTED))
