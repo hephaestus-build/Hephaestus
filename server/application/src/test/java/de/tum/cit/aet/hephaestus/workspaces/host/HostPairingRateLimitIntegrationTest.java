@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -153,7 +154,7 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
         // An unreadable row makes the real store fail for this account's bucket only.
         jdbc.update(
                 "INSERT INTO auth_rate_limit_bucket(id, state, expires_at) VALUES (?, ?, ?)",
-                "host-code-entry:acct:" + account,
+                "org:" + OrganizationJobs.requireCurrent().id() + ":host-code-entry:acct:" + account,
                 new byte[0],
                 Long.MAX_VALUE);
 
