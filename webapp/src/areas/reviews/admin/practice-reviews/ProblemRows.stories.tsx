@@ -62,6 +62,23 @@ export const Ready = meta.story({
 	},
 });
 
+/** The narrowest table that shows columns: the Problem keeps room for its sentence beside Work. */
+export const JustWideEnoughForColumns = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="w-180">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const problem = within(canvas.getByRole("table", TABLE)).getByRole("columnheader", {
+			name: "Problem",
+		});
+		await expect(problem.getBoundingClientRect().width).toBeGreaterThanOrEqual(200);
+	},
+});
+
 const code = reviewProblems.find((row) => row.sourceKind === "scm.pull-request.diff");
 const codePath = code?.path;
 if (!code || codePath === undefined || codePath === null) {

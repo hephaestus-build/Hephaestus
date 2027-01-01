@@ -152,6 +152,23 @@ export const Narrow = meta.story({
 	},
 });
 
+/** The narrowest table that shows columns: the Check keeps room for its sentence beside Work. */
+export const JustWideEnoughForColumns = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="w-180">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const check = within(canvas.getByRole("table", TABLE)).getByRole("columnheader", {
+			name: "Check",
+		});
+		await expect(check.getBoundingClientRect().width).toBeGreaterThanOrEqual(200);
+	},
+});
+
 export const LongContent = meta.story({
 	args: { state: { status: "ready", checks: [longContent] } },
 	parameters: {

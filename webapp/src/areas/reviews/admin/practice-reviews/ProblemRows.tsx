@@ -14,6 +14,7 @@ import {
 	RecordDayTable,
 	type RecordTableColumn,
 	RecordTimeCell,
+	WORK_COLUMN,
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
@@ -41,8 +42,7 @@ const LIST_LABEL = "Problems";
 export const PROBLEM_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
 	{ label: "Problem" },
-	// An item reference measures its own width, so its column needs one from here.
-	{ label: "Work", className: "w-96" },
+	WORK_COLUMN,
 	ROW_ACTIONS_COLUMN,
 	ROW_OPEN_COLUMN,
 ];

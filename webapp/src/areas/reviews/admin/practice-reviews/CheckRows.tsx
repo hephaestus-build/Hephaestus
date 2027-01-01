@@ -8,6 +8,7 @@ import {
 	RecordGroupedTable,
 	type RecordTableColumn,
 	RecordTimeCell,
+	WORK_COLUMN,
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
@@ -52,8 +53,7 @@ const LIST_LABEL = "Checks";
 export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
 	{ label: "Check" },
-	// An item reference measures its own width, so its column needs one from here.
-	{ label: "Work", className: "w-96" },
+	WORK_COLUMN,
 	ROW_ACTIONS_COLUMN,
 	ROW_OPEN_COLUMN,
 ];

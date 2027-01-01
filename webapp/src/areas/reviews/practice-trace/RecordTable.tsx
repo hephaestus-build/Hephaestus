@@ -35,7 +35,17 @@ export interface RecordTableColumn {
 }
 
 /**
- * The row's own cell at its end — its Track, Trace and "Open …" link — sits at the top of the row,
+ * The column of the work that a record is about. An item reference measures its own width, so its
+ * column needs one from here. The width grows with the table. A fixed one would press the record's
+ * own column, which has none, to its longest word in a table that has just stopped stacking.
+ */
+export const WORK_COLUMN: RecordTableColumn = {
+	label: "Work",
+	className: "w-52 @4xl:w-72 @6xl:w-96",
+};
+
+/**
+ * The row's own cell at its end, with its menu and its "Open …" link, sits at the top of the row,
  * as every other cell does, so the controls stand at one place in every table whatever a row's
  * height.
  */
