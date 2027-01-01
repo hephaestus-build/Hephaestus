@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
@@ -126,10 +125,11 @@ public class GitHubDeliveries {
             @Nullable GitHubUserDTO author,
             String body,
             @Nullable Instant at) {
+        // The native deletion handler already withdraws receipts and erases the comment.
+        // A verified deletion must also finish when the workspace cannot open a client.
         var kind = switch (action) {
             case "created" -> Kind.MESSAGE_ADDED;
             case "edited" -> Kind.MESSAGE_EDITED;
-            case "deleted" -> Kind.MESSAGE_REMOVED;
             default -> null;
         };
         if (kind == null) return;
@@ -145,26 +145,23 @@ public class GitHubDeliveries {
         var thread = review ? Long.toString(parent == null ? id : parent) : message;
         String replyTo = parent == null ? null : conversation.prefix() + parent;
         Address address = Address.SHARED;
-        Optional<ItemParts.Address> pin = Optional.empty();
-        if (kind != Kind.MESSAGE_REMOVED) {
-            if (author == null || author.id() == null) return;
-            var messages = client.send(GitHubRequests.MESSAGES, conversation);
-            var verified = messages.stream()
-                    .filter(m -> m.id() == id
-                            && m.by(Long.toString(author.id()))
-                            && Objects.equals(m.parent(), parent)
-                            && Objects.equals(m.body(), body))
-                    .findFirst();
-            if (verified.isEmpty()) return;
-            pin = discussion.pin(client, subject, conversation, verified.orElseThrow());
-            if (pin.isEmpty()) return;
-            if (parent != null
-                    && messages.stream()
-                            .anyMatch(m ->
-                                    m.id() == parent && m.by(client.principal().account())))
-                address = Address.REPLY_TO_US;
-            else if (MENTION.matcher(body).find()) address = Address.MENTION;
-        }
+        if (author == null || author.id() == null) return;
+        var messages = client.send(GitHubRequests.MESSAGES, conversation);
+        var verified = messages.stream()
+                .filter(m -> m.id() == id
+                        && m.by(Long.toString(author.id()))
+                        && Objects.equals(m.parent(), parent)
+                        && Objects.equals(m.body(), body))
+                .findFirst();
+        if (verified.isEmpty()) return;
+        var pin = discussion.pin(client, subject, conversation, verified.orElseThrow());
+        if (pin.isEmpty()) return;
+        if (parent != null
+                && messages.stream()
+                        .anyMatch(
+                                m -> m.id() == parent && m.by(client.principal().account())))
+            address = Address.REPLY_TO_US;
+        else if (MENTION.matcher(body).find()) address = Address.MENTION;
         var state = integration
                 .current(client, Long.toString(subject.itemId()), Optional.of(thread))
                 .orElse(null);

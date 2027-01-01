@@ -290,9 +290,18 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldEraseTheEvidenceOfADeletedRepositoryThatTheWorkspaceStoppedBefore(boolean mirrorStays)
-            throws IOException {
-        int reached = stopWithEvidence(mirrorStays);
+    void shouldEraseEvidenceWhenTheInstallationLosesTheRepository(boolean mirrorStays) throws IOException {
+        int reached = storeEvidence(mirrorStays);
+        receive("installation_repositories", fixture("installation_repositories", "removed"));
+        handleAll();
+        assertThat(count("SELECT count(*) FROM github.connected_repository WHERE workspace_id = " + workspaceId))
+                .isZero();
+        assertThat(fixtureSql
+                        .asCaller(repositories)
+                        .findByNativeIdAndServerId(REPOSITORY_NATIVE_ID, serverId)
+                        .isPresent())
+                .isEqualTo(mirrorStays);
+        assertThat(evidenceWithWords()).isZero();
 
         receive("repository", deletion(Item.REPOSITORY), reached);
         handleAll();
@@ -305,15 +314,14 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepTheEvidenceOfAStoppedRepositoryUntilGitHubDeletesExactlyThisOne(boolean mirrorStays)
-            throws IOException {
-        int reached = stopWithEvidence(mirrorStays);
+    void shouldKeepEvidenceWhenAnotherRepositoryTakesTheName(boolean mirrorStays) throws IOException {
+        int reached = storeEvidence(mirrorStays);
         assertThat(evidenceWithWords()).isOne();
-        // The stopped repository keeps its ID for good, so no other repository can take its place.
+        // A new repository cannot take over the identity of this one.
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE item SET source_native_id = 4711 WHERE workspace_id = ? AND kind = 'scm.repository'",
+                        "UPDATE item SET native_id = '4711' WHERE workspace_id = ? AND kind = 'github.repository'",
                         workspaceId))
-                .hasMessageContaining("item identity is immutable");
+                .hasMessageContaining("Item identity is immutable");
 
         var renamed = fixture("repository", "renamed");
         ((ObjectNode) renamed.path("repository")).put("id", REPOSITORY_NATIVE_ID);
@@ -331,12 +339,12 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Stores words in the evidence of an issue, and then takes the repository from the installation.
+     * Stores evidence in the workspace that uses the installation.
      *
      * @param mirrorStays whether another workspace still monitors the repository, so that its mirror stays
      * @return the number of workspaces that an event of the repository reaches
      */
-    private int stopWithEvidence(boolean mirrorStays) throws IOException {
+    private int storeEvidence(boolean mirrorStays) throws IOException {
         if (mirrorStays) addWorkspaceWithAToken();
         int reached = mirrorStays ? 2 : 1;
         receive("issues", change(Item.ISSUE, "opened", "an issue"), reached);
@@ -344,19 +352,10 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by,
                     evidence)
-                SELECT gen_random_uuid(), workspace_id, id, 'scm.issue.updated', 'v1', now(), 'WEBHOOK',
+                SELECT gen_random_uuid(), workspace_id, id, 'github.issue.updated', 'v1', now(), 'WEBHOOK',
                     jsonb_build_object('body', CAST(? AS text))
-                FROM item WHERE workspace_id = ? AND kind = 'scm.issue'
+                FROM item WHERE workspace_id = ? AND kind = 'github.issue'
                 """, WORDS, workspaceId)).isOne();
-        receive("installation_repositories", fixture("installation_repositories", "removed"));
-        handleAll();
-        assertThat(count("SELECT count(*) FROM github.connected_repository WHERE workspace_id = " + workspaceId))
-                .isZero();
-        assertThat(fixtureSql
-                        .asCaller(repositories)
-                        .findByNativeIdAndServerId(REPOSITORY_NATIVE_ID, serverId)
-                        .isPresent())
-                .isEqualTo(mirrorStays);
         return reached;
     }
 
@@ -606,7 +605,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private long liveItems() {
-        return count("SELECT count(*) FROM item WHERE kind = 'scm.issue' AND removed_at IS NULL");
+        return count("SELECT count(*) FROM item WHERE kind = 'github.issue' AND removed_at IS NULL");
     }
 
     private long count(String sql) {

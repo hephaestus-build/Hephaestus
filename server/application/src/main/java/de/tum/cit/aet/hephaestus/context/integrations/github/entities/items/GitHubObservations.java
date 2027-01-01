@@ -33,14 +33,7 @@ public class GitHubObservations implements Integration.Listen<GitHubObservations
 
     @Override
     public Set<Kind> reports() {
-        return Set.of(
-                Kind.OPENED,
-                Kind.READY,
-                Kind.VERSION,
-                Kind.STATE,
-                Kind.MESSAGE_ADDED,
-                Kind.MESSAGE_EDITED,
-                Kind.MESSAGE_REMOVED);
+        return Set.of(Kind.OPENED, Kind.READY, Kind.VERSION, Kind.STATE, Kind.MESSAGE_ADDED, Kind.MESSAGE_EDITED);
     }
 
     @Override
