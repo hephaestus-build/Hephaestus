@@ -4,7 +4,14 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { globSync, mkdtempDisposableSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	globSync,
+	mkdtempDisposableSync,
+	readFileSync,
+	statSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -131,6 +138,15 @@ const always = new Map<string, object>([
 	],
 ]);
 const operations = ["say"];
+/** A build here would replace the files under the engines that `state.ts` runs at the same time. */
+function refuseStaleBundle() {
+	const built = statSync("dist/engine.capnp", { throwIfNoEntry: false })?.mtimeMs ?? 0;
+	const newer = globSync(["src/**/*.ts", "*.capnp", "build.ts"]).find(
+		(file) => statSync(file).mtimeMs > built,
+	);
+	assert.equal(newer, undefined, `dist/ is older than ${newer ?? ""}. Run node build.ts first.`);
+}
+
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -545,6 +561,7 @@ export class World extends AsyncDisposableStack {
 		response.end(JSON.stringify({ ok: true, value }));
 	}
 	async open() {
+		refuseStaleBundle();
 		const server = createServer((request, response) => {
 			void this.serve(request, response);
 		});
