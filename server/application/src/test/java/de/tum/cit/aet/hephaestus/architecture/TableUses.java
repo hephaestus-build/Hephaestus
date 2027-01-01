@@ -84,6 +84,7 @@ final class TableUses {
     static final Map<String, String> CONTRACTS = Map.of(
             "scm_credential_is_active", "Connections",
             "release_artifacts", "Work",
+            "audit_silent_stop", "Accounts",
             "withdraw_item_actions", "Actions",
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
             "delete_owned_moment", "Reviews");
