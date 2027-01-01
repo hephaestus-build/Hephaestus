@@ -373,13 +373,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         rows.removed(address.workspaceId(), address.id());
     }
 
-    record Copy(Stored row, String request) {}
+    record Copy(Stored row, String request, List<String> members) {}
 
     public List<Copy> page(long workspaceId, UUID after, String[] writers, boolean own) {
         bind(workspaceId);
         if (own && writers.length == 0) return List.of();
         return rows.page(workspaceId, after, writers, own).stream()
-                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey()))
+                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey(), List.of(row.getMembers())))
                 .toList();
     }
 

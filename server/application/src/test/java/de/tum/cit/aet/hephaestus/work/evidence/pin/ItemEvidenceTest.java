@@ -438,6 +438,32 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void erasesAnAddressInAnInventoryReceiptOrMemberWithoutChangingUnrelatedBylines() {
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var scan = new EvidenceText(index, new EvidenceService(null, index, objects, fence, clock, mock()), clock);
+        var request = new TextErasure.Request(UUID.randomUUID(), 1, new PersonScope(4L, List.of(), List.of()));
+        var matcher = new ErasedText(List.of("chosen"));
+        var byline = new ItemContent.Byline(new PersonIdentity(1, "other", null), "Robin", Instant.EPOCH, "v1");
+        var part = new ItemContent.Part("first", ItemContent.Kind.TEXT, "No mention", List.of(), byline);
+        var body = new ItemEvidence.Body(
+                new ItemContent("3", "v1", List.of(part)), Optional.empty(), List.of(), Optional.empty());
+        assertThat(EvidenceText.replace(body, matcher)).isEqualTo(body);
+        var address = "docs/@chosen/README";
+        var changed = new ArrayList<ArtifactRecords.Copy>();
+        for (var kind : List.of("receipt", "inventory", "part")) {
+            String text = kind.equals("part")
+                    ? EvidenceService.JSON.writeValueAsString(body)
+                    : "{\"files\":[{\"path\":\"" + address + "\"}]}";
+            var row = new SharedParts(index, objects, clock, kind)
+                    .keep(1, kind, text, true, List.of(), List.of(), () -> true);
+            changed.add(new ArtifactRecords.Copy(row, kind, kind.equals("part") ? List.of(address) : List.of()));
+        }
+        when(index.page(eq(1L), eq(new UUID(0, 0)), any(), eq(false))).thenReturn(changed);
+        assertThat(scan.replace(request, matcher)).isEqualTo(3);
+        for (var copy : changed) verify(index).redact(1, copy.row().id(), null);
+    }
+
+    @Test
     void rewritesSomeoneElsesQuoteOnceAndNeverReopensTheOriginal() {
         var reader = read(3, "personal");
         var original = (Opened) evidence.open(reader, ADDRESS);
@@ -455,7 +481,7 @@ class ItemEvidenceTest {
                     .filter(entry -> Objects.requireNonNull(entry.getValue().metadata()).dependencies().stream()
                                     .anyMatch(writers::contains)
                             == call.<Boolean>getArgument(3))
-                    .map(entry -> new ArtifactRecords.Copy(entry.getValue(), entry.getKey()))
+                    .map(entry -> new ArtifactRecords.Copy(entry.getValue(), entry.getKey(), List.of()))
                     .toList();
         });
         var words = new ArrayList<String>();
