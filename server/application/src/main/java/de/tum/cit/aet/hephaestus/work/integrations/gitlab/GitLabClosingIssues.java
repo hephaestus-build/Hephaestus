@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class GitLabClosingIssues {
     private final MergeRequestRepository mergeRequests;
-    private final GitLabStoredWork work;
+    private final GitLabIssueRepository issues;
     private final GitLabMergeRequestProcessor processor;
     private final GitLabClosingIssueClient client;
     private final GitLabProjectAdmission admission;
@@ -43,7 +44,8 @@ class GitLabClosingIssues {
                 || request.getDeletedAt() != null
                 || Objects.equals(
                         request.currentClosingIssuesListed(),
-                        work.closedBy(item).size())) return false;
+                        issues.findClosedBy(item.workspaceId(), connection, item.itemId())
+                                .size())) return false;
         var readFor = new StoredVersion(request.getNativeId(), request.getHeadSha(), request.getUpdatedAt());
         var project = request.getProject();
         return WorkReadTarget.withConnection(item.workspaceId(), connection, () -> {

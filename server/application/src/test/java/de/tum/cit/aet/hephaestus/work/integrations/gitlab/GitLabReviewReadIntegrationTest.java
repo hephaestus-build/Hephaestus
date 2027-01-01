@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
@@ -71,7 +72,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     private GitLabMergeRequestProcessor processor;
 
     @Autowired
-    private GitLabStoredWork storedWork;
+    private GitLabIssueRepository storedIssues;
 
     @Autowired
     private GitLabProjectAdmission admission;
@@ -104,7 +105,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         doReturn(false).when(stored).fetchMissing(any());
         when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
         var closing = new GitLabClosingIssues(
-                mergeRequests, storedWork, processor, new GitLabClosingIssueClient(gitlab), admission);
+                mergeRequests, storedIssues, processor, new GitLabClosingIssueClient(gitlab), admission);
         reader =
                 new GitLabSourceReader(activity, stored, sections, closing, new GitLabClosingInventory(gitlab), mapper);
     }
