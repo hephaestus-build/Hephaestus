@@ -40,7 +40,7 @@ public class JsonbColumnComparator extends ColumnComparator {
                 "defaultValue",
                 reference,
                 actual,
-                (first, second) -> Objects.equals(first, second) || (isEmptyObject(first) && isEmptyObject(second)));
+                (first, second) -> Objects.equals(normalizeDefault(first), normalizeDefault(second)));
         return differences;
     }
 
@@ -49,7 +49,7 @@ public class JsonbColumnComparator extends ColumnComparator {
                 && "jsonb".equalsIgnoreCase(column.getType().getTypeName());
     }
 
-    private boolean isEmptyObject(@Nullable Object value) {
+    private @Nullable Object normalizeDefault(@Nullable Object value) {
         // PostgreSQL's column snapshot removes a JSONB literal's quotes and cast.
         @Nullable
         String expression = switch (value) {
@@ -57,6 +57,10 @@ public class JsonbColumnComparator extends ColumnComparator {
             case String text -> text;
             case null, default -> null;
         };
-        return "{}".equals(expression) || "'{}'".equals(expression) || "'{}'::jsonb".equals(expression);
+        return switch (expression) {
+            case "{}", "'{}'", "'{}'::jsonb" -> "{}";
+            case "[]", "'[]'", "'[]'::jsonb" -> "[]";
+            case null, default -> value;
+        };
     }
 }

@@ -3,8 +3,8 @@ import { useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { FEEDBACK_SHORTCUT, useShellShortcut } from "@/app/shell/keyboard-shortcuts";
 import { Button } from "@/components/ui/button";
-import { FEEDBACK_SHORTCUT, useShellShortcut } from "@/lib/keyboard-shortcuts";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";

@@ -8,16 +8,16 @@ import {
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	isActiveReview,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
-import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
+} from "@/domain/reviews/review-status-defs";
+import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 import { formatCalendarDate, formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 

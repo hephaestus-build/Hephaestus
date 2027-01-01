@@ -3,11 +3,11 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	LazyMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { hasText } from "@/lib/text";
 

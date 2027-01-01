@@ -3,12 +3,12 @@ import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { ItemRef, OwnFeedbackRef, CheckList } from "@/api/types.gen";
-import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { TimelineTitle } from "@/components/ui/timeline";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
+import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
 import { formatShortDay, formatTime } from "@/lib/dates";
 
 import { ReviewCheckRow } from "./ReviewCheckRow";

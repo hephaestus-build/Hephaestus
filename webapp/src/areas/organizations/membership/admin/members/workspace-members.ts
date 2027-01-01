@@ -1,7 +1,7 @@
 import type { WorkspaceMembership } from "@/api/types.gen";
-import { accountName } from "@/lib/account-name";
-import type { ProviderReference } from "@/lib/item-reference";
-import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
+import type { ProviderReference } from "@/domain/items/item-reference";
+import { accountName } from "@/domain/people/account-name";
+import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 
 /** What the actions on one member need: their account, role and whether they left. */
 export interface MemberAccessRow {

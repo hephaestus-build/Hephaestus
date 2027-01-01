@@ -1,0 +1,49 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    ActivityAutomation {
+        BIGINT user_id PK,FK
+        BIGINT workspace_id PK,FK
+    }
+
+    WorkspaceSyncState {
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) repository_selection
+        TIMESTAMPTZ teams_synced_at
+        TIMESTAMPTZ sub_issues_synced_at
+        TIMESTAMPTZ issue_types_synced_at
+        TIMESTAMPTZ issue_dependencies_synced_at
+        BIGINT id PK
+        BIGINT connection_id FK
+    }
+
+    Connection["Connection · Context connections"]
+    User["User · Context entities"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Connection ||--o{ WorkspaceSyncState : has
+    Workspace ||--o{ WorkspaceSyncState : has
+
+    %% Many-to-Many relationships
+    User }o--o{ ActivityAutomation : has
+    Workspace }o--o{ ActivityAutomation : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Connection referenceEntity
+    class User referenceEntity
+    class Workspace referenceEntity

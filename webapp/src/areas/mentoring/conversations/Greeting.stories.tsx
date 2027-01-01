@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { type WorkOption, WorkOptionsContext } from "@/lib/work-options";
+import { type WorkOption, WorkOptionsContext } from "@/domain/items/work-options";
 
 import { Greeting } from "./Greeting";
 

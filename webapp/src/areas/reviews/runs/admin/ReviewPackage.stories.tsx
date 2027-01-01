@@ -2,7 +2,7 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FeedbackCopy } from "@/api/types.gen";
 import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
-import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { reviewFeedbackDetail } from "./fixtures";

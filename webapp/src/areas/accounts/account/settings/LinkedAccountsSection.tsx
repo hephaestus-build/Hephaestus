@@ -1,5 +1,5 @@
 import { type RefObject, useRef } from "react";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
@@ -7,12 +7,12 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
-import { loginProvider } from "@/integrations/login";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { loginProvider } from "@/domain/integrations/login";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
 import { firstNonBlank } from "@/lib/text";

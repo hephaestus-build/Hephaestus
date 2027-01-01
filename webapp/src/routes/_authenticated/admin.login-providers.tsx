@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -18,6 +18,7 @@ import type {
 	LoginProviderView,
 	UpdateLoginProviderRequest,
 } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { LoginProviderFormDialog } from "@/areas/accounts/signin/admin/LoginProviderFormDialog";
 import {
 	LoginProvidersTable,
@@ -27,9 +28,12 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { organizationAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/domain/navigation/page-title";
+import {
+	filedUnder,
+	pathString,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import {
 	problemIsRetryable,
 	isProblemType,

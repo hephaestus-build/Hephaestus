@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar } from "@/integrations/slack/components/Avatar";
 import { Button } from "@/integrations/slack/components/Button";
 import { InputBlock } from "@/integrations/slack/components/InputBlock";

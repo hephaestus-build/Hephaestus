@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PURSE_DEFS, type Purse } from "@/areas/ai/vocabulary/purse-defs";
+import { PURSE_DEFS, type Purse } from "@/areas/ai/budgets/purse-defs";
 
 export function PurseHeading({ purse }: { purse: Purse }) {
 	const { icon: Icon, label } = PURSE_DEFS[purse];

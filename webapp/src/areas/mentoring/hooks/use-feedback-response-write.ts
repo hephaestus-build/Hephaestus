@@ -17,8 +17,8 @@ import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
-} from "@/components/practice-vocabulary/feedback-response";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
+} from "@/domain/feedback/feedback-response";
+import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 

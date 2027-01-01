@@ -1,7 +1,7 @@
 import type { CheckDetail, CheckList } from "@/api/types.gen";
 import type { ReviewEntry } from "@/areas/reviews/checks/history/reviews";
-import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { refText } from "@/integrations/items/ladder";
+import { refText } from "@/domain/items/ladder";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

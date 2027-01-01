@@ -11,8 +11,8 @@ import {
 	toFeedbackCard,
 } from "@/areas/mentoring/conversations/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentoring/hooks/use-feedback-response-write";
-import { adminsCanReadResponse } from "@/components/practice-vocabulary/feedback-response";
-import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
+import { adminsCanReadResponse } from "@/domain/feedback/feedback-response";
+import type { FeedbackUsefulness } from "@/domain/feedback/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
 	ResponseFormKind,
@@ -20,7 +20,7 @@ import type {
 	PracticeFeedbackCardEntry,
 	ResolvingAnswer,
 	ResponseControl,
-} from "@/integrations/items/PracticeFeedbackCard";
+} from "@/domain/feedback/PracticeFeedbackCard";
 import { type LoadState, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

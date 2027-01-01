@@ -12,21 +12,21 @@ import {
 } from "@/components/patterns/details/LineTabsRail";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
-import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
-import { PracticeTitle } from "@/components/practice-vocabulary/PracticePill";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { isOpenFeedback } from "@/domain/feedback/feedback-state-defs";
 import {
 	type FeedbackRatingProps,
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
 	type WorkCheck,
-} from "@/integrations/items/PracticeFeedbackCard";
+} from "@/domain/feedback/PracticeFeedbackCard";
+import { getGroupVisual, groupMark } from "@/domain/learning/group-visuals";
+import { PracticeTitle } from "@/domain/learning/PracticePill";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { LoadState } from "@/lib/panel-state";
 
 import { MessageSquareTextIcon } from "lucide-react";

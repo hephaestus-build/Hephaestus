@@ -15,7 +15,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DIALOG_ACTIONS, DIALOG_MOTION } from "@/components/ui/popup-motion";
 import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };

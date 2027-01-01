@@ -1,5 +1,5 @@
-import type { LoginSettings } from "@/integrations/login";
-import { openIdScopes } from "@/integrations/openid-scopes";
+import type { LoginSettings } from "@/domain/integrations/login";
+import { openIdScopes } from "@/domain/integrations/openid-scopes";
 
 export const login = {
 	type: "OIDC",

@@ -3,14 +3,11 @@ import { CheckCheckIcon, CircleHelpIcon, ClockIcon, LoaderIcon } from "lucide-re
 import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
 
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
-import {
-	copyNotFound,
-	FEEDBACK_COPY_STATE_DEFS,
-} from "@/components/practice-vocabulary/feedback-copy-defs";
+import { copyNotFound, FEEDBACK_COPY_STATE_DEFS } from "@/domain/feedback/feedback-copy-defs";
 import {
 	isPartialDelivery,
 	partialDeliveryDescription,
-} from "@/components/practice-vocabulary/own-delivery-state-defs";
+} from "@/domain/feedback/own-delivery-state-defs";
 import { hasText } from "@/lib/text";
 
 export type FeedbackSendState = FeedbackSend["state"];

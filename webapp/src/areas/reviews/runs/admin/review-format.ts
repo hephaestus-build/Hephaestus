@@ -1,6 +1,6 @@
 import type { ReviewPerson } from "@/api/types.gen";
-import { writeSentence, sentence, group } from "@/integrations/items/phrasing";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
+import { writeSentence, sentence, group } from "@/domain/items/phrasing";
 import { hasText } from "@/lib/text";
 
 export function visibleIdentities(developer: ReviewPerson | null) {

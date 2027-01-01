@@ -4,20 +4,17 @@ import {
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import {
-	copyStateDef,
-	FEEDBACK_COPY_KIND_DEFS,
-} from "@/components/practice-vocabulary/feedback-copy-defs";
-import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
-import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
-import {
 	Accordion,
 	AccordionContent,
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
-import { useWorkGlyph } from "@/integrations/artwork";
-import { ITEM_KIND } from "@/lib/item-kinds";
-import { isAvailableReference } from "@/lib/item-reference";
+import { copyStateDef, FEEDBACK_COPY_KIND_DEFS } from "@/domain/feedback/feedback-copy-defs";
+import { useWorkGlyph } from "@/domain/integrations/artwork";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
+import { isAvailableReference } from "@/domain/items/item-reference";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 
 import { FeedbackBody } from "./FeedbackBody";
 

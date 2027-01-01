@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { PieceId } from "@/integrations/define-integration";
+import type { PieceId } from "@/domain/integrations/contract/define-integration";
 import { DesignFrame, Properties, Selection } from "@/integrations/figma/examples/DesignCanvas";
 import { CopperPass, SaveMap } from "@/integrations/figma/examples/trail";
 import { CaptureNote } from "@/integrations/figma/items/board/CaptureNote";

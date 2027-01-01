@@ -15,11 +15,8 @@ import {
 	type KnownDeliveryState,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS, outcomeCountNoun } from "@/components/practice-vocabulary/outcome-defs";
-import {
-	REVIEW_STATUS_DEFS,
-	type ReviewStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
+import { OUTCOME_DEFS, outcomeCountNoun } from "@/domain/reviews/outcome-defs";
+import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 

@@ -1,8 +1,8 @@
 import { useState, type ComponentProps } from "react";
 import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
-import { allStructures } from "@/integrations/people/structure";
-import { byProvider } from "@/integrations/registry";
+import { byProvider } from "@/domain/integrations/registry";
+import { allStructures } from "@/domain/people/structure";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import {

@@ -12,7 +12,7 @@ import {
 	problemsSearchSchema,
 	REVIEW_PAGE_SIZE,
 } from "@/areas/reviews/runs/admin/review-search";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import {
 	pagedListState,

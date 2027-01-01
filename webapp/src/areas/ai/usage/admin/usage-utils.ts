@@ -4,8 +4,8 @@ import type {
 	LlmUsageByJobType,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
-import type { CapState } from "@/areas/ai/vocabulary/cap-state-defs";
-import { PURSES, type Purse } from "@/areas/ai/vocabulary/purse-defs";
+import type { CapState } from "@/areas/ai/budgets/cap-state-defs";
+import { PURSES, type Purse } from "@/areas/ai/budgets/purse-defs";
 import { DATE_LOCALE, asDate, type DateLike } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";

@@ -62,9 +62,9 @@ const webappInputsOfTheExtension = [
 	/^webapp\/src\/components\/brand\/Hephaestus(?:Logo\.tsx|Mark\.(?:module\.css|tsx))$/u,
 	/^webapp\/src\/components\/ui\/(?:(?:avatar|inline-link|kbd|popup-motion|scroll-area|skeleton|spinner|tooltip)\.tsx|(?:current-list|element-props|focus|part-class)\.ts)$/u,
 	/^webapp\/src\/components\/icons\/(?:gitlab-icons\.tsx|concept-icons\.ts)$/u,
-	/^webapp\/src\/components\/practice-vocabulary\//u,
+	/^webapp\/src\/domain\//u,
 	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
-	/^webapp\/src\/lib\/(?:avatar|dates|external-address|item-kinds|item-reference|numbers|sign-in-providers|text|work-options)\.ts$/u,
+	/^webapp\/src\/lib\/(?:dates|external-address|numbers|sign-in-providers|text)\.ts$/u,
 	/^webapp\/src\/integrations\//u,
 	/^webapp\/src\/stories\/integrations\/test-data\.ts$/u,
 	/^webapp\/src\/test\/to-wire\.ts$/u,
@@ -84,7 +84,7 @@ const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/main\/resources\/templates\/email\/html\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
-	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/learning\/version\/PracticeGuidanceRules\.java$/u,
 ];
 
 /** The pages that server tests read. */

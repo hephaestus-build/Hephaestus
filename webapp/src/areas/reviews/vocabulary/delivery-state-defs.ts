@@ -19,7 +19,7 @@ import type { ReviewFeedback } from "@/api/types.gen";
 import {
 	isPartialDelivery,
 	OWN_DELIVERY_STATE_DEFS,
-} from "@/components/practice-vocabulary/own-delivery-state-defs";
+} from "@/domain/feedback/own-delivery-state-defs";
 
 import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
 

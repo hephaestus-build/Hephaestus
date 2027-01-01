@@ -6,7 +6,7 @@ import {
 	assignableWorkspaceRoles,
 } from "@/areas/organizations/membership/admin/members/workspace-members";
 import { WorkspaceMemberAccess } from "@/areas/organizations/membership/admin/members/WorkspaceMemberAccess";
-import { personLevel } from "@/integrations/levels/level-kinds";
+import { personLevel } from "@/domain/items/levels/level-kinds";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, emptyPerson, longDirectory, withDirectory } from "@/stories/people-examples";

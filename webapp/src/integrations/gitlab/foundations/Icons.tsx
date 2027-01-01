@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { useState } from "react";
 import * as shared from "@/components/icons/gitlab-icons";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { Button } from "@/integrations/gitlab/components/Button";
 import { Link } from "@/integrations/gitlab/components/Link";
 import { Mark } from "@/integrations/gitlab/components/Mark";

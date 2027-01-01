@@ -7,9 +7,9 @@ import { useFailedEventsCheck } from "@/areas/context/connections/hooks/use-fail
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { Integrations } from "./-Integrations";
 import { integrationsSearch } from "./-integrations-search";

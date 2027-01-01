@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 export type PasskeyChallengeState =
 	| { status: "loading" }

@@ -99,7 +99,7 @@ On an older server, the report and settings say why and who can fix it, and thei
 
 A label that the server sends comes first: `docs/contributor/browser-extension.mdx` § Shared vocabulary.
 Other labels, icons and sentences come from the webapp's registries, imported by path through `@/`
-(`webapp/src/components/practice-vocabulary/*-defs.ts`, `webapp/src/lib/item-kinds.ts`), and
+(`webapp/src/domain/*/*-defs.ts`, `webapp/src/domain/items/item-kinds.ts`), and
 so do the brand marks and the `ui/spinner` and `ui/skeleton` primitives. `@/api/*` type-checks
 against this tree's own generated client. Do not copy a registry or component here. A missing one is
 a webapp change. The glossary is `docs/contributor/practice-feedback-language.mdx`.

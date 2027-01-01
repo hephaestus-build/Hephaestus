@@ -3,9 +3,9 @@ import { LockIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { buttonVariants } from "@/components/ui/button";
-import type { Structure, StructureMembership } from "@/integrations/people/structure";
-import { structureView } from "@/integrations/people/structure-tree";
-import { settingsLink } from "@/lib/commands/settings-pages";
+import { structureView } from "@/domain/integrations/structure-tree";
+import { settingsLink } from "@/domain/navigation/settings-pages";
+import type { Structure, StructureMembership } from "@/domain/people/structure";
 
 export function membershipDetails(structure: Structure, member: StructureMembership) {
 	const columns = structureView(structure)?.columns ?? [];

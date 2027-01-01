@@ -1,7 +1,11 @@
 import { linkOptions } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import { type Command, commandList, type CommandListInputs } from "@/lib/commands/command-list";
+import {
+	type Command,
+	commandList,
+	type CommandListInputs,
+} from "@/app/shell/commands/command-list";
 
 import { openablePages } from "./openable-pages";
 

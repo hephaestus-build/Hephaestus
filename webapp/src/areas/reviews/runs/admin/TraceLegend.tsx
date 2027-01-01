@@ -8,11 +8,11 @@ import {
 	type StatusDef,
 	statusValues,
 } from "@/components/patterns/status/status-def";
-import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DotSeparator } from "@/components/ui/separator";
+import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 
 import { GlossaryTerm } from "./GlossaryTerm";
 import { SLOW_GAP_SECONDS } from "./lineage-chain";

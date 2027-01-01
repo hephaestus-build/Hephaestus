@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitLabTabs } from "@/integrations/gitlab/components/Tabs";
 import { GitLabChangedFiles, type ChangedFile } from "./ChangedFiles";
 import { GitLabThread, type Thread } from "./Review";

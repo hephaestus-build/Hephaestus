@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { DATA_HANDLING_TIERS } from "@/components/practice-vocabulary/data-handling-defs";
+import { DATA_HANDLING_TIERS } from "@/domain/learning/data-handling-defs";
 import { DataHandlingMark } from "./DataHandlingMark";
 
 const meta = preview.meta({

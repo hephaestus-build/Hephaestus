@@ -1,7 +1,7 @@
 {
 	"accepted": [
 		{
-			"load": "src/integrations/citations/EvidenceFrame.tsx",
+			"load": "src/domain/evidence/EvidenceFrame.tsx",
 			"growthBytes": 30581,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8433",
 			"reason": "The frame of evidence is a load of its own again. The live page of a review imported it directly, so each page of a review held it in its first load. A page now loads it with the first evidence that it shows."

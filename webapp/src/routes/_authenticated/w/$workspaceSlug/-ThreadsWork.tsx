@@ -6,21 +6,21 @@ import {
 	listReadableSlackChannelsOptions,
 	listSlackThreadsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
-import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
-import { readPerConnection } from "@/areas/context/queries/hooks/read-per-connection";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
 import {
 	NO_SLACK_FILTER,
 	type SlackFilter,
 	slackFilterOf,
 	slackFilterSchema,
-} from "@/areas/context/queries/slack/slack-filter";
-import { ThreadFilters } from "@/areas/context/queries/slack/ThreadFilters";
-import { ThreadNumbers } from "@/areas/context/queries/slack/ThreadNumbers";
-import { ThreadTable } from "@/areas/context/queries/slack/ThreadTable";
-import { useNow } from "@/hooks/use-now";
-import { itemLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+} from "@/areas/context/items/slack/slack-filter";
+import { ThreadFilters } from "@/areas/context/items/slack/ThreadFilters";
+import { ThreadNumbers } from "@/areas/context/items/slack/ThreadNumbers";
+import { ThreadTable } from "@/areas/context/items/slack/ThreadTable";
+import { itemLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

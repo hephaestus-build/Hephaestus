@@ -1,4 +1,4 @@
-import type { Availability, PieceId } from "@/integrations/define-integration";
+import type { Availability, PieceId } from "@/domain/integrations/contract/define-integration";
 
 const docs = "https://docs.github.com/en/";
 const graph = `${docs}graphql/reference/`;

@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { reviewItem } from "@/areas/reviews/runs/trace/fixtures";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { WorkOptionsContext } from "@/domain/items/work-options";
 import { kinds } from "@/stories/integrations/examples";
 
 import { withStandardPage } from "@/stories/decorators";

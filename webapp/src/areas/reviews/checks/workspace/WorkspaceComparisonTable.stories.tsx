@@ -9,7 +9,7 @@ import {
 
 import { split } from "@/stories/practices-across-the-workspace-story-data";
 
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
+import { PracticePill } from "@/domain/learning/PracticePill";
 
 import { type ComparisonRow, WorkspaceComparisonTable } from "./WorkspaceComparisonTable";
 

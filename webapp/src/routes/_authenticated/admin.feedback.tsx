@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -22,6 +22,7 @@ import {
 	getEmailStatusOptions,
 	updateProductFeedbackDestinationsMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
@@ -43,10 +44,13 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { ResultCount } from "@/components/patterns/results/ResultCount";
-import { useClampedPage } from "@/hooks/use-clamped-page";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { instanceAdminHead } from "@/lib/page-title";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
+import { useClampedPage } from "@/lib/hooks/use-clamped-page";
+import {
+	filedUnder,
+	pathString,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { pageParam, useSearchState } from "@/lib/search-params";
 

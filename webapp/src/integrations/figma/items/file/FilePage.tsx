@@ -3,7 +3,7 @@ import { useState } from "react";
 import { getFigmaFileOptions } from "@/api/@tanstack/react-query.gen";
 import type { FigmaFilePage } from "@/api/types.gen";
 import { Toggle } from "@/components/ui/toggle";
-import type { ItemParts } from "@/integrations/define-integration";
+import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { FileContent } from "./FileContent";

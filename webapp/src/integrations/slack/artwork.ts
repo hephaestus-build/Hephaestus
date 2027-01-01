@@ -1,6 +1,11 @@
 import { lazy } from "react";
 import type { ProviderPlace } from "@/api/types.gen";
-import type { Glyph, NativeActivity, Artwork } from "@/integrations/define-integration";
+import type {
+	Glyph,
+	NativeActivity,
+	Artwork,
+} from "@/domain/integrations/contract/define-integration";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
 	Canvas,
@@ -18,7 +23,6 @@ import {
 	Workflow,
 } from "@/integrations/slack/foundations/glyphs";
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
-import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";

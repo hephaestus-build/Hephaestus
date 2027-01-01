@@ -13,7 +13,7 @@ import {
 	DrawerTrigger,
 } from "@/components/ui/drawer";
 import { Toggle } from "@/components/ui/toggle";
-import { StructurePicture, type PicturedStructure } from "@/integrations/levels/StructurePicture";
+import { StructurePicture, type PicturedStructure } from "@/domain/people/StructurePicture";
 
 /** One organization, team or group in the filter, with what it holds. */
 export interface FilterStructure extends PicturedStructure {

@@ -8,16 +8,16 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FEEDBACK_MODE_DEFS } from "@/components/practice-vocabulary/feedback-mode-defs";
-import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
-import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
-import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
-import { PracticePackageChanges } from "@/components/practice-vocabulary/PracticePackageChanges";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
+import { FEEDBACK_MODE_DEFS } from "@/domain/feedback/feedback-mode-defs";
+import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
+import { PRACTICE_DEFINITION_FIELDS } from "@/domain/learning/practice-definition";
+import { feedbackModeSourceOf } from "@/domain/learning/practice-feedback-mode";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
+import { PracticePackageChanges } from "@/domain/learning/PracticePackageChanges";
+import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import type { PanelState } from "@/lib/panel-state";
-import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
-import { feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
 import { levelFoldKey } from "./level-folds";

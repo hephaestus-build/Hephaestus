@@ -5,7 +5,7 @@ import type { DisconnectTarget } from "@/areas/context/connections/lib/disconnec
 import { disconnectSettings, type DisconnectTool } from "@/areas/context/connections/lib/settings";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { DisconnectDialog } from "./DisconnectDialog";
 

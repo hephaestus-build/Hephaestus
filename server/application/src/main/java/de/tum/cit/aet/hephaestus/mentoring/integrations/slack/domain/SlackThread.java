@@ -100,6 +100,7 @@ public class SlackThread {
      */
     @Column(name = "own_messages", columnDefinition = "jsonb", nullable = false, insertable = false, updatable = false)
     @JdbcTypeCode(SqlTypes.JSON)
+    @ColumnDefault("'[]'::jsonb")
     private List<Map<String, Object>> ownMessages = List.of();
 
     @CreationTimestamp

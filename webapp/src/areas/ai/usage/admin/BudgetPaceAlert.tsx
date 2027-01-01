@@ -1,6 +1,6 @@
 import { TrendingUp } from "lucide-react";
 
-import type { Purse } from "@/areas/ai/vocabulary/purse-defs";
+import type { Purse } from "@/areas/ai/budgets/purse-defs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 

@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ComponentProps, type ReactElement, useId } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { addMonths, formatMonthLabel } from "./usage-utils";
 

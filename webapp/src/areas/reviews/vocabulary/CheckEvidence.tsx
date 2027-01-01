@@ -1,12 +1,12 @@
 import { use, type ReactNode } from "react";
 import type { EvidenceCitation } from "@/api/types.gen";
 import { EvidenceOrigin, useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
-import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import { CitationEvidence } from "@/domain/evidence/CitationEvidence";
 
 import {
 	type EvidenceSourceGroup,
 	groupCitationsBySource,
-} from "@/components/practice-vocabulary/evidence-source-defs";
+} from "@/domain/evidence/evidence-source-defs";
 
 export interface CheckEvidenceProps {
 	citations: EvidenceCitation[];

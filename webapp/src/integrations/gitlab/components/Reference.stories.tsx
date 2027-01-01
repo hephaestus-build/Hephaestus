@@ -1,8 +1,8 @@
 import preview from "#.storybook/preview";
 import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
 
+import { ItemReference } from "@/domain/items/ItemReference";
 import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
-import { ItemReference } from "@/integrations/items/ItemReference";
 
 /** Use a short GitLab reference in a sentence when the project is clear. */
 const meta = preview.meta({

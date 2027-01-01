@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
+import { ALL_PRACTICE_GROUPS_LEVEL } from "@/domain/navigation/practice-profile-address";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";

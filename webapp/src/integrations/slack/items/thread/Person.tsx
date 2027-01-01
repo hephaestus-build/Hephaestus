@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ClockIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { Presence } from "@/integrations/slack/components/Presence";
 import { Connect } from "@/integrations/slack/foundations/glyphs";

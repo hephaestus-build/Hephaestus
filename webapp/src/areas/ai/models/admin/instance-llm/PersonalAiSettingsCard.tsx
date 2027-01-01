@@ -9,12 +9,6 @@ import type {
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	DATA_HANDLING_DEFS,
-	type DataHandlingTier,
-	UNKNOWN_DATA_HANDLING_DEF,
-} from "@/components/practice-vocabulary/data-handling-defs";
-import { PERSONAL_MODEL_PROBLEM_DEFS } from "@/components/practice-vocabulary/personal-model-problem-defs";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,7 +37,13 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { PERSONAL_MODEL_PROBLEM_DEFS } from "@/domain/ai/personal-model-problem-defs";
+import {
+	DATA_HANDLING_DEFS,
+	type DataHandlingTier,
+	UNKNOWN_DATA_HANDLING_DEF,
+} from "@/domain/learning/data-handling-defs";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type PersonalAiSettingsState =

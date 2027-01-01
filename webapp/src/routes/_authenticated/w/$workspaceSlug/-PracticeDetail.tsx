@@ -3,8 +3,8 @@ import {
 	getPracticeGuidanceOptions,
 	listReviewedPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { PracticeDetail } from "@/areas/learning/material/guidance/PracticeDetail";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { combineReadFailures } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

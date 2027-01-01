@@ -2,7 +2,7 @@ import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { Theme } from "@/runtime/theme/theme-cookie";
 
 import { SettingsRow } from "./SettingsGroup";

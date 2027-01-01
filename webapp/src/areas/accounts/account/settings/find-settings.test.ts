@@ -1,7 +1,7 @@
 import { matchSegments } from "@ui-sdk/core/text-match";
 import { describe, expect, it } from "vitest";
 
-import type { SettingId } from "@/lib/commands/settings-pages";
+import type { SettingId } from "@/domain/navigation/settings-pages";
 
 import { findMatch, findSettings } from "./find-settings";
 

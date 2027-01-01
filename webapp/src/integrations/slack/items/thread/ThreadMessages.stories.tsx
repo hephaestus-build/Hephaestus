@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { SlackMessage } from "@/api/types.gen";
-import { ItemArrival } from "@/integrations/items/ArrivalTarget";
+import { ItemArrival } from "@/domain/items/ArrivalTarget";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";

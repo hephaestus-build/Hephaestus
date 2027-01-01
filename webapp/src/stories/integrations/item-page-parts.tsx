@@ -1,8 +1,8 @@
-import type { ItemParts } from "@/integrations/define-integration";
+import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 
 import type { EvidencePiece } from "@/api/types.gen";
-import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
-import { ItemReview } from "@/integrations/items/ItemReview";
+import { EvidenceExcerpt } from "@/domain/evidence/EvidenceFrame";
+import { ItemReview } from "@/domain/items/ItemReview";
 import { minutesBefore } from "@/stories/story-clock";
 
 export const itemPageParts = {

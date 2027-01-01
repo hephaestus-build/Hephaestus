@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface LabelInfo {

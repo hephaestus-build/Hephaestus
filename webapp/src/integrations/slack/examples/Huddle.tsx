@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { MicOffIcon, MonitorUpIcon } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { huddleState } from "@/integrations/slack/components/library-states";
 import { Huddle, Sound } from "@/integrations/slack/foundations/glyphs";

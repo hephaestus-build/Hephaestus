@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 
 import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
 import { PURPOSE_STATUS_DEFS, type PurposeStatus } from "@/areas/ai/vocabulary/purpose-status-defs";
-import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
+import { DATA_HANDLING_DEFS } from "@/domain/learning/data-handling-defs";
 import { withStandardPage } from "@/stories/decorators";
 import { expectControlOnScreen, expectNoPageOverflow } from "@/stories/reflow";
 import { WorkspaceLlmProviderPanel } from "./WorkspaceLlmProviderPanel";

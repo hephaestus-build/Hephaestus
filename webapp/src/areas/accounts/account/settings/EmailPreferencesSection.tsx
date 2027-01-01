@@ -1,8 +1,8 @@
 import type { NotificationPreferences, UpdateNotificationPreferences } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Spinner } from "@/components/ui/spinner";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { productFeedbackEmails } from "@/integrations/github/product-feedback";
-import { SETTINGS } from "@/lib/commands/settings-pages";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 import { SettingSkeleton, SettingsGroup, SettingSwitch } from "./SettingsGroup";

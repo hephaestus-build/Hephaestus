@@ -10,7 +10,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { AccountRef } from "@/integrations/items/AccountRef";
+import { AccountRef } from "@/domain/items/AccountRef";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

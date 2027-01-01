@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
+import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/practice-setup-address";
 
 import { REFUSAL_FIXES, type RefusalReason } from "./trace-format";
 

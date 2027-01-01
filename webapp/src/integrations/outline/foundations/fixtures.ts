@@ -1,4 +1,4 @@
-import type { NativeProps } from "@/integrations/native";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { Person } from "@/integrations/outline/components/Avatar";
 import { relativeTime } from "@/integrations/outline/components/Timestamp";
 import type { Thread } from "@/integrations/outline/items/document/CommentThread";

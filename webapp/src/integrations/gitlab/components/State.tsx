@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 import { GitLabStatusFailedIcon } from "@/components/icons/gitlab-icons";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import type { Glyph, NativeState } from "@/integrations/define-integration";
+import type { Glyph, NativeState } from "@/domain/integrations/contract/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";

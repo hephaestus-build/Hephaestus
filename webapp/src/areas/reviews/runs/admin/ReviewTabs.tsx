@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
-import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
-import { entryLabel, type PageId } from "@/lib/navigation-labels";
+import { entryLabel, type PageId } from "@/domain/navigation/navigation-labels";
+import { reviewEntry } from "@/domain/navigation/review-entry";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 
 import { carriedScope, type ScopeSource } from "./review-scope";
@@ -33,9 +33,7 @@ export interface ReviewTabsProps {
 /** The tabs of the sidebar entry, with a count beside the name of each list. */
 export function ReviewTabs({ workspaceSlug, counts = NO_COUNTS }: ReviewTabsProps) {
 	const title = entryLabel(ENTRY);
-	const tabs = workspaceAdminEntries({ workspaceSlug, isOwner: false })
-		.filter(({ id }) => id === ENTRY)
-		.flatMap(({ pages }) => pages);
+	const tabs = reviewEntry(workspaceSlug).pages;
 	return (
 		<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
 			{tabs.map(({ id, link, tab: label = title }) => {

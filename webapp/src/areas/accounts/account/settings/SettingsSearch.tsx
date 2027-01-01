@@ -12,7 +12,7 @@ import {
 	AutocompleteList,
 } from "@/components/ui/autocomplete";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import type { SettingId, SettingsSectionId } from "@/lib/commands/settings-pages";
+import type { SettingId, SettingsSectionId } from "@/domain/navigation/settings-pages";
 
 import { findMatch, findSettings, type SettingsResult } from "./find-settings";
 import { SECTION_ICONS } from "./section-icons";

@@ -10,16 +10,6 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	getGroupVisual,
-	type GroupMark,
-	groupMark,
-	UNASSIGNED_GROUP_VISUAL,
-} from "@/components/practice-vocabulary/group-visuals";
-import { GroupName } from "@/components/practice-vocabulary/GroupName";
-import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
-import { StatusLabel, StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +29,16 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import {
+	getGroupVisual,
+	type GroupMark,
+	groupMark,
+	UNASSIGNED_GROUP_VISUAL,
+} from "@/domain/learning/group-visuals";
+import { GroupName } from "@/domain/learning/GroupName";
+import { PracticePill } from "@/domain/learning/PracticePill";
+import { StatusLabel, StatusTooltip } from "@/domain/learning/StatusTooltip";
+import { type Outcome, OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 

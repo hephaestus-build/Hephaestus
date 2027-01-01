@@ -4,7 +4,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
 import { CommentsOnWork, type CommentsFailure, type SettleAction } from "./CommentsOnWork";
 import {

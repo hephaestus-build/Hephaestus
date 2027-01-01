@@ -578,7 +578,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                 IntegrationTable.connection(
                                 "github.workspace_organization",
                                 IntegrationTable.internal("organization_id", "workspace_id", "connection_id"))
-                        .ownedBy(List.of("organization_id"), List.of("workspace_id", "connection_id")),
+                        .ownedBy(List.of("workspace_id", "connection_id"), List.of("workspace_id", "connection_id")),
                 // A workspace can hide a team independently of its members.
                 IntegrationTable.child(
                                 "github.workspace_team", IntegrationTable.internal("workspace_id", "team_id", "hidden"))

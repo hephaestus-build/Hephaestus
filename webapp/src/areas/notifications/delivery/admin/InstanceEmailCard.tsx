@@ -27,7 +27,7 @@ import {
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { settingsLink } from "@/lib/commands/settings-pages";
+import { settingsLink } from "@/domain/navigation/settings-pages";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

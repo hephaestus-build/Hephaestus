@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 
 // oxlint-disable-next-line import/no-relative-parent-imports -- The plugin cannot bundle the webapp's registries.
 import { badgeTones } from "../../../../figma-plugin/src/review-view";

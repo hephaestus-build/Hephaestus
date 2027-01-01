@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
+import { itemEventReasonSentence } from "@/domain/learning/item-event-defs";
 import type { ReviewRequestOutcome } from "~/api/types.gen";
 import {
 	type ContextApi,

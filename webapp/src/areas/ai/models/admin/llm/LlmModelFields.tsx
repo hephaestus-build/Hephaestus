@@ -27,15 +27,6 @@ import {
 	type StatusDefs,
 	statusValues,
 } from "@/components/patterns/status/status-def";
-import {
-	UNKNOWN_DATA_HANDLING_DEF,
-	DATA_HANDLING_DEFS,
-	type DataHandlingTier,
-	deriveDataHandlingTier,
-	OPERATED_BY_DEFS,
-	type OperatedBy,
-} from "@/components/practice-vocabulary/data-handling-defs";
-import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -62,6 +53,15 @@ import {
 } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Switch } from "@/components/ui/switch";
+import {
+	UNKNOWN_DATA_HANDLING_DEF,
+	DATA_HANDLING_DEFS,
+	type DataHandlingTier,
+	deriveDataHandlingTier,
+	OPERATED_BY_DEFS,
+	type OperatedBy,
+} from "@/domain/learning/data-handling-defs";
+import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 

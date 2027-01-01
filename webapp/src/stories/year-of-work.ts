@@ -1,7 +1,7 @@
 import { millisecondsInDay, millisecondsInWeek } from "date-fns/constants";
 
-import type { OverviewYear } from "@/areas/context/queries/overview/work-overview";
-import { yearsOf } from "@/areas/context/queries/overview/year-calendars";
+import type { OverviewYear } from "@/areas/context/items/overview/work-overview";
+import { yearsOf } from "@/areas/context/items/overview/year-calendars";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 const dayOf = (at: Date) => Math.floor(at.getTime() / millisecondsInDay) * millisecondsInDay;

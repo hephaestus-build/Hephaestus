@@ -1,7 +1,4 @@
-import {
-	codeCitationLocator,
-	DIFF_SIDE_LABELS,
-} from "@/components/practice-vocabulary/evidence-source-defs";
+import { codeCitationLocator, DIFF_SIDE_LABELS } from "@/domain/evidence/evidence-source-defs";
 import { isolated } from "~/lib/isolate-text";
 import type { WorkComment } from "~/shared/review-context";
 

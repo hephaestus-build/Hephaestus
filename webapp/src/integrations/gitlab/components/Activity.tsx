@@ -10,7 +10,7 @@ import {
 	GitLabReviewListIcon,
 	GitLabReviewWarningIcon,
 } from "@/components/icons/gitlab-icons";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { GitLabThread, type Thread } from "@/integrations/gitlab/items/pull-request/Review";

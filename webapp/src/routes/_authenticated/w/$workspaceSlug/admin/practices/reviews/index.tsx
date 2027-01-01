@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
@@ -19,7 +19,7 @@ import {
 	reviewsSearchSchema,
 } from "@/areas/reviews/runs/admin/review-search";
 import { ReviewsPage } from "@/areas/reviews/runs/admin/ReviewsPage";
-import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import {
 	pagedListState,

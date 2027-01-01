@@ -13,8 +13,8 @@ import {
 } from "@/areas/mentoring/hooks/conversation-cache";
 import { parseLiveEvent } from "@/areas/mentoring/lib/conversation-entry";
 import environment from "@/environment";
-import { usePageVisible } from "@/hooks/use-page-visible";
 import { openEventStream } from "@/lib/event-stream";
+import { usePageVisible } from "@/lib/hooks/use-page-visible";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 /**

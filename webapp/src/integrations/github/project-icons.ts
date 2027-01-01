@@ -1,5 +1,5 @@
+import { setupGlyph } from "@/domain/integrations/setup-glyph";
 import { Mark } from "@/integrations/github/components/Mark";
-import { setupGlyph } from "@/integrations/setup-glyph";
 
 const load = async () => import("./artwork");
 const icon = (kind: string) => setupGlyph(Mark, load, kind);

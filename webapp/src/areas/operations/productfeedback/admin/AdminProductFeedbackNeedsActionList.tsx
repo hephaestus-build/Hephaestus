@@ -2,7 +2,7 @@ import { CircleCheck } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 
 import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.integrations.calls;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -95,7 +96,10 @@ public class ProviderReads {
             Scheduler scheduler = Schedulers.boundedElastic();
             long end = scheduler.now(TimeUnit.MILLISECONDS) + atMost.toMillis();
             Supplier<Duration> left = () -> Duration.ofMillis(Math.max(1, end - scheduler.now(TimeUnit.MILLISECONDS)));
-            return Mono.defer(() -> wholeCall.apply(left.get()).timeout(left.get(), scheduler))
+            // A repeat runs on a thread without an organization, and it can read a token.
+            var call = OrganizationJobs.captureSupplier(
+                    () -> wholeCall.apply(left.get()).timeout(left.get(), scheduler));
+            return Mono.defer(call)
                     .retryWhen(Retry.from(signals -> signals.concatMap(signal -> {
                         Throwable failure = signal.failure();
                         long repeats = signal.totalRetries();

@@ -6,14 +6,14 @@ import {
 	workSourceSettings,
 	setupByProvider,
 	type DisconnectTool,
-} from "@/integrations/setup";
+} from "@/domain/integrations/setup";
 
 export type {
 	DisconnectTool,
 	DisconnectWords,
 	ScmSettings,
 	ScmDisconnectTool,
-} from "@/integrations/setup";
+} from "@/domain/integrations/setup";
 
 export function scmSettings(provider: string | undefined) {
 	return provider === undefined ? undefined : setupByProvider.get(provider)?.scm;

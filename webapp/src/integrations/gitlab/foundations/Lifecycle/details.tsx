@@ -25,7 +25,7 @@ import { GitLabPipeline } from "@/integrations/gitlab/items/pull-request/Pipelin
 import { GitLabPipelineSummary } from "@/integrations/gitlab/items/pull-request/PipelineSummary";
 import { GitLabTestReport } from "@/integrations/gitlab/items/pull-request/TestReport";
 
-import type { Piece } from "@/integrations/define-integration";
+import type { Piece } from "@/domain/integrations/contract/define-integration";
 import { GitLabPreview, GitLabEvidence } from "@/integrations/gitlab/components/Preview";
 import * as x from "@/integrations/gitlab/foundations/fixtures";
 import { GitLabChanges } from "@/integrations/gitlab/items/pull-request/Changes";

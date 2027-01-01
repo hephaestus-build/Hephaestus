@@ -1,4 +1,4 @@
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 // The two lockups differ only in the wordmark fill. See foundations/NOTICE.txt.
 import brand from "./Brand.module.css";
 import css from "./Colors.module.css";

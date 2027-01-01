@@ -21,6 +21,16 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 		for (const file of ["check-presentational-components.ts", "lib/env.ts"]) {
 			await copyFile(path.join(REPO_ROOT, "scripts", file), path.join(root, "scripts", file));
 		}
+		for (const folder of [
+			"domain",
+			"site",
+			"app/shell/sidebar",
+			"app/shell/layout",
+			"app/shell/command-palette",
+			"app/shell/keyboard-shortcuts",
+		]) {
+			await mkdir(path.join(root, "webapp/src", folder), { recursive: true });
+		}
 		for (const tree of ["webapp", "extension"]) {
 			const dir = path.join(root, tree, "src/components");
 			await mkdir(dir, { recursive: true });
@@ -45,7 +55,7 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 		const webappComponent = path.join(root, "webapp/src/components/Example.tsx");
 		for (const source of [
 			'import { authClient } from "@/runtime/auth/auth-client";\n',
-			'import { resolveLegalContent } from "@/areas/operations/installation/site/lib/resolve-legal-content";\n',
+			'import { resolveLegalContent } from "@/site/lib/resolve-legal-content";\n',
 		]) {
 			await writeFile(webappComponent, source);
 			const result = run();
@@ -60,6 +70,10 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 		for (const directory of ["settings", "hooks", "account/hooks", "account/settings"]) {
 			await mkdir(path.join(area, directory), { recursive: true });
 		}
+		const shared = path.join(root, "webapp/src/domain/Shared.tsx");
+		await writeFile(shared, fetches);
+		assert.equal(run().status, 1, "a domain view cannot fetch");
+		await rm(shared);
 		await writeFile(path.join(area, "hooks/use-sessions.ts"), fetches);
 		await writeFile(path.join(area, "account/hooks/use-sessions.ts"), fetches);
 		assert.equal(run().status, 0, "an area's hook fetches");

@@ -1,9 +1,5 @@
 import type { FeedbackCard, FeedbackCopySummary, OwnFeedbackCopyRef } from "@/api/types.gen";
-import type {
-	CopyOnTheWork,
-	CopyState,
-	CopySummary,
-} from "@/components/practice-vocabulary/copy-on-the-work";
+import type { CopyOnTheWork, CopyState, CopySummary } from "@/domain/learning/copy-on-the-work";
 import { address } from "@/lib/external-address";
 
 /** Several receipts can point at one comment. Keep them in their original order, by receipt ID. */

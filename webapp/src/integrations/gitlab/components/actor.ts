@@ -1,11 +1,11 @@
 import type { UserInfo } from "@/api/types.gen";
-import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
 	isRemovedReference,
 	type ProviderReference,
 	type Visible,
-} from "@/lib/item-reference";
+} from "@/domain/items/item-reference";
+import { address } from "@/lib/external-address";
 import { hasText } from "@/lib/text";
 import type { Actor } from "./Identity";
 

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import type { ItemEventOption, PracticeItemTypeOption } from "@/api/types.gen";
-import type { WorkOption } from "@/lib/work-options";
+import type { WorkOption } from "@/domain/items/work-options";
 
 /**
  * Where an event sits in the life of one item.

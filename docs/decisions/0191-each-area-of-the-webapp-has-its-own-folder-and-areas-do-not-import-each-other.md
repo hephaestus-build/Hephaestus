@@ -1,6 +1,6 @@
 # ADR 0191: Each area of the webapp has its own folder, and areas do not import each other
 
-**Status:** Proposed
+**Status:** Superseded by [0208](0208-the-web-app-groups-code-by-module-and-part.md)
 **Date:** 2026-12-19
 **Authors:** Hephaestus maintainers
 

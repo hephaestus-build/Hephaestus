@@ -4,7 +4,6 @@ import {
 	statusToneClass,
 	type StatusDef,
 } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import {
 	Table,
@@ -14,6 +13,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import {
 	isOpen,
 	practiceRows,

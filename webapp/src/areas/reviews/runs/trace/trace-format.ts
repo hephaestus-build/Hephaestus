@@ -1,6 +1,6 @@
 import type { ItemEvent, ReviewRequestOutcome } from "@/api/types.gen";
-import type { ReviewSectionId } from "@/components/practice-vocabulary/practice-setup-address";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import type { ReviewSectionId } from "@/domain/navigation/practice-setup-address";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 
 export type FoundBy = ItemEvent["foundBy"];
 export type RefusalReason = NonNullable<ReviewRequestOutcome["reason"]>;

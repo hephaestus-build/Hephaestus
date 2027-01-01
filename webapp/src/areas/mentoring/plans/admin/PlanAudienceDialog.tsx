@@ -29,9 +29,9 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { group, writeSentence, sentence } from "@/integrations/items/phrasing";
-import { RefGroup } from "@/integrations/items/RefGroup";
-import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
+import { isVisibleReference, type ProviderReference } from "@/domain/items/item-reference";
+import { group, writeSentence, sentence } from "@/domain/items/phrasing";
+import { RefGroup } from "@/domain/items/RefGroup";
 import type { PanelState } from "@/lib/panel-state";
 import { nameOrder } from "@/lib/text";
 

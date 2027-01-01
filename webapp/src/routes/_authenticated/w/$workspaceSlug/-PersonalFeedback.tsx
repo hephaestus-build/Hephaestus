@@ -12,9 +12,9 @@ import { useFeedbackResponseWrite } from "@/areas/mentoring/hooks/use-feedback-r
 import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/checks/history/reviews";
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
-import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
+import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
 
-import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
+import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 
 import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

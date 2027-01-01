@@ -6,9 +6,9 @@ import {
 	periodLabel,
 	periodUtcDays,
 	previousPeriodLabel,
-} from "@/areas/context/queries/activity/activity-period";
-import { workStack } from "@/areas/context/queries/activity/activity-search";
-import { chartLevelId } from "@/areas/context/queries/chart-level";
+} from "@/areas/context/items/activity/activity-period";
+import { workStack } from "@/areas/context/items/activity/activity-search";
+import { chartLevelId } from "@/areas/context/items/chart-level";
 import {
 	allCharts,
 	countedTypes,
@@ -16,19 +16,19 @@ import {
 	useMergedRequests,
 	usePeriodCounts,
 	useYears,
-} from "@/areas/context/queries/hooks/use-overview-counts";
-import { openWorkOfTypes } from "@/areas/context/queries/overview/open-work";
-import type { OverviewBlock } from "@/areas/context/queries/overview/overview-order";
-import { overviewFromReads } from "@/areas/context/queries/overview/overview-reads";
-import { WorkCharts } from "@/areas/context/queries/overview/WorkCharts";
-import { narrowsTool, queryOf } from "@/areas/context/queries/work-pages";
+} from "@/areas/context/items/hooks/use-overview-counts";
+import { openWorkOfTypes } from "@/areas/context/items/overview/open-work";
+import type { OverviewBlock } from "@/areas/context/items/overview/overview-order";
+import { overviewFromReads } from "@/areas/context/items/overview/overview-reads";
+import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
+import { narrowsTool, queryOf } from "@/areas/context/items/work-pages";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useNow } from "@/hooks/use-now";
-import { listLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
+import { listLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
+import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures } from "@/lib/panel-state";
-import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";

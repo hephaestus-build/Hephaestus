@@ -1,6 +1,6 @@
 /**
  * Components under the webapp and extension `src/components/**`, and in the webapp's areas, are
- * presentational: they take data as props and never fetch. Fetching lives in the route file (or a `src/hooks/use-*.ts` it calls), which passes plain
+ * presentational: they take data as props and never fetch. Fetching lives in the route file (or a `src/lib/hooks/use-*.ts` it calls), which passes plain
  * props down. Their stories carry the second half of the rule: no MSW.
  *
  * Vitest cannot carry it: scanning the tree inside a worker starves the route tests sharing it.
@@ -14,10 +14,19 @@ import { isSet } from "./lib/env.ts";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE_TREES = ["webapp/src", "extension/src"];
 const AREAS = "webapp/src/areas";
-const COMPONENT_TREES = [...SOURCE_TREES.map((tree) => `${tree}/components`), AREAS];
-/** An area's hooks fetch for its routes, as `src/hooks` does. */
+const COMPONENT_TREES = [
+	...SOURCE_TREES.map((tree) => `${tree}/components`),
+	AREAS,
+	"webapp/src/domain",
+	"webapp/src/site",
+	...["sidebar", "layout", "command-palette", "keyboard-shortcuts"].map(
+		(folder) => `webapp/src/app/shell/${folder}`,
+	),
+];
+/** The hooks of an area or the public site fetch for their routes. */
 const isAreaLogic = (file: string) =>
-	/^webapp\/src\/areas\/(?:[^/]+\/){1,2}(?:site\/)?(?:hooks|lib)\//u.test(file);
+	/^webapp\/src\/areas\/(?:[^/]+\/){1,2}(?:hooks|lib)\//u.test(file) ||
+	/^webapp\/src\/site\/(?:hooks|lib)\//u.test(file);
 
 /** Modules that reach the network. `@/api/types.gen` is pure types and stays allowed everywhere. */
 const FETCHING_MODULES = [
@@ -26,7 +35,7 @@ const FETCHING_MODULES = [
 	"@/api/client",
 	"@/api/client.gen",
 	"@/runtime/auth/auth-client",
-	"@/areas/operations/installation/site/lib/resolve-legal-content",
+	"@/site/lib/resolve-legal-content",
 	"~/api",
 	"~/background",
 	"~/views",

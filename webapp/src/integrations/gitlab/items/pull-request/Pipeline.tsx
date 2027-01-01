@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { GitLabClockIcon } from "@/components/icons/gitlab-icons";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 
 import { Badge } from "@/integrations/gitlab/components/Badge";

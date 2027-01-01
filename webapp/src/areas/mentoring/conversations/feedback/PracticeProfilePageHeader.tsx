@@ -1,8 +1,8 @@
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { entryLabel } from "@/lib/navigation-labels";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 
 import { cn } from "cn";
 
@@ -10,19 +10,19 @@ import type { ProfileReviewRef } from "@/api/types.gen";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { statusToneClass } from "@/components/patterns/status/status-def";
-import { REVIEWS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { REVIEWS_LEVEL } from "@/domain/navigation/practice-profile-address";
 import {
 	COMPLETED_WITHOUT_TEXT,
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/hooks/use-now";
+} from "@/domain/reviews/review-status-defs";
 import { asDate, formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 export interface PracticeProfilePageHeaderProps {
 	/**

@@ -3,7 +3,7 @@ import type { GitLabGroup } from "@/api/types.gen";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { AccountRef } from "@/integrations/items/AccountRef";
+import { AccountRef } from "@/domain/items/AccountRef";
 import { hasText } from "@/lib/text";
 
 import { PagedChoiceList, type PagedChoiceListProps } from "./PagedChoiceList";

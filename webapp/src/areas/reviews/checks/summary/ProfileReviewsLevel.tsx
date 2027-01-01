@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelInfo } from "@/components/patterns/details/drawer/level-info";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
 
 import type { ItemRef, ProfileReview } from "@/api/types.gen";
 import {
@@ -18,17 +18,14 @@ import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
-import { REVIEWS_OF_YOUR_WORK } from "@/components/practice-vocabulary/practice-profile-address";
-import {
-	OWN_REVIEW_STATUS_DEFS,
-	type ReviewStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
-import { refText } from "@/integrations/items/ladder";
-import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
-import { workKindFilterLabel } from "@/lib/item-kinds";
-import { type WorkOption, useWorkOptions } from "@/lib/work-options";
+import { workKindFilterLabel } from "@/domain/items/item-kinds";
+import { refText } from "@/domain/items/ladder";
+import { type WorkOption, useWorkOptions } from "@/domain/items/work-options";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { REVIEWS_OF_YOUR_WORK } from "@/domain/navigation/practice-profile-address";
+import { OWN_REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 
 import type { PanelState } from "@/lib/panel-state";
 import { nonEmpty } from "@/lib/search-params";

@@ -12,7 +12,7 @@ import {
 	isActiveReview,
 	REVIEW_PRACTICE_STATUS_DEFS,
 	reviewReasonSentence,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { hasText } from "@/lib/text";
 
 export const NO_RECORD_OF_ITS_RUN = "This review has no record of its run.";

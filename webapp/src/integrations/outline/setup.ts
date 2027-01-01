@@ -1,5 +1,5 @@
-import type { Setup } from "@/integrations/setup";
-import { article } from "@/lib/work-nouns";
+import type { Setup } from "@/domain/integrations/setup";
+import { article } from "@/domain/items/work-nouns";
 import { tool } from "./tool";
 
 export const setup = {

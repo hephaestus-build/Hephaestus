@@ -6,29 +6,29 @@ import type {
 	VisibleReference,
 } from "@/api/types.gen";
 import { UntrustedMarkdown } from "@/components/patterns/content/UntrustedMarkdown";
-import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/hooks/use-now";
-import { FindingTarget } from "@/integrations/citations/FindingTarget";
-import type { ItemLinks } from "@/integrations/define-integration";
-import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { WorkComparison, type ComparisonState } from "@/integrations/items/WorkComparison";
-import { Done, History, Comment } from "@/integrations/outline/foundations/glyphs";
-import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
-import { asDate } from "@/lib/dates";
-import { address } from "@/lib/external-address";
+import { FindingTarget } from "@/domain/evidence/FindingTarget";
+import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
+import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
 import {
 	isAvailableReference,
 	isRemovedReference,
 	isVisibleReference,
 	type PlaceReference,
 	refKey,
-} from "@/lib/item-reference";
+} from "@/domain/items/item-reference";
+import { ProviderLink } from "@/domain/items/ProviderLink";
+import { WorkComparison, type ComparisonState } from "@/domain/items/WorkComparison";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
+import { Done, History, Comment } from "@/integrations/outline/foundations/glyphs";
+import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
+import { asDate } from "@/lib/dates";
+import { address } from "@/lib/external-address";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { Avatar } from "./Avatar";

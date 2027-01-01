@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { getFeedbackSettingsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackSettings } from "@/api/types.gen";
-import { feedbackSettings } from "@/areas/learning/adoption/admin/review/fixtures";
+import { feedbackSettings } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { useFeedbackSettingsMutation } from "./use-feedback-settings";

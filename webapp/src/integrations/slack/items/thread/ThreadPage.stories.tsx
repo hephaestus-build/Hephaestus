@@ -1,9 +1,9 @@
 import { Suspense, useState } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
-import { EarlierMessages, type EarlierMessagesProps } from "@/integrations/items/EarlierMessages";
+import { EarlierMessages, type EarlierMessagesProps } from "@/domain/items/EarlierMessages";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
 import { itemPageParts } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ownThread } from "./own-thread";

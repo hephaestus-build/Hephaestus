@@ -11,7 +11,7 @@ import { practicesByGroup } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
+import { PracticePill } from "@/domain/learning/PracticePill";
 import {
 	DEFAULT_PRACTICE_GROUP_SORT,
 	type SortDirection,

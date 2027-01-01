@@ -1,5 +1,5 @@
 import { CopyButton } from "@/components/ui/copy-button";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { GitLabReference } from "./Reference";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 

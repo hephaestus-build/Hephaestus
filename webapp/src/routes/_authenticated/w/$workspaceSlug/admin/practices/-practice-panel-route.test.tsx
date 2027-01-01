@@ -2,9 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { releaseProposal } from "@/areas/learning/adoption/admin/fixtures";
-import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
-import { currentDefinition } from "@/lib/practice-definition";
+import { releaseProposal } from "@/areas/learning/catalog/adoption/admin/fixtures";
+import { currentDefinition } from "@/domain/learning/practice-definition";
+import { removedPackage } from "@/domain/learning/practice-package-fixtures";
 
 import {
 	getPracticeDefinitionOptionsQueryKey,

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { WorkTestReport } from "@/api/types.gen";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitLabAlert } from "@/integrations/gitlab/components/Alert";
 import { Code } from "@/integrations/gitlab/components/Code";
 import { Progress } from "@/integrations/gitlab/components/Progress";

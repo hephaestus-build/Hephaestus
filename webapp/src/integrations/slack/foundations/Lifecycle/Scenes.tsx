@@ -14,7 +14,7 @@ import {
 	SparklesIcon,
 	WifiIcon,
 } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { Divider } from "@/integrations/slack/components/Divider";
 import { Emoji } from "@/integrations/slack/components/Emoji";

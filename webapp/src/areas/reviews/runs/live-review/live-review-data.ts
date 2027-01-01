@@ -15,9 +15,9 @@ import {
 	type WorkSpan,
 } from "@/areas/reviews/workflows/admin/workflow-graph";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
-import { reviewStopReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
+import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
+import { reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import {
 	isOpen,
 	reviewCost,

@@ -13,10 +13,10 @@ import type {
 	Section,
 	PieceId,
 	Prefix,
-} from "@/integrations/define-integration";
+} from "@/domain/integrations/contract/define-integration";
 import { formatNumber } from "@/lib/numbers";
 import { ReviewFrame } from "@/stories/ReviewFrame";
-import s from "@/integrations/NativeSurface.module.css";
+import s from "@/domain/integrations/NativeSurface.module.css";
 
 const sections = [
 	["brand", "Brand"],
@@ -181,21 +181,21 @@ export function ProviderBoard({ board }: { board: Board }) {
 			<header className="grid min-w-0 gap-3">
 				<nav className="flex flex-wrap gap-4 text-sm">
 					<InlineLink
-						href="./?path=/story/integrations-overview--start-here"
+						href="./?path=/story/domain-integrations-overview--start-here"
 						target="_top"
 						tone="prose"
 					>
 						Providers
 					</InlineLink>
 					<InlineLink
-						href="./?path=/story/integrations-items-overview--across-tools"
+						href="./?path=/story/domain-items-overview--across-tools"
 						target="_top"
 						tone="prose"
 					>
 						Compare
 					</InlineLink>
 					<InlineLink
-						href="./?path=/story/integrations-items-ladder--all-levels"
+						href="./?path=/story/domain-items-ladder--all-levels"
 						target="_top"
 						tone="prose"
 					>

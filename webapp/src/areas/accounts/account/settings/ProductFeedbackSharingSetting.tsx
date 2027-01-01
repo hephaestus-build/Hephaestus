@@ -1,6 +1,6 @@
 import type { ProductFeedbackSharing, UpdateProductFeedbackSharing } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { SettingSkeleton, SettingSwitch } from "./SettingsGroup";

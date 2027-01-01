@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { workState, type GitHubWorkData } from "@/integrations/github/items/pull-request/Work";
 import s from "@/integrations/github/foundations/Primer.module.css";
 import w from "@/integrations/github/items/pull-request/Work.module.css";

@@ -3,7 +3,7 @@ import { CircleDashedIcon, CircleHelpIcon, TrendingDownIcon, TrendingUpIcon } fr
 import type { PracticeStanding } from "@/api/types.gen";
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
-import { TREND_LABEL } from "@/components/practice-vocabulary/standing-words";
+import { TREND_LABEL } from "@/domain/learning/standing-words";
 
 export type TrendDirection = NonNullable<PracticeStanding["direction"]>;
 /** The direction compares recent reviewed work with the work before it. */

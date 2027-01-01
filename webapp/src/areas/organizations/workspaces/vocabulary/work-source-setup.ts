@@ -1,11 +1,11 @@
 import type { ScopeWords, WorkSource } from "@/api/types.gen";
-import { refText } from "@/integrations/items/ladder";
-import { workSourceSettings } from "@/integrations/setup";
+import { workSourceSettings } from "@/domain/integrations/setup";
 import {
 	isRemovedReference,
 	isVisibleReference,
 	type ProviderReference,
-} from "@/lib/item-reference";
+} from "@/domain/items/item-reference";
+import { refText } from "@/domain/items/ladder";
 
 export function workSourceSetup(
 	source?: WorkSource,

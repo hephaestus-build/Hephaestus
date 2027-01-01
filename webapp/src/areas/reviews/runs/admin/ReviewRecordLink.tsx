@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { createContext, use, type ComponentProps } from "react";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
+import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
 import type { PracticeReviewLevel } from "./review-levels";
 
 /** Only the list route owns the record stack. A standalone review must navigate back to that route. */

@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { APPLE } from "@/lib/keyboard-shortcuts";
+import { APPLE } from "@/app/shell/keyboard-shortcuts";
 import { WorkflowEditor } from "./WorkflowEditor";
 
 const meta = preview.meta({

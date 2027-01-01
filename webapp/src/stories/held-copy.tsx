@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { CopyWorkActionProps } from "@/areas/context/queries/CopyWorkAction";
+import type { CopyWorkActionProps } from "@/areas/context/items/CopyWorkAction";
 
 import { Stateful } from "./stateful";
 

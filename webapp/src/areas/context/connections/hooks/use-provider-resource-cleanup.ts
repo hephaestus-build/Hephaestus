@@ -21,7 +21,7 @@ import type {
 	ProviderResourceCleanup,
 } from "@/api/types.gen";
 import type { ProviderResourceCleanupsProps } from "@/areas/context/connections/admin/integrations/ProviderResourceCleanups";
-import { useClampedPage } from "@/hooks/use-clamped-page";
+import { useClampedPage } from "@/lib/hooks/use-clamped-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface ConnectionScope {

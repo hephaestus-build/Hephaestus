@@ -3,7 +3,7 @@ import { type SubmitEvent, useId, useState } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { loginProvider } from "@/integrations/login";
+import { loginProvider } from "@/domain/integrations/login";
 import { Button } from "~/components/common/Button";
 import { Notice } from "~/components/common/Notice";
 import { isolated } from "~/lib/isolate-text";

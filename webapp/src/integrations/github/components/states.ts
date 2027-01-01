@@ -48,7 +48,7 @@ import {
 } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { CheckState, ReviewerState, ReviewDecision } from "@/api/types.gen";
-import type { NativeState, Glyph } from "@/integrations/define-integration";
+import type { NativeState, Glyph } from "@/domain/integrations/contract/define-integration";
 import s from "@/integrations/github/foundations/Primer.module.css";
 
 export type GitHubSignal = NativeState & {

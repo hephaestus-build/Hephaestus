@@ -1,7 +1,7 @@
 import type { TrendSupport } from "@/api/types.gen";
-import { itemKindNoun } from "@/lib/item-kinds";
+import { itemKindNoun } from "@/domain/items/item-kinds";
 
-import { count as counted, spell } from "@/components/practice-vocabulary/feedback-text";
+import { count as counted, spell } from "@/domain/feedback/feedback-text";
 import {
 	isSettledStanding,
 	type PracticeGroupStandingValue,

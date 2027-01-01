@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { assert, describe, expect, it } from "vitest";
 
 import type { LlmUsageByDay, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import type { Purse } from "@/areas/ai/vocabulary/purse-defs";
+import type { Purse } from "@/areas/ai/budgets/purse-defs";
 
 import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 

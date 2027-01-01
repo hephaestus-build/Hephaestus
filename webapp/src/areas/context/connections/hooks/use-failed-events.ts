@@ -13,7 +13,11 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FailedEvent, CursorPageDtoFailedEvent } from "@/api/types.gen";
 import type { WorkspaceFailedEventsProps } from "@/areas/context/connections/admin/integrations/WorkspaceFailedEvents";
-import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
+import {
+	filedUnder,
+	pathNumber,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import {

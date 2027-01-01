@@ -1,6 +1,6 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { WorkOptionsContext } from "@/domain/items/work-options";
 import { kinds } from "@/stories/integrations/examples";
 import { WorkTypeSelect } from "./WorkTypeSelect";
 

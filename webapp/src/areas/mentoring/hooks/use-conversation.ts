@@ -57,7 +57,7 @@ import {
 	readKey,
 	usePendingRead,
 } from "@/areas/mentoring/hooks/use-conversation-unread";
-import { usePageVisible } from "@/hooks/use-page-visible";
+import { usePageVisible } from "@/lib/hooks/use-page-visible";
 
 import {
 	type PendingMessage,

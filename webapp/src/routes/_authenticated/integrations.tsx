@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { IntegrationCallbackPage } from "@/areas/context/connections/admin/integrations/IntegrationCallbackPage";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { pageHead } from "@/lib/page-title";
+import { pageHead } from "@/domain/navigation/page-title";
 
 import { connectResultSearch } from "./w/$workspaceSlug/admin/integrations/-integrations-search";
 

@@ -8,10 +8,6 @@ import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
-import {
-	REVIEW_CONTINUING_DEF,
-	reviewProgressWords,
-} from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -22,8 +18,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
+import { REVIEW_CONTINUING_DEF, reviewProgressWords } from "@/domain/reviews/review-status-defs";
 import { durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 

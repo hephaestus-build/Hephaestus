@@ -1,7 +1,7 @@
 import type { WorkDurations, WorkStatus } from "@/api/types.gen";
-import { codeReviewsOf } from "@/areas/context/queries/overview/code-reviews";
-import { mergeTimesOf } from "@/areas/context/queries/overview/merge-times";
-import { openWorkOf as laned, openWorkQuery } from "@/areas/context/queries/overview/open-work";
+import { codeReviewsOf } from "@/areas/context/items/overview/code-reviews";
+import { mergeTimesOf } from "@/areas/context/items/overview/merge-times";
+import { openWorkOf as laned, openWorkQuery } from "@/areas/context/items/overview/open-work";
 import type {
 	Noun,
 	OverviewFlow,
@@ -10,9 +10,9 @@ import type {
 	OverviewReviewing,
 	OverviewYear,
 	WorkOverviewData,
-} from "@/areas/context/queries/overview/work-overview";
+} from "@/areas/context/items/overview/work-overview";
 import { quartiles } from "@/components/patterns/metrics/age-scale";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { STORY_NOW } from "@/stories/story-clock";
 import { yearOfWork } from "@/stories/year-of-work";
 

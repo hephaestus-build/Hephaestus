@@ -26,7 +26,7 @@ function destinations() {
 	const docs = new Set([...sharedStories().titles.values()].map((title) => toId(title, "docs")));
 	const stories = new Set<string>();
 	for (const file of products) {
-		const title = `product/${file.replace(/\.stories\.tsx?$/u, "")}`;
+		const title = `areas/${file.replace(/\.stories\.tsx?$/u, "")}`;
 		docs.add(toId(title, "docs"));
 		const source = readFileSync(path.join(areas, file), "utf8");
 		for (const statement of parseSync(file, source).module.staticExports) {
@@ -43,7 +43,7 @@ function destinations() {
 it("links each workflow step to an exported story and each example to its docs", () => {
 	const { stories, docs } = destinations();
 	const examples = productAreas.map(
-		({ id, example }) => `product-${id}-${example.toLowerCase()}--docs`,
+		({ id, example }) => `areas-${id}-${example.toLowerCase()}--docs`,
 	);
 	for (const { links } of recipes) {
 		for (const { href } of links) {
@@ -52,7 +52,7 @@ it("links each workflow step to an exported story and each example to its docs",
 	}
 	expect(examples.filter((id) => !docs.has(id))).toStrictEqual([]);
 	const steps = workflows.flatMap(({ tasks }) =>
-		tasks.flatMap(([, links]) => links.map(([, id]) => `product-${id}`)),
+		tasks.flatMap(([, links]) => links.map(([, id]) => `areas-${id}`)),
 	);
 	expect(steps.filter((id) => !stories.has(id))).toStrictEqual([]);
 });
@@ -60,12 +60,12 @@ it("links each workflow step to an exported story and each example to its docs",
 it("connects a page to a shared pattern and the pattern to its primitive", () => {
 	const { graph } = componentIndex(sharedStories().titles);
 	const settings = "patterns/Page structure/SettingsSections";
-	expect(graph["product/organizations/workspaces/admin/settings/WorkspaceSettingsPage"]).toContain(
+	expect(graph["areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage"]).toContain(
 		settings,
 	);
 	expect(graph[settings]).toContain("ui/Navigation/section-index");
 	expect(
-		graph["product/organizations/workspaces/admin/settings/WorkspaceSettingsPage"],
+		graph["areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage"],
 	).not.toContain("ui/Navigation/section-index");
 });
 
@@ -81,16 +81,16 @@ it("writes each title of the import graph once and loses no import", () => {
 	expect(JSON.stringify({ titles, imports }).length).toBeLessThan(JSON.stringify(graph).length / 2);
 });
 
-it("files the item pages under Work and keeps the tool components in Integrations", () => {
+it("keeps tool pages with the integration and links to them from Work", () => {
 	const { titles } = sharedStories();
 	expect(titles.get("integrations/github/components/WorkPage")).toBe(
-		"product/context/queries/github/WorkPage",
+		"integrations/GitHub/Components/WorkPage",
 	);
 	expect(titles.get("integrations/github/components/Reference")).toBe(
 		"integrations/GitHub/Components/Reference",
 	);
 	expect(titles.get("integrations/slack/items/thread/ThreadPage")).toBe(
-		"product/context/queries/slack/ThreadPage",
+		"integrations/Slack/Items/Thread/ThreadPage",
 	);
 });
 

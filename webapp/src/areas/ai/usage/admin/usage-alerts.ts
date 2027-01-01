@@ -1,5 +1,5 @@
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
-import type { Purse } from "@/areas/ai/vocabulary/purse-defs";
+import type { Purse } from "@/areas/ai/budgets/purse-defs";
 
 import { capState } from "./CapMeter";
 import { budgetUsedPercent, purseCap } from "./usage-utils";

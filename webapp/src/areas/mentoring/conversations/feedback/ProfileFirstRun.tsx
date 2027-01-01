@@ -8,8 +8,8 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { firstReviewContent, type FirstReviewInput } from "@/integrations/items/first-review";
-import { useWorkOptions } from "@/lib/work-options";
+import { firstReviewContent, type FirstReviewInput } from "@/domain/items/first-review";
+import { useWorkOptions } from "@/domain/items/work-options";
 
 /**
  * Whether the first-run state speaks for an empty feedback list: a reason no review can run always

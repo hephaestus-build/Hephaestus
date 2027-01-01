@@ -1,5 +1,5 @@
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { PanelState } from "@/lib/panel-state";
 
 import { SettingSkeleton, SettingSwitch } from "./SettingsGroup";

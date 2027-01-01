@@ -1,5 +1,5 @@
 import type { ReviewDetail, RunEvent, RunSummary } from "@/api/types.gen";
-import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
 import {
 	CHECKS_STEP,
 	findStep,

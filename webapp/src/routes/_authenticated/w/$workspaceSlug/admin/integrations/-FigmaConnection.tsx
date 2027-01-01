@@ -22,8 +22,8 @@ import {
 } from "@/areas/context/connections/admin/integrations/WorkspaceFigmaConnection";
 import { disconnectTargetOf } from "@/areas/context/connections/lib/disconnect-target";
 import { selectedConnection } from "@/areas/context/connections/lib/live-connection";
+import { toolSource } from "@/domain/integrations/tools";
 import type { SelectionCheck } from "@/integrations/figma/components/FileSelection";
-import { toolSource } from "@/integrations/tools";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import {

@@ -1,0 +1,220 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { FEEDBACK_MODE_DESCRIPTIONS } from "@/domain/learning/practice-feedback-mode";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
+
+import { FeedbackModeLadder } from "./FeedbackModeLadder";
+
+const LAYOUT_SLACK_PX = 1;
+
+async function expectRungsConnected(rungs: HTMLElement[]) {
+	await expect(rungs.length).toBeGreaterThan(1);
+	const [firstBox, ...laterBoxes] = rungs.map((rung) => rung.getBoundingClientRect());
+	if (!firstBox) {
+		throw new Error("The ladder rendered no rungs.");
+	}
+	let previous = firstBox;
+	for (const [offset, current] of laterBoxes.entries()) {
+		const stacked =
+			Math.abs(current.top - previous.bottom) <= LAYOUT_SLACK_PX &&
+			Math.abs(current.left - previous.left) <= LAYOUT_SLACK_PX;
+		const sideBySide =
+			Math.abs(current.left - previous.right) <= LAYOUT_SLACK_PX &&
+			Math.abs(current.top - previous.top) <= LAYOUT_SLACK_PX;
+		await expect(
+			stacked || sideBySide,
+			`Rung ${offset + 2} does not share an edge with the one before it, so the ladder reads as separate fragments.`,
+		).toBe(true);
+		previous = current;
+	}
+}
+
+function rungsOf(radios: HTMLElement[]): HTMLElement[] {
+	return radios.map((radio) => {
+		const rung = radio.closest("label");
+		if (rung == null) {
+			throw new Error("A rung's radio is not inside a label, so the whole row is not clickable.");
+		}
+		return rung;
+	});
+}
+
+const meta = preview.meta({
+	component: FeedbackModeLadder,
+	parameters: {
+		layout: "padded",
+	},
+	globals: { viewport: { value: "desktop" } },
+	args: {
+		label: "Workspace feedback mode",
+		confirm: "Changes how feedback reaches developers for every practice in this workspace.",
+		value: "AUTOMATIC",
+		onChange: fn(),
+	},
+	decorators: [
+		(Story) => (
+			<div className="mx-auto w-full max-w-2xl">
+				<Story />
+			</div>
+		),
+	],
+	render: (args) => (
+		<Stateful initial={args.value}>
+			{(value, setValue) => (
+				<FeedbackModeLadder
+					{...args}
+					value={value}
+					onChange={(next) => {
+						args.onChange(next);
+						setValue(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+});
+
+export const Full = meta.story({
+	args: { variant: "full" },
+	play: async ({ canvas }) => {
+		const radios = canvas.getAllByRole("radio");
+		await expect(radios).toHaveLength(2);
+		await expect(canvas.getByRole("radiogroup")).toHaveAccessibleName("Workspace feedback mode");
+		const automatic = canvas.getByRole("radio", { name: "Automatic" });
+		await expect(automatic).toBeChecked();
+		await expect(automatic).toHaveAccessibleDescription(FEEDBACK_MODE_DESCRIPTIONS.AUTOMATIC);
+		await expect(canvas.getByRole("radio", { name: "Off" })).not.toBeChecked();
+
+		await expectRungsConnected(rungsOf(radios));
+	},
+});
+
+export const FullInDarkMode = meta.story({
+	args: { variant: "full" },
+	globals: { theme: "dark" },
+});
+
+export const Narrow = meta.story({
+	args: { variant: "full" },
+	parameters: {
+		chromatic: { viewports: [320] },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const radios = canvas.getAllByRole("radio");
+		await expect(canvas.getByRole("radio", { name: "Automatic" })).toBeChecked();
+		await expectRungsConnected(rungsOf(radios));
+		await expectNoPageOverflow();
+	},
+});
+
+export const Off = meta.story({
+	args: { variant: "full", value: "OFF" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("radio", { name: "Off" })).toBeChecked();
+	},
+});
+
+export const Compact = meta.story({
+	args: { variant: "compact", value: "AUTOMATIC" },
+	play: async ({ canvas }) => {
+		const radios = canvas.getAllByRole("radio");
+		await expect(canvas.getByRole("radio", { name: "Automatic" })).toBeChecked();
+		await expect(
+			canvas.getByRole("radio", { name: "Automatic" }),
+		).not.toHaveAccessibleDescription();
+		await expectRungsConnected(rungsOf(radios));
+	},
+});
+
+export const CompactNarrow = meta.story({
+	args: { variant: "compact", value: "AUTOMATIC" },
+	parameters: {
+		chromatic: { viewports: [320] },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expectRungsConnected(rungsOf(canvas.getAllByRole("radio")));
+		await expectNoPageOverflow();
+	},
+});
+
+export const Inherited = meta.story({
+	args: { variant: "compact", value: "AUTOMATIC", muted: true },
+});
+
+export const Choosing = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	args: { variant: "full", value: "AUTOMATIC" },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("radio", { name: "Off" }));
+		await expect(args.onChange).toHaveBeenCalledWith("OFF");
+		await expect(canvas.getByRole("radio", { name: "Off" })).toBeChecked();
+		// A change saves at once, so a browser assistant leaves it to the person.
+		await expect(canvas.getByRole("radiogroup")).toHaveAttribute(
+			"data-agent-confirm",
+			args.confirm,
+		);
+	},
+});
+
+export const ChoosingByTheWholeRung = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	args: { variant: "full", value: "OFF" },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByText(FEEDBACK_MODE_DESCRIPTIONS.AUTOMATIC));
+		await expect(args.onChange).toHaveBeenCalledWith("AUTOMATIC");
+		await expect(canvas.getByRole("radio", { name: "Automatic" })).toBeChecked();
+	},
+});
+
+export const ChoosingByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	args: { variant: "full", value: "OFF" },
+	play: async ({ args, canvas, userEvent }) => {
+		const off = canvas.getByRole("radio", { name: "Off" });
+		await userEvent.tab();
+		await expect(off).toHaveFocus();
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(args.onChange).toHaveBeenCalledWith("AUTOMATIC");
+		const automatic = canvas.getByRole("radio", { name: "Automatic" });
+		await expect(automatic).toHaveFocus();
+		await expect(automatic).toBeChecked();
+	},
+});
+
+/** A rung is no choice card, so it has no edge to carry focus, and the radio keeps its own ring. */
+export const FocusedRadioKeepsItsRing = meta.story({
+	args: { variant: "full", value: "OFF" },
+	play: async ({ canvas, userEvent }) => {
+		const off = canvas.getByRole("radio", { name: "Off" });
+		const restEdge = getComputedStyle(off).borderTopColor;
+		await userEvent.tab();
+		await expect(off).toHaveFocus();
+		await expect(getComputedStyle(off).borderTopColor).not.toBe(restEdge);
+	},
+});
+
+export const ReSelectingTheRungInForceWritesNothing = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	args: { variant: "full", value: "AUTOMATIC" },
+	play: async ({ args, canvas, userEvent }) => {
+		const automatic = canvas.getByRole("radio", { name: "Automatic" });
+		await expect(automatic).toBeChecked();
+		await userEvent.click(automatic);
+		await expect(args.onChange).not.toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("radio", { name: "Off" }));
+		await expect(args.onChange).toHaveBeenCalledWith("OFF");
+	},
+});
+
+export const Disabled = meta.story({
+	args: { variant: "compact", value: "OFF", disabled: true },
+	play: async ({ canvas }) => {
+		for (const radio of canvas.getAllByRole("radio")) {
+			await expect(radio).toHaveAttribute("aria-disabled", "true");
+		}
+	},
+});

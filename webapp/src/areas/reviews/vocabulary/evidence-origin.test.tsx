@@ -6,9 +6,9 @@ import {
 	reviewItem,
 	slackConversation,
 } from "@/areas/reviews/runs/trace/fixtures";
-import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
-import { loadArtwork } from "@/integrations/artwork";
-import type { ProviderReference } from "@/lib/item-reference";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
+import { loadArtwork } from "@/domain/integrations/artwork";
+import type { ProviderReference } from "@/domain/items/item-reference";
 
 import { EvidenceOrigin, useEvidenceGlyph } from "./evidence-origin";
 

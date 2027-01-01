@@ -1,15 +1,15 @@
 import { FeatherIcon } from "lucide-react";
 
-import type { LibraryAdapter } from "@/integrations/define-integration";
-import { providerGrammar } from "@/integrations/items/grammar";
-import type { VisibleRef } from "@/integrations/items/ladder";
+import type { LibraryAdapter } from "@/domain/integrations/contract/define-integration";
+import { providerGrammar } from "@/domain/items/grammar";
+import type { VisibleRef } from "@/domain/items/ladder";
 import {
 	articleRef,
 	merge as labRequest,
 	pull as hubRequest,
 	mirror,
-} from "@/integrations/items/token-fixtures";
-import type { WorkOption } from "@/lib/work-options";
+} from "@/domain/items/token-fixtures";
+import type { WorkOption } from "@/domain/items/work-options";
 import { exampleReference as ref } from "./test-data";
 
 // Story fixtures only. A second document service adds no case to a component.

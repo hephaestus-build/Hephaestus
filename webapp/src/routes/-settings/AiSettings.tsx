@@ -14,8 +14,8 @@ import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-a
 import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
-import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
+import { AI_CHOICE_WORDING_VERSION } from "@/domain/learning/data-handling-defs";
+import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

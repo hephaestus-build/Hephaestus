@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/hooks/use-now";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 
 import { ageScale, spokenDuration } from "./age-scale";

@@ -13,7 +13,7 @@ import { definitionFor, type StatusDefs } from "@/components/patterns/status/sta
 import {
 	ITEM_EVENT_REASON_SENTENCES,
 	UNKNOWN_REVIEW_REQUEST_REASON_SENTENCE,
-} from "@/components/practice-vocabulary/item-event-defs";
+} from "@/domain/learning/item-event-defs";
 
 export const REVIEW_BATCH_STATUS_DEFS = {
 	AWAITING_CONFIRMATION: {

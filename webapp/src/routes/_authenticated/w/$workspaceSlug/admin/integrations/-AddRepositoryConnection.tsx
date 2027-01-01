@@ -14,7 +14,7 @@ import type { CreateConnectionResult } from "@/api/types.gen";
 import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
 import { selectedScmOffer, type ScmSettings } from "@/areas/context/connections/lib/settings";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
-import { toolSource } from "@/integrations/tools";
+import { toolSource } from "@/domain/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";

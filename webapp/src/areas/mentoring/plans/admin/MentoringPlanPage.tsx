@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import type {
 	MentoringPlan,
@@ -9,6 +9,7 @@ import type {
 } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -18,9 +19,8 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { formatDate } from "@/lib/dates";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

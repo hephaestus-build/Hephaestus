@@ -1,21 +1,21 @@
 import { getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { Suspense } from "react";
 
-import { type ActivityPeriod, periodLabel } from "@/areas/context/queries/activity/activity-period";
-import { chartDays, chartLevelOf } from "@/areas/context/queries/chart-level";
-import { useWorkList } from "@/areas/context/queries/hooks/use-work-list";
-import { chartTitle } from "@/areas/context/queries/overview/overview-order";
-import { workQuestion } from "@/areas/context/queries/work-question";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { type ActivityPeriod, periodLabel } from "@/areas/context/items/activity/activity-period";
+import { chartDays, chartLevelOf } from "@/areas/context/items/chart-level";
+import { useWorkList } from "@/areas/context/items/hooks/use-work-list";
+import { chartTitle } from "@/areas/context/items/overview/overview-order";
+import { workQuestion } from "@/areas/context/items/work-question";
 import { WorkIcon } from "@/components/icons/concept-icons";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useNow } from "@/hooks/use-now";
-import { itemLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
-import { LevelBody } from "@/integrations/levels/LevelBody";
-import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { ListLevelHeader } from "@/integrations/levels/ListLevelHeader";
-import type { WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
-import { typeOfReference, workTypeOfKey } from "@/integrations/registry";
+import { typeOfReference, workTypeOfKey } from "@/domain/integrations/registry";
+import { itemLevel, type WorkLevel } from "@/domain/items/levels/level-kinds";
+import { LevelBody } from "@/domain/items/levels/LevelBody";
+import { ListLevelHeader } from "@/domain/items/levels/ListLevelHeader";
+import type { WorkLevelAt } from "@/domain/items/levels/WorkLevelStack";
+import { useNow } from "@/lib/hooks/use-now";
 
 import { useWorkConnections } from "./-use-work-connections";
 

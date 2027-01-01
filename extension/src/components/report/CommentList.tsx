@@ -1,4 +1,4 @@
-import { FEEDBACK_COPY_KIND_DEFS } from "@/components/practice-vocabulary/feedback-copy-defs";
+import { FEEDBACK_COPY_KIND_DEFS } from "@/domain/feedback/feedback-copy-defs";
 
 import { cn } from "cn";
 import { definitionFor } from "@/components/patterns/status/status-def";

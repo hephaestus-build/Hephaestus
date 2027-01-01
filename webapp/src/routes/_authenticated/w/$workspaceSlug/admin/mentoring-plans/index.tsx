@@ -7,12 +7,12 @@ import {
 	listMentoringPlansOptions,
 	listMentoringPlansQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { MentoringPlansPage } from "@/areas/mentoring/plans/admin/MentoringPlansPage";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
-import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
-import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

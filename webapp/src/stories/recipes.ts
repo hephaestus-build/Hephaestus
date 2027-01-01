@@ -31,11 +31,14 @@ export const workflows = [
 			[
 				"Set up practice reviews",
 				[
-					["Choose practices", "learning-adoption-admin-workspacepracticecatalog--populated"],
+					[
+						"Choose practices",
+						"learning-catalog-adoption-admin-workspacepracticecatalog--populated",
+					],
 					["Assign a model", "ai-models-admin-workspace-llm-modelassignmentspage--default"],
 					[
 						"Review settings",
-						"learning-adoption-admin-review-reviewsettingspage--automated-review",
+						"learning-catalog-adoption-admin-review-reviewsettingspage--automated-review",
 					],
 				],
 			],
@@ -100,7 +103,7 @@ export const recipes = [
 			{ label: "Settings sections", href: patternDocs("page", "SettingsSections") },
 			{
 				label: "Account settings",
-				href: "./?path=/docs/product-accounts-account-settings-settingsdialog--docs",
+				href: "./?path=/docs/areas-accounts-account-settings-settingsdialog--docs",
 			},
 		],
 	},
@@ -113,7 +116,7 @@ export const recipes = [
 			{ label: "Confirm dialog", href: patternDocs("forms", "ConfirmDialog") },
 			{
 				label: "Active sessions",
-				href: "./?path=/docs/product-accounts-account-settings-sessionssection--docs",
+				href: "./?path=/docs/areas-accounts-account-settings-sessionssection--docs",
 			},
 		],
 	},
@@ -125,7 +128,7 @@ export const recipes = [
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
 				label: "Practice checks",
-				href: "./?path=/docs/product-reviews-checks-summary-practicechecks--docs",
+				href: "./?path=/docs/areas-reviews-checks-summary-practicechecks--docs",
 			},
 		],
 	},
@@ -138,7 +141,7 @@ export const recipes = [
 			{ label: "Time zone select", href: patternDocs("forms", "TimeZoneSelect") },
 			{
 				label: "Time zone setting",
-				href: "./?path=/docs/product-accounts-account-settings-timezonesetting--docs",
+				href: "./?path=/docs/areas-accounts-account-settings-timezonesetting--docs",
 			},
 		],
 	},
@@ -151,7 +154,7 @@ export const recipes = [
 			{ label: "TanStack table", href: patternDocs("results", "DataTableHeader") },
 			{
 				label: "Workspace members",
-				href: "./?path=/docs/product-organizations-membership-admin-members-workspacememberstable--docs",
+				href: "./?path=/docs/areas-organizations-membership-admin-members-workspacememberstable--docs",
 			},
 		],
 	},
@@ -163,7 +166,7 @@ export const recipes = [
 			{ label: "Status badge", href: patternDocs("status", "StatusBadge") },
 			{
 				label: "Instance release",
-				href: "./?path=/docs/product-operations-releases-admin-instancereleasecard--docs",
+				href: "./?path=/docs/areas-operations-releases-admin-instancereleasecard--docs",
 			},
 		],
 	},
@@ -176,7 +179,7 @@ export const recipes = [
 			{ label: "Empty state", href: patternDocs("status", "EmptyState") },
 			{
 				label: "Practices",
-				href: "./?path=/docs/product-mentoring-conversations-feedback-practiceprofilepage--docs",
+				href: "./?path=/docs/areas-mentoring-conversations-feedback-practiceprofilepage--docs",
 			},
 		],
 	},
@@ -188,7 +191,7 @@ export const recipes = [
 			{ label: "Query error", href: patternDocs("status", "QueryErrorAlert") },
 			{
 				label: "Work",
-				href: "./?path=/docs/product-context-queries-workpage--docs",
+				href: "./?path=/docs/areas-context-items-workpage--docs",
 			},
 		],
 	},
@@ -201,7 +204,7 @@ export const recipes = [
 			{ label: "Documentation link", href: patternDocs("details", "DocLink") },
 			{
 				label: "Practice editor",
-				href: "./?path=/docs/product-learning-material-admin-practicedefinitionform--docs",
+				href: "./?path=/docs/areas-learning-material-admin-practicedefinitionform--docs",
 			},
 		],
 	},
@@ -214,7 +217,7 @@ export const recipes = [
 			{ label: "Detail drawers", href: patternDocs("details", "DetailDrawerStack") },
 			{
 				label: "Practice group",
-				href: "./?path=/docs/product-mentoring-conversations-feedback-practicegroupdetaildrawer--docs",
+				href: "./?path=/docs/areas-mentoring-conversations-feedback-practicegroupdetaildrawer--docs",
 			},
 		],
 	},

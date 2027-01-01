@@ -18,8 +18,8 @@ import {
 	REVIEW_PAGE_SIZE,
 } from "@/areas/reviews/runs/admin/review-search";
 import { dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 import {

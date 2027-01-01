@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { useState } from "react";
-import type { Piece, Register } from "@/integrations/define-integration";
+import type { Piece, Register } from "@/domain/integrations/contract/define-integration";
 import { Button } from "@/integrations/gitlab/components/Button";
 import { Link } from "@/integrations/gitlab/components/Link";
 import { Search } from "@/integrations/gitlab/components/Search";

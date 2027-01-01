@@ -1,5 +1,5 @@
 import type { ReviewLineage } from "@/api/types.gen";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 
 import { type LineageRecords, lineageRecords, verdictCounts } from "./lineage-chain";
 import { feedbackLoss } from "./trace-bottleneck";

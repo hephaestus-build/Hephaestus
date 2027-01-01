@@ -10,7 +10,7 @@ import {
 } from "@/areas/organizations/membership/people/PeopleDirectory";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { allStructures } from "@/integrations/people/structure";
+import { allStructures } from "@/domain/people/structure";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
 import { researchGroup } from "./research-group";
 

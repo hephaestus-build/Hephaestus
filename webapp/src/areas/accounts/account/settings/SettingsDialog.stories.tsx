@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { settingsLink } from "@/lib/commands/settings-pages";
+import { settingsLink } from "@/domain/navigation/settings-pages";
 import { expectSettledVisible } from "@/stories/overlay";
 import { ALL_SETTINGS, SettingsExample } from "@/stories/settings-example";
 

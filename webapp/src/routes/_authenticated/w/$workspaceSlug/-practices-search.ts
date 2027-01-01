@@ -12,8 +12,8 @@ import {
 	WINDOW_VALUES,
 } from "@/areas/reviews/checks/workspace/across-workspace-copy";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
-import { PRACTICE_PROFILE_LEVEL_KINDS } from "@/components/practice-vocabulary/practice-profile-address";
-import { pageViewSchema } from "@/lib/commands/page-view";
+import { pageViewSchema } from "@/domain/navigation/page-view";
+import { PRACTICE_PROFILE_LEVEL_KINDS } from "@/domain/navigation/practice-profile-address";
 
 // A forward navigation clears the previous level's selection before it opens the next level.
 const levelSearchSchema = z.object({

@@ -9,15 +9,15 @@ import {
 	iconLabel,
 	pickedGroupIcon,
 } from "@/areas/learning/vocabulary/group-icons";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toggleVariants } from "@/components/ui/toggle";
 import {
 	COLOR_KEYS,
 	DEFAULT_GROUP_COLOR,
 	getGroupVisual,
 	PILL,
-} from "@/components/practice-vocabulary/group-visuals";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { toggleVariants } from "@/components/ui/toggle";
+} from "@/domain/learning/group-visuals";
 import { humanizeToken } from "@/lib/humanize";
 import { hasText } from "@/lib/text";
 

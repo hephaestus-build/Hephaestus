@@ -5,7 +5,7 @@ import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { InlineLink } from "@/components/ui/inline-link";
-import { entryLabel } from "@/lib/navigation-labels";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 
 export interface ConversationTopLineProps {
 	/** The router link to what Hephaestus did. */

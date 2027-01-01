@@ -1,4 +1,4 @@
-import type { LegalContentState } from "@/areas/operations/installation/site/lib/legal";
+import type { LegalContentState } from "@/site/lib/legal";
 
 /** An invented notice of the length that a university or a company really publishes. */
 const PRIVACY = `# Privacy notice of Orbit Labs

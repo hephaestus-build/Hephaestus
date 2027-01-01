@@ -1,12 +1,12 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { useWorkAttention } from "@/areas/context/queries/hooks/use-work-attention";
-import { filterText } from "@/areas/context/queries/work-address";
-import { ATTENTION } from "@/areas/context/queries/work-attention";
-import { queryOf } from "@/areas/context/queries/work-pages";
-import { WorkAttention } from "@/areas/context/queries/WorkAttention";
-import { itemLevel, listLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+import { useWorkAttention } from "@/areas/context/items/hooks/use-work-attention";
+import { filterText } from "@/areas/context/items/work-address";
+import { ATTENTION } from "@/areas/context/items/work-attention";
+import { queryOf } from "@/areas/context/items/work-pages";
+import { WorkAttention } from "@/areas/context/items/WorkAttention";
+import { itemLevel, listLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 
 import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";

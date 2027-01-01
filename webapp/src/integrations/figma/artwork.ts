@@ -1,5 +1,9 @@
 import { lazy } from "react";
-import type { Glyph, NativeActivity, Artwork } from "@/integrations/define-integration";
+import type {
+	Glyph,
+	NativeActivity,
+	Artwork,
+} from "@/domain/integrations/contract/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
 import { tool } from "./tool";

@@ -5,7 +5,7 @@ import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithL
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 export type WorkspaceSupportResourcesState =
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }

@@ -3,10 +3,6 @@ import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	REVIEW_STATUS_DEFS,
-	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -14,6 +10,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/co
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { REVIEW_STATUS_DEFS, shownReviewStatusDef } from "@/domain/reviews/review-status-defs";
 import type { PanelState } from "@/lib/panel-state";
 
 interface ConnectionReviewsProps {

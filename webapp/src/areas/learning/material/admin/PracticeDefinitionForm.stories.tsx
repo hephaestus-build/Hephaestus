@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 
 import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import { Button } from "@/components/ui/button";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { WorkOptionsContext } from "@/domain/items/work-options";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
 import {

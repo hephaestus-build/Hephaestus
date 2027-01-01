@@ -3,7 +3,7 @@ import { reviewItem } from "@/areas/reviews/runs/trace/fixtures";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { PersonAvatar } from "@/components/ui/avatar";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { daysBefore } from "@/stories/story-clock";
 
 import type { AnswerOption, CheckResult, CountNoun } from "./check-answer";

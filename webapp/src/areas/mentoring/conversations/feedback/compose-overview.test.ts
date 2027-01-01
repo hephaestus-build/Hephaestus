@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { ItemRef, ProfileChange } from "@/api/types.gen";
-import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
-import { refText } from "@/integrations/items/ladder";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
+import { refText } from "@/domain/items/ladder";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { composeGroupOverview, composeOverview, EMPTY_OVERVIEW } from "./compose-overview";

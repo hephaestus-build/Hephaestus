@@ -9,10 +9,10 @@ import {
 	GitHubInstallationSetupPage,
 	type GitHubInstallationSetupState,
 } from "@/areas/organizations/workspaces/create-workspace/GitHubInstallationSetupPage";
-import { pageTitle } from "@/lib/page-title";
+import { pageTitle } from "@/domain/navigation/page-title";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { serverUnreachable, workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 

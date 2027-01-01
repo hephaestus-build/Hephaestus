@@ -1,9 +1,9 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/adoption/admin/WorkspacePracticeDefinitionPreview";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { currentDefinition } from "@/lib/practice-definition";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { currentDefinition } from "@/domain/learning/practice-definition";
 
 import {
 	getItemFactsOptions,
@@ -27,6 +27,7 @@ import type {
 	ReviewRequestOutcome,
 	WorkAction,
 } from "@/api/types.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { eventLabel } from "@/areas/learning/material/admin/review-events";
 import { useCheckController } from "@/areas/reviews/hooks/use-check-controller";
 import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
@@ -64,9 +65,8 @@ import { TraceRefusalAlert } from "@/areas/reviews/runs/trace/TraceRefusalAlert"
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
-import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";

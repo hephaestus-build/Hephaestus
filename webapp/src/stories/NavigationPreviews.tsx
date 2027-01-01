@@ -195,7 +195,7 @@ export const navigationPreviews = {
 	"Inline Link": (
 		<p className="text-sm text-muted-foreground">
 			Read the{" "}
-			<InlineLink tone="prose" href="./?path=/docs/design-system-foundations--docs" target="_top">
+			<InlineLink tone="prose" href="./?path=/docs/foundations-basics--docs" target="_top">
 				foundations
 			</InlineLink>
 			.
@@ -226,7 +226,7 @@ export const navigationPreviews = {
 		<Breadcrumb aria-label="Component path">
 			<BreadcrumbList>
 				<BreadcrumbItem>
-					<BreadcrumbLink target="_top" href="./?path=/docs/design-system-library--docs">
+					<BreadcrumbLink target="_top" href="./?path=/docs/foundations-library--docs">
 						Library
 					</BreadcrumbLink>
 				</BreadcrumbItem>

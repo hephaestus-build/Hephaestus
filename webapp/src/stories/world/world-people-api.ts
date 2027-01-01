@@ -5,9 +5,9 @@ import type {
 	PersonAccount,
 	Tool as WorkspaceTool,
 } from "@/api/types.gen";
+import { isVisibleReference } from "@/domain/items/item-reference";
 import type { GitHubMemberships, GitHubStructure } from "@/integrations/github/people";
 import type { GitLabMemberships, GitLabStructure } from "@/integrations/gitlab/people";
-import { isVisibleReference } from "@/lib/item-reference";
 
 import { personReference, placeReference } from "./world-api";
 import {

@@ -4,7 +4,7 @@ import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
 	evidenceSourceDef,
-} from "@/components/practice-vocabulary/evidence-source-defs";
+} from "@/domain/evidence/evidence-source-defs";
 
 type CitationPlace = Pick<
 	EvidenceCitation,

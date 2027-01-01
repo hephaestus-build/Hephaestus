@@ -3,7 +3,7 @@ import { useId } from "react";
 import { TimeZoneSelect } from "@/components/patterns/forms/TimeZoneSelect";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { timeZoneLabel } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 

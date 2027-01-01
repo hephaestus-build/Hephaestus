@@ -16,13 +16,13 @@ import {
 import { countOf, lowerFirst } from "@/lib/text";
 
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { FEEDBACK_WITHDRAWN_DEF } from "@/components/practice-vocabulary/feedback-withdrawal-defs";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	FEEDBACK_LOCATION_DEFS,
 	type FeedbackLocation,
 	onWorkLocation,
-} from "@/integrations/items/feedback-location-defs";
+} from "@/domain/feedback/feedback-location-defs";
+import { FEEDBACK_WITHDRAWN_DEF } from "@/domain/feedback/feedback-withdrawal-defs";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 import { durationBetween } from "@/lib/dates";
 
 import { QUEUE_WAIT_THRESHOLDS } from "./review-attention-thresholds";

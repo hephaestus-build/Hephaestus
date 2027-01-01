@@ -37,29 +37,30 @@ import type {
 	ReviewSchedule,
 	UpdateReviewSettingsRequest,
 } from "@/api/types.gen";
+import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
 import {
 	type FeedbackModeTreeState,
 	PracticeFeedbackModeSection,
-} from "@/areas/learning/adoption/admin/practice-feedback-mode/PracticeFeedbackModeSection";
+} from "@/areas/learning/catalog/adoption/admin/practice-feedback-mode/PracticeFeedbackModeSection";
 import {
 	FeedbackModeSkeleton,
 	ReviewSettingsSkeleton,
-} from "@/areas/learning/adoption/admin/PracticeSkeletons";
-import { reviewSearchSchema } from "@/areas/learning/adoption/admin/review/review-sections";
-import { ReviewSettingsPage } from "@/areas/learning/adoption/admin/review/ReviewSettingsPage";
-import { WorkspacePracticeReviewBatch } from "@/areas/learning/adoption/admin/WorkspacePracticeReviewBatch";
+} from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
+import { reviewSearchSchema } from "@/areas/learning/catalog/adoption/admin/review/review-sections";
+import { ReviewSettingsPage } from "@/areas/learning/catalog/adoption/admin/review/ReviewSettingsPage";
+import { WorkspacePracticeReviewBatch } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeReviewBatch";
 import {
 	WorkspacePracticeReviewSchedule,
 	type WorkspacePracticeReviewScheduleProps,
-} from "@/areas/learning/adoption/admin/WorkspacePracticeReviewSchedule";
+} from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeReviewSchedule";
 import type {
 	PeopleScopeOptions,
 	RepositoryScopeOptions,
-} from "@/areas/learning/adoption/admin/WorkspacePracticeReviewScopeSettings";
+} from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeReviewScopeSettings";
 import {
 	WorkspacePracticeReviewSettings,
 	type PracticeReviewWorkspaceUpdate,
-} from "@/areas/learning/adoption/admin/WorkspacePracticeReviewSettings";
+} from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeReviewSettings";
 import { useBulkReviewerChange } from "@/areas/learning/hooks/use-bulk-reviewer-change";
 import { useFeedbackSettingsMutation } from "@/areas/learning/hooks/use-feedback-settings";
 import { usePracticeFeedbackModeMutations } from "@/areas/learning/hooks/use-practice-feedback-mode-mutations";
@@ -69,14 +70,13 @@ import { reviewModelOf, useReviewReadiness } from "@/areas/learning/hooks/use-re
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
-import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
-import { refText } from "@/integrations/items/ladder";
-import { RefGroup } from "@/integrations/items/RefGroup";
-import { accountName } from "@/lib/account-name";
-import { isVisibleReference } from "@/lib/item-reference";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { isVisibleReference } from "@/domain/items/item-reference";
+import { refText } from "@/domain/items/ladder";
+import { RefGroup } from "@/domain/items/RefGroup";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/practice-setup-address";
+import { accountName } from "@/domain/people/account-name";
 import { combineReadFailures, queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";

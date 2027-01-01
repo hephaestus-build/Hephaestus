@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import type { GitLabDetail, WorkTestReport } from "@/api/types.gen";
-import type { NativeState } from "@/integrations/define-integration";
+import type { NativeState } from "@/domain/integrations/contract/define-integration";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { adapter } from "@/integrations/gitlab/artwork";
 import { QuestionO, Tests } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { indicator, successRate } from "@/integrations/gitlab/items/pull-request/success-rate";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { asDate, durationBetween } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";

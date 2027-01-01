@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { panelState, readRetry } from "@/lib/panel-state";
 
@@ -13,7 +13,7 @@ import {
 	adminListAuthEventsOptions,
 	adminListWorkspacesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeStatusCard } from "@/areas/context/commands/admin/SilentModeStatusCard";
+import { SilentModeStatusCard } from "@/areas/context/items/commands/admin/SilentModeStatusCard";
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
@@ -26,7 +26,7 @@ import {
 import { RecentAuthActivityCard } from "@/areas/platform/audit/admin/RecentAuthActivityCard";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { instanceAdminHead } from "@/lib/page-title";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";

@@ -1,5 +1,5 @@
-import { useNow } from "@/hooks/use-now";
 import { asDate, formatDate, formatTime, timeAgo } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 function absolute(date: Date) {

@@ -22,9 +22,9 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 
-import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
-import type { GroupMark } from "@/components/practice-vocabulary/group-visuals";
-import { FeedbackText } from "@/integrations/items/FeedbackText";
+import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import { FeedbackText } from "@/domain/feedback/FeedbackText";
+import type { GroupMark } from "@/domain/learning/group-visuals";
 import type { SortDirection } from "./practice-group-list-order";
 import type { StandingScope } from "./practice-group-standing-defs";
 import type { TrendDirection } from "./practice-trend-defs";

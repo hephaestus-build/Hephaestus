@@ -6,7 +6,7 @@ import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-
 import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -39,6 +39,7 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	ModelAssignmentsPage,
 	type BindingTarget,
@@ -65,11 +66,14 @@ import {
 	DATA_HANDLING_DEFS,
 	DATA_HANDLING_TIERS,
 	type DataHandlingTier,
-} from "@/components/practice-vocabulary/data-handling-defs";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
+} from "@/domain/learning/data-handling-defs";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import {
+	filedUnder,
+	pathNumber,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { isRecord } from "@/lib/is-record";
-import { workspaceAdminHead } from "@/lib/page-title";
 import { combineReadFailures, failedReadInFlight, type LoadState } from "@/lib/panel-state";
 import {
 	problemIsRetryable,

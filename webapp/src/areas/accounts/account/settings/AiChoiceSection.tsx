@@ -5,9 +5,9 @@ import {
 	type PersonalUseControlProps,
 } from "@/areas/accounts/account/settings/PersonalUseControl";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { AiChoiceField } from "@/components/practice-vocabulary/AiChoiceField";
-import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { AiChoiceField } from "@/domain/ai/AiChoiceField";
+import type { MemberAiChoice } from "@/domain/learning/data-handling-defs";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 
 import { SettingsGroup } from "./SettingsGroup";
 

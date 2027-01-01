@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
 
 import type {
 	ReviewDetail,
@@ -29,8 +29,12 @@ import {
 	type StatusDef,
 	statusToneClass,
 } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
+import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	isActiveReview,
 	partialReviewScope,
@@ -38,13 +42,9 @@ import {
 	reviewStopReasonSentence,
 	reviewProgressWords,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
-import { useNow } from "@/hooks/use-now";
-import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
+} from "@/domain/reviews/review-status-defs";
 import { durationText } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -53,7 +53,7 @@ import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {

@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import type { CitationViews } from "@/integrations/citations/views";
-import type { Register } from "@/integrations/define-integration";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import type { NativeProps } from "@/integrations/native";
+import type { Register } from "@/domain/integrations/contract/define-integration";
+import type { NativeProps } from "@/domain/integrations/contract/native";
+import type { CitationViews } from "@/domain/integrations/contract/views";
+import { isAvailableReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { Badge } from "@/integrations/outline/components/Badge";
 import { Highlight } from "@/integrations/outline/components/Highlight";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
-import { isAvailableReference } from "@/lib/item-reference";
 import { DocumentPreview } from "./DocumentPreview";
 
 import { adapter } from "@/integrations/outline/artwork";

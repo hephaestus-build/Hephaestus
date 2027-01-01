@@ -1,5 +1,5 @@
 import type { Practice, PracticeStanding, CheckDetail, ReviewedPractice } from "@/api/types.gen";
-import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/adoption/admin/WorkspacePracticeDefinitionPreview";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
 import { offersGuide, PracticeGuidance } from "@/areas/learning/material/guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/learning/material/guidance/PracticeGuidanceOnly";
 import type { PracticeGuidanceState } from "@/areas/learning/material/guidance/PracticeIntro";
@@ -14,7 +14,7 @@ import {
 import type { PracticeChecksProps } from "@/areas/reviews/checks/summary/PracticeChecks";
 import { PracticeStandingChips } from "@/areas/reviews/checks/summary/PracticeStandingChips";
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
-import { currentDefinition } from "@/lib/practice-definition";
+import { currentDefinition } from "@/domain/learning/practice-definition";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 
 import { checkFeedbackRows } from "./feedback-rows";

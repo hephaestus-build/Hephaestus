@@ -1,5 +1,5 @@
 import { browser } from "@wxt-dev/browser";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference } from "@/domain/items/item-reference";
 
 import type { VisibleReference, WorkspaceListItem } from "~/api/types.gen";
 import { providerAccessSchema } from "~/content/site-access-message";

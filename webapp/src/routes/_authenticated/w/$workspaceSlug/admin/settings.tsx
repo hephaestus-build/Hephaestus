@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
 import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import {
 	getWorkspaceOptions,
@@ -30,11 +30,11 @@ import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/h
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
+import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";

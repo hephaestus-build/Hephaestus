@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { useLegalContent } from "@/areas/operations/installation/site/hooks/use-legal-content";
-import { useSiteReader } from "@/areas/operations/installation/site/hooks/use-site-reader";
-import { ImprintPage } from "@/areas/operations/installation/site/ImprintPage";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { pageHead } from "@/domain/navigation/page-title";
+import { useLegalContent } from "@/site/hooks/use-legal-content";
+import { useSiteReader } from "@/site/hooks/use-site-reader";
+import { ImprintPage } from "@/site/ImprintPage";
 
 export const Route = createFileRoute("/imprint")({
 	head: pageHead(PAGE_LABELS.imprint),

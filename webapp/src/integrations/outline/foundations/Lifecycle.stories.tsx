@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { Surface } from "@/integrations/outline/components/Surface";
 import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
 import { Comments } from "@/integrations/outline/items/document/CommentThread";

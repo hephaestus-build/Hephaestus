@@ -4,7 +4,7 @@ import {
 	GitLabCommentsIcon,
 	GitLabCheckCircleIcon,
 } from "@/components/icons/gitlab-icons";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import { Counter } from "@/integrations/gitlab/components/Counter";
 import { GitLabDiff, type Diff } from "@/integrations/gitlab/components/Diff";

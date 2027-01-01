@@ -7,8 +7,8 @@ import { ARRIVAL_STILL_MS } from "@/components/patterns/details/ArrivalHighlight
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
+import { isOpenFeedback } from "@/domain/feedback/feedback-state-defs";
 import { hasText } from "@/lib/text";
 import { withPageBehind } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";

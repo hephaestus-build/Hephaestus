@@ -1,6 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
-import { AccountRef } from "@/integrations/items/AccountRef";
+import { AccountRef } from "@/domain/items/AccountRef";
 
 import type { GitLabProject } from "@/api/types.gen";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";

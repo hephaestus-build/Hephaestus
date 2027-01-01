@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { PieceId } from "@/integrations/define-integration";
+import type { PieceId } from "@/domain/integrations/contract/define-integration";
 import { sources } from "@/integrations/slack/foundations/Brand/sources";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 

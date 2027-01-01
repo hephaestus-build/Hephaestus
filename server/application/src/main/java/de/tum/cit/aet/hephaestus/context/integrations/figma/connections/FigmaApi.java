@@ -123,6 +123,12 @@ public final class FigmaApi {
             return new Failure(Reason.REFUSED, true);
         }
 
+        public static Failure credential(Failure refused) {
+            var failure = credential();
+            failure.initCause(refused);
+            return failure;
+        }
+
         public boolean ofCredential() {
             return credential;
         }

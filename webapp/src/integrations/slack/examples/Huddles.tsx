@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Button } from "@/integrations/slack/components/Button";
 import { Huddle } from "@/integrations/slack/foundations/glyphs";
 import { HuddleRow, type HuddleRecord } from "./HuddleRow";

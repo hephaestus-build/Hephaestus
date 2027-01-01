@@ -4,7 +4,7 @@ import type {
 	NativeActivity,
 	Artwork,
 	NativeState,
-} from "@/integrations/define-integration";
+} from "@/domain/integrations/contract/define-integration";
 import {
 	Archive,
 	Collection,

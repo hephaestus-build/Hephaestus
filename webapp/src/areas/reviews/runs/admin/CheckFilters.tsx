@@ -7,8 +7,8 @@ import { CHECK_MARK_DEFS, type CheckMarkKind } from "@/areas/reviews/vocabulary/
 import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";

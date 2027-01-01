@@ -7,7 +7,7 @@ import {
 	MessageCircleIcon,
 	SquareIcon,
 } from "lucide-react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { Canvas, Filters, List } from "@/integrations/slack/foundations/glyphs";
 import { icon, portrait } from "@/integrations/slack/foundations/metrics";

@@ -1,10 +1,10 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { NativeProps } from "@/domain/integrations/contract/native";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { caption } from "@/integrations/figma/foundations/caption";
 import { snapshot, framePreview, commentExample } from "@/integrations/figma/foundations/fixtures";
 import { boardLink, boardReference } from "@/integrations/figma/foundations/reference-fixtures";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import type { NativeProps } from "@/integrations/native";
 import { NativePreview } from "./Preview";
 
 const meta = preview.meta({

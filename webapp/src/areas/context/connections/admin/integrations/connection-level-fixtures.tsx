@@ -11,8 +11,8 @@ import type {
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { setupByProvider } from "@/integrations/setup";
-import { toolSource } from "@/integrations/tools";
+import { setupByProvider } from "@/domain/integrations/setup";
+import { toolSource } from "@/domain/integrations/tools";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { InLevelStack } from "@/stories/level-stack";
 import {

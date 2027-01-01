@@ -122,3 +122,18 @@ organizations.workspaces.ProviderSyncLocks	Workspaces
 organizations.workspaces.resource	Work
 organizations.workspaces.spi.ReviewAudience	Reviews
 organizations.workspaces.spi.ReviewCadence	Reviews
+
+# Web areas and shared domain folders by owner. The server reads only the rows above.
+# web	module	parts	domain
+# web	accounts	account signin sessions clients privacy	-
+# web	ai	models budgets usage	ai
+# web	context	items people connections	integrations items people evidence
+# web	evaluation	traces cases runs studies	-
+# web	learning	competencies material catalog	learning
+# web	mentoring	conversations plans	feedback
+# web	notifications	subscriptions delivery	-
+# web	operations	installation releases health recovery productfeedback	-
+# web	organizations	organization workspaces membership	workspaces
+# web	platform	audit	navigation
+# web	profile	overview goals reflections preferences	-
+# web	reviews	runs checks findings disputes workflows	reviews

@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import type { ReactNode, ReactElement } from "react";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { Register } from "@/integrations/define-integration";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { Register } from "@/domain/integrations/contract/define-integration";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { AvatarStack } from "@/integrations/slack/components/AvatarStack";
 import { Code } from "@/integrations/slack/components/Code";

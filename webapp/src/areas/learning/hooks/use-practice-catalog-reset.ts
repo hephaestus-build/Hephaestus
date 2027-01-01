@@ -5,12 +5,12 @@ import { toast } from "@/lib/toast";
 import { previewGroupAdoptionOptions } from "@/api/@tanstack/react-query.gen";
 import { getPractice, previewPracticeRelease } from "@/api/sdk.gen";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
-import { parseGroupAdoptionPreview } from "@/areas/learning/adoption/admin/catalog-adoption";
-import { workflowLabel } from "@/areas/learning/adoption/admin/workflow-label";
-import type { Answer } from "@/areas/learning/adoption/admin/WorkspaceExpectation";
-import type { ResetToCatalogState } from "@/areas/learning/adoption/admin/WorkspaceResetToCatalogDialog";
+import { parseGroupAdoptionPreview } from "@/areas/learning/catalog/adoption/admin/catalog-adoption";
+import { workflowLabel } from "@/areas/learning/catalog/adoption/admin/workflow-label";
+import type { Answer } from "@/areas/learning/catalog/adoption/admin/WorkspaceExpectation";
+import type { ResetToCatalogState } from "@/areas/learning/catalog/adoption/admin/WorkspaceResetToCatalogDialog";
+import { currentDefinition } from "@/domain/learning/practice-definition";
 import { combineReadFailures } from "@/lib/panel-state";
-import { currentDefinition } from "@/lib/practice-definition";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 
 import {

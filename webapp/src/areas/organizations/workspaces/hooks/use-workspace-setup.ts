@@ -22,7 +22,7 @@ import {
 	type WorkspaceSetupFacts,
 } from "@/areas/organizations/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSetupSummary";
-import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { reviewModelServes } from "@/domain/reviews/review-readiness";
 import { combineReadFailures } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */

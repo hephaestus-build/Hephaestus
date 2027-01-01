@@ -1,5 +1,5 @@
 import { getSlackThread } from "@/api/sdk.gen";
-import type { OwnItemRead } from "@/integrations/define-integration";
+import type { OwnItemRead } from "@/domain/integrations/contract/define-integration";
 import { ownThread } from "./own-thread";
 
 export const readThread: OwnItemRead = async (path, signal) => {

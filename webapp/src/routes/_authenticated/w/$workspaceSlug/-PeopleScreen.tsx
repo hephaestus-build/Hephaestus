@@ -9,6 +9,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, use, useId, useState } from "react";
 import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { ActivityVisibility } from "@/areas/organizations/membership/people/ActivityVisibility";
 import {
 	directoryData,
@@ -40,16 +41,17 @@ import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { peopleReads } from "@/integrations/people/reads";
+import { peopleReads } from "@/domain/integrations/reads";
 import {
 	allStructures,
 	parseStructureKey,
 	type Structure,
 	type VisibilityWrite,
-} from "@/integrations/people/structure";
+} from "@/domain/people/structure";
+import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
 import {
 	combinePanelStates,
 	combineReadFailures,
@@ -59,8 +61,6 @@ import {
 import { problemDetailOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
-import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

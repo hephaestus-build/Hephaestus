@@ -17,8 +17,8 @@ import { ConversationList } from "@/areas/mentoring/sessions/activity/Conversati
 import { HephaestusActivityPage } from "@/areas/mentoring/sessions/activity/HephaestusActivityPage";
 import { type NoteSave, PersonalNotes } from "@/areas/mentoring/sessions/activity/PersonalNotes";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { pageHead } from "@/domain/navigation/page-title";
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
-import { pageHead } from "@/lib/page-title";
 import { lastReadState, panelState, readRetry } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";

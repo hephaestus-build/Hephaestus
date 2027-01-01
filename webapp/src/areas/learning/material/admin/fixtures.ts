@@ -7,7 +7,7 @@ import type {
 } from "@/api/types.gen";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
-import type { WorkOption } from "@/lib/work-options";
+import type { WorkOption } from "@/domain/items/work-options";
 import type { PracticeDefinitionValue } from "./PracticeDefinitionForm";
 
 function readSource(

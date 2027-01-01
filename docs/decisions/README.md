@@ -98,7 +98,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) One account identifies a person across workspaces.
 - [0189](0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md) PostgreSQL 19 is the release baseline, and the operator upgrades a bundled cluster.
 - [0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) A change is judged against the advisory snapshot that it pins, and a release against the newest advisories.
-- [0191](0191-each-area-of-the-webapp-has-its-own-folder-and-areas-do-not-import-each-other.md) Each area of the webapp has its own folder, and areas do not import each other.
 - [0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) Reviews judges, the Mentor speaks, and Delivery acts.
 - [0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) One starting schema at 1.0.0-rc.31 replaces the released changelogs before it.
 - [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes.
@@ -113,6 +112,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) Work shows the work and puts no number beside a person.
 - [0206](0206-the-application-connection-checks-sql-and-postgresql-enforces-row-scope.md) The application connection checks SQL and PostgreSQL enforces row scope.
 - [0207](0207-figma-connects-to-a-workspace.md) Figma connects to a workspace.
+- [0208](0208-the-web-app-groups-code-by-module-and-part.md) The web app groups code by module and part.
 
 ### Not built yet
 
@@ -145,6 +145,7 @@ Later decisions replaced these designs. Check the point below before you remove 
 - [0055](0055-practice-scripts-use-one-result-contract.md) Why an invalid script never falls back to the built-in one, and why a script has no model credential.
 - [0068](0068-reviews-and-heph-run-on-one-agent-runtime.md) Attempt signing keys, rotation and revocation.
 - [0102](0102-sync-status-hints-use-postgresql-notifications.md) Why each PostgreSQL listener keeps its own connection, and why no broker returns.
+- [0191](0191-each-area-of-the-webapp-has-its-own-folder-and-areas-do-not-import-each-other.md) Why the web app keeps areas apart. ADR 0208 replaces the folder rules.
 
 - [0194](0194-a-workspace-has-one-source-control-tool-at-a-time.md) Why repository access must name its connection.
 

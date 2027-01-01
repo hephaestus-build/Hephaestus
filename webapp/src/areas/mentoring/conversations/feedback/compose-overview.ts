@@ -10,9 +10,9 @@ import {
 	practices as practiceSegments,
 	refs,
 	text,
-} from "@/components/practice-vocabulary/feedback-text";
-import { STANDING_LABEL, TREND_LABEL } from "@/components/practice-vocabulary/standing-words";
-import { workKey } from "@/integrations/items/feedback-work-kind";
+} from "@/domain/feedback/feedback-text";
+import { workKey } from "@/domain/feedback/feedback-work-kind";
+import { STANDING_LABEL, TREND_LABEL } from "@/domain/learning/standing-words";
 import { asDate, formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 

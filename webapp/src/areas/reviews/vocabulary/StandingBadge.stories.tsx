@@ -1,7 +1,7 @@
 import { expect, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { settledPopup } from "@/stories/overlay";
 
 import { statusValues } from "@/components/patterns/status/status-def";

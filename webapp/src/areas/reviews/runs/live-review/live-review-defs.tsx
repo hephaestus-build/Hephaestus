@@ -27,7 +27,7 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
 	type KnownReviewStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { formatCostUsd } from "@/lib/money";
 import type { CommentState, ReviewState, StepKind, StepState } from "./live-review";
 

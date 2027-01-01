@@ -5,7 +5,7 @@ import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
 import type { ReviewProblem } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 
 import { reviewProblems } from "./fixtures";
 import { ProblemRows } from "./ProblemRows";

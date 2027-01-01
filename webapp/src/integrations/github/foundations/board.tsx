@@ -20,7 +20,7 @@ import type {
 	Piece,
 	Register,
 	Section,
-} from "@/integrations/define-integration";
+} from "@/domain/integrations/contract/define-integration";
 import { adapter } from "@/integrations/github/integration";
 import { GitHubIssueType } from "@/integrations/github/items/issue/IssueType";
 import { additional } from "./additional";

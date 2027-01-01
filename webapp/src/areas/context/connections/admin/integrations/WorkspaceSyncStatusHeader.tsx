@@ -24,8 +24,8 @@ import {
 import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/hooks/use-now";
 import { asDate } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";

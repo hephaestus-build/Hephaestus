@@ -1,4 +1,4 @@
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import type { Person } from "@/integrations/outline/components/Avatar";
 import { AvatarStack } from "@/integrations/outline/components/AvatarStack";
 import { Switch } from "@/integrations/outline/components/Switch";

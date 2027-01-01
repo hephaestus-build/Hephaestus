@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { Catalog, type CatalogPart } from "@/stories/Catalog";
-import s from "@/integrations/NativeSurface.module.css";
+import s from "@/domain/integrations/NativeSurface.module.css";
 
 declare const __INTEGRATION_PAGES__: Record<string, string>;
 export interface ProviderCatalogGroup {

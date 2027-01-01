@@ -7,17 +7,17 @@ import { startCase, storyName } from "./component-name";
 import { groupLabels, productAreas, rootLabels } from "../src/stories/story-groups";
 
 function label({ name, type, id }: { name: string; type: string; id: string }) {
-	if (id === "design-system-start--docs") {
+	if (id === "foundations-start--docs") {
 		return "How to build here";
 	}
-	if (id === "design-system-library--docs") {
+	if (id === "foundations-library--docs") {
 		return "Component library";
 	}
 	if (type === "story") {
 		return storyName(name);
 	}
 	if (type === "root") {
-		return name === "design-system" ? "Design system" : (rootLabels[name] ?? startCase(name));
+		return rootLabels[name] ?? startCase(name);
 	}
 	if (type === "group") {
 		return (
@@ -40,7 +40,7 @@ addons.setConfig({
 	theme: create({
 		base: "light",
 		brandTitle: "Hephaestus",
-		brandUrl: "./?path=/docs/design-system-start--docs",
+		brandUrl: "./?path=/docs/foundations-start--docs",
 		brandTarget: "_self",
 		colorPrimary: ember,
 		colorSecondary: ember,
@@ -68,5 +68,5 @@ addons.setConfig({
 
 // Each guide shows its own examples, so the sidebar does not list them a second time.
 addons.register("hephaestus/guide-examples", (api) => {
-	void api.setFilter("guide-examples", ({ title }) => !title.startsWith("design-system/examples/"));
+	void api.setFilter("guide-examples", ({ title }) => !title.startsWith("foundations/examples/"));
 });

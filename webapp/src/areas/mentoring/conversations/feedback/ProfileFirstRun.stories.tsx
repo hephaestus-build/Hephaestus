@@ -2,8 +2,8 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness } from "@/api/types.gen";
-import { firstReviewLinks } from "@/integrations/items/first-review-links";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { firstReviewLinks } from "@/domain/items/first-review-links";
+import { WorkOptionsContext } from "@/domain/items/work-options";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";

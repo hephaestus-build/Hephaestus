@@ -5,7 +5,7 @@ import type { FeedbackResponse, OwnFeedbackRef } from "@/api/types.gen";
 import {
 	type FeedbackResponseControls,
 	responseRequestOf,
-} from "@/components/practice-vocabulary/feedback-response";
+} from "@/domain/feedback/feedback-response";
 import { detailFeedback } from "@/stories/practice-detail-story-mock-data";
 import { expectOnlyThePersonPresses } from "@/test/page-tools";
 

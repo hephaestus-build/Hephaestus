@@ -17,10 +17,7 @@ import {
 } from "@/areas/reviews/runs/admin/review-search";
 import type { ReviewActionsProps } from "@/areas/reviews/runs/admin/ReviewActions";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import {
-	feedbackPending,
-	isActiveReview,
-} from "@/components/practice-vocabulary/review-status-defs";
+import { feedbackPending, isActiveReview } from "@/domain/reviews/review-status-defs";
 import {
 	combineReadFailures,
 	keepsLastRead,
@@ -33,7 +30,7 @@ import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-wo
 import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
+import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 
 export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;

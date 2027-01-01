@@ -1,8 +1,8 @@
-import type { Setup } from "@/integrations/setup";
-import { TOKEN, selectForReview } from "@/integrations/setup-words";
+import type { Setup } from "@/domain/integrations/setup";
+import { TOKEN, selectForReview } from "@/domain/integrations/setup-words";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { address } from "@/lib/external-address";
-import { ITEM_KIND } from "@/lib/item-kinds";
-import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise } from "@/lib/text";
 import { tool } from "./tool";
 import { repository, pullRequest, team } from "./vocabulary";

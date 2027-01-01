@@ -8,7 +8,7 @@ import {
 	getWorkspaceSetupQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReviewSettings } from "@/api/types.gen";
-import { reviewSettings } from "@/areas/learning/adoption/admin/review/fixtures";
+import { reviewSettings } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { usePracticeReviewSettingsMutation } from "./use-practice-review-settings";

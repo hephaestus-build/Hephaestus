@@ -2,10 +2,7 @@ import type { ItemEvent, ItemRef, ReviewLineage, ReviewRef } from "@/api/types.g
 import { definitionFor, type BadgeVariant } from "@/components/patterns/status/status-def";
 import { countOf, lowerFirst } from "@/lib/text";
 
-import {
-	itemEventReasonSentence,
-	ITEM_EVENT_STATE_DEFS,
-} from "@/components/practice-vocabulary/item-event-defs";
+import { itemEventReasonSentence, ITEM_EVENT_STATE_DEFS } from "@/domain/learning/item-event-defs";
 import { durationBetween } from "@/lib/dates";
 
 import {

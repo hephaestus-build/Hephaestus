@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidencePiece } from "@/api/types.gen";
-import { board, conversation, header, messages, passage } from "@/integrations/citations/fixtures";
+import { board, conversation, header, messages, passage } from "@/domain/evidence/fixtures";
 import { opened, recordedLink } from "@/stories/recorded-link";
 import { expectNoPageOverflow } from "@/stories/reflow";
 

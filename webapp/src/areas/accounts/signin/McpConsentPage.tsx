@@ -24,7 +24,7 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { isolated } from "@/lib/isolate-text";
 import { effectiveMcpScopes, MCP_PERMISSIONS } from "@/lib/mcp-permissions";
 

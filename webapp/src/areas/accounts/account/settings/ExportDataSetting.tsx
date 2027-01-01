@@ -1,7 +1,7 @@
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertAction, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { SETTINGS } from "@/lib/commands/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { SettingsRow } from "./SettingsGroup";

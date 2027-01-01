@@ -1,3 +1,4 @@
+import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { GitHubCommentData } from "@/integrations/github/components/Comment";
 import type { GitHubDiffData, GitHubThread } from "@/integrations/github/components/Diff";
 import type { GitHubActor } from "@/integrations/github/components/Identity";
@@ -10,7 +11,6 @@ import type {
 } from "@/integrations/github/items/pull-request/MergeBox";
 import type { GitHubEventData } from "@/integrations/github/items/pull-request/Timeline";
 import type { GitHubIssue, GitHubPull } from "@/integrations/github/items/pull-request/Work";
-import type { NativeProps } from "@/integrations/native";
 
 // The mirrored patterns belong to fictional accounts.
 function identicon(color: string, rows: readonly string[]) {

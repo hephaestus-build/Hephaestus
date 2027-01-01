@@ -200,7 +200,7 @@ public class FigmaTransport implements ProviderTransport {
         try {
             return readJson(client.get().uri("/v1/me"), limit);
         } catch (Failure failed) {
-            throw failed.reason() == REFUSED ? Failure.credential() : failed;
+            throw failed.reason() == REFUSED ? Failure.credential(failed) : failed;
         }
     }
 

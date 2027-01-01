@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import { GitLabBreadcrumb } from "@/integrations/gitlab/components/Breadcrumb";
 import { Counter } from "@/integrations/gitlab/components/Counter";

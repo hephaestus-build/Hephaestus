@@ -12,7 +12,7 @@ export const relaunchText = {
 		"Select one section, frame or table that has the review button, then remove it.",
 } as const;
 
-// Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
+// Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/domain/reviews/.
 // The open codes belong to separate vocabularies. A new severity can share an outcome's name.
 export const badgeTones = {
 	outcome: new Map([

@@ -240,7 +240,7 @@ It also shows the label text for the reason why the server refused a review requ
 For an absent label, the extension uses the word from the webapp's registries.
 Icons, tones, descriptions and the currentness note always come from the registries.
 
-The registries are under `webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
+The registries are under `webapp/src/domain/*/*-defs.ts`, imported by path. `@/api/*` resolves to the
 extension's own generated client, which is generated from the same spec, so the registries type-check
 in both trees. There is no second copy of a label in the extension.
 The server's labels come from `server/application/src/main/resources/copy/mentoring.en.json`.

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -19,7 +19,6 @@ import {
 	setCatalogPracticeStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { Catalog, CatalogGroup, CatalogPractice } from "@/api/types.gen";
-import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import {
 	placeCatalogPractice,
 	reorderCatalogGroups,
@@ -35,6 +34,7 @@ import {
 	GUARDED_CATALOG_LEVEL_KINDS,
 } from "@/areas/learning/catalog/admin/catalog-search";
 import { CatalogPage } from "@/areas/learning/catalog/admin/CatalogPage";
+import { PracticeTreeSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -44,8 +44,12 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { instanceAdminHead } from "@/lib/page-title";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
+import {
+	filedUnder,
+	pathString,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 

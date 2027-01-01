@@ -21,8 +21,8 @@ import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings"
 import { OrganizationsCard } from "@/areas/organizations/organization/admin/OrganizationsCard";
 import { useOrganizationSettings } from "@/areas/organizations/organization/hooks/use-organization-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { toast } from "@/lib/toast";
 import { IntegrationApps } from "./-IntegrationApps";
 
@@ -50,8 +50,9 @@ import {
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { EmergencyStop, PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
-import { OperatingModeCard } from "@/areas/context/commands/admin/OperatingModeCard";
+import { OperatingModeCard } from "@/areas/context/items/commands/admin/OperatingModeCard";
 import { InstanceEmailCard } from "@/areas/notifications/delivery/admin/InstanceEmailCard";
 import {
 	publicUsagePolicyOptions,
@@ -81,9 +82,8 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { asDate } from "@/lib/dates";
-import { instanceAdminHead } from "@/lib/page-title";
 import { panelState, readRetry } from "@/lib/panel-state";
 import {
 	problemIsRetryable,

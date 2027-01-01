@@ -3,8 +3,8 @@ import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 
 import { Section } from "@/components/patterns/page/Section";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
 
 import { SCM_CONNECTION_ID } from "./WorkspaceRepositoryTokenSettings";
 

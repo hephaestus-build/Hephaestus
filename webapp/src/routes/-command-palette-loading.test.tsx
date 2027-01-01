@@ -13,7 +13,7 @@ const arrival = vi.hoisted(async () => {
 });
 
 // The palette's code arrives only when the test says so, as on a slow network.
-vi.mock("./-CommandPaletteContainer", async (importOriginal) => {
+vi.mock("@/app/shell/CommandPaletteContainer", async (importOriginal) => {
 	const { promise } = await arrival;
 	await promise;
 	return importOriginal();

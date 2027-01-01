@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { CapState } from "@/areas/ai/vocabulary/cap-state-defs";
+import type { CapState } from "@/areas/ai/budgets/cap-state-defs";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 

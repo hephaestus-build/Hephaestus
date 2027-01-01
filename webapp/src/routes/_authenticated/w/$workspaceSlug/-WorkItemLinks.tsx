@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-import { WorkLinkTarget } from "@/components/patterns/details/WorkLink";
-import { itemLevel } from "@/integrations/levels/level-kinds";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+import { itemLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { WorkLinkTarget } from "@/domain/items/WorkLink";
 
 /**
  * On Work a link to work opens the item's level over the page, from a row of the page and from

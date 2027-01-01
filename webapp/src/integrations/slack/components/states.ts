@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CircleHelpIcon, MessageSquareOffIcon, Trash2Icon } from "lucide-react";
-import type { NativeState } from "@/integrations/define-integration";
+import type { NativeState } from "@/domain/integrations/contract/define-integration";
 import {
 	Broadcast,
 	Channel,

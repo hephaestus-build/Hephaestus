@@ -1,0 +1,190 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    Connection {
+        BIGINT repository_selection_generation "NOT NULL"
+        UUID app_id FK
+        BIGINT server_id FK,UK
+        JSONB allowed_actions "NOT NULL"
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(48) kind UK "NOT NULL"
+        VARCHAR(128) credentials_associated_data "NOT NULL"
+        VARCHAR(256) display_name
+        VARCHAR(32) state "NOT NULL"
+        JSONB config "NOT NULL"
+        BYTEA credentials_encrypted
+        VARCHAR(64) credentials_alg
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        BIGINT version "NOT NULL"
+        INTEGER credentials_key_version
+        TIMESTAMPTZ credentials_reencryption_failed_at
+        BIGINT problems_revision "NOT NULL"
+        BIGINT credentials_generation "NOT NULL"
+        TIMESTAMPTZ provider_resource_cleanup_requested_at
+        BIGINT lifecycle_generation "NOT NULL"
+        BIGINT provider_resource_cleanup_recorded_for_generation
+        VARCHAR(512) origin
+        VARCHAR(512) server_url
+        BIGINT github_app_id
+        BIGINT github_installation_id
+        BIGINT gitlab_group_id
+        VARCHAR(128) provider_team_id UK
+        TIMESTAMPTZ activated_at
+        BIGINT authorization_generation "NOT NULL"
+        TIMESTAMPTZ erase_after
+        JSONB problems "NOT NULL"
+        VARCHAR(64) token_digest
+        BIGINT repository_access_generation "NOT NULL"
+        TIMESTAMPTZ repository_access_changed_at
+        TIMESTAMPTZ credentials_renewal_sent_at
+        INTEGER webhook_check_tries
+        TIMESTAMPTZ webhook_check_next_at
+        BIGINT webhook_check_generation
+        ARRAY webhook_check_projects
+        BIGINT root_native_id
+        VARCHAR(10) root_type
+        TEXT root_path
+        TEXT root_management_url
+    }
+
+    ConnectionAudit {
+        BIGINT id PK
+        BIGINT connection_id FK "NOT NULL"
+        VARCHAR(48) event_type "NOT NULL"
+        VARCHAR(32) from_state
+        VARCHAR(32) to_state
+        VARCHAR(32) actor_kind "NOT NULL"
+        VARCHAR(256) actor_ref
+        VARCHAR(64) correlation_id
+        TEXT detail
+        TIMESTAMPTZ occurred_at "NOT NULL"
+        BIGINT actor_account_id FK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    ConnectionPublicAddress {
+        BIGINT id PK
+        VARCHAR(512) public_address
+        TIMESTAMPTZ public_address_confirmed_at
+        BOOLEAN provider_changes_held "NOT NULL"
+        BIGINT version "NOT NULL"
+    }
+
+    ConnectionWebhook {
+        VARCHAR(255) subscription UK
+        UUID id PK
+        UUID registration_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(16) target FK,UK "NOT NULL"
+        BIGINT project_id UK
+        VARCHAR(255) native_id "NOT NULL"
+        VARCHAR(64) ownership_hash
+    }
+
+    ConnectionWebhookRegistration {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(16) target UK "NOT NULL"
+        VARCHAR(255) route
+    }
+
+    Notice {
+        BIGINT workspace_id PK,FK
+        VARCHAR(48) tool PK
+        VARCHAR(48) cause PK
+        VARCHAR(48) action "NOT NULL"
+        TIMESTAMPTZ closed_at
+        BIGINT connection_id FK "NOT NULL"
+        TIMESTAMPTZ opened_at "NOT NULL"
+        BIGINT revision "NOT NULL"
+    }
+
+    OauthStateNonce {
+        VARCHAR(32) nonce PK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(48) kind "NOT NULL"
+        TIMESTAMPTZ issued_at "NOT NULL"
+        TIMESTAMPTZ consumed_at
+        BIGINT actor_account_id FK
+        BIGINT connection_id FK
+        BIGINT lifecycle_generation "NOT NULL"
+    }
+
+    ProviderResourceOperation {
+        UUID id PK
+        VARCHAR(64) identity_hash UK "NOT NULL"
+        VARCHAR(48) kind "NOT NULL"
+        VARCHAR(2048) origin "NOT NULL"
+        VARCHAR(32) resource_type "NOT NULL"
+        VARCHAR(256) parent_id "NOT NULL"
+        VARCHAR(256) resource_id "NOT NULL"
+        VARCHAR(96) ownership_hash
+        VARCHAR(32) state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TIMESTAMPTZ next_attempt_at "NOT NULL"
+        BIGINT version "NOT NULL"
+        BIGINT attempt_epoch "NOT NULL"
+        BIGINT removal_attempts "NOT NULL"
+    }
+
+    ProviderResourceOperationOwner {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        UUID operation_id PK,FK
+        BIGINT credentials_generation "NOT NULL"
+        BIGINT lifecycle_generation "NOT NULL"
+        BIGINT connection_version "NOT NULL"
+    }
+
+    WorkspaceNamespaceErasureConnection {
+        BIGINT connection_id PK
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    IntegrationApp["IntegrationApp · Accounts"]
+    IntegrationServer["IntegrationServer · Accounts"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Connection ||--|| ConnectionWebhookRegistration : has
+
+    %% One-to-Many relationships
+    IntegrationApp ||--o{ Connection : has
+    IntegrationServer ||--o{ Connection : has
+    Workspace ||--o{ Connection : has
+    Account ||--o{ ConnectionAudit : has
+    Connection ||--o{ ConnectionAudit : has
+    ConnectionWebhookRegistration ||--o{ ConnectionWebhook : has
+    Connection ||--o{ Notice : has
+    Account ||--o{ OauthStateNonce : has
+    Connection ||--o{ OauthStateNonce : has
+    ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has
+    Connection ||--o{ ProviderResourceOperationOwner : has
+    Workspace ||--o{ ProviderResourceOperationOwner : has
+    Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class IntegrationApp referenceEntity
+    class IntegrationServer referenceEntity
+    class Workspace referenceEntity

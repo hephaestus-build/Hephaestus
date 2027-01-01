@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { factsOf } from "@/domain/people/structure";
 import { groupKey } from "@/integrations/gitlab/people";
-import { factsOf } from "@/integrations/people/structure";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { directoryOf } from "./people-fixtures";
 

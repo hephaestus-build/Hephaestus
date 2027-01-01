@@ -1,4 +1,4 @@
-import type { LoginSettings } from "@/integrations/login";
+import type { LoginSettings } from "@/domain/integrations/login";
 import { tool } from "./tool";
 
 export const login = {

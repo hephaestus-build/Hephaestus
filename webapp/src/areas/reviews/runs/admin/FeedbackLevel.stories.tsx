@@ -3,7 +3,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
+import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";

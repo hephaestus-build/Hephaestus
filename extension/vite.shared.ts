@@ -9,7 +9,7 @@ export const extensionAliases: Record<string, string> = {
 	"@/components": path.resolve(import.meta.dirname, "../webapp/src/components"),
 	"@/integrations": path.resolve(import.meta.dirname, "../webapp/src/integrations"),
 	"@/stories": path.resolve(import.meta.dirname, "../webapp/src/stories"),
-	"@/hooks": path.resolve(import.meta.dirname, "../webapp/src/hooks"),
+	"@/domain": path.resolve(import.meta.dirname, "../webapp/src/domain"),
 	"@/runtime": path.resolve(import.meta.dirname, "../webapp/src/runtime"),
 	"@/lib": path.resolve(import.meta.dirname, "../webapp/src/lib"),
 	"@/test": path.resolve(import.meta.dirname, "../webapp/src/test"),

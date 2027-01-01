@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Fragment } from "react";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
-import type { Purse } from "@/areas/ai/vocabulary/purse-defs";
+import type { Purse } from "@/areas/ai/budgets/purse-defs";
 import {
 	TableSkeleton,
 	type TableSkeletonColumn,

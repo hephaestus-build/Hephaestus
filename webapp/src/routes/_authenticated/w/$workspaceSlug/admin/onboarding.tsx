@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { combineReadFailures } from "@/lib/panel-state";
 
 import {
@@ -15,9 +15,9 @@ import {
 	type WorkspaceOnboardingSettingsPageProps,
 	WorkspaceOnboardingSettingsPage,
 } from "@/areas/organizations/membership/admin/onboarding/WorkspaceOnboardingSettingsPage";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/onboarding")({

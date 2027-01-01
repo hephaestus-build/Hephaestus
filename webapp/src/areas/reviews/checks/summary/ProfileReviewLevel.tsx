@@ -15,22 +15,22 @@ import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailD
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
 import {
 	endedEarly,
 	isActiveReview,
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/ladder";
+} from "@/domain/reviews/review-status-defs";
+import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 
 import { Separator } from "@/components/ui/separator";
-import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 import type { PanelState } from "@/lib/panel-state";
 

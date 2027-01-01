@@ -8,7 +8,7 @@ import {
 	shownReviewStatusDef,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 import { hasText, countOf } from "@/lib/text";
 
 import {

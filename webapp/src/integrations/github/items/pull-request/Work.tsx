@@ -9,7 +9,7 @@ import {
 import { cn } from "cn";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Counter } from "@/integrations/github/components/Counter";
 import { GitHubDiffStat, type GitHubDiffStatData } from "@/integrations/github/components/Diff";
 import { GitHubAvatars, type GitHubActor } from "@/integrations/github/components/Identity";

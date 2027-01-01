@@ -12,7 +12,7 @@ import {
 	TriangleUpIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubComment, type GitHubCommentData } from "@/integrations/github/components/Comment";
 import { Counter } from "@/integrations/github/components/Counter";
 import {

@@ -10,12 +10,12 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { LoadState } from "@/lib/panel-state";
 import {
 	hasMinimumWorkspaceRole,
 	WORKSPACE_ROLE_LABELS,
 	type WorkspaceRole,
-} from "@/lib/workspace-roles";
+} from "@/domain/workspaces/workspace-roles";
+import type { LoadState } from "@/lib/panel-state";
 import { PendingMembers, useMemberPending } from "./pending-members";
 import type { MemberAccessRow } from "./workspace-members";
 

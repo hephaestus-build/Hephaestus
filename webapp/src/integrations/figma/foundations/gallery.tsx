@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { Citation } from "@/domain/items/ItemPreview";
 import { Mark } from "@/integrations/figma/components/Mark";
 import {
 	BranchReview,
@@ -16,7 +17,6 @@ import {
 	Avatar,
 } from "@/integrations/figma/items/board/Collaboration";
 import { BoardExcerpt, NativePreview } from "@/integrations/figma/items/board/Preview";
-import { Citation } from "@/integrations/items/ItemPreview";
 import {
 	boardExample,
 	branch,

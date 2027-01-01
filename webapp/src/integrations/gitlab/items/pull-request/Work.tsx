@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { GitLabCheckIcon, GitLabCommentsIcon } from "@/components/icons/gitlab-icons";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import { Counter } from "@/integrations/gitlab/components/Counter";
 import { GitLabAvatar, type Actor } from "@/integrations/gitlab/components/Identity";

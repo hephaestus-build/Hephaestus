@@ -2,10 +2,10 @@ import type { ReviewCheck } from "@/api/types.gen";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
+import { OUTCOME_DEFS, outcomeLabel } from "@/domain/reviews/outcome-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 
 export function checkOutcomeDef(
 	outcome: ReviewCheck["outcome"],

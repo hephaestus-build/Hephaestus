@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { WorkListItem } from "@/integrations/items/work-list-item";
+import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";

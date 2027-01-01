@@ -63,7 +63,7 @@ function Guide() {
 															<InlineLink
 																target="_top"
 																tone="prose"
-																href={`./?path=/story/product-${id}`}
+																href={`./?path=/story/areas-${id}`}
 															>
 																{name}
 															</InlineLink>
@@ -126,7 +126,7 @@ function Guide() {
 										<InlineLink
 											tone="prose"
 											target="_top"
-											href={`./?path=/docs/product-${id}-${example.toLowerCase()}--docs`}
+											href={`./?path=/docs/areas-${id}-${example.toLowerCase()}--docs`}
 										>
 											{link}
 										</InlineLink>
@@ -165,7 +165,7 @@ export const Narrow = meta.story({
 		await expectNoPageOverflow();
 		await expect(canvas.getByRole("link", { name: "Practices" })).toHaveAttribute(
 			"href",
-			"./?path=/docs/product-mentoring-conversations-feedback-practiceprofilepage--docs",
+			"./?path=/docs/areas-mentoring-conversations-feedback-practiceprofilepage--docs",
 		);
 	},
 });

@@ -4,8 +4,8 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference } from "@/integrations/items/ItemReference";
-import type { ProviderReference } from "@/lib/item-reference";
+import type { ProviderReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import type { PanelState } from "@/lib/panel-state";
 
 import { type RecordRef, traceLevel } from "./review-layers";

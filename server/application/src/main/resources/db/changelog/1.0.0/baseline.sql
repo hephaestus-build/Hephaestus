@@ -6592,7 +6592,10 @@ CREATE TABLE public.item (
     server_id bigint,
     source_tool varchar(48),
     native_id text,
-    native_number bigint GENERATED ALWAYS AS (CASE WHEN source_tool IN ('GITHUB','GITLAB') THEN native_id::bigint END) STORED,
+    -- The ID as a number, for the kinds whose tool numbers them. A GitHub discussion and a project have an opaque ID.
+    native_number bigint GENERATED ALWAYS AS (CASE WHEN kind IN (
+        'github.repository', 'github.issue', 'github.pull_request', 'github.pull_request_review',
+        'gitlab.project', 'gitlab.work_item', 'gitlab.merge_request') THEN native_id::bigint END) STORED,
     submission_id bigint,
     acting_connection_id bigint,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -10539,6 +10542,8 @@ CREATE UNIQUE INDEX ux_sync_job_active ON public.sync_job USING btree (connectio
 
 CREATE INDEX idx_slack_channel_consent_event_channel ON slack.channel_consent_event USING btree (workspace_id, slack_channel_id, created_at);
 
+CREATE INDEX idx_slack_channel_connection ON slack.channel USING btree (workspace_id, connection_id, server_id);
+
 CREATE INDEX idx_slack_channel_member_person ON slack.channel_member USING btree (slack_team_id, slack_user_id);
 
 CREATE INDEX idx_slack_message_author ON slack.message USING btree (workspace_id, author_account_id) WHERE (author_account_id IS NOT NULL);
@@ -13105,6 +13110,7 @@ CREATE POLICY artifact_owner ON public.artifact TO hephaestus_app
 
 ALTER TABLE public.integration_server ADD CONSTRAINT fk_server_workspace
     FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id);
+CREATE INDEX idx_server_workspace ON public.integration_server(organization_id,workspace_id);
 
 CREATE TABLE public.integration_app (
     disabled_at timestamptz,

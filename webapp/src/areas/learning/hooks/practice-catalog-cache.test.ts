@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Practice } from "@/api/types.gen";
-import { mockPractice } from "@/areas/learning/adoption/admin/fixtures";
+import { mockPractice } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { chosenFeedbackMode, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
 
 import {

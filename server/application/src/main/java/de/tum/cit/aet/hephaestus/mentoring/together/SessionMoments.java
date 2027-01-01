@@ -102,6 +102,7 @@ public class SessionMoments {
         advance(clock.instant());
     }
 
+    @WorkspaceAgnostic("Only overdue workspaces are discovered globally. Each agreement belongs to one workspace")
     void advance(Instant now) {
         for (long workspace : moments.workspaces(now))
             OrganizationJobs.workspace(workspace).run(() -> advance(workspace, now));

@@ -2,8 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { refText } from "@/integrations/items/ladder";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isVisibleReference } from "@/domain/items/item-reference";
+import { refText } from "@/domain/items/ladder";
 import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -44,7 +44,7 @@ import {
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { itemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { apiPathOf } from "@/test/api-path";

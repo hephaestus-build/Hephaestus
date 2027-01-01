@@ -1,4 +1,5 @@
-import type { NativeProps } from "@/integrations/native";
+import type { NativeProps } from "@/domain/integrations/contract/native";
+import type { Fact, Visible } from "@/domain/items/item-reference";
 import type { EmojiInfo } from "@/integrations/slack/components/Emoji";
 import { threadTime } from "@/integrations/slack/components/Timestamp";
 import type { Activity } from "@/integrations/slack/examples/Activity";
@@ -18,7 +19,6 @@ import type { PostedMessage, Replies } from "@/integrations/slack/items/thread/M
 import type { Person } from "@/integrations/slack/items/thread/Person";
 import type { ReactionInfo } from "@/integrations/slack/items/thread/Reaction";
 import type { Discussion } from "@/integrations/slack/items/thread/Thread";
-import type { Fact, Visible } from "@/lib/item-reference";
 import { inStoryYear } from "@/stories/story-clock";
 
 export const iza = { name: "Iza Mora", photo: izaPhoto } satisfies Person;

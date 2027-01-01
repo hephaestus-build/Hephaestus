@@ -30,7 +30,7 @@ import {
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
 import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
-import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
+import type { MemberAiChoice } from "@/domain/learning/data-handling-defs";
 import {
 	FIRST_SETTINGS_SECTION,
 	SETTINGS,
@@ -39,7 +39,7 @@ import {
 	type SettingId,
 	type SettingsSectionId,
 	settingsViewOf,
-} from "@/lib/commands/settings-pages";
+} from "@/domain/navigation/settings-pages";
 import { TIME_ZONES } from "@/lib/dates";
 
 import { ada } from "./activity-story-data";

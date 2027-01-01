@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -128,6 +129,32 @@ class CheckConstraintDatabaseTest {
                                 .replace("item_version,978003", "'wrong-version',978003")))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("frozen review assignment");
+    }
+
+    @Test
+    void shouldReadOnlyTheIdOfANumberedKindAsANumber() throws Exception {
+        var database = NativePracticeFixture.checkParent("prod");
+        var insert = """
+            INSERT INTO item(id,workspace_id,kind,server_id,source_tool,native_id)
+            VALUES(978010,978002,'%s',978007,'GITHUB','%s')
+            """;
+        PracticeDatabase.execute(database, insert.formatted("github.pull_request", "44"));
+        PracticeDatabase.execute(
+                database, insert.replace("978010", "978011").formatted("github.discussion", "D_kwDOAbc"));
+        PracticeDatabase.execute(
+                database, insert.replace("978010", "978012").formatted("github.project", "PVT_kwDOAbc"));
+        // No list has the kind, so its ID stays text.
+        PracticeDatabase.execute(database, insert.replace("978010", "978013").formatted("github.later", "45"));
+
+        assertThat(
+                        PracticeDatabase.column(
+                                database,
+                                "SELECT coalesce(native_number::text,'none') FROM item WHERE id BETWEEN 978010 AND 978013 ORDER BY id"))
+                .isEqualTo(List.of("44", "none", "none", "none"));
+        assertRefused(
+                database,
+                insert.replace("978010", "978014").formatted("github.pull_request", "PR_kwDOAbc"),
+                "invalid input syntax for type bigint");
     }
 
     @Test

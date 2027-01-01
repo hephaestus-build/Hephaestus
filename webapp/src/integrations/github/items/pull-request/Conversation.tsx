@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { ReactElement } from "react";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubComment, type GitHubCommentData } from "@/integrations/github/components/Comment";
 import { GitHubIdentity } from "@/integrations/github/components/Identity";
 import {

@@ -4,9 +4,9 @@ import { type ReactNode, useId } from "react";
 import { cn } from "cn";
 import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { StatusTooltip } from "@/domain/learning/StatusTooltip";
 
 import { NO_STANDING_YET, NO_STANDING_YET_DEF } from "./practice-folds";
 

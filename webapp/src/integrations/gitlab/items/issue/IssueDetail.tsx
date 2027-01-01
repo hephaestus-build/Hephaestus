@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { AvatarStack } from "@/integrations/gitlab/components/AvatarStack";
 import type { Actor } from "@/integrations/gitlab/components/Identity";
 import { GitLabReference } from "@/integrations/gitlab/components/Reference";

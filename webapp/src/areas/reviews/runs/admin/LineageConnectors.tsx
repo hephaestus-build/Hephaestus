@@ -6,7 +6,7 @@ import {
 	type BadgeVariant,
 	statusToneClass,
 } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 
 import type { LineageFeedback, NumberedResult } from "./lineage-chain";
 import type { Traced } from "./review-trace";

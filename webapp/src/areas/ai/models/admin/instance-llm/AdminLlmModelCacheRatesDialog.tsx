@@ -23,8 +23,8 @@ import {
 } from "@/components/ui/field";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatDate } from "@/lib/dates";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { formatRateUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 

@@ -6,7 +6,7 @@ import {
 	SETTINGS_LABELS,
 	type SettingId,
 	type SettingsSectionId,
-} from "@/lib/commands/settings-pages";
+} from "@/domain/navigation/settings-pages";
 
 export interface SettingsResult {
 	/** Identifies the result among all of them. */

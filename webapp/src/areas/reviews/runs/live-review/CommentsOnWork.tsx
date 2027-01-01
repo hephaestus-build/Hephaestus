@@ -8,9 +8,9 @@ import { definitionFor, statusToneClass } from "@/components/patterns/status/sta
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { isVisibleReference, type ProviderReference } from "@/domain/items/item-reference";
 import { address } from "@/lib/external-address";
-import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { WorkComment } from "./live-review";
 import { COMMENT_STATE_DEFS } from "./live-review-defs";
 

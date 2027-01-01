@@ -6,8 +6,8 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Item, ItemContent, ItemGroup } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
-import { toolSource } from "@/integrations/tools";
+import { toolSource } from "@/domain/integrations/tools";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
 
 export interface ConnectedToolsProps {

@@ -1,8 +1,8 @@
 import { useId } from "react";
 
-import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
-import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { claimCurrentnessNote } from "@/domain/learning/claim-currentness";
+import { OUTCOME_DEFS, problemCount } from "@/domain/reviews/outcome-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 
 import { cn } from "cn";
 import { definitionFor } from "@/components/patterns/status/status-def";

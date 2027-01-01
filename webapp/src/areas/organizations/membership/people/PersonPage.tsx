@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import {
+	LevelNotAvailable,
+	LevelError,
+	LevelLoading,
+} from "@/components/patterns/status/LevelStates";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,
@@ -10,17 +15,12 @@ import {
 	TableRow,
 	TableCell,
 } from "@/components/ui/table";
-import { structureLevel } from "@/integrations/levels/level-kinds";
-import { LevelNotAvailable, LevelError, LevelLoading } from "@/integrations/levels/LevelStates";
-import { PersonPageHeader } from "@/integrations/levels/PersonPageHeader";
-import { StructurePicture } from "@/integrations/levels/StructurePicture";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import {
-	allStructures,
-	type Structure,
-	type StructureMembership,
-} from "@/integrations/people/structure";
-import { structureView } from "@/integrations/people/structure-tree";
+import { structureView } from "@/domain/integrations/structure-tree";
+import { structureLevel } from "@/domain/items/levels/level-kinds";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { PersonPageHeader } from "@/domain/people/PersonPageHeader";
+import { allStructures, type Structure, type StructureMembership } from "@/domain/people/structure";
+import { StructurePicture } from "@/domain/people/StructurePicture";
 import type { LoadState } from "@/lib/panel-state";
 import { membershipDetails } from "./membership-details";
 import type { DirectoryEntry } from "./PeopleDirectory";

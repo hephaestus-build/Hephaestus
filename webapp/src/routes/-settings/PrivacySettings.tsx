@@ -19,7 +19,7 @@ import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
 import { WORDING_VERSION } from "@/areas/accounts/signin/consent-wording-version";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
+import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

@@ -106,7 +106,7 @@ function DesignGuide() {
 	const [saved, setSaved] = useState(false);
 	return (
 		<main className="mx-auto max-w-5xl space-y-10 px-4 py-6 text-sm sm:px-8 sm:py-10">
-			<GuideHeader page="foundations" />
+			<GuideHeader page="basics" />
 			<section className="space-y-4">
 				<div className="space-y-1">
 					<h2 className="text-xl type-display">Where Ember belongs</h2>

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
+import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckRecord } from "./CheckRecord";

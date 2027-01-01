@@ -1,15 +1,19 @@
 import { cn } from "cn";
 import { isSameDay } from "date-fns";
 import { CircleHelpIcon } from "lucide-react";
-import type { CitationViews } from "@/integrations/citations/views";
-import type { Register } from "@/integrations/define-integration";
-import type { RefFacts } from "@/integrations/items/ItemReference";
-import type { NativeProps } from "@/integrations/native";
+import type { Register } from "@/domain/integrations/contract/define-integration";
+import type { NativeProps } from "@/domain/integrations/contract/native";
+import type { CitationViews } from "@/domain/integrations/contract/views";
+import {
+	isAvailableReference,
+	isRemovedReference,
+	type Visible,
+} from "@/domain/items/item-reference";
+import type { RefFacts } from "@/domain/items/ItemReference";
 import { adapter, channelTraits } from "@/integrations/slack/artwork";
 import { icon, portrait } from "@/integrations/slack/foundations/metrics";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { isAvailableReference, isRemovedReference, type Visible } from "@/lib/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";

@@ -1,6 +1,6 @@
 import { WorkflowIcon, ChevronRightIcon, ClockIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitHubLog, type GitHubLogData } from "@/integrations/github/components/Diff";
 import { State } from "@/integrations/github/components/State";
 import { checks } from "@/integrations/github/components/states";

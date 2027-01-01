@@ -14,8 +14,8 @@ import {
 } from "@/areas/operations/productfeedback/sharing-copy";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { pageHead } from "@/domain/navigation/page-title";
 import type { Route as RootRoute } from "@/routes/__root";
 
 const SETTLING_REFRESH_MS = 10_000;

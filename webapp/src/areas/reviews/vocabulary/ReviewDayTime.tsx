@@ -1,6 +1,6 @@
 import { UTC_DAY_TITLE } from "@/areas/reviews/vocabulary/review-content-state";
-import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 export interface ReviewDayTimeProps {
 	/** Absent when the record has no such time, which reads as a dash rather than as "now". */

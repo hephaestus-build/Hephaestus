@@ -13,13 +13,13 @@ import {
 } from "@/areas/reviews/vocabulary/review-content-state";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	isPartialDelivery,
 	OWN_DELIVERY_STATE_DEFS,
-} from "@/components/practice-vocabulary/own-delivery-state-defs";
-import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
-import { InlineLink } from "@/components/ui/inline-link";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+} from "@/domain/feedback/own-delivery-state-defs";
+import { ProviderLink } from "@/domain/items/ProviderLink";
+import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";

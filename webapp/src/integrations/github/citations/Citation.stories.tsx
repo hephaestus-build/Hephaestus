@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { GitHubDiff } from "@/integrations/github/components/Diff";
 import { NativeEvidence } from "@/integrations/github/components/Preview";
 import { referenceExample } from "@/integrations/github/components/reference-fixtures";
@@ -12,7 +13,6 @@ import {
 	reviewer,
 } from "@/integrations/github/foundations/fixtures";
 import { Sample } from "@/integrations/github/foundations/Samples";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import s from "@/integrations/github/foundations/Primer.module.css";
 

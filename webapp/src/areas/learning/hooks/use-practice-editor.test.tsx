@@ -3,11 +3,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
-import { currentDefinition } from "@/lib/practice-definition";
+import { currentDefinition } from "@/domain/learning/practice-definition";
 
 import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
 import type { PracticeGuidanceDto } from "@/api/types.gen";
-import { mockPractice } from "@/areas/learning/adoption/admin/fixtures";
+import { mockPractice } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 

@@ -690,6 +690,7 @@ function personalHandlers() {
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
+		http.get("*/workspaces/acme/notes", () => HttpResponse.json([])),
 	];
 }
 it("searches across conversation pages to the matching thread", async () => {
@@ -710,13 +711,13 @@ it("searches across conversation pages to the matching thread", async () => {
 		await screen.findByRole("tab", { name: "Conversations" }, ROUTE_RENDER_WAIT),
 	);
 	await userEvent.type(
-		await screen.findByRole("textbox", { name: "Search messages" }),
+		await screen.findByRole("searchbox", { name: "Search your messages" }),
 		"planning{Enter}",
 	);
-	await screen.findByText("1 match · Partial results");
-	await userEvent.click(screen.getByRole("button", { name: "More matches" }));
-	await screen.findByText("2 matches");
-	expect(screen.queryByRole("button", { name: "More matches" })).toBeNull();
+	await screen.findByText("1 message so far with “planning”. Open one to read it.");
+	await userEvent.click(screen.getByRole("button", { name: "Show more messages" }));
+	await screen.findByText("2 messages with “planning”. Open one to read it.");
+	expect(screen.queryByRole("button", { name: "Show more messages" })).toBeNull();
 	expect(searchRequests).toStrictEqual(["planning", "planning"]);
 	const answer = screen
 		.getAllByRole("link")
@@ -922,7 +923,11 @@ it("reads personal steps from the member route without an admin request", async 
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter(`/w/acme/my-reviews?review=${review.id}/${review.item.id}`);
-	const link = await screen.findByRole("link", { name: "Open Run" }, ROUTE_RENDER_WAIT);
+	const link = await screen.findByRole(
+		"link",
+		{ name: "See how the review ran" },
+		ROUTE_RENDER_WAIT,
+	);
 	expect(link.getAttribute("href")).toBe(memberRun);
 	await userEvent.click(link);
 	const check = await screen.findByRole(
@@ -1415,9 +1420,9 @@ it("loads the later activity of Hephaestus on request", async () => {
 	);
 	renderRouteAtWithRouter("/w/acme/activity");
 	await screen.findByText("Message", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.queryByText("No message sent")).toBeNull();
-	await userEvent.click(await screen.findByRole("button", { name: "More recent activity" }));
-	await screen.findByText("No message sent");
+	expect(screen.queryByText("Hephaestus sent no message")).toBeNull();
+	await userEvent.click(await screen.findByRole("button", { name: "Show later activity" }));
+	await screen.findByText("Hephaestus sent no message");
 	expect(cursors.slice(0, 2)).toStrictEqual([null, "1"]);
 });
 

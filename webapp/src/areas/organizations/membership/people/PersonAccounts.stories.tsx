@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { byProvider } from "@/integrations/registry";
+import { byProvider } from "@/domain/integrations/registry";
 import { PersonAccounts } from "./PersonAccounts";
 
 function tool(provider: string) {

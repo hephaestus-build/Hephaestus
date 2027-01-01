@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Availability, Board, Piece } from "@/integrations/define-integration";
+import type { Availability, Board, Piece } from "@/domain/integrations/contract/define-integration";
 import { AlignmentGrid } from "@/integrations/figma/components/AlignmentGrid";
 import { Choice } from "@/integrations/figma/components/Choice";
 import { ColorChip } from "@/integrations/figma/components/ColorChip";

@@ -6,7 +6,7 @@ import {
 	CircleSlashIcon,
 } from "lucide-react";
 import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/patterns/status/status-def";
-import { STANDING_LABEL } from "@/components/practice-vocabulary/standing-words";
+import { STANDING_LABEL } from "@/domain/learning/standing-words";
 
 import type { PracticeGroupStanding } from "@/api/types.gen";
 

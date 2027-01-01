@@ -1,6 +1,6 @@
 import type { LinkOptions } from "@tanstack/react-router";
 
-import type { Command } from "@/lib/commands/command-list";
+import type { Command } from "@/app/shell/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 
 import type { PageToOpen } from "./browser-tools";

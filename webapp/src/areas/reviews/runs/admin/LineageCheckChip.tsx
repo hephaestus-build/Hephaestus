@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 import { countOf } from "@/lib/text";
 import { resultSummary } from "./check-words";
 

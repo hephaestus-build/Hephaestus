@@ -17,7 +17,7 @@ import { connectionName } from "@/areas/context/connections/admin/integrations/c
 import { OUTLINE_HEADING_ID } from "@/areas/context/connections/admin/integrations/WorkspaceOutlineAccess";
 import { WorkspaceOutlineConnection } from "@/areas/context/connections/admin/integrations/WorkspaceOutlineConnection";
 import { useOutlineIntegration } from "@/areas/context/connections/hooks/use-outline-integration";
-import { toolSource } from "@/integrations/tools";
+import { toolSource } from "@/domain/integrations/tools";
 
 export function OutlineConnection({
 	workspaceSlug: slug,

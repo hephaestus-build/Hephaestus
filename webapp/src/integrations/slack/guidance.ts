@@ -1,4 +1,4 @@
-import type { Guidance } from "@/integrations/guidance";
+import type { Guidance } from "@/domain/integrations/guidance";
 import { tool } from "./tool";
 
 export const guidance = {

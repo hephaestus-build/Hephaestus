@@ -13,7 +13,7 @@ import { SearchInput } from "@/components/ui/input-group";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { conversationSource } from "@/integrations/items/conversation";
+import { conversationSource } from "@/domain/integrations/conversation";
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";

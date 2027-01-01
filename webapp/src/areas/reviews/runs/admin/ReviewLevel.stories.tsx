@@ -13,7 +13,7 @@ import {
 } from "@/areas/reviews/vocabulary/review-content-state";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { formatCalendarDate } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

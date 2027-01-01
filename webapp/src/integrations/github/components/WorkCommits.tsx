@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { WorkCommits } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { GitHubIdentity } from "./Identity";
 import { GitHubReference } from "./Reference";
 import { Timestamp } from "./Timestamp";

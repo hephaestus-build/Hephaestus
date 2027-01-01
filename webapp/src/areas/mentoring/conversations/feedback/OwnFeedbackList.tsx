@@ -4,34 +4,31 @@ import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
 
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
 	RESPONSE_TONE,
 	type KnownFeedbackResolution,
-} from "@/components/practice-vocabulary/feedback-resolution-defs";
+} from "@/domain/feedback/feedback-resolution-defs";
 import {
 	adminsCanReadResponse,
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
-} from "@/components/practice-vocabulary/feedback-response";
+} from "@/domain/feedback/feedback-response";
 import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
-} from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import {
-	ADMINS_CAN_READ,
-	FeedbackResponseForm,
-} from "@/components/practice-vocabulary/FeedbackResponseForm";
+} from "@/domain/feedback/feedback-usefulness-defs";
+import { ADMINS_CAN_READ, FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import {
 	exposedFeedback,
 	isPartialDelivery,
 	partialDeliveryDescription,
-} from "@/components/practice-vocabulary/own-delivery-state-defs";
-import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { REMOVE_COMMENT_CHOICE } from "@/integrations/items/comment-removal";
+} from "@/domain/feedback/own-delivery-state-defs";
+import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

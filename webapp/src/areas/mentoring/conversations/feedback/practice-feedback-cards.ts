@@ -1,17 +1,12 @@
 import type { GroupRef, PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
 import { toCopySummary } from "@/areas/mentoring/conversations/feedback/own-copy-on-the-work";
-import {
-	count,
-	type FeedbackTextSegment,
-	refs,
-	text,
-} from "@/components/practice-vocabulary/feedback-text";
-import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
+import { count, type FeedbackTextSegment, refs, text } from "@/domain/feedback/feedback-text";
 import type {
 	CopyOnlyFeedbackCardEntry,
 	PracticeFeedbackCardEntry,
 	ReviewedWorkOutcome,
-} from "@/integrations/items/PracticeFeedbackCard";
+} from "@/domain/feedback/PracticeFeedbackCard";
+import { getGroupVisual } from "@/domain/learning/group-visuals";
 import { formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 

@@ -4,7 +4,7 @@ import { renderDialog } from "@/stories/DialogExample";
 
 import type { WorkspaceLlmModel } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
+import { DATA_HANDLING_DEFS } from "@/domain/learning/data-handling-defs";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectDialogFitsViewport } from "@/stories/reflow";
 

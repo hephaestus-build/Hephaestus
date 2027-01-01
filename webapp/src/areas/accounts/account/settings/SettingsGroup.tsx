@@ -14,7 +14,7 @@ import {
 	type SettingRowProps,
 	SettingSkeleton as SettingSkeletonPattern,
 } from "@/components/patterns/forms/SettingGroup";
-import type { SettingId } from "@/lib/commands/settings-pages";
+import type { SettingId } from "@/domain/navigation/settings-pages";
 
 /** The setting that the address names. `visit` differs for each request, also for the same setting. */
 export const SettingsTargetContext = createContext<{ id: SettingId; visit: string } | undefined>(

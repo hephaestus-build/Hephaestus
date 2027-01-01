@@ -13,11 +13,8 @@ import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
-} from "@/components/practice-vocabulary/feedback-response";
-import type {
-	ResponseFormKind,
-	FeedbackRatingProps,
-} from "@/integrations/items/PracticeFeedbackCard";
+} from "@/domain/feedback/feedback-response";
+import type { ResponseFormKind, FeedbackRatingProps } from "@/domain/feedback/PracticeFeedbackCard";
 import { pending as neverSettles } from "@/test/async";
 
 /** What the reader said about one piece of feedback, and the band still open under it. */

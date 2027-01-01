@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { GitLabReference, type Reference } from "@/integrations/gitlab/components/Reference";
 import { TaskDone, TaskList } from "@/integrations/gitlab/foundations/glyphs";
 import { formatNumber } from "@/lib/numbers";

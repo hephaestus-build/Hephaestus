@@ -1,32 +1,32 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useState } from "react";
 
-import type { ActivityPeriod } from "@/areas/context/queries/activity/activity-period";
+import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
+import type { ActivityPeriod } from "@/areas/context/items/activity/activity-period";
 import {
 	arrivalOf,
 	WORK_STACK_KINDS,
 	type WorkStackKind,
-} from "@/areas/context/queries/activity/activity-search";
+} from "@/areas/context/items/activity/activity-search";
 import { chooseSubject, subjectOf } from "@/areas/mentoring/lib/question-subject";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
-import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
-import type { Arrival } from "@/integrations/items/ArrivalTarget";
-import { partLabel } from "@/integrations/items/item-part";
-import { refText } from "@/integrations/items/ladder";
+import type { Arrival } from "@/domain/items/ArrivalTarget";
+import { partLabel } from "@/domain/items/item-part";
+import { isVisibleReference } from "@/domain/items/item-reference";
+import { refText } from "@/domain/items/ladder";
 import {
 	itemLevel,
 	itemOfLevel,
 	partLevel,
 	type WorkLevel,
-} from "@/integrations/levels/level-kinds";
-import { LevelActions } from "@/integrations/levels/LevelActions";
-import { LevelBar } from "@/integrations/levels/LevelBar";
-import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { useWorkTrail } from "@/integrations/levels/work-trail";
-import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { type WorkLevelAt, WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
-import { isVisibleReference } from "@/lib/item-reference";
+} from "@/domain/items/levels/level-kinds";
+import { LevelActions } from "@/domain/items/levels/LevelActions";
+import { LevelBar } from "@/domain/items/levels/LevelBar";
+import { useWorkTrail } from "@/domain/items/levels/work-trail";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { type WorkLevelAt, WorkLevelStack } from "@/domain/items/levels/WorkLevelStack";
 
 import { useOpenedItems } from "./-opened-item";
 import { listItems, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";

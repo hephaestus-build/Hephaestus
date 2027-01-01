@@ -4,7 +4,7 @@ import type { GitLabGroup, GitLabProject, GitLabTokenValidationRequest } from "@
 import { StepIndicator } from "@/components/patterns/forms/StepIndicator";
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
 
 import { ConnectGitLabStep, type ConnectGitLabStepProps } from "./ConnectGitLabStep";

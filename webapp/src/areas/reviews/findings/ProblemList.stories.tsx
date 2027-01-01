@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import type { Problem, ProblemSummary } from "@/api/types.gen";
 import { reviewCheckDetail } from "@/areas/reviews/runs/admin/fixtures";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 

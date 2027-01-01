@@ -1,7 +1,7 @@
 import { use, type ReactElement } from "react";
 import type { SlackThread } from "@/api/types.gen";
-import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
-import { EarlierMessages, type EarlierReplies } from "@/integrations/items/EarlierMessages";
+import { EarlierMessages, type EarlierReplies } from "@/domain/items/EarlierMessages";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
 import { hasText } from "@/lib/text";
 import type { ShownThread } from "./thread-facts";
 

@@ -10,7 +10,7 @@ import type {
 	TrendSupport,
 } from "@/api/types.gen";
 import { isSettledStanding } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
-import { ITEM_KIND } from "@/lib/item-kinds";
+import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { inStoryYear } from "./story-clock";

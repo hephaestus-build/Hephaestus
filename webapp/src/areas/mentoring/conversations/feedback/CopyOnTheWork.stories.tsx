@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { CardProblem, ItemRef } from "@/api/types.gen";
-import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
+import { PracticeFeedbackCard } from "@/domain/feedback/PracticeFeedbackCard";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
@@ -10,7 +10,7 @@ import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock"
 import type {
 	CopyOnTheWork as CopyOnTheWorkData,
 	CopyWords,
-} from "@/components/practice-vocabulary/copy-on-the-work";
+} from "@/domain/learning/copy-on-the-work";
 import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 
 const ITEM: ItemRef = {

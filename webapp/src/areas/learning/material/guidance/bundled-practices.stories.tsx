@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
+import { PracticeLead } from "@/domain/learning/PracticeLead";
 import { hasText } from "@/lib/text";
 import {
 	bundledPracticeGroupNames,

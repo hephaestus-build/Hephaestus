@@ -1,6 +1,6 @@
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";

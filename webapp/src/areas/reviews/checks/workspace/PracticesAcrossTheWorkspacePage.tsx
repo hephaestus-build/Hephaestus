@@ -12,13 +12,10 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { GROUP_COLORS_NOTE, getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import { GroupName } from "@/components/practice-vocabulary/GroupName";
-import {
-	ALL_PRACTICE_GROUPS,
-	NO_PRACTICE_GROUPS,
-} from "@/components/practice-vocabulary/practice-group-text";
-import { entryLabel } from "@/lib/navigation-labels";
+import { GROUP_COLORS_NOTE, getGroupVisual } from "@/domain/learning/group-visuals";
+import { GroupName } from "@/domain/learning/GroupName";
+import { ALL_PRACTICE_GROUPS, NO_PRACTICE_GROUPS } from "@/domain/learning/practice-group-text";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
 
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";

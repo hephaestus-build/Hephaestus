@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import type { Glyph } from "@/integrations/define-integration";
+import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import { Spinner } from "./Spinner";
 import p from "@/integrations/github/foundations/Parts.module.css";

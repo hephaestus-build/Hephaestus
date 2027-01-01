@@ -8,7 +8,7 @@ import type {
 	ReviewOn,
 } from "@/api/types.gen";
 import { FieldError } from "@/components/ui/field";
-import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { hasText } from "@/lib/text";
 
 import { PracticeReadsEditor } from "./PracticeReadsEditor";

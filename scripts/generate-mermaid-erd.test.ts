@@ -130,30 +130,47 @@ await describe("readModuleOwnership", async () => {
 		);
 	});
 
-	await test("gives the integrations of a module a part of their own", async (t) => {
+	await test("draws each table once under its owner, including the parts of Context", async (t) => {
 		const root = await mkdtemp(path.join(tmpdir(), "erd-modules-"));
 		t.after(async () => rm(root, { recursive: true, force: true }));
-		await mkdir(path.join(root, "context/items"), { recursive: true });
-		await mkdir(path.join(root, "context/integrations/github"), { recursive: true });
-		await writeFile(path.join(root, "context/items/Item.java"), '@Table(name = "item")');
-		await writeFile(
-			path.join(root, "context/integrations/github/Commit.java"),
-			'@Table(schema = "github", name = "commit")',
-		);
-
-		const { modules, owners } = await readModuleOwnership(root);
-
-		assert.deepEqual(modules, [
-			{ id: "context", displayName: "Context" },
-			{ id: "context-integrations", displayName: "Context integrations" },
-		]);
-		assert.deepEqual(
-			owners,
-			new Map([
-				["github.commit", "context-integrations"],
-				["item", "context"],
+		const sources = {
+			"context/entities/items/Item.java": '@Table(name = "item")',
+			"context/connections/Connection.java": '@Table(name = "connection")',
+			"context/integrations/github/Commit.java": '@Table(schema = "github", name = "commit")',
+			"mentoring/integrations/slack/Reply.java": '@Table(schema = "slack", name = "reply")',
+			"mentoring/plans/Plan.java": '@Table(name = "plan")',
+		};
+		for (const [file, source] of Object.entries(sources)) {
+			await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+			await writeFile(path.join(root, file), source);
+		}
+		const tables = new Map<string, ColumnInfo[]>(
+			["item", "connection", "github.commit", "slack.reply", "plan", "shedlock"].map((name) => [
+				name,
+				[column("id")],
 			]),
 		);
+		const files = buildModuleDiagrams(
+			tables,
+			[foreignKey("item", "connection")],
+			await readModuleOwnership(root),
+		);
+		const definitions = [...files].flatMap(([file, diagram]) =>
+			[...diagram.matchAll(/^ {4}(?<table>\w+) \{$/gmu)].map((match) => [
+				file,
+				match.groups?.table,
+			]),
+		);
+		assert.equal(definitions.length, tables.size);
+		assert.deepEqual(definitions, [
+			["context-connections.mmd", "Connection"],
+			["context-entities.mmd", "Item"],
+			["context-integrations.mmd", "GithubCommit"],
+			["mentoring.mmd", "Plan"],
+			["mentoring-integrations.mmd", "SlackReply"],
+			["without-entity.mmd", "Shedlock"],
+		]);
+		assert.match(files.get("context-entities.mmd") ?? "", /Connection · Context connections/u);
 	});
 
 	await test("refuses a table that two modules map", async (t) => {

@@ -5,6 +5,7 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { CheckList } from "@/api/types.gen";
+import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { CheckFeedback } from "@/areas/mentoring/conversations/feedback/CheckFeedback";
 import type { PracticeGroupDetail } from "@/areas/mentoring/hooks/use-practice-group-detail";
 import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
@@ -19,13 +20,12 @@ import {
 } from "@/areas/reviews/checks/history/ReviewCheckRow";
 import { checkLinkFilter } from "@/areas/reviews/checks/summary/check-filter";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
-import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
-import { EvidenceReaderContext } from "@/hooks/use-evidence";
-import { refText } from "@/integrations/items/ladder";
-import { isAvailableReference, type Visible } from "@/lib/item-reference";
+import { isAvailableReference, type Visible } from "@/domain/items/item-reference";
+import { refText } from "@/domain/items/ladder";
+import { PracticeLead } from "@/domain/learning/PracticeLead";
+import { practiceLevel } from "@/domain/navigation/practice-profile-address";
+import { EvidenceReaderContext } from "@/lib/hooks/use-evidence";
 import { readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

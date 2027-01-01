@@ -15,7 +15,7 @@ import {
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
-import { loginProvider, loginProviderChoices } from "@/integrations/login";
+import { loginProvider, loginProviderChoices } from "@/domain/integrations/login";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 export interface OrganizationEnrollmentFormProps {

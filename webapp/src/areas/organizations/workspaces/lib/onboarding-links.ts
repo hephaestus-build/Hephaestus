@@ -1,6 +1,6 @@
 import type { WorkspaceOnboardingLink } from "@/api/types.gen";
-import { describeText, referenceScope } from "@/integrations/items/ladder";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { describeText, referenceScope } from "@/domain/items/ladder";
 
 export function onboardingNames(links: readonly WorkspaceOnboardingLink[]) {
 	const scope = referenceScope(links.map((link) => link.reference));

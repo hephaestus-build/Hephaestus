@@ -14,7 +14,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Switch } from "@/components/ui/switch";
-import { settingsLink } from "@/lib/commands/settings-pages";
+import { settingsLink } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 import { FEEDBACK_KIND_DEFS } from "./feedback-kind-defs";
 

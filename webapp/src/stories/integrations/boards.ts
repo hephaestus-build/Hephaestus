@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Board, Prefix } from "@/integrations/define-integration";
+import type { Board, Prefix } from "@/domain/integrations/contract/define-integration";
 
 interface Collection {
 	prefix: Prefix;

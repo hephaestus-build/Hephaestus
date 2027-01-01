@@ -1,5 +1,5 @@
 import type { CheckEvidence } from "@/api/types.gen";
-import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { andList, hasText } from "@/lib/text";
 
 /** One pair of the "What was checked" list: the muted term, and the reviewer's own words for it. */

@@ -1,5 +1,5 @@
 import type { FeedbackReceipt, MyProductFeedback } from "@/api/types.gen";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 /**
  * The wording for the choice about public GitHub issues. `detail` is the approved disclosure.

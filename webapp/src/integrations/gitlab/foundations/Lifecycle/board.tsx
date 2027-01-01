@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { GitLabCodeIcon, GitLabCommentsIcon } from "@/components/icons/gitlab-icons";
-import type { Board, Piece, Availability } from "@/integrations/define-integration";
+import type { Board, Piece, Availability } from "@/domain/integrations/contract/define-integration";
 import { GitLabActivity, GitLabTimeline, actions } from "@/integrations/gitlab/components/Activity";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import { GitLabDiff } from "@/integrations/gitlab/components/Diff";

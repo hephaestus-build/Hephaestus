@@ -1,4 +1,4 @@
-import type { Tool } from "@/integrations/define-integration";
+import type { Tool } from "@/domain/integrations/contract/define-integration";
 import { Mark } from "@/integrations/slack/components/Mark";
 
 export const tool = {

@@ -1,6 +1,6 @@
 import { createElement, lazy } from "react";
 import type { FigJamBoardPage } from "@/api/types.gen";
-import type { ItemParts, OwnItem } from "@/integrations/define-integration";
+import type { ItemParts, OwnItem } from "@/domain/integrations/contract/define-integration";
 import { firstNonBlank } from "@/lib/text";
 import { boardPart } from "./board-groups";
 

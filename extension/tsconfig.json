@@ -33,7 +33,7 @@
 			"@/components/*": ["../webapp/src/components/*"],
 			"@/integrations/*": ["../webapp/src/integrations/*"],
 			"@/stories/*": ["../webapp/src/stories/*"],
-			"@/hooks/*": ["../webapp/src/hooks/*"],
+			"@/domain/*": ["../webapp/src/domain/*"],
 			"@/runtime/*": ["../webapp/src/runtime/*"],
 			"@/lib/*": ["../webapp/src/lib/*"],
 			"@/test/*": ["../webapp/src/test/*"],

@@ -1,20 +1,20 @@
 import { cn } from "cn";
 import type { OutlineDocument } from "@/api/types.gen";
-import { useNow } from "@/hooks/use-now";
-import type { ItemParts } from "@/integrations/define-integration";
-import { describeRef, emptyScope } from "@/integrations/items/ladder";
-import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { ItemParts } from "@/domain/integrations/contract/define-integration";
+import { isAvailableReference } from "@/domain/items/item-reference";
+import { describeRef, emptyScope } from "@/domain/items/ladder";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { adapter } from "@/integrations/outline/artwork";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";
 import { asDate } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
+import { useNow } from "@/lib/hooks/use-now";
 import { firstNonBlank } from "@/lib/text";
 import { Badge } from "./Badge";
 import { Surface } from "./Surface";
 import { Timestamp } from "./Timestamp";
 import { DocumentFacts, documentPeople, Face, WorkContent } from "./WorkContent";
-import layout from "@/integrations/items/item-page.module.css";
+import layout from "@/domain/items/item-page.module.css";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export interface WorkPageProps extends ItemParts {

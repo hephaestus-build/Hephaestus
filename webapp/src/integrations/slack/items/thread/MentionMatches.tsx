@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { Register } from "@/integrations/define-integration";
+import type { Register } from "@/domain/integrations/contract/define-integration";
 import { Avatar } from "@/integrations/slack/components/Avatar";
 import { Shortcut } from "@/integrations/slack/foundations/glyphs";
 import { portrait } from "@/integrations/slack/foundations/metrics";
