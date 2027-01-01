@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostSessionDTO;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -48,6 +49,7 @@ class HostSessionRotationIntegrationTest extends RealAuthIntegrationTest {
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

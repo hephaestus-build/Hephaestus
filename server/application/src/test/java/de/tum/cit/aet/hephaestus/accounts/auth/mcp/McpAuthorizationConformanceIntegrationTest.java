@@ -902,7 +902,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         workspace.setDisplayName("MCP " + workspaceSlug);
         workspace.setAccountLogin(workspaceSlug + "-org");
         workspace.setAccountType(AccountType.ORG);
-        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
+        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, workspace);
     }
 
     private void join(Workspace workspace, long account, Membership.WorkspaceRole role) {

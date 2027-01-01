@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -94,6 +95,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private SlackRetentionPurger purger;
@@ -211,10 +216,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(practiceCheckRepository.findById(prObs)).isPresent();
 
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.message WHERE slack_ts = 'agedmsg.1'", Long.class))
                 .isZero();
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.message WHERE slack_ts = 'freshmsg.1'", Long.class))
                 .isEqualTo(1L);
     }
@@ -251,7 +256,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseTheAgedThreadOfAPausedChannelThatSlackDoesNotFind() {
         long ws = workspace.getId();
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE slack.channel SET consent_state='PAUSED', pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
         Instant written = Instant.now().minus(Duration.ofDays(800));
         String root = tsOf(written);
@@ -261,7 +266,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         slackRetentionSweeper.sweepNow();
 
         assertThat(slackThreadRepository.findById(thread)).isEmpty();
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.message WHERE workspace_id=?", Long.class, ws))
                 .isZero();
     }
@@ -280,7 +285,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
         slackRetentionSweeper.sweepNow();
 
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT slack_ts FROM slack.message WHERE workspace_id = ?", String.class, workspace.getId()))
                 .containsExactly("freshmsg.1");
     }
@@ -306,7 +311,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     private UUID lastFeedbackId = UUID.randomUUID();
 
     private boolean itemEnded(long itemId) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND id=?",
                 Boolean.class,
                 workspace.getId(),
@@ -341,7 +346,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> participantIds(long threadId) {
-        Long[] ids = jdbcTemplate.queryForObject(
+        Long[] ids = fixtureRows.queryForObject(
                 "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 threadId);
@@ -349,7 +354,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void insertMessage(String slackTs, String slackThreadTs, Instant ingestedAt) {
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts,"
                         + " ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 workspace.getId(),

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Col
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.GroupAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.PersonAccess;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineData;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -69,6 +70,7 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

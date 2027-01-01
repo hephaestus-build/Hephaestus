@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
     private MonitoredPullRequestData monitored;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private ReviewIntegrationData.Scenario scenario;

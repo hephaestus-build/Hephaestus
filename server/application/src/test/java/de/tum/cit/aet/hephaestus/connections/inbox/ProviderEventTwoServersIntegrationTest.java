@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Recepti
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -75,6 +76,10 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private long workspace;
 
     @BeforeEach
@@ -83,7 +88,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("two-servers"))
                 .getId());
-        jdbc.update("UPDATE workspace SET display_name = 'steps ' WHERE id = ?", workspace);
+        fixtureRows.update("UPDATE workspace SET display_name = 'steps ' WHERE id = ?", workspace);
     }
 
     /** Records each call. A call before {@code until} fails as a rate limit of the provider does. */
@@ -133,7 +138,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                 beforeWrite(i);
                 transactions.executeWithoutResult(status -> {
                     if (attempt.claim(step)) {
-                        jdbc.update(
+                        fixtureRows.update(
                                 "UPDATE workspace SET display_name = display_name || ? WHERE id = ?", mark, workspace);
                     }
                 });
@@ -177,12 +182,12 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
 
     private String state(long id) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id));
+                fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id));
     }
 
     private String steps() {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT display_name FROM workspace WHERE id = ?", String.class, workspace));
+                fixtureRows.queryForObject("SELECT display_name FROM workspace WHERE id = ?", String.class, workspace));
     }
 
     @ParameterizedTest(name = "lease lost after {0} steps, older server takes over: {1}, late writer first: {2}")
@@ -210,7 +215,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
             String before = "steps " + "012".substring(0, committed);
             assertThat(steps()).isEqualTo(before);
 
-            jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+            fixtureRows.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", id);
             older.consumer.reap();
             assertThat(state(id)).isEqualTo("QUEUED");
             if (lateWriterFirst) {
@@ -325,7 +330,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         int burst = 3000;
         int quietWorkspaces = 10;
         int waves = 10;
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO provider_event
                   (workspace_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 SELECT ?, 'github', 'github.busy.repo' || n || '.issues', 'GITHUB/repository.issues', 'busy:repo' || n,
@@ -342,7 +347,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                     installation);
             monitors.saveAndFlush(connectedRepository(added, login + "/app", installation));
         }
-        jdbc.execute(
+        fixtureRows.execute(
                 "ANALYZE provider_event, workspace, connection, github.connected_repository, gitlab.connected_project");
 
         var starts = new AtomicInteger();
@@ -390,7 +395,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                     waits.add(started.nanos() - event.getValue().nanos());
                 }
             }
-            left = Objects.requireNonNull(jdbc.queryForObject(
+            left = Objects.requireNonNull(fixtureRows.queryForObject(
                     "SELECT count(*) FROM provider_event WHERE workspace_id = ? AND state = 'QUEUED'",
                     Long.class,
                     workspace));
@@ -412,10 +417,12 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         // Two rounds of all the slots of both servers.
         assertThat(mostStartsBefore).isLessThanOrEqualTo(2 * 2 * slots);
         assertThat(p99(receipts)).isLessThan(Duration.ofSeconds(2));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DONE'", Integer.class))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM provider_event WHERE state = 'DONE'", Integer.class))
                 .as("each event that started ended once")
                 .isEqualTo(starts.get());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE lease_epoch > 1", Integer.class))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM provider_event WHERE lease_epoch > 1", Integer.class))
                 .isZero();
     }
 

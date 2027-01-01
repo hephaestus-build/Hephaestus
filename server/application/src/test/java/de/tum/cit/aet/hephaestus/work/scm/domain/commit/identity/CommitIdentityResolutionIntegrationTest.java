@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -151,6 +152,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private CommitIdentityResolutionRepository resolutions;
@@ -304,7 +309,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
             run(50);
 
-            var row = jdbc.queryForMap(
+            var row = fixtureRows.queryForMap(
                     "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
                     commit);
             assertThat(upstream.getRequestCount()).isPositive();
@@ -348,7 +353,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private long queueAtLastAttempt(Place project, String email) {
         long queued = commit(project, null, null, email);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
                 VALUES (?, ?, 'AUTHOR', 'PENDING', 4)
                 """, project.id(), queued);
@@ -470,7 +475,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(committerOf(commit)).isEqualTo(right.getId());
         assertThat(contributorUser(contributor)).isEqualTo(right.getId());
         assertThat(states()).containsOnly("RESOLVED");
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT target FROM commit_identity_change WHERE old_user_id = ? AND new_user_id = ?"
                                 + " AND outcome = 'resolved'",
                         String.class,
@@ -493,7 +498,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(linked)).isEqualTo(right.getId());
         assertThat(authorOf(unlinked)).isEqualTo(right.getId());
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM commit_identity_change WHERE target = 'git_commit.author_id'",
                         Long.class))
                 .isEqualTo(1L);
@@ -510,7 +515,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(commit)).isNull();
         assertThat(states()).containsOnly("NO_ACCOUNT");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT new_user_id FROM commit_identity_change WHERE old_user_id = ? AND outcome = 'no_account'",
                         Long.class,
                         wrong.getId()))
@@ -565,7 +570,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(commitId)).isEqualTo(correct.getId());
         assertThat(committerOf(commitId)).isEqualTo(correct.getId());
         assertThat(contributorUser(contributorId)).isEqualTo(correct.getId());
-        assertThat(jdbc.queryForObject("SELECT message FROM git_commit WHERE id = ?", String.class, commitId))
+        assertThat(fixtureRows.queryForObject("SELECT message FROM git_commit WHERE id = ?", String.class, commitId))
                 .isEqualTo("Captured");
     }
 
@@ -630,7 +635,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long commit = commit(asked, wrong, null, EMAIL);
         long untouched = commit(other, wrong, null, EMAIL);
         seed();
-        jdbc.update("DELETE FROM commit_identity_resolution WHERE repository_id = ?", other.id());
+        fixtureRows.update("DELETE FROM commit_identity_resolution WHERE repository_id = ?", other.id());
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
         run(50);
@@ -646,7 +651,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         User erased = user("erased");
         long commit = commit(repository(), wrong, null, EMAIL);
         long elsewhere = commit(repository(), null, null, EMAIL);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)"
                         + " VALUES (?, ?, ?, '', 'ERASED')",
                 UUID.randomUUID(),
@@ -660,7 +665,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(authorOf(commit)).isNull();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM git_commit WHERE author_erased AND author_email IS NULL AND message = ''",
                         Long.class))
                 .as("the commit of the question and the one in another repository")
@@ -680,7 +685,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
         // The email has one attempt left: a throttle must not take it.
-        jdbc.update("UPDATE commit_identity_resolution SET attempts = ?", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1);
+        fixtureRows.update(
+                "UPDATE commit_identity_resolution SET attempts = ?", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1);
         Instant reset = Instant.now().plus(Duration.ofHours(hours)).truncatedTo(ChronoUnit.SECONDS);
         List<String> asked = new ArrayList<>();
         provider = question -> {
@@ -700,7 +706,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(asked)
                 .as("no server asks again before the provider's deadline")
                 .containsExactly(EMAIL);
-        assertThat(jdbc.queryForList("SELECT deferred_until FROM commit_identity_resolution", Timestamp.class))
+        assertThat(fixtureRows.queryForList("SELECT deferred_until FROM commit_identity_resolution", Timestamp.class))
                 .singleElement()
                 .satisfies(until -> {
                     Instant actual = until.toInstant();
@@ -768,7 +774,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var repository = repository(provider(IdentityProviderType.GITLAB, GITLAB));
         long first = commit(repository, null, null, "first@example.com");
         long second = commit(repository, null, null, EMAIL);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
                 VALUES (?, ?, 'AUTHOR', 'PENDING', 0), (?, ?, 'AUTHOR', 'PENDING', 4)
                 """, repository.id(), first, repository.id(), second);
@@ -808,7 +814,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         run(50);
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
                 .containsEntry("state", "PENDING")
                 .containsEntry("attempts", 4);
@@ -818,7 +824,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         // Only a new batch can use the new credential.
         run(50);
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
                 .containsEntry("state", "NO_ACCOUNT")
                 .containsEntry("attempts", 5);
@@ -870,7 +876,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(asked)
                 .as("the throttled repository is not asked again before its deadline")
                 .containsExactly(throttledEmail, EMAIL);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT attempts FROM commit_identity_resolution WHERE repository_id = ?",
                         Integer.class,
                         throttled.id()))
@@ -889,7 +895,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var second = sourceConnections.findForRequests(alternate).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
         pauses.pause(scope, first.connectionId(), first.fencingToken().credentialGeneration(), reset);
-        var ids = jdbc
+        var ids = fixtureRows
                 .queryForList("SELECT id FROM commit_identity_resolution WHERE commit_id = ?", Long.class, queued)
                 .stream()
                 .map(Objects::requireNonNull)
@@ -931,7 +937,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long waiting = commit(project, wrong, null, EMAIL);
         seed();
         int lastAttempt = CommitIdentityResolutionJob.MAX_ATTEMPTS - 1;
-        jdbc.update("UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, waiting);
+        fixtureRows.update(
+                "UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, waiting);
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
         provider = question -> throttle(reset);
         run(50);
@@ -940,7 +947,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         monitoredBy.put(project.nativeId(), List.of(scope, alternate));
         var healthy = repository();
         long ready = commit(healthy, null, null, "ready@example.com");
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
                 VALUES (?, ?, 'AUTHOR', 'PENDING', 4)
                 """, healthy.id(), ready);
@@ -950,7 +957,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         run(50);
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
                         waiting))
                 .containsEntry("state", "PENDING")
@@ -961,8 +968,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(askedConnections).hasSize(3).endsWith(second, second);
 
         var expired = Timestamp.from(Instant.EPOCH);
-        jdbc.update("UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
-        jdbc.update("UPDATE commit_identity_resolution SET deferred_until = ? WHERE commit_id = ?", expired, waiting);
+        fixtureRows.update(
+                "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
+        fixtureRows.update(
+                "UPDATE commit_identity_resolution SET deferred_until = ? WHERE commit_id = ?", expired, waiting);
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
         run(50);
@@ -1031,7 +1040,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long second = commit(project, null, null, EMAIL);
         seed();
         int lastAttempt = CommitIdentityResolutionJob.MAX_ATTEMPTS - 1;
-        jdbc.update("UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, second);
+        fixtureRows.update(
+                "UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, second);
         long alternate = workspace();
         monitoredBy.put(project.nativeId(), List.of(scope, alternate));
         var right = user("right");
@@ -1069,7 +1079,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(first)).isEqualTo(right.getId());
         assertThat(authorOf(second)).isEqualTo(alternateAnswers ? right.getId() : null);
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
                         second))
                 .containsEntry("state", alternateAnswers ? "RESOLVED" : "PENDING")
@@ -1085,7 +1095,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var next = repository();
         long answered = commit(next, null, null, "next@example.com");
         seed();
-        jdbc.update("UPDATE commit_identity_resolution SET attempts = 1 WHERE commit_id = ?", answered);
+        fixtureRows.update("UPDATE commit_identity_resolution SET attempts = 1 WHERE commit_id = ?", answered);
         long alternate = workspace();
         monitoredBy.put(unclear.nativeId(), List.of(scope, alternate));
         monitoredBy.put(next.nativeId(), List.of(alternate));
@@ -1120,7 +1130,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(authorOf(answered)).isEqualTo(right.getId());
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", stays))
                 .containsEntry("state", "PENDING")
                 .containsEntry("attempts", 0);
@@ -1240,7 +1250,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(asked)
                 .as("one request for the whole credential, across servers")
                 .containsExactly(throttledEmail);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT deferred_until FROM commit_identity_resolution WHERE repository_id = ?",
                         Timestamp.class,
                         sibling.id()))
@@ -1272,7 +1282,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             endTheWait();
             run(50);
         }
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", stuck))
                 .as("an outage never uses up the last attempt")
                 .isNotEmpty()
@@ -1301,7 +1311,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(askedConnections).hasSize(1);
         assertThat(authorOf(waiting)).isNull();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
                         waiting))
                 .isNotEmpty()
@@ -1426,7 +1436,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 question.email().equals(EMAIL) ? new Answer.Account(id(right), right.getNativeId()) : loseCredential();
         var refused = sourceConnections.findForRequests(scope).orElseThrow();
         var working = sourceConnections.findForRequests(other).orElseThrow();
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE commit_identity_resolution SET attempts = 1
                 WHERE repository_id = ?
                 """, healthy.id());
@@ -1514,7 +1524,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         assertThat(authorOf(undone)).isEqualTo(wrong.getId());
 
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                 UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
                   FROM git_commit asked, git_commit undone
                  WHERE undone.id = ? AND asked.id = q.commit_id
@@ -1525,7 +1535,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                          ELSE (SELECT cc.email FROM commit_contributor cc WHERE cc.id = q.contributor_id)
                        END = undone.author_email
                 """, undone)).isOne();
-        jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
+        fixtureRows.update(
+                "UPDATE git_commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
         long later = commit(repository, null, null, EMAIL);
         run(50);
 
@@ -1542,7 +1553,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         User found = user("found");
         long commit = commit(repository(), known, null, EMAIL);
         long coAuthor = contributor(commit, null, "coauthor@example.com");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE git_commit SET author_email = 'known@example.com', committer_email = 'committer@example.com'"
                         + " WHERE id = ?",
                 commit);
@@ -1579,7 +1590,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         run(50);
         assertThat(asked).as("no second question on the same day").hasValue(1);
-        jdbc.update("UPDATE commit_identity_resolution SET finished_at = finished_at - INTERVAL '25 hours'");
+        fixtureRows.update("UPDATE commit_identity_resolution SET finished_at = finished_at - INTERVAL '25 hours'");
         provider = question -> new Answer.Account(id(author), author.getNativeId());
 
         run(50);
@@ -1593,7 +1604,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         Place repository = repository();
         commit(repository, null, null, EMAIL);
         run(50);
-        jdbc.update("UPDATE commit_identity_resolution SET state = 'UNANSWERED', finished_at = now()");
+        fixtureRows.update("UPDATE commit_identity_resolution SET state = 'UNANSWERED', finished_at = now()");
         List<String> asked = new ArrayList<>();
         provider = question -> {
             asked.add(question.email());
@@ -1630,7 +1641,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         run(50);
 
-        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
@@ -1641,7 +1653,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
         User other = user("other");
-        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
         long commit = commit(repository(), null, committer ? other : null, EMAIL);
         if (!committer) contributor(commit, other, EMAIL);
         var asked = new AtomicInteger();
@@ -1654,7 +1666,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(asked).hasValue(1);
-        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, commit))
+        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, commit))
                 .isEqualTo(EMAIL);
     }
 
@@ -1664,7 +1676,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
         Place repository = repository();
         User other = user("other");
-        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
         long lower = commit(repository, other, other, "other@example.com");
         long kept = commit(repository, null, null, EMAIL);
         contributor(kept, other, EMAIL);
@@ -1675,7 +1687,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         };
         run(50);
         long later = lowerId ? lower : commit(repository, null, null, EMAIL);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE git_commit SET author_id = NULL, committer_id = NULL, author_email = ? WHERE id = ?",
                 EMAIL,
                 later);
@@ -1685,11 +1697,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         int settled = asked.get();
         run(50);
 
-        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
-        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, kept))
+        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, kept))
                 .isEqualTo(EMAIL);
         assertThat(asked).as("no run asks again when nothing is new").hasValue(settled);
     }
@@ -1704,8 +1717,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long earlier = question(repository, commit, contributor);
         long answered = question(repository, commit, null);
         // Without an account for its email, the row of an erased author goes, and its question with it.
-        jdbc.update("UPDATE commit_contributor SET role = 'AUTHOR' WHERE id = ?", contributor);
-        jdbc.update("UPDATE git_commit SET author_erased = true WHERE id = ?", commit);
+        fixtureRows.update("UPDATE commit_contributor SET role = 'AUTHOR' WHERE id = ?", contributor);
+        fixtureRows.update("UPDATE git_commit SET author_erased = true WHERE id = ?", commit);
 
         assertAppliedBeside(
                 () -> lockQuestion(earlier),
@@ -1722,13 +1735,13 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         User right = user("right");
         long committed = commit(repository, null, null, EMAIL);
         long authored = commit(repository, null, null, EMAIL);
-        jdbc.update("UPDATE git_commit SET author_email = 'other@example.com' WHERE id = ?", committed);
-        jdbc.update("UPDATE git_commit SET committer_email = 'other@example.com' WHERE id = ?", authored);
+        fixtureRows.update("UPDATE git_commit SET author_email = 'other@example.com' WHERE id = ?", committed);
+        fixtureRows.update("UPDATE git_commit SET committer_email = 'other@example.com' WHERE id = ?", authored);
         long answered = question(repository, authored, null);
 
         assertAppliedBeside(
                 () -> erasure.lockForMarks(List.of(committed)),
-                () -> jdbc.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", authored),
+                () -> fixtureRows.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", authored),
                 repository,
                 answered,
                 new Answer.Account(id(right), right.getNativeId()));
@@ -1749,11 +1762,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void lockQuestion(long question) {
-        jdbc.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question);
+        fixtureRows.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question);
     }
 
     private long question(Place repository, long commit, @Nullable Long contributor) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)"
                         + " VALUES (?, ?, ?, ?, 'PENDING', 0) RETURNING id",
                 Long.class,
@@ -1776,11 +1789,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         run(50);
 
-        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
-        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, other))
+        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, other))
                 .isEqualTo("other@example.com");
     }
 
@@ -1788,7 +1802,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldEndTheQuestionWhenErasureRemovedTheEmail() throws Exception {
         long commit = commit(repository(), null, null, EMAIL);
         seed();
-        jdbc.update("UPDATE git_commit SET author_email = NULL, committer_email = NULL WHERE id = ?", commit);
+        fixtureRows.update("UPDATE git_commit SET author_email = NULL, committer_email = NULL WHERE id = ?", commit);
 
         run(50);
 
@@ -1823,7 +1837,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         provider = question -> new Answer.Account(id(right), right.getNativeId());
         run(50);
         assertThat(changes.count()).isPositive();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE commit_identity_change SET changed_at = ?",
                 Timestamp.from(Instant.now()
                         .minus(CommitIdentityChangeRetentionJob.RETENTION)
@@ -1841,9 +1855,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long contributor = contributor(commit, null, "coauthor@example.com");
         seed();
 
-        jdbc.update("DELETE FROM commit_contributor WHERE id = ?", contributor);
+        fixtureRows.update("DELETE FROM commit_contributor WHERE id = ?", contributor);
         assertThat(states()).hasSize(1);
-        jdbc.update("DELETE FROM git_repository WHERE id = ?", repository.id());
+        fixtureRows.update("DELETE FROM git_repository WHERE id = ?", repository.id());
 
         assertThat(states()).isEmpty();
     }
@@ -1859,10 +1873,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         seed();
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT commit_id FROM commit_identity_resolution WHERE source <> 'CONTRIBUTOR'", Long.class))
                 .containsOnly(newer);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT commit_id FROM commit_identity_resolution WHERE source = 'CONTRIBUTOR'", Long.class))
                 .containsExactly(older);
     }
@@ -1913,8 +1927,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     /** Moves every stored wait into the past, as time would. */
     private void endTheWait() {
         Timestamp expired = Timestamp.from(Instant.now().minusSeconds(1));
-        jdbc.update("UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
-        jdbc.update(
+        fixtureRows.update(
+                "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
+        fixtureRows.update(
                 "UPDATE commit_identity_resolution SET deferred_until = ? WHERE deferred_until > ?", expired, expired);
         job = null;
     }
@@ -1958,7 +1973,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     /** Queues one row for each email of each GitHub repository, with its newest commit as the representative. */
     private void seed() {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)
                 SELECT DISTINCT ON (e.repository_id, e.email)
                        e.repository_id, e.commit_id, e.contributor_id, e.source, 'PENDING', 0
@@ -1981,23 +1996,24 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable String> states() {
-        return jdbc.queryForList("SELECT state FROM commit_identity_resolution", String.class);
+        return fixtureRows.queryForList("SELECT state FROM commit_identity_resolution", String.class);
     }
 
     private List<@Nullable Integer> attempts() {
-        return jdbc.queryForList("SELECT attempts FROM commit_identity_resolution", Integer.class);
+        return fixtureRows.queryForList("SELECT attempts FROM commit_identity_resolution", Integer.class);
     }
 
     private @Nullable Long authorOf(long commit) {
-        return jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit);
+        return fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit);
     }
 
     private @Nullable Long committerOf(long commit) {
-        return jdbc.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commit);
+        return fixtureRows.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commit);
     }
 
     private @Nullable Long contributorUser(long contributor) {
-        return jdbc.queryForObject("SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
+        return fixtureRows.queryForObject(
+                "SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
     }
 
     private static long id(User user) {
@@ -2070,7 +2086,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private long contributor(long commit, @Nullable User user, String email) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO commit_contributor (commit_id, user_id, role, name, email, ordinal)"
                         + " VALUES (?, ?, 'CO_AUTHOR', 'A', ?, 1) RETURNING id",
                 Long.class,

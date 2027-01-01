@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -52,6 +53,7 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -576,7 +578,8 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private @Nullable Object revokedAt(UUID sessionId) {
-        return jdbc.queryForMap("SELECT revoked_at FROM client_session WHERE id = ?", sessionId)
+        return jdbc
+                .queryForMap("SELECT revoked_at FROM client_session WHERE id = ?", sessionId)
                 .get("revoked_at");
     }
 
@@ -584,7 +587,7 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     private Workspace workspace(long... accounts) {
         var workspace = WorkspaceTestFixtures.saveWithSettings(
                 workspaces,
-                jdbc,
+                fixtureSql,
                 WorkspaceTestFixtures.activeWorkspace(
                         "host-" + UUID.randomUUID().toString().substring(0, 8)));
         for (long account : accounts) {

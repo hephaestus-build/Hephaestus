@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import java.nio.charset.StandardCharsets;
@@ -90,6 +91,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private JsonMapper mapper;
@@ -237,7 +242,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
 
-        var refs = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
+        var refs = mapper.readTree(Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT refs::text FROM privacy_journal WHERE entry_id = ?", String.class, released.datasetId())));
         assertThat(Instant.parse(refs.path("windowFrom").asString()))
                 .isEqualTo(day.atStartOfDay(ZoneOffset.UTC).toInstant());
@@ -248,7 +253,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(file.has("counts")).isFalse();
         assertThat(file.path("schemaVersion").asInt()).isEqualTo(3);
         assertThat(file.path("minimumParticipants").asInt()).isEqualTo(FLOOR);
-        var details = mapper.readTree(jdbc.queryForObject(
+        var details = mapper.readTree(fixtureRows.queryForObject(
                 """
                 SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_DATASET_RELEASED'
                  AND CAST(details AS jsonb)->>'disclosureId'=?
@@ -294,7 +299,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private List<JsonNode> researchAuditDetails(UUID datasetId) {
-        return jdbc.queryForList("""
+        return fixtureRows.queryForList("""
                         SELECT details FROM auth_event WHERE workspace_id=? AND event_type='RESEARCH_REMOVAL_RECORDED'
                          AND CAST(details AS jsonb)->>'disclosureId'=?
                         """, String.class, workspaceId(), datasetId.toString()).stream()
@@ -303,7 +308,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private long releasedIn(long workspaceId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspaceId));
     }
 
@@ -372,7 +377,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         Instant now = Instant.now();
         UUID sid = UUID.randomUUID();
         // Retain a real client-session parent for the native issued_jwt foreign key.
-        jdbc.update(
+        fixtureRows.update(
                 """
                 INSERT INTO client_session(id,account_id,client_kind,client_id,session_expires_at,auth_time,created_at)
                 VALUES (?,?,'BROWSER_EXTENSION','research-test-client',?,?,?)
@@ -456,7 +461,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         LocalDate after = day;
         prepareAdjacentDay();
         long before = researchAuditCount();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE workspace SET recovered_research_periods = ? WHERE id = ?",
                 "{[" + day + "," + day.plusDays(1) + ")}",
                 workspaceId());
@@ -969,12 +974,12 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private @Nullable String reservedPeriods() {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT recovered_research_periods FROM workspace WHERE id = ?", String.class, workspaceId());
     }
 
     private void restoreReserved(String periods) {
-        jdbc.update("UPDATE workspace SET recovered_research_periods = ? WHERE id = ?", periods, workspaceId());
+        fixtureRows.update("UPDATE workspace SET recovered_research_periods = ? WHERE id = ?", periods, workspaceId());
     }
 
     private WebTestClient.ResponseSpec narrow(ResearchDaysDTO reserved, ResearchDaysDTO... keep) {
@@ -984,7 +989,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private List<JsonNode> reservedDaysAudits() {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT details FROM auth_event WHERE workspace_id=? AND acting_account_id=?"
                                 + " AND event_type='RESEARCH_RESERVED_DAYS_CHANGED' ORDER BY id",
@@ -1043,19 +1048,20 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private long disclosureCount() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspaceId()));
     }
 
     private long researchAuditCount() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
                 SELECT count(*) FROM auth_event WHERE workspace_id=?
                  AND event_type IN ('RESEARCH_DATASET_RELEASED','RESEARCH_REMOVAL_RECORDED','RESEARCH_RESERVED_DAYS_CHANGED')
                 """, Long.class, workspaceId()));
     }
 
     private long auditCount(UUID datasetId, String type) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(
+                fixtureRows.queryForObject("""
                 SELECT count(*) FROM auth_event WHERE workspace_id=? AND event_type=?
                  AND CAST(details AS jsonb)->>'disclosureId'=?
                 """, Long.class, workspaceId(), type, datasetId.toString()));

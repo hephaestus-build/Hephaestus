@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchService;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -54,6 +55,10 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     private Scenario scm;
     private Item boardWork;
@@ -115,7 +120,8 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     void shouldSelectNoBoardForABatchOrARecurringCheck() {
         for (long item :
                 new long[] {boardItem, Objects.requireNonNull(scm.item().getId())})
-            jdbc.sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
+            fixtureRows
+                    .sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
                             + " VALUES(gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK')")
                     .params(scm.workspace().getId(), item)
                     .update();

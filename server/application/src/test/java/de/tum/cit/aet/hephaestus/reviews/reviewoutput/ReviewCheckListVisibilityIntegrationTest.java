@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -59,6 +60,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
     private ReviewFeedbackCounts feedbackCounts;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Arrays;
@@ -39,6 +40,7 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
     private EntityManagerFactory entities;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test

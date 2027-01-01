@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
@@ -70,7 +71,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         StoredWorkFixtures.connect(jdbc, workspace.getId(), connectionId, place);
         WorkspaceTestFixtures.listReaders(jdbc, List.of(place.id()), Duration.ZERO);
         var work = StoredWorkFixtures.work(jdbc, place, pullRequest, 23, "Work restored from the mirror", null);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + work.table() + " SET created_at = ? WHERE id = ?", AT.atOffset(ZoneOffset.UTC), work.id());
         return work.select(workspace.getId(), connectionId).itemId();
     }
@@ -121,6 +122,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     protected PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -142,7 +147,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         var owner = persistUser("feedback-owner");
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
+        long fixtureItemId = Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
                         + " (?,'github.pull_request','GITHUB',42,?) RETURNING id",
                 Long.class,
@@ -169,7 +174,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected void createReviewOn(long reviewedItemId) {
         itemId = reviewedItemId;
         reviewId = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO"
                         + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
@@ -192,7 +197,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 new PersonIdentity(Objects.requireNonNull(ensureGitHubProvider().getId()), subject, null);
         people.ensureHuman(identity, name);
         long account = people.claim(identity);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
                 workspace.getId(),
                 account);
@@ -268,14 +273,15 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 "review",
                 ModelKind.CHAT,
                 new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of())));
-        String digest = Objects.requireNonNull(jdbc.queryForObject(
+        String digest = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT review_model_digest(?::jsonb)", String.class, mapper.writeValueAsString(slots)));
         String method = mapper.writeValueAsString(new ReviewMethod(1, digest, slots));
-        Long practiceId = jdbc.queryForObject("SELECT nextval(pg_get_serial_sequence('practice','id'))", Long.class);
-        Long versionId =
-                jdbc.queryForObject("SELECT nextval(pg_get_serial_sequence('practice_version','id'))", Long.class);
+        Long practiceId =
+                fixtureRows.queryForObject("SELECT nextval(pg_get_serial_sequence('practice','id'))", Long.class);
+        Long versionId = fixtureRows.queryForObject(
+                "SELECT nextval(pg_get_serial_sequence('practice_version','id'))", Long.class);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO"
                             + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)"
                             + " VALUES (?, ?, ?, 'github.pull_request', ?, 'AUTOMATIC')",
@@ -283,7 +289,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     workspace.getId(),
                     "test-" + practiceId,
                     versionId);
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO"
                             + " practice_version(id,workspace_id,practice_id,number,definition)"
                             + " VALUES (?,?,?,1,?::jsonb)",
@@ -303,7 +309,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                             ? "\"state\":{}"
                                             : "\"state\":{" + mapper.writeValueAsString(dimension) + ":["
                                                     + mapper.writeValueAsString(value) + "]}"));
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO"
                             + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
                             + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb)",
@@ -313,7 +319,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     versionId,
                     method,
                     mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "a".repeat(64)))));
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO"
                             + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
                             + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
@@ -337,7 +343,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
      * review then becomes {@link #reviewId}, and its work {@link #itemId}.
      */
     protected ReviewCheck laterCheck(ReviewCheck sibling, CheckOutcome outcome, Instant recordedAt) {
-        long work = Objects.requireNonNull(jdbc.queryForObject(
+        long work = Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
                         + " (?,'github.pull_request','GITHUB',?,?) RETURNING id",
                 Long.class,
@@ -346,9 +352,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 Timestamp.from(AT)));
         UUID siblingReview = sibling.getReviewId();
         createReviewOn(work);
-        jdbc.update("UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO"
                             + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
                             + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision"
@@ -357,7 +364,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     workspace.getId(),
                     siblingReview,
                     sibling.getPracticeId());
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO"
                             + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
                             + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
@@ -416,7 +423,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected void markIncorrect(UUID checkId) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO check_mark(id,workspace_id,check_id,kind,reason,created_by_id,created_at)"
                         + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
                 UUID.randomUUID(),
@@ -436,7 +443,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                         "basedOn",
                         List.of(Map.of("checkId", entry.getValue().toString()))))
                 .toList();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb)"
                         + " || jsonb_build_object('feedbackComposition', jsonb_build_object(?::text, ?::jsonb))"
                         + " WHERE id=?",

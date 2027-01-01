@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomCon
 import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -74,6 +75,10 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transaction;
 
     @Autowired
@@ -105,8 +110,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM emergency_stop");
-        SilentModeRows.turnOff(jdbc);
+        fixtureRows.update("DELETE FROM emergency_stop");
+        SilentModeRows.turnOff(fixtureSql);
         tool.reset();
         StampIntegration.agree(sessions);
         receipts.ended.clear();
@@ -126,7 +131,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(offered()).extracting(Offer::name).containsExactly(StampIntegration.STAMP);
 
         assertThat(stamp("first")).isEqualTo(new Proposed.Accepted("first", ActionOutcome.PENDING));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT kind FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
                         String.class,
                         workspaceId,
@@ -315,7 +320,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                         "one",
                         new Target(workspaceId, connectionId, StampIntegration.WIDGET, "widget-2")))
                 .isEqualTo(new Proposed.Refused("The key names another action."));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspaceId))
                 .isEqualTo(1L);
     }
@@ -392,7 +397,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(tool.writes).hasValue(0);
         assertThat(receipts.ended).isEmpty();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT attempts FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
                         Integer.class,
                         workspaceId,
@@ -461,7 +466,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldKeepAnActionReadableAndErasableWhenNoReleaseDeclaresItAnyMore() {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO tool_action (workspace_id, action_key, tool, name, connection_id, item_kind, item, outcome,
                     native_id, created_at, ended_at)
                 VALUES (?, 'old', 'QUILLROOM', 'RETIRED_ACTION', ?, 'fixture.widget', 'widget-1', 'CONFIRMED', 'n-1', now(),
@@ -469,7 +474,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 """, workspaceId, connectionId);
         transaction.executeWithoutResult(_ -> {
             owners.ofWorkspaceJob(workspaceId);
-            jdbc.update("""
+            fixtureRows.update("""
                     INSERT INTO workspace_action_setting (workspace_id, tool, action, enabled, changed_at)
                     VALUES (?, 'QUILLROOM', 'RETIRED_ACTION', true, now())
                     """, workspaceId);
@@ -526,7 +531,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         AuditedRequestCheck.acceptUnchanged(ActionSettingsController.class, "reset");
 
         assertThat(setting("STAMP_WIDGET").chosen()).isNull();
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                         SELECT new_value::jsonb ->> 'enabled' FROM config_audit_event
                          WHERE workspace_id = ? AND new_value::jsonb ->> 'action' = 'STAMP_WIDGET' ORDER BY id
                         """, String.class, workspaceId)).containsExactly("false", "true");
@@ -602,7 +607,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldRefuseANewActionWhileSilentModeIsOn() {
-        SilentModeRows.turnOn(jdbc);
+        SilentModeRows.turnOn(fixtureSql);
 
         assertThat(stamp("silent")).isEqualTo(new Proposed.Refused(DeclaredActions.HELD_BACK));
 
@@ -648,7 +653,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         var request = http.method(method).uri(path).headers(headers -> {
             headers.setBearerAuth(token);
             if (tagOf != null)
-                headers.setIfMatch("\"" + jdbc.queryForObject("SELECT revision FROM " + tagOf, String.class) + "\"");
+                headers.setIfMatch(
+                        "\"" + fixtureRows.queryForObject("SELECT revision FROM " + tagOf, String.class) + "\"");
         });
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
         request.exchange().expectStatus().isOk().expectBody(Void.class);

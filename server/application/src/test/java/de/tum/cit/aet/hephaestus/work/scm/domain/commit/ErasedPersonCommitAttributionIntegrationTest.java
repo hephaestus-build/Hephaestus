@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.sql.Timestamp;
@@ -52,6 +53,10 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     private long provider;
@@ -66,7 +71,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         provider = Objects.requireNonNull(gitHub.getId());
         erasedUser = user(ERASED_NATIVE_ID, "erased-person");
         liveUser = user(LIVE_NATIVE_ID, "live-person");
-        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id, email = NULL WHERE id = ?", erasedUser);
+        fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id, email = NULL WHERE id = ?", erasedUser);
         restrict(provider, ERASED_NATIVE_ID);
         repository = StoredWorkFixtures.place(jdbc, gitHub, "erasure/commits", 961_890_002L, "PUBLIC")
                 .id();
@@ -116,7 +121,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                                 "committer_id", liveUser));
 
         Map<String, @Nullable Object> row =
-                jdbc.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 1);
+                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 1);
         assertThat(row).containsEntry("author_id", null).containsEntry("committer_id", liveUser);
 
         new SchemaRowSeeder(jdbc)
@@ -129,7 +134,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                                 "committer_id", erasedUser));
 
         Map<String, @Nullable Object> swapped =
-                jdbc.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 2);
+                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 2);
         assertThat(swapped).containsEntry("author_id", liveUser).containsEntry("committer_id", null);
     }
 
@@ -152,7 +157,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                         new CommitObservation.Actor(liveUser, null))
                 .storePush(commits, false, 1);
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT author_id, committer_id, message FROM git_commit WHERE repository_id=? AND sha=?",
                         repository,
                         sha))
@@ -164,7 +169,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepALinkCorrectionAuditRowWithoutTheErasedPerson() {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO commit_identity_change(target, row_id, old_user_id, new_user_id, outcome, changed_at)"
                         + " VALUES ('git_commit.author_id', ?, ?, ?, 'MOVED', ?)",
                 COMMIT_ID,
@@ -172,7 +177,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 liveUser,
                 Timestamp.from(Instant.now()));
 
-        Map<String, @Nullable Object> row = jdbc.queryForMap(
+        Map<String, @Nullable Object> row = fixtureRows.queryForMap(
                 "SELECT old_user_id, new_user_id FROM commit_identity_change WHERE row_id = ?", COMMIT_ID);
         assertThat(row).containsEntry("old_user_id", null).containsEntry("new_user_id", liveUser);
     }
@@ -180,14 +185,14 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     /** A resolver that returned an erased person's id cannot link them: the statement checks when it runs. */
     @Test
     void shouldLinkNoCommitToAnErasedPersonByEmailAndStillLinkALivePerson() {
-        jdbc.update("UPDATE git_commit SET author_email = 'shared@example.com' WHERE id = ?", COMMIT_ID);
+        fixtureRows.update("UPDATE git_commit SET author_email = 'shared@example.com' WHERE id = ?", COMMIT_ID);
 
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, erasedUser))
                 .isZero();
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, null))
                 .as("a NULL id keeps its existing meaning")
                 .isEqualTo(1);
-        jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", COMMIT_ID);
+        fixtureRows.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", COMMIT_ID);
         assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, liveUser))
                 .isEqualTo(1);
     }
@@ -196,7 +201,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLinkNoCommitterOrContributorToAnErasedPersonByEmailAndStillLinkALivePerson() {
         String shared = "shared@example.com";
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE git_commit SET author_email = ?, committer_email = ? WHERE id = ?", shared, shared, COMMIT_ID);
         contributors.upsertContributorByNativeUserId(COMMIT_ID, 961_890_099L, "AUTHOR", "Shared", shared, 0);
 
@@ -248,7 +253,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     }
 
     private long user(long nativeId, String login) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
@@ -257,7 +262,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void restrict(long providerId, long nativeId) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
@@ -268,7 +273,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     private long count(String sql, @Nullable String email) {
         return Objects.requireNonNull(
                 email == null
-                        ? jdbc.queryForObject(sql, Long.class, COMMIT_ID)
-                        : jdbc.queryForObject(sql, Long.class, COMMIT_ID, email));
+                        ? fixtureRows.queryForObject(sql, Long.class, COMMIT_ID)
+                        : fixtureRows.queryForObject(sql, Long.class, COMMIT_ID, email));
     }
 }

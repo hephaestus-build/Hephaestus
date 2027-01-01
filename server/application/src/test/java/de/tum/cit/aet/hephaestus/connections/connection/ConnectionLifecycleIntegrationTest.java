@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
@@ -77,6 +78,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ConnectionService service;
 
     @Autowired
@@ -127,7 +132,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long credentialGeneration = stopped.getCredentialsGeneration();
         String selectSync = "SELECT status, cancel_requested, finished_at FROM sync_job WHERE id = ?";
         long syncId = Objects.requireNonNull(sync.getId());
-        var closed = jdbc.queryForMap(selectSync, syncId);
+        var closed = fixtureRows.queryForMap(selectSync, syncId);
         assertThat(closed).containsEntry("status", "CANCELLED");
         assertThatThrownBy(() -> connectionLifecycle.connectNew(stopped, cause(event, "second", "Invalid")))
                 .isInstanceOf(IllegalStateException.class)
@@ -138,7 +143,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current.getCredentialsGeneration()).isEqualTo(credentialGeneration);
         assertThat(current.getCredentialsEncrypted()).isNull();
         assertThat(reasons(current)).containsExactly("Disconnected");
-        assertThat(jdbc.queryForMap(selectSync, syncId)).isEqualTo(closed);
+        assertThat(fixtureRows.queryForMap(selectSync, syncId)).isEqualTo(closed);
     }
 
     @ParameterizedTest
@@ -218,7 +223,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.connect(connectionLifecycle, current(ended));
 
         assertThat(current(ended).getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT correlation_id FROM connection_audit"
                                 + " WHERE workspace_id = ? AND connection_id = ? AND event_type = 'OAUTH_COMPLETE'",
                         String.class,
@@ -519,7 +524,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private long auditCount(Connection connection) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM connection_audit WHERE workspace_id = ? AND connection_id = ?",
                 Long.class,
                 connection.getWorkspaceId(),
@@ -528,7 +533,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
     /** The reasons that the audit keeps for people, the newest first. */
     private List<@Nullable String> reasons(Connection connection) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT detail FROM connection_audit WHERE workspace_id = ? AND connection_id = ? ORDER BY id DESC",
                 String.class,
                 connection.getWorkspaceId(),

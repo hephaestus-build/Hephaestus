@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.people;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
@@ -33,6 +34,10 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private ToolRows rows;
     private Workspace workspace;
@@ -79,7 +84,8 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void shouldSayWhereAMembershipComesFromAndNameOnlyAGroupThatTheReaderSees() {
         rows.gitLabMember(group, developer, "DEVELOPER", "DIRECT", null);
-        jdbc.update("UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
+        fixtureRows.update(
+                "UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
         rows.gitLabMember(subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
         rows.gitLabMember(
@@ -129,7 +135,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         var blocked = onGitLab("blocked");
         rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
         rows.gitLabMember(subgroup, blocked, "NO_ACCESS", "DIRECT", null);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
                 developer.getId());
 
@@ -186,7 +192,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(keys(read("/groups", admin), "$[*].id")).containsExactlyInAnyOrder(groupId(), subgroupId());
         refused("/groups/" + foreign + "/members", admin, 404);
         hide(foreign, true, 404);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.workspace_group_settings", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM gitlab.workspace_group_settings", Long.class))
                 .isZero();
     }
 

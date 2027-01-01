@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRow
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -49,6 +50,10 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -117,7 +122,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     @WithAdminUser
     void shouldStoreTheNewTokenWhenTheStoredOneIsUnreadable() {
         Workspace workspace = patWorkspace("pat-token-unreadable", "ghp_original_token");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET credentials_encrypted = ? WHERE workspace_id = ?",
                 new byte[] {1, 2, 3},
                 workspace.getId());
@@ -150,7 +155,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private List<@Nullable String> syncsOfTheServer(long connectionId) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT type FROM sync_job WHERE connection_id = ? AND trigger_source = 'LIFECYCLE'",
                 String.class,
                 connectionId);
@@ -370,7 +375,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     private record TokenAudit(String oldValue, String newValue) {}
 
     private List<TokenAudit> tokenAudits(Workspace workspace) {
-        return jdbc.query(
+        return fixtureRows.query(
                 "SELECT old_value, new_value FROM config_audit_event"
                         + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN' ORDER BY id",
                 (rs, rowNum) -> new TokenAudit(rs.getString("old_value"), rs.getString("new_value")),

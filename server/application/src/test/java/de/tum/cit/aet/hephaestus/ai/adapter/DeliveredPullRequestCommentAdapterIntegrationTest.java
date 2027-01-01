@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -40,6 +41,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private long recipientAccountId;
 
@@ -89,7 +94,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             var summary =
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
             copy(summary, FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/" + scope.getId(), null);
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND owner_id=?",
                     scope.getId(),
                     summary.getId());
@@ -109,7 +114,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
         var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
         var item = imported(workspace, work);
-        jdbc.queryForList("SELECT item_end(?,?,now())", workspace.getId(), item.itemId());
+        fixtureRows.queryForList("SELECT item_end(?,?,now())", workspace.getId(), item.itemId());
         assertThat(origins.origin(workspace.getId(), item.itemId()))
                 .isEqualTo(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
         assertThat(origins.origin(elsewhere.getId(), item.itemId())).isNull();
@@ -257,7 +262,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     }
 
     private void general(Work work, long nativeId, String body) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO "
                         + (work.place().gitHub()
                                 ? "github.comment (pull_request_id, html_url, "
@@ -296,7 +301,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                                 change,
                                 work.id())
                         : Map.of("provider_id", provider, "native_id", "thread-" + nativeId, change, work.id()));
-        long thread = Objects.requireNonNull(jdbc.queryForObject(
+        long thread = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM " + threads + " WHERE " + change + " = ? AND CAST(native_id AS text) = ?",
                 Long.class,
                 work.id(),
@@ -336,7 +341,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                                 "COMMENTED",
                                 "html_url",
                                 work.url() + "#pullrequestreview-" + nativeId));
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM github.review WHERE pull_request_id = ? AND native_id = ?",
                 Long.class,
                 work.id(),
@@ -347,7 +352,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         return sources.computeIfAbsent(new Source(scope.getId(), project.providerId()), key -> {
             connectActivitySource(
                     scope, gitProviderRepository.findById(key.providerId()).orElseThrow());
-            return Objects.requireNonNull(jdbc.queryForObject(
+            return Objects.requireNonNull(fixtureRows.queryForObject(
                     "SELECT connection_id FROM workspace_source_provider WHERE workspace_id=? AND provider_id=?",
                     Long.class,
                     key.workspaceId(),

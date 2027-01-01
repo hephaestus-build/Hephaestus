@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeleti
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -76,6 +77,10 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ApplicationEventPublisher events;
 
     private final List<Account> createdAccounts = new ArrayList<>();
@@ -88,7 +93,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
      */
     @BeforeEach
     void startFromAnEmptyMailbox() {
-        jdbc.update("DELETE FROM product_feedback_destination");
+        fixtureRows.update("DELETE FROM product_feedback_destination");
         mail.failWith(null);
         ActionTestSupport.drain(executor, jdbc);
         mail.sent().clear();
@@ -283,7 +288,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<UUID> publications(UUID feedbackId) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT id FROM event_publication WHERE event_type = ? AND serialized_event LIKE ?",
                         UUID.class,
@@ -301,7 +306,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setSilentMode(boolean engaged) {
-        SilentModeRows.set(jdbc, engaged);
+        SilentModeRows.set(fixtureSql, engaged);
     }
 
     private static String recipient(MimeMessage message) {
