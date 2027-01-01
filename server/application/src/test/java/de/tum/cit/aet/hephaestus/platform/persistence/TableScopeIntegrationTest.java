@@ -106,7 +106,9 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(keys).as("%s unique keys", table).allSatisfy(raw -> {
             String key = Objects.requireNonNull(raw);
             // A payer funds a call. Payment never grants access to the request.
-            boolean ownerFirst = privateRows ? key.startsWith("account_id,") : key.startsWith("workspace_id,");
+            // The organization of a workspace may stand before it: it narrows the key and never replaces the owner.
+            String owned = key.startsWith("organization_id,") ? key.substring("organization_id,".length()) : key;
+            boolean ownerFirst = owned.startsWith(privateRows ? "account_id," : "workspace_id,");
             assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))
                     .as("%s unique key %s must include the owner", table, key)
                     .isTrue();
