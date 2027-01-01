@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_ISSUE;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -12,23 +10,16 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -37,17 +28,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitHubRead implements Integration.Read<GHPullRequest, ClientGraphQlResponse, Scope>, ItemParts<Scope> {
+class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope> {
     private static final Pattern PATH = Pattern.compile("/([A-Za-z0-9_-]+/[A-Za-z0-9._-]+)/(pull|issues)/([1-9][0-9]{0,8})");
     private static final Map<String, Kind> KINDS = Map.of(
             GITHUB_PULL_REQUEST, new Kind("change", "Open the description or search the changed files.",
@@ -59,10 +47,7 @@ class GitHubRead implements Integration.Read<GHPullRequest, ClientGraphQlRespons
     private final GitHubSelection selection;
     private final GitHubSubjects subjects;
     private final GitHubChanges changes;
-    private final RepositoryRepository repositories;
-    private final GitHubPullRequestProcessor processor;
-    private final ItemImports imports;
-    private final JdbcClient jdbc;
+    private final GitHubIntegrationSyncRunner sync;
 
     @Override
     public ItemParts<Scope> parts() {
@@ -241,40 +226,27 @@ class GitHubRead implements Integration.Read<GHPullRequest, ClientGraphQlRespons
     }
 
     @Override
-    public void sync(SyncRun<GHPullRequest, ClientGraphQlResponse> run) {
-        var type = run.itemType(GITHUB_PULL_REQUEST);
-        for (var selected : run.selections(GITHUB_PULL_REQUEST)) {
-            var listing = type.listing(selected.container(), selected.list());
-            while (!listing.isComplete()) {
-                var page = listing.fetchNextPage();
-                var pulls = Objects.requireNonNull(page.content().field("repository.pullRequests")
-                        .toEntity(GHPullRequestConnection.class));
-                var nodes = Objects.requireNonNull(pulls.getNodes());
-                if (!page.ids().equals(nodes.stream().map(node -> Objects.toString(node.getFullDatabaseId())).toList()))
-                    throw new IllegalStateException("Incomplete pull request identities");
-                for (var node : nodes)
-                    run.write(node, pull -> store(run, selected.container(), pull));
-            }
-        }
+    public String schedule() {
+        return sync.schedule();
     }
 
-    private SyncRun.Saved store(SyncRun<GHPullRequest, ClientGraphQlResponse> run, String path, GHPullRequest node) {
-        var principal = run.client().principal();
-        var source = new WorkspaceConnectionRef(IntegrationKind.GITHUB, principal.workspace(), principal.team(), principal.connection());
-        var repository = repositories.findByNameWithOwnerAndProviderId(path, principal.server()).orElseThrow();
-        long root = jdbc.sql("""
-                SELECT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-                JOIN github.connected_repository r ON r.connection_id=c.connection_id AND r.workspace_id=c.workspace_id
-                 AND r.provider_id=i.server_id AND CAST(r.native_id AS text)=i.native_id
-                WHERE i.workspace_id=? AND c.connection_id=? AND i.kind='github.repository' AND i.removed_at IS NULL
-                  AND r.provider_id=? AND r.native_id=? AND r.name_with_owner=? FOR SHARE OF r,c
-                """).params(principal.workspace(), principal.connection(), principal.server(), repository.getNativeId(), path)
-                .query(Long.class).single();
-        var dto = Objects.requireNonNull(GitHubPullRequestDTO.fromPullRequest(node));
-        var stored = processor.process(dto, ProcessingContext.forSync(principal.workspace(), repository, IdentityProviderType.GITHUB));
-        if (stored == null) return SyncRun.Saved.STALE;
-        imports.supply(source, run.version(), new ItemKind(GITHUB_PULL_REQUEST),
-                Objects.requireNonNull(dto.databaseId()).toString(), root);
-        return SyncRun.Saved.STORED;
+    @Override
+    public boolean sourcesWait(Receiver receiver) {
+        return sync.sourcesWait(receiver);
+    }
+
+    @Override
+    public boolean initialOnResume() {
+        return sync.initialOnResume();
+    }
+
+    @Override
+    public boolean supportsBackfill() {
+        return sync.supportsBackfill();
+    }
+
+    @Override
+    public void sync(SyncRun<Void, Void> run) {
+        sync.sync(run);
     }
 }
