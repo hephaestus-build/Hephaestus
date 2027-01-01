@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -163,6 +164,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
                 destinations::save, () -> destinations.deleteById(ProductFeedbackDestination.SINGLETON));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindThePrivateIssueWhenAPublicFilingMovedAfterTheBackup() {
         var report = report();
@@ -176,6 +178,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         verifyNoInteractions(updates);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFinishPublishingAfterTheLiftWhenTheBackupLostTheFrozenRecipient() {
         var report = report();
@@ -197,6 +200,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         finishPublish(id, report);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindTheTransferWhenTheTargetAlreadyHoldsTheIssue() {
         var report = report();
@@ -217,6 +221,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         verifyNoInteractions(updates);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldScrubTheMovedIssueWhenCleanupAlreadyTransferredIt() {
         UUID marker = UUID.randomUUID();
@@ -238,6 +243,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         assertThat(step(id).step()).isEqualTo(ManualStep.EDIT_HISTORY);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileOnceAfterTheLiftWhenNeitherRepositoryHasTheIssue() {
         var report = report();
@@ -254,6 +260,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         verifyNoInteractions(updates);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReuseThePublicIssueWhenFollowUpReadsPublishAgainAfterTheLift() {
         var report = report();
@@ -279,6 +286,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         finishPublish(id, report);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLiftAndLeaveAnUnfinishedStepWhenTheScrubLostTheNumberAndMarker() {
         UUID marker = UUID.randomUUID();
@@ -300,6 +308,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     }
 
     /** The recovery erases the person again before it raises the barrier, so no action is marked yet. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldScrubTheIssueOfAnErasedReportThatTheBackupHeldBeforeItWasFiled(boolean firstAttemptKnown) {

@@ -12,12 +12,15 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelService;
+import de.tum.cit.aet.hephaestus.ai.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
@@ -54,7 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** An admin's settings decide whether a person who allowed personal conversations can start one. */
 @Tag("integration")
 class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String ADMIN = "mock-jwt-token-for-admin-user";
+    private static final String INSTANCE = "mock-jwt-token-for-admin-user";
     private static final String PERSON = "mock-jwt-token-for-test-user";
     private static final String SETTINGS = "/admin/llm/personal";
     private static final BigDecimal SHARED = new BigDecimal("100.00");
@@ -79,6 +82,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     private LlmModelPriceRepository prices;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -103,6 +107,24 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " ai_personal_scope_at = now() WHERE id = ?",
                 account);
+    }
+
+    private String organizationAdmin() {
+        return "mock-jwt-organization-admin-" + admin;
+    }
+
+    @Test
+    void shouldHideWorkspaceOnlyModelsAndRejectTheirIds() {
+        LlmModel restricted = model(LlmDataOperator.PROVIDER, PricingMode.PRICED);
+        restricted.setVisibility(ModelVisibility.GRANTED);
+        models.save(restricted);
+        assertThat(read().models())
+                .extracting(PersonalAiSettingsDTO.ModelDTO::id)
+                .doesNotContain(restricted.getId());
+        var problem = refused(new UpdatePersonalAiSettingsRequestDTO(null, restricted.getId(), SHARED, EACH));
+        assertThat(problem.getDetail())
+                .isEqualTo(PersonalModelUnusableException.gone().getMessage());
+        assertThat(read().cloudModelId()).isNull();
     }
 
     @Test
@@ -198,7 +220,10 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .etag();
         saved(new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), BigDecimal.ZERO, EACH));
 
-        put(ADMIN, loaded, new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, BigDecimal.TEN))
+        put(
+                        organizationAdmin(),
+                        loaded,
+                        new UpdatePersonalAiSettingsRequestDTO(null, cloud.getId(), SHARED, BigDecimal.TEN))
                 .expectStatus()
                 .isEqualTo(HttpStatus.PRECONDITION_FAILED)
                 .expectBody(Void.class);
@@ -215,7 +240,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                 .etag();
         saved(new UpdatePersonalAiSettingsRequestDTO(null, second.getId(), SHARED, EACH));
 
-        put(ADMIN, loaded, new UpdatePersonalAiSettingsRequestDTO(null, first.getId(), SHARED, EACH))
+        put(organizationAdmin(), loaded, new UpdatePersonalAiSettingsRequestDTO(null, first.getId(), SHARED, EACH))
                 .expectStatus()
                 .isEqualTo(HttpStatus.PRECONDITION_FAILED)
                 .expectBody(Void.class);
@@ -237,7 +262,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
         client.get()
                 .uri(SETTINGS)
-                .headers(headers -> headers.setBearerAuth(ADMIN))
+                .headers(headers -> headers.setBearerAuth(organizationAdmin()))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -249,7 +274,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldRefuseAChangeThatNamesNoRevisionOrLeavesAFieldOut() {
-        put(ADMIN, null, new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH))
+        put(organizationAdmin(), null, new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH))
                 .expectStatus()
                 .isEqualTo(HttpStatus.PRECONDITION_REQUIRED)
                 .expectBody(Void.class);
@@ -260,7 +285,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
             body.put("monthlyBudgetUsd", SHARED);
             body.put("personMonthlyBudgetUsd", EACH);
             body.remove(left);
-            put(ADMIN, read().etag(), body)
+            put(organizationAdmin(), read().etag(), body)
                     .expectStatus()
                     .value(status -> assertThat(status).as("without %s", left).isEqualTo(400))
                     .expectBody(Void.class);
@@ -275,7 +300,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
             for (var request : List.of(
                     new UpdatePersonalAiSettingsRequestDTO(null, null, budget, EACH),
                     new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, budget))) {
-                put(ADMIN, read().etag(), request)
+                put(organizationAdmin(), read().etag(), request)
                         .expectStatus()
                         .value(status -> assertThat(status).as("%s", request).isEqualTo(400))
                         .expectBody(Void.class);
@@ -340,7 +365,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
 
         client.delete()
                 .uri("/admin/llm/models/{id}", cloud.getId())
-                .headers(headers -> headers.setBearerAuth(ADMIN))
+                .headers(headers -> headers.setBearerAuth(INSTANCE))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
@@ -434,22 +459,24 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    void shouldRefuseABudgetBelowZeroAndAnyoneWhoIsNotAnInstanceAdmin() {
-        put(ADMIN, new UpdatePersonalAiSettingsRequestDTO(null, null, new BigDecimal("-1"), EACH))
+    void shouldRefuseABudgetBelowZeroAndAnyoneWhoIsNotAnOrganizationAdmin() {
+        put(organizationAdmin(), new UpdatePersonalAiSettingsRequestDTO(null, null, new BigDecimal("-1"), EACH))
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
-        put(PERSON, new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH))
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-        client.get()
-                .uri(SETTINGS)
-                .headers(headers -> headers.setBearerAuth(PERSON))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+        for (String token : List.of(PERSON, INSTANCE)) {
+            put(token, new UpdatePersonalAiSettingsRequestDTO(null, null, SHARED, EACH))
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+            client.get()
+                    .uri(SETTINGS)
+                    .headers(headers -> headers.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
     }
 
     /** A save on another thread that holds its locks until {@code commit} opens. */
@@ -462,8 +489,8 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
             CountDownLatch commit)
             throws Exception {
         var session = new CompletableFuture<Integer>();
-        Future<?> done =
-                executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        Future<?> done = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
                     try {
                         settings.update(request, expected);
                         session.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
@@ -475,16 +502,17 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
                         session.completeExceptionally(failure);
                         throw failure;
                     }
-                }));
+                })));
         return new HeldSave(session.get(30, TimeUnit.SECONDS), done);
     }
 
     /** Runs {@code work} in a transaction on another thread, and names its session before the work starts. */
     private Future<?> inTransaction(ExecutorService executor, CompletableFuture<Integer> session, Runnable work) {
-        return executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            session.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            work.run();
-        }));
+        return executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    session.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    work.run();
+                })));
     }
 
     /** Waits until {@code waiting} is done, or until its session {@code waiter} waits for a lock of {@code holder}. */
@@ -497,7 +525,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private PersonalAiSettingsDTO saved(UpdatePersonalAiSettingsRequestDTO request) {
-        return Objects.requireNonNull(put(ADMIN, request)
+        return Objects.requireNonNull(put(organizationAdmin(), request)
                 .expectStatus()
                 .isOk()
                 .expectBody(PersonalAiSettingsDTO.class)
@@ -506,7 +534,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private ProblemDetail refused(UpdatePersonalAiSettingsRequestDTO request) {
-        return Objects.requireNonNull(put(ADMIN, request)
+        return Objects.requireNonNull(put(organizationAdmin(), request)
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody(ProblemDetail.class)
@@ -554,7 +582,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     private PersonalAiSettingsDTO read() {
         return Objects.requireNonNull(client.get()
                 .uri(SETTINGS)
-                .headers(headers -> headers.setBearerAuth(ADMIN))
+                .headers(headers -> headers.setBearerAuth(organizationAdmin()))
                 .exchange()
                 .expectStatus()
                 .isOk()

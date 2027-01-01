@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -254,6 +255,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         reset(slack);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldAMessageOnceAndSendItsAnswerOnceWhenSlackAndTheSessionRepeatThemselves() throws Exception {
         String ts = nextTs();
@@ -292,6 +294,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(session.said).isOne();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(Stage.class)
     void shouldBringAnEditToTheSessionAndLetTheAnswerStand(Stage stage) throws Exception {
@@ -313,6 +316,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verifyNothingDeleted();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(Stage.class)
     void shouldTakeADeletedMessageAndItsAnswerBack(Stage stage) throws Exception {
@@ -351,6 +355,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verifyNothingDeleted();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAskAPersonWithoutALinkedAccountToLinkItAndKeepNothingOfTheirMessage() throws Exception {
         send("EvStranger", message(STRANGER, nextTs(), QUESTION));
@@ -364,6 +369,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEqualTo(SlackConversationService.NOT_LINKED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSayThatAFileIsNotReadAndBringOnlyTheTextToTheSession() throws Exception {
         String ts = nextTs();
@@ -382,6 +388,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The inbox keeps no message that arrives in the pause. One that waited when the pause began goes on after it. */
+    @UnboundEntryPoint
     @Test
     void shouldHoldAMessageAndWithholdAnAnswerWhileTheWorkspaceIsPausedButTakeADeletionAtOnce() throws Exception {
         String answered = ask(QUESTION);
@@ -405,6 +412,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The post can have reached Slack. Only its history can tell, and nothing is posted again. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldNeverSendAnAnswerTwiceWhenSlackDoesNotSayWhatHappened(boolean found) throws Exception {
@@ -421,6 +429,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The person deletes the question before anybody knows whether the answer is in Slack. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldTakeAnAnswerOutOfSlackThatSlackConfirmsLateOrNever(boolean found) throws Exception {
@@ -444,6 +453,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         eq(workspace), eq(TEAM), eq(DM), eq(posted), eq(ConnectionPurpose.PERSON_ERASURE), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLetAnAnswerWaitWhileSlackRefusesTheToken() throws Exception {
         String ts = ask(QUESTION);
@@ -459,6 +469,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(session.receipts).containsExactly("confirmed");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSendNothingAndKeepNoTextWhenSlackIsDisconnected() throws Exception {
         String sent = ask(QUESTION);
@@ -485,6 +496,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The sessions have their own backup. An older one holds the messages that the disconnect erased. */
+    @UnboundEntryPoint
     @Test
     void shouldEraseTheMessagesAgainThatAnOlderBackupOfTheSessionBringsBack() throws Exception {
         String ts = ask(QUESTION);
@@ -507,6 +519,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(session.messages(owner(account))).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepNoTextOfAnErasedPerson() throws Exception {
         String sent = ask(QUESTION);
@@ -536,6 +549,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** Another person has an answer with the same number, and the person has a later one that rests on nothing deleted. */
+    @UnboundEntryPoint
     @Test
     void shouldNotSendAWaitingAnswerThatTheSessionRemovedButSendTheOthers() throws Exception {
         String ts = ask(QUESTION);
@@ -559,6 +573,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The answer looked at no thread, so only the session is asked about the deleted one. */
+    @UnboundEntryPoint
     @Test
     void shouldSendAWaitingAnswerAfterTheDeletionOfAChannelMessageThatItsSessionDidNotLookAt() throws Exception {
         String ts = ask(QUESTION);
@@ -598,6 +613,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The words of the message are gone from the session. Its call that withdraws the answer has not arrived yet. */
+    @UnboundEntryPoint
     @Test
     void shouldNeverSendAnAnswerThatOnlyTheSessionKnowsIsGoneButSendTheOthers() throws Exception {
         String gone = ask(QUESTION);
@@ -621,6 +637,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The call of a turn that started again never gets a message in the session, and no removal names it. */
+    @UnboundEntryPoint
     @Test
     void shouldStopWaitingForAnAnswerThatTheSessionNeverStores() throws Exception {
         String never = ask(QUESTION);
@@ -637,6 +654,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The turn lost a source and answered again under the same name. The first call can still wait here. */
+    @UnboundEntryPoint
     @Test
     void shouldSendOnlyTheAnswerThatTheSessionHolds() throws Exception {
         String ts = ask(QUESTION);
@@ -650,6 +668,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The erasure commits in the session while the server prepares the post, or while the post is on its way. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldNotLeaveAnAnswerInSlackThatGoesDuringItsPost(boolean onItsWay) throws Exception {
@@ -683,6 +702,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         eq(workspace), eq(TEAM), eq(DM), eq(answerTs()), eq(ConnectionPurpose.PERSON_ERASURE), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSendAnAnswerOnceAfterTheSessionCouldNotBeAsked() throws Exception {
         String ts = ask(QUESTION);
@@ -700,6 +720,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The server that held the answer stopped before it wrote. */
+    @UnboundEntryPoint
     @Test
     void shouldNotSendARemovedAnswerAfterARestart() throws Exception {
         String ts = ask(QUESTION);
@@ -719,6 +740,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** Hephaestus of the account that took this person over names the answer by the earlier person. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldTakeARemovedAnswerOutOfSlackOnce(boolean takenOver) throws Exception {
@@ -737,6 +759,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** The session waits 15 seconds for the call that brings the answer, and the call can still arrive after that. */
+    @UnboundEntryPoint
     @Test
     void shouldRefuseAnAnswerThatArrivesAfterItsRemoval() throws Exception {
         String ts = ask(QUESTION);
@@ -753,6 +776,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verifyNothingDeleted();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindAnAnswerWhoseCallStillRunsWhenItsRemovalArrives() throws Exception {
         String ts = ask(QUESTION);

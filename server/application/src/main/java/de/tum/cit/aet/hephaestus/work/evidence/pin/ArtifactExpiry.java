@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -23,6 +25,8 @@ class ArtifactExpiry {
     /** Ends well before the lock does, also when the last batch waits for the bucket. */
     private static final Duration LIMIT = Duration.ofMinutes(4);
 
+    private final Clock clock;
+    private final Retention retention;
     private final ArtifactRecords records;
     private final Workspaces spaces;
     private final @Nullable EvidenceObjects objects;
@@ -34,7 +38,11 @@ class ArtifactExpiry {
             @Nullable EvidenceObjects objects,
             CleanupRuns runs,
             PersonDataCopyFence fence,
-            Workspaces spaces) {
+            Workspaces spaces,
+            Clock clock,
+            Retention retention) {
+        this.clock = clock;
+        this.retention = retention;
         this.records = records;
         this.objects = objects;
         cleanup = runs.cleanup("artifact_expiry");
@@ -59,6 +67,7 @@ class ArtifactExpiry {
                 long workspace = waiting.remove();
                 List<ArtifactRecords.Address> batch;
                 try (var _ = fence.erase()) {
+                    records.releaseEndedTraces(workspace, retention.traceCutoff(clock.instant()), 500);
                     batch = records.due(workspace, BATCH);
                 }
                 try {

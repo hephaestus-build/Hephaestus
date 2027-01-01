@@ -16,5 +16,8 @@ public enum PersonalAiState {
     CONFIRM_SCOPE,
     /** The scope is confirmed, but the instance has no eligible personal model within the choice, or no personal cap. */
     NOT_SET_UP,
+    PERSONAL_LIMIT,
+    ORGANIZATION_LIMIT,
+    INSTALLATION_LIMIT,
     READY
 }

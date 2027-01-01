@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.servlet.FilterChain;
 import java.time.Duration;
 import java.util.UUID;
@@ -44,6 +45,7 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @UnboundEntryPoint
     @Test
     void shouldShareOneLimitAcrossReplicasThroughThePostgresStore() throws Exception {
         // The test profile turns the filter off; this test turns it on with a small budget for client approval.

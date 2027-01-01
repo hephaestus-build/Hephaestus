@@ -67,6 +67,9 @@ public class LlmUsageEvent {
     @Column(nullable = false, updatable = false)
     private UUID id;
 
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private @Nullable Long organizationId;
+
     @Column(name = "runtime_call", length = 512)
     private @Nullable String runtimeCall;
 

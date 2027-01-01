@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -457,6 +458,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
      * the checks and the absorption moves none of them. A read before that erasure would see the old holder, and the
      * absorption would move the checks away from the account that the erasure then selects.
      */
+    @UnboundEntryPoint
     @Test
     void shouldLeaveNoResultWhenAnAbsorptionCommitsRightAfterTheErasureReadsTheLinkHolder() throws Exception {
         var slackIdentity = new PersonIdentity(slackProviderId, OPTING_OUT_SLACK_USER, TEAM);

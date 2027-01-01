@@ -98,6 +98,12 @@ public class AdminActionRecorder {
                                         .put("personalMonthlyBudgetUsd", monthly)
                                         .put("personalPersonMonthlyBudgetUsd", person))
                         .recordInCurrentTransaction();
+            case AdminAction.InstallationBudgetChanged(var monthly, var unlimited) ->
+                current(
+                                AuthEvent.EventType.LLM_SETTINGS_CHANGED,
+                                fields().put("installationMonthlyBudgetUsd", monthly)
+                                        .put("installationUnlimited", unlimited))
+                        .recordInCurrentTransaction();
             case AdminAction.NewWorkspaceBudgetChanged(var monthly, var unlimited) ->
                 current(
                                 AuthEvent.EventType.LLM_SETTINGS_CHANGED,

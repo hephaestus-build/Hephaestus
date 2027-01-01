@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -220,6 +221,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         .isNotEqualTo(trial.review().getId()));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldClearTheReportOfATrialThatEndedBeforeItsRetention() {
         var expired = endedTrial(Instant.now().minus(Duration.ofDays(31)));
@@ -236,6 +238,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheAnswerAfterTheReportExpired() {
         long version = currentVersion();

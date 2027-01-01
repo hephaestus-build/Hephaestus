@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -42,6 +43,7 @@ public class ReviewClosure {
     private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
     private final CheckRepository checks;
+    private final WorkReads reads;
 
     void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
@@ -68,6 +70,7 @@ public class ReviewClosure {
 
     public void finish(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
         review.end(status, reason, at);
+        reads.endTrace(review.getWorkspaceId(), review.getId());
         closeMembers(review, at);
         long workspace = review.getWorkspaceId();
         var id = review.getId();

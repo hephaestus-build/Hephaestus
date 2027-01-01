@@ -243,7 +243,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 operation,
                 input);
         return new WorkTools.Answer(
-                PartReceipt.answer(work, query, result.result()), result.writers(), result.source());
+                PartReceipt.answer(work, query, result.result()), result.writers(), result.source(), result.object());
     }
 
     @Override
@@ -268,9 +268,14 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             var coverage =
                     new EvidenceCoverage(work, query -> read(access, access.evidenceOwner(reviewId), work, query));
             return coverage.verifies(closure)
-                    ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections()))
+                    ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings()))
                     : Optional.empty();
         });
+    }
+
+    @Override
+    public void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs) {
+        index.keepFinding(workspaceId, review, manifest, finding, inputs);
     }
 
     @Override
@@ -339,6 +344,17 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         } catch (SecurityException | IllegalArgumentException denied) {
             return "unavailable";
         }
+    }
+
+    void checkInputs(PinnedSources.Access access, UUID review, JsonNode pin, long viewer, Set<UUID> inputs) {
+        if (!inputs.isEmpty())
+            tools.requireVisible(
+                    access,
+                    access.evidenceOwner(review),
+                    Long.parseLong(EvidenceQuery.text(pin, "work")),
+                    EvidenceQuery.text(pin, "revision"),
+                    viewer,
+                    inputs);
     }
 
     /** The metadata of the pin that this run may use now. */

@@ -160,6 +160,8 @@ describe("the palette, the sidebar and the account menu", () => {
 /** The signed-in pages that no entry leads to, each with what opens it. */
 const OPENED_ELSEWHERE = new Set([
 	// A posted link, an invitation, or a program that asks for access.
+	// Figma returns here after the member authorizes access.
+	"/figma/access",
 	"/integrations",
 	"/join/$workspaceSlug/confirm",
 	"/mcp/authorize",

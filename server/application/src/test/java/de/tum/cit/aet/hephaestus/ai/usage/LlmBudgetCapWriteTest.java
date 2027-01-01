@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsService;
@@ -20,6 +21,8 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,6 +77,36 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 llmBudgetService,
                 configAudit,
                 fxRateLookup);
+    }
+
+    @Test
+    void shouldRequireAnAuditRecordForAnInstallationChoiceAndItsReversal() {
+        var limit = new AdminAction.InstallationBudgetChanged(BigDecimal.TEN, false);
+        when(configAudit.adminAction(limit)).thenReturn(true);
+        adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(BigDecimal.TEN, null));
+        verify(budgetRepository).chooseInstallation(BigDecimal.TEN, "ADMIN");
+        assertThatThrownBy(() -> adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(null, true)))
+                .isInstanceOf(IllegalStateException.class);
+        verify(configAudit).adminAction(new AdminAction.InstallationBudgetChanged(null, true));
+        assertThatThrownBy(adminService::clearInstallation).isInstanceOf(IllegalStateException.class);
+        verify(configAudit).adminAction(new AdminAction.InstallationBudgetChanged(null, false));
+    }
+
+    @Test
+    void shouldIncludeInstallationOnlyCostsInHistoryWithoutAttributingThemToAnOrganization() {
+        var month = YearMonth.of(2021, 2);
+        when(usageRepository.organizationTotals(month.atDay(1)))
+                .thenReturn(List.of(
+                        new LlmUsageEventRepository.OrganizationTotal(42L, BigDecimal.TEN, BigDecimal.ONE, 1, false),
+                        new LlmUsageEventRepository.OrganizationTotal(null, BigDecimal.ONE, BigDecimal.ZERO, 0, true)));
+        var report = adminService.getReport(month);
+        assertThat(report.organizations()).singleElement().satisfies(row -> {
+            assertThat(row.organizationId()).isEqualTo(42L);
+            assertThat(row.confirmedCostUsd()).isEqualByComparingTo("10");
+        });
+        assertThat(report.installation().confirmedCostUsd()).isEqualByComparingTo("11");
+        assertThat(report.installation().unmeasured().calls()).isOne();
+        assertThat(report.installation().unknown()).isTrue();
     }
 
     @Test

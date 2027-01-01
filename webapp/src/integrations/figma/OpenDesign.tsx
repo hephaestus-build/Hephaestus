@@ -3,21 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { resolveWorkLinkOptions } from "@/api/@tanstack/react-query.gen";
 import { DesignLink } from "@/integrations/figma/components/DesignLink";
-import { designAddress } from "@/integrations/figma/selection";
 
-export function designLink(workspaceSlug: string, href: string, label: ReactNode) {
-	const url = designAddress(href);
-	if (url === undefined) {
-		return;
-	}
-	return (
-		<OpenDesign key={url} workspaceSlug={workspaceSlug} href={href} url={url}>
-			{label}
-		</OpenDesign>
-	);
-}
-
-function OpenDesign({
+export default function OpenDesign({
 	workspaceSlug,
 	href,
 	url,

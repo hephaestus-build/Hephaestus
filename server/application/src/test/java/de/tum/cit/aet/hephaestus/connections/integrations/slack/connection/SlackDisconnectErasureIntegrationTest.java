@@ -71,6 +71,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -361,6 +362,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         return eventStore.complete(held, 1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEraseTheDataWhenAnAdminDisconnectsDuringARemovalStep() {
         var conversation = seedConversation();
@@ -400,6 +402,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandleANewMessageButRefuseReplayWhenTheSameTeamReconnectsAfterTheErasure() {
         long dead = failed(workspaceId, "slack.TERASE.CERASE.message");
@@ -474,6 +477,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(stored().getProblemsRevision());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRemoveAndEraseOnlyThisWorkspacesSlackDataDuringAPause() {
         BoundConversation conversation = seedConversation();
@@ -533,6 +537,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The way in of the notice, and the erasure on its date while the workspace stays suspended. */
+    @UnboundEntryPoint
     @Test
     void shouldStoreAndHandleTheSignedRemovalNoticeDuringAPause() throws GeneralSecurityException {
         BoundConversation conversation = seedConversation();
@@ -623,6 +628,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("REMOVAL_NOT_CONFIRMED");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheDataUnusedAndWithoutADateWhileSlackOnlyRefusesTheToken() {
         var conversation = seedConversation();
@@ -685,6 +691,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertKept(conversation);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheReconnectedInstallationWhenTheSameUninstallIsHandledAgain() {
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(1));
@@ -760,6 +767,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(stored().getEraseAfter()).isNotNull();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldApplyAQueuedDeletionOrEditToTheDataThatAReconnectKeeps(boolean deleted) {

@@ -1,7 +1,7 @@
 import { lazy } from "react";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
-import { designLink } from "./OpenDesign";
+import { designLink } from "./design-link";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
@@ -46,6 +46,6 @@ export const adapter = {
 	],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : "Figma"),
-	scopeKind: "design.board",
+	scopeKind: "figma.file",
 	places: "Projects",
 } satisfies LibraryAdapter;

@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -243,6 +244,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFillMissingNoticesRepairMissedRecoveriesAndIgnoreLateEvents() {
         problems.reportUnconfirmedWebhooks(slack.fencingToken(), workspace.getId(), Set.of(), false);
@@ -483,6 +485,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list()).containsExactly(original);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReadTheCurrentProblemsOnResumeAndIgnoreALateResumeDuringAnotherPause() {
         report(slack, CREDENTIAL_REFUSED, false);
