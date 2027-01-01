@@ -69,7 +69,7 @@ class SessionCalls {
             case ServingAnswer.Wait(var reason)
             when reason == WaitReason.BUSY ->
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-            case ServingAnswer.Wait _ -> throw new IllegalArgumentException("paused");
+            case ServingAnswer.Wait _ -> throw new IllegalArgumentException("workspacePaused");
             case ServingAnswer.Ended _ -> throw new SecurityException();
         };
     }

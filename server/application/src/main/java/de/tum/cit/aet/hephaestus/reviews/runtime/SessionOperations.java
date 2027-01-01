@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -29,6 +30,7 @@ class SessionOperations {
     private final List<SessionCallbacks> callbacks;
     private final RuntimePayments payments;
     private final ReviewRequestTransactions transactions;
+    private final SessionWaits waits;
 
     JsonNode invoke(Binding binding, String op, JsonNode body) {
         var owner = body.path("owner");
@@ -47,6 +49,26 @@ class SessionOperations {
                 .filter(s -> s.kind().equals(kind))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unsupported"));
+        try {
+            return call(binding, op, body, session, kind);
+        } catch (IllegalArgumentException refusal) {
+            boolean model = Set.of("model", "reserve", "dispatch").contains(op)
+                    && Set.of("unbound", "budget").contains(String.valueOf(refusal.getMessage()));
+            if (kind.equals("calibration") || (!model && !"workspacePaused".equals(refusal.getMessage()))) {
+                throw refusal;
+            }
+            var address = text(owner, "address");
+            var id = UUID.randomUUID();
+            waits.register(binding.workspace(), address, id);
+            // Settings can change between the refusal and the registration. Check the same request under
+            // the same call ID once after registration. No model request left the server on a refusal.
+            var result = call(binding, op, body, session, kind);
+            waits.clear(binding.workspace(), address, id);
+            return result;
+        }
+    }
+
+    private JsonNode call(Binding binding, String op, JsonNode body, SessionCallbacks session, String kind) {
         if (!Set.of("reserve", "dispatch").contains(op)) return session.invoke(binding, op, body);
         var attempt = attempt(binding, body);
         return session.pay(binding, op, route -> {

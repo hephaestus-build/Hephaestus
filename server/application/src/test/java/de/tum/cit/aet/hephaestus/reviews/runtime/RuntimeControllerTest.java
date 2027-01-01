@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -35,10 +36,11 @@ class RuntimeControllerTest {
     private final TextCallbacks texts = mock(TextCallbacks.class);
     private final RuntimeOrganizations organizations = mock(RuntimeOrganizations.class);
     private final OrganizationContext customer = new OrganizationContext(12, "second.example", false);
+    private final SessionWaits waits = mock();
     private final RuntimeController controller = new RuntimeController(
             operations,
             new SessionOperations(
-                    List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
+                    List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class), waits),
             new TextOperations(texts),
             organizations);
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -164,6 +166,23 @@ class RuntimeControllerTest {
                         .path("ok")
                         .asBoolean())
                 .isTrue();
+    }
+
+    @Test
+    void shouldRegisterAWaitBeforeCheckingForAConcurrentModelChange() throws IOException {
+        when(personal.kind()).thenReturn("personal");
+        var binding = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
+        when(personal.invoke(eq(binding), eq("model"), any()))
+                .thenThrow(new IllegalArgumentException("unbound"))
+                .thenReturn(RuntimeProtocol.object().put("id", "bound"));
+        var request = session("personal:7/4", "PERSONAL", "account:4");
+        request.setContent("""
+                {"op":"model","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"personal:7/4"}}}
+                """.getBytes(StandardCharsets.UTF_8));
+        assertThat(controller.invoke("model", request).at("/value/id").asString()).isEqualTo("bound");
+        var registered = org.mockito.ArgumentCaptor.forClass(UUID.class);
+        verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture());
+        verify(waits).clear(7, "personal:7/4", registered.getValue());
     }
 
     private MockHttpServletRequest instance(
