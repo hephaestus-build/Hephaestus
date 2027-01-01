@@ -68,7 +68,7 @@ record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
                 ? new Noun("FigJam board", "FigJam boards")
                 : new Noun("Figma design", "Figma designs");
         var scope = selected.content();
-        String project = scope.startsWith("folder:") ? "Project " + scope.substring(7) : null;
+        String folder = scope.startsWith("folder:") ? "Folder " + scope.substring(7) : null;
         var reference = new Visible(
                 "AVAILABLE",
                 item,
@@ -77,7 +77,7 @@ record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
                 noun,
                 null,
                 name.content(),
-                project,
+                folder,
                 url.toASCIIString(),
                 null,
                 null,

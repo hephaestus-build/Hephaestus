@@ -27,7 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -39,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
 class FigmaFileSource implements ItemSource, ItemSourceAccess {
-    private final JdbcClient jdbc;
+    private final FigmaFileRepository files;
     private final ObjectMapper mapper;
 
     @Override
@@ -53,7 +52,7 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
     }
 
     record Version(
-            FigmaFiles.Selected file,
+            FigmaFileRepository.Selected file,
             long server,
             @Nullable String team,
             @Nullable String author,
@@ -81,26 +80,7 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
                 .distinct()
                 .toArray(Long[]::new);
         if (ids.length == 0) return Map.of();
-        var result = new HashMap<Long, Version>();
-        jdbc.sql(FigmaFiles.COLUMNS
-                        + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
-                        + FigmaFiles.SHARED_FROM + " AND s.workspace_visible AND f.item_id=ANY(CAST(? AS bigint[]))")
-                .params(workspace, ids)
-                .query((row, index) -> Map.entry(
-                        new ItemRef(workspace, row.getLong(1), FigmaFileDescriptor.FILE, row.getLong(9)),
-                        new Version(
-                                FigmaFiles.read(row, index),
-                                row.getLong(10),
-                                row.getString(11),
-                                row.getString(12),
-                                row.getLong(13),
-                                row.getLong(14))))
-                .list()
-                .forEach(entry -> {
-                    if (items.contains(entry.getKey()))
-                        result.put(entry.getKey().itemId(), entry.getValue());
-                });
-        return result;
+        return files.versions(workspace, ids, items);
     }
 
     @Override

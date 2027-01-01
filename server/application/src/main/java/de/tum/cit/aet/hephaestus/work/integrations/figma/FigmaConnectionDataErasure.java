@@ -8,11 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Eras
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
-import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class FigmaConnectionDataErasure implements ConnectionDataErasure {
-    private final JdbcClient jdbc;
+    private final FigmaSelectionRepository rows;
     private final ItemImports imports;
     private final ConversationContextLocks context;
 
@@ -44,35 +41,19 @@ class FigmaConnectionDataErasure implements ConnectionDataErasure {
         return Set.of();
     }
 
-    private List<Long> files(WorkspaceConnectionRef ref) {
-        return jdbc.sql(
-                        "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? ORDER BY item_id FOR UPDATE")
-                .params(ref.workspaceId(), ref.connectionId())
-                .query((row, index) -> row.getLong("item_id"))
-                .list();
-    }
-
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hold(WorkspaceConnectionRef ref) {
-        jdbc.sql("SELECT id FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY id FOR UPDATE")
-                .params(ref.workspaceId(), ref.connectionId())
-                .query(UUID.class)
-                .list();
-        files(ref);
+        rows.hold(ref);
+        rows.files(ref);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
-        files(ref).forEach(item -> imports.withdraw(ref, item));
-        jdbc.sql("DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=?")
-                .params(ref.workspaceId(), ref.connectionId())
-                .update();
-        jdbc.sql("DELETE FROM figma.selection WHERE workspace_id=? AND connection_id=?")
-                .params(ref.workspaceId(), ref.connectionId())
-                .update();
+        rows.files(ref).forEach(item -> imports.withdraw(ref, item));
+        rows.erase(ref);
         return ErasureProgress.DONE;
     }
 }
