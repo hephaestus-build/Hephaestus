@@ -275,6 +275,53 @@ export class World extends AsyncDisposableStack {
 		one.decided ??= say;
 		return { recorded: true };
 	}
+	private profile(owner: string, key: string, body: Record<string, unknown>) {
+		const preference = z
+			.object({
+				change: z.object({
+					op: z.literal("preference"),
+					preference: z.object({ words: z.string() }),
+				}),
+			})
+			.safeParse(body).data?.change.preference.words;
+		if (preference !== undefined) {
+			this.db.preferences.set(owner.slice(owner.indexOf("/") + 1), preference);
+		}
+		const asked = z
+			.object({
+				change: z.object({
+					goal: z.object({ id: z.string().optional(), words: z.string(), state: z.string() }),
+				}),
+			})
+			.safeParse(body).data?.change.goal;
+		if (asked) {
+			const id = asked.id ?? `made-${key}`;
+			const goal = this.goals.find((one) => one.id === id);
+			if (goal) {
+				Object.assign(goal, { words: asked.words, state: asked.state });
+			} else if (asked.id === undefined) {
+				this.goals.push({
+					id,
+					words: asked.words,
+					startedBy: "hephaestus",
+					state: asked.state,
+				});
+			}
+		}
+		return {
+			goals: [
+				{
+					id: "g1",
+					words: `Goal of ${owner}: handle errors on purpose`,
+					startedBy: "person",
+					state: "active",
+				},
+				...this.goals.filter((one) => one.state !== "ended"),
+			],
+			preferences: [{ on: "always", words: "Ask one question before you explain" }],
+			note: { text: "I lead the payments work.", revision: 1 },
+		};
+	}
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
 		switch (op) {
 			case "together": {
@@ -293,40 +340,7 @@ export class World extends AsyncDisposableStack {
 				};
 			}
 			case "profile": {
-				const asked = z
-					.object({
-						change: z.object({
-							goal: z.object({ id: z.string().optional(), words: z.string(), state: z.string() }),
-						}),
-					})
-					.safeParse(body).data?.change.goal;
-				if (asked) {
-					const id = asked.id ?? `made-${key}`;
-					const goal = this.goals.find((one) => one.id === id);
-					if (goal) {
-						Object.assign(goal, { words: asked.words, state: asked.state });
-					} else if (asked.id === undefined) {
-						this.goals.push({
-							id,
-							words: asked.words,
-							startedBy: "hephaestus",
-							state: asked.state,
-						});
-					}
-				}
-				return {
-					goals: [
-						{
-							id: "g1",
-							words: `Goal of ${owner}: handle errors on purpose`,
-							startedBy: "person",
-							state: "active",
-						},
-						...this.goals.filter((one) => one.state !== "ended"),
-					],
-					preferences: [{ on: "always", words: "Ask one question before you explain" }],
-					note: { text: "I lead the payments work.", revision: 1 },
-				};
+				return this.profile(owner, key, body);
 			}
 			case "checks": {
 				return checks(body);

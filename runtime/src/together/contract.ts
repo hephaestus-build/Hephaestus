@@ -17,8 +17,17 @@ export interface Finding {
 	/** The exact words of the work that it rests on. */
 	quotes: { path?: string; line?: number; text: string }[];
 }
+/** How a person whom the shared session of an item addresses wants feedback. Only how, never why. */
+export interface FeedbackPreference {
+	person: Id;
+	/** The practice that it is about. Absent: all feedback. */
+	practice?: string;
+	words: string;
+}
 export interface Picture {
 	matter: Ref;
+	/** Only the shared session of this item gets them, for one request. It never stores or shows them. */
+	preferences?: FeedbackPreference[];
 	/** For an item: its number, its problems and the feedback plan. */
 	item?: {
 		n: number;

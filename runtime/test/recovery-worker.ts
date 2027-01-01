@@ -29,7 +29,11 @@ export class Room extends Session {
 		const current = await this.session;
 		const room = await current?.harness.conversation(ROOT_CONVERSATION_ID, cx);
 		const entries = await room?.entries({}, 100, undefined, cx);
-		return entries !== undefined && JSON.stringify(entries.items).includes("CI passed.");
+		const text = JSON.stringify(entries?.items ?? []);
+		if (text.includes("One sentence, please.")) {
+			throw new Error("The conversation keeps how a person wants feedback");
+		}
+		return text.includes("CI passed.");
 	}
 	async admit(content: string) {
 		const parsed = envelope.safeParse(JSON.parse(content));
@@ -68,7 +72,8 @@ function checkFeedback(raw: string, content: string) {
 		raw.match(/Earlier on thread/gu)?.length !== 1 ||
 		raw.includes("internal-key") ||
 		raw.match(/The check needs steps/gu)?.length !== 1 ||
-		raw.includes("hidden-finding")
+		raw.includes("hidden-finding") ||
+		raw.split("One sentence, please.").length !== 2
 	) {
 		throw new Error("Missing or unrelated feedback in the question");
 	}
@@ -368,6 +373,7 @@ function picture(input: unknown) {
 	};
 	return ok({
 		matter: { kind: "item", id: "42" },
+		preferences: [{ person: "7", words: "One sentence, please." }],
 		item: {
 			n: 3,
 			revision: "head",

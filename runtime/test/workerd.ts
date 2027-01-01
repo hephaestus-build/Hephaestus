@@ -62,6 +62,7 @@ for (const [name, file] of [
 	["Pi sends images only to the admitted model", "session-images"],
 	["what a session shows and accepts", "session-door"],
 	["a request without a review", "session-requests"],
+	["how a person wants feedback", "session-preferences"],
 	["a conversation that is too long for the model", "session-context"],
 	["server erasure of a closed session", "session-retention"],
 	["one personal session from two accounts", "session-absorption"],

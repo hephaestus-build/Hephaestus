@@ -1,4 +1,4 @@
-/** What a piece of news touches: `revision`, `problem:<problem>`, `thread:<id>`, `quiet:<person>`, `entry:<key>`. */
+/** What a piece of news touches: `revision`, `problem:<problem>`, `thread:<id>`, `quiet:<person>`, `person:<person>` who wrote, `entry:<key>`. */
 export type Touch = string;
 /** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
 export type Stops = "always" | "once" | "never";

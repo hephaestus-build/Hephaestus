@@ -66,6 +66,8 @@ export class Database {
 		text?: string;
 	}[] = [];
 	wakes: Wake[] = [];
+	/** How each person wants feedback, in their own words. */
+	readonly preferences = new Map<Id, string>();
 	/** What the tool does with the next texts: it takes them, refuses them, or nobody learns it. */
 	tool: "takes" | "refuses" | "silent" = "takes";
 	/** `false` leaves saved intents with the sender until `flush()`. */
@@ -100,7 +102,7 @@ export class Database {
 			removed: () => ({ ok: true }),
 			quiet: (r) => this.quiet(r),
 			person: (r) => this.person(r),
-			look: (r) => this.look(r.matter),
+			look: (r) => this.look(r),
 			take: (r) => this.take(r),
 			spoken: (r) => this.spoken(r),
 			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason, r.because),
@@ -356,9 +358,14 @@ export class Database {
 			personal: personal.length,
 		};
 	}
-	look(matter: Ref): Picture {
+	look({ session, matter }: Request<"look">): Picture {
+		const preferences = (this.facts.items[matter.id]?.people ?? []).flatMap((person) => {
+			const words = this.preferences.get(person);
+			return words === undefined ? [] : [{ person, words }];
+		});
 		const picture: Picture = {
 			matter,
+			...(session === work(matter.id) && preferences.length > 0 ? { preferences } : {}),
 		};
 		const item = matter.kind === "item" ? this.items.get(matter.id) : undefined;
 		if (item !== undefined) {

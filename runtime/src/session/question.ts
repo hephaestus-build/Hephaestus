@@ -23,6 +23,7 @@ import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
+import { preferencesText } from "#src/together/render.ts";
 import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
@@ -395,7 +396,7 @@ export function questions(java: Java, conversations: Conversations) {
 							}
 						}
 					}
-					const { item } = await java.together("look", `now:${data.turn}`, {
+					const { item, preferences } = await java.together("look", `now:${data.turn}`, {
 						session: java.address,
 						matter: { kind: "item", id: parts(java.address).subject },
 					});
@@ -408,13 +409,19 @@ export function questions(java: Java, conversations: Conversations) {
 								)
 							: [];
 					checked.set(last, data.turn);
-					if (earlier.size === 0 && findings.length === 0) {
+					const content = [
+						...(earlier.size === 0 && findings.length === 0
+							? []
+							: [JSON.stringify({ earlierFeedback: [...earlier.values()], findings })]),
+						...preferencesText(preferences),
+					];
+					if (content.length === 0) {
 						return;
 					}
 					const current = messages.findLastIndex((message) => message.role === "user");
 					const feedback = {
 						role: "user" as const,
-						content: JSON.stringify({ earlierFeedback: [...earlier.values()], findings }),
+						content: content.join("\n\n"),
 						timestamp: Date.parse(data.cause.at),
 					};
 					return { messages: messages.toSpliced(Math.max(current, 0), 0, feedback) };

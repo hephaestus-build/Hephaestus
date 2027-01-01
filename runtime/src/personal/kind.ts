@@ -19,13 +19,13 @@ import { delivery } from "#src/session/wire.ts";
 import { quote } from "#src/together/render.ts";
 
 export const place = `This conversation is private: only this person reads it.
-Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told.
+Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told. It also shapes the comments on their work that Hephaestus writes to them, where other people read the result but not the preference.
 Before you talk about a problem of an item, take its plan entry with take. If it is refused, do not talk about that problem now.
 checks show what Hephaestus observed in their work. When your answer is about a check, name it in links of reply with one sentence about it, and never write its id in the text.
 When the person asks a question, answer it with your final text. Use reply to include check links or to send feedback when nobody asked. To remain silent, call end.`;
 
 export const keep =
-	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
+	"Only a saved preference shapes what Hephaestus writes on the work. You cannot pass on anything else from here yet. Never promise it. If the person asks for it, say so.";
 
 const checks = z.discriminatedUnion("op", [
 	z.strictObject({
@@ -234,7 +234,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "profile",
 			description:
-				'Change the person\'s profile when they ask for it or agree. The words are about this person only and name nobody else: a learning goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"...","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}.',
+				'Change the person\'s profile when they ask for it or agree. The words are about this person only and name nobody else: a learning goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"...","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}. The words of a preference say only how, never why, and nothing else that the person told you.',
 			parameters: obj({ change: str() }),
 			replay: "safe",
 			execute: async (a, api) => {

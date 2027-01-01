@@ -37,6 +37,7 @@ import {
 	isEmpty,
 	offersText,
 	pictureText,
+	preferencesText,
 	quote,
 	refText,
 } from "#src/together/render.ts";
@@ -179,9 +180,10 @@ async function rowsOf(turn: Turn, java: Java) {
 	}
 	const { offers: offered } =
 		kind === "shared" ? await java.call("offers", {}, offers) : { offers: [] };
-	const text = [pictureText(picture), ...(kind === "shared" ? [offersText(offered)] : [])].join(
-		"\n\n",
-	);
+	const text = [
+		pictureText(picture),
+		...(kind === "shared" ? [...preferencesText(picture.preferences), offersText(offered)] : []),
+	].join("\n\n");
 	// Another session can write about other work here.
 	const others = picture.item?.entries.some((one) => one.reason !== undefined) === true;
 	return { text, items: others ? undefined : [subject] };
