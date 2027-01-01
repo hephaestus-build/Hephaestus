@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Trans
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.ProviderLimits;
+import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Node;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog;
@@ -36,11 +38,14 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,7 +65,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
-class FigmaCourseTest {
+class FigmaCourseTest implements ListingContract {
     static final String NODE = """
             {"version":"41","nodes":{"6:7":{"document":{"id":"6:7","type":"FRAME","name":"Pay",
             "children":[{"id":"6:8","type":"TEXT","characters":"Save card"},
@@ -508,6 +513,63 @@ class FigmaCourseTest {
                         FigmaApi.Failure.class,
                         failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
         assertThat(calls).hasSize(3);
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.FIGMA;
+    }
+
+    @Override
+    public String unlistedCopy() {
+        return "folder:987/moved";
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer response) {
+        var client = connected();
+        var rows = mock(FigmaSelectionRepository.class);
+        var selection = UUID.randomUUID();
+        String scope = "folder:987";
+        var file = new FigmaCatalog.File(scope, "moved", "Old", "figma", "41", Instant.EPOCH);
+        when(rows.selected(client.receiver())).thenReturn(Map.of(selection, scope));
+        when(rows.stored(client.receiver())).thenReturn(List.of(new FigmaSelectionRepository.Row(selection.toString(), 1, file)));
+        var removed = new HashSet<String>();
+        when(rows.removal(any(), eq(selection), any())).thenAnswer(call -> {
+            removed.add(call.getArgument(2, SyncRun.ConfirmedRemoval.class).id());
+            return Optional.empty();
+        });
+        var sync = new FigmaSync(rows, mock(), mock(), mock(), mock(), mock());
+        var transactions = new SyncRun.Transactions() {
+            @Override
+            public <R> R commit(ConnectionVersion version, Supplier<R> change) {
+                return change.get();
+            }
+        };
+        var run = new SyncRun<FigmaCatalog.File, List<FigmaCatalog.File>>(client, new ConnectionVersion(1, 1),
+                transactions, SyncRun.Pass.FULL, mock(), kind -> sync.coverage(client.receiver(), kind));
+        String folder = """
+                {"name":"Checkout","files":[{"key":"abc123"}]}
+                """;
+        answer(folder);
+        answer("""
+                {"file":{"name":"Pay","editorType":"figma","version":"41","last_touched_at":"2027-01-01T10:00:00Z"}}
+                """);
+        // A missing file requires a second, complete answer about its folder.
+        switch (response) {
+            case COMPLETE -> answer(folder);
+            case INCOMPLETE -> answer("{\"name\":\"Checkout\"}");
+            case SLOW -> replies.add(ClientResponse.create(HttpStatus.GATEWAY_TIMEOUT).build());
+            case LIMITED -> replies.add(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                    .header("Retry-After", "90").build());
+        }
+        switch (response) {
+            case COMPLETE -> sync.sync(run);
+            case LIMITED -> assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(ProviderReply.ThrottleException.class);
+            case INCOMPLETE, SLOW -> assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(FigmaApi.Failure.class);
+        }
+        assertThat(replies).isEmpty();
+        return removed;
     }
 
     @Test
