@@ -18,7 +18,7 @@ class ResearchDisclosureDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldKeepDisclosureSubjectsInTheirParentsWorkspaceAndRetainTheParent(String context) {
-        var database = NativePracticeFixture.resultParent(context);
+        var database = NativePracticeFixture.checkParent(context);
         PracticeDatabase.execute(database, disclosure(978001));
         assertForeignKey(
                 database,
@@ -51,7 +51,7 @@ class ResearchDisclosureDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldEnforceTheMigratedDisclosureAndRemovalStateChecks(String context) {
-        var database = NativePracticeFixture.resultParent(context);
+        var database = NativePracticeFixture.checkParent(context);
         PracticeDatabase.execute(database, disclosure(978001));
         PracticeDatabase.execute(database, subject(978001));
         assertThat(PracticeDatabase.column(database, """

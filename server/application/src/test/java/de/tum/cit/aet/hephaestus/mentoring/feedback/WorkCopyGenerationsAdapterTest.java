@@ -94,7 +94,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                         workspace.getId(), newestAction(), developerId, lane(), 5, List.of(found)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
 
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         newSender().send(workspace.getId(), feedbackId);
 
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
