@@ -135,6 +135,8 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Set<String> keyReads() {
         return Set.of(
                 "FROM organization WHERE host = ?",
+                // Each transaction names its organization before its first read. This reads no row.
+                "set_config('hephaestus.organization_id'",
                 "hephaestus.webhook_registration",
                 "FROM public.webhook_registration(?)");
     }
