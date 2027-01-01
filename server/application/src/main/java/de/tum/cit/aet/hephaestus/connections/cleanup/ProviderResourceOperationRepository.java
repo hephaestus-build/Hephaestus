@@ -26,6 +26,7 @@ public interface ProviderResourceOperationRepository extends JpaRepository<Provi
     @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
     boolean maintenanceBarrierLifted();
 
+    @WorkspaceAgnostic("An instance admin reads the removals of the organization and those without an owner")
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView(r.id, r.identityHash, r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash, r.state, r.createdAt) FROM ProviderResourceOperation r WHERE "
                     + OWN_OR_ORPHAN)
