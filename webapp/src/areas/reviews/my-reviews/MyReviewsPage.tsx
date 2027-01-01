@@ -48,15 +48,16 @@ interface Props {
 }
 
 /**
- * What the review did, in one sentence. A review that ran to the end says how many checks it
- * recorded, because the checks stand under the sentence.
+ * What the review did. A review that ran to the end says how many checks the reader can read,
+ * because those stand under the sentence. The review can hold more: the server sends only the
+ * checks about the reader that they may see.
  */
 function statusSentence(status: ReviewLive["status"], checks: number) {
 	if (status === "RUNNING") {
 		return "The review is running.";
 	}
 	if (status === "COMPLETE" && checks > 0) {
-		return `The review ran to the end and recorded ${checks === 1 ? "1 check" : `${checks} checks`}.`;
+		return `The review ran to the end. It has ${checks === 1 ? "1 check" : `${checks} checks`} for you to read.`;
 	}
 	return definitionFor(OWN_REVIEW_STATUS_DEFS, status).description;
 }

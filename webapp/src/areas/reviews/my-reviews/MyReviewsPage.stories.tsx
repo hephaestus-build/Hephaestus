@@ -47,7 +47,7 @@ export const Completed = meta.story({
 	args: { runs: <a href="/runs">See how the review ran</a> },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The review ran to the end and recorded 3 checks."),
+			canvas.getByText("The review ran to the end. It has 3 checks for you to read."),
 		).toBeVisible();
 		await expect(canvas.getByText("Two controllers query the database directly")).toBeVisible();
 		const findings = canvas.getByRole("list", { name: "Findings of Thin controllers" });
@@ -63,7 +63,9 @@ export const Completed = meta.story({
 export const OneCheck = meta.story({
 	args: { detail: { status: "ready", data: { ...trace, checks: trace.checks.slice(0, 1) } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The review ran to the end and recorded 1 check.")).toBeVisible();
+		await expect(
+			canvas.getByText("The review ran to the end. It has 1 check for you to read."),
+		).toBeVisible();
 	},
 });
 
