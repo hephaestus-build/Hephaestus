@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRet
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -245,9 +246,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         group.setNativeId(workspace.getId());
         group.setServerId(Objects.requireNonNull(provider.getId()));
         group.setFullPath(slug + "-group");
-        group = groups.save(group);
+        long groupId = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> groups.save(group).getId());
         workspace = workspaceRepository.save(workspace);
-        WorkspaceTestFixtures.linkGroup(workspace, group.getId());
+        WorkspaceTestFixtures.linkGroup(workspace, groupId);
 
         // Ensure OWNER membership for the "admin" test user (for HTTP endpoint tests)
         ensureOwnerMembership(workspace);
@@ -532,6 +534,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long workspaceId = workspace.getId();
         SlackThread thread = new SlackThread();
         long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
+        monitored(workspaceId, connectionId, channelId);
         thread.setConnectionId(connectionId);
         thread.setItemId(WorkFixtures.supply(
                         workspaceId,
@@ -546,6 +549,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         thread.setSlackThreadTs(threadTs);
         slackThreadRepository.save(thread);
 
+        slackParticipantConsentRepository.decide(workspaceId, "T1", "U1", true, Instant.now());
+    }
+
+    /** A thread belongs to a monitored channel of its connection. */
+    private void monitored(long workspaceId, long connectionId, String channelId) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setServerId(WorkFixtures.slackServer(workspaceId));
@@ -553,9 +561,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         channel.setSlackTeamId("T1");
         channel.setSlackChannelId(channelId);
         channel.setConsentState(SlackMonitoredChannel.ConsentState.PENDING);
-        slackMonitoredChannelRepository.save(channel);
-
-        slackParticipantConsentRepository.decide(workspaceId, "T1", "U1", true, Instant.now());
+        slackMonitoredChannelRepository.saveAndFlush(channel);
     }
 
     private UUID seedProductFeedback(long workspaceId, long accountId) {
@@ -988,6 +994,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private SlackThread insertThread(Long workspaceId, String slackChannelId, String slackThreadTs, String lastTs) {
             SlackThread thread = new SlackThread();
             long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
+            monitored(workspaceId, connectionId, slackChannelId);
             thread.setConnectionId(connectionId);
             thread.setItemId(WorkFixtures.supply(
                             workspaceId,

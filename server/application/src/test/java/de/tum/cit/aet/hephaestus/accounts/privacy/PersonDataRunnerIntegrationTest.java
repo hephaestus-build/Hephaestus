@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -223,6 +224,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 SlackThreadRemoval.place("T1", "C1", "1.0"),
                 null);
+        new SlackThreadTestSupport(fixtureRows, thread.connectionId()).seedChannel(workspaceId, "T1", "C1", "PENDING");
         fixtureRows.update("""
                 INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
                     first_ts, last_ts, message_count, participant_account_ids)
@@ -473,6 +475,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 SlackThreadRemoval.place("T1", "C1", "1.0"),
                 null);
+        new SlackThreadTestSupport(fixtureRows, thread.connectionId()).seedChannel(workspaceId, "T1", "C1", "PENDING");
         fixtureRows.update("""
                 INSERT INTO slack.thread(workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
                     first_ts, last_ts, message_count, participant_account_ids)

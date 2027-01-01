@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional("fixtureTransactionManager")
@@ -50,6 +52,10 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private EntityManager entities;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     @Test
     void absorptionMovesRealAuthorReferencesAndDeduplicatesParticipantsBeforeRemovingMemberships() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
@@ -66,6 +72,7 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         long connection = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
                 .ref()
                 .connectionId();
+        new SlackThreadTestSupport(fixtureRows, connection).seedChannel(workspace.getId(), "T1", "C1", "PENDING");
         var item = WorkFixtures.supply(
                 workspace.getId(), connection, ThreadEvents.THREAD, "T1/C1/1700000000.000000", null);
         var thread = new SlackThread();
