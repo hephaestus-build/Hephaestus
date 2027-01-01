@@ -209,6 +209,7 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					link: settings,
 					keywords: [
 						"instance settings",
+						"organizations",
 						"silent mode",
 						"emergency stop",
 						"public address",

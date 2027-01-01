@@ -1,6 +1,7 @@
 import { useId, useState, useRef } from "react";
 import type {
-	CreateLoginProviderRequest,
+	PendingFirstAdmin,
+	FirstAdminCandidate,
 	CreateOrganizationRequest,
 	OrganizationView,
 } from "@/api/types.gen";
@@ -23,28 +24,17 @@ import {
 import { loginProvider, loginProviderChoices } from "@/integrations/login";
 import { problemDetailOf } from "@/lib/problem-detail";
 
-type Server = { type: CreateLoginProviderRequest["type"]; baseUrl: string };
-type Candidate = {
-	subject: string;
-	username: string;
-	name?: string | null;
-	avatarUrl?: string | null;
-};
-export type OrganizationEnrollment = CreateOrganizationRequest & {
-	signIn: CreateLoginProviderRequest;
-	firstAdminSubject: string;
-};
 export type OrganizationEnrollmentFormProps = {
 	pending: boolean;
 	error?: string;
 	onCancel: () => void;
-	onLookup: (server: Server, username: string) => Promise<Candidate>;
+	onLookup: (server: PendingFirstAdmin, username: string) => Promise<FirstAdminCandidate>;
 	action:
-		| { mode: "create"; onCreate: (body: OrganizationEnrollment) => void }
+		| { mode: "create"; onCreate: (body: CreateOrganizationRequest) => void }
 		| {
 				mode: "assign";
 				organization: OrganizationView;
-				server: Server;
+				server: PendingFirstAdmin;
 				onAssign: (subject: string) => void;
 		  };
 };
@@ -60,7 +50,7 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 		props.action.mode === "assign" ? props.action.organization.host : "",
 	);
 	const [name, setName] = useState("");
-	const [server, setServer] = useState<Server>(
+	const [server, setServer] = useState<PendingFirstAdmin>(
 		props.action.mode === "assign"
 			? props.action.server
 			: { type: "GITHUB", baseUrl: defaults.GITHUB },
@@ -69,7 +59,7 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 	const [clientId, setClientId] = useState("");
 	const [secret, setSecret] = useState("");
 	const [subject, setSubject] = useState("");
-	const [candidate, setCandidate] = useState<Candidate>();
+	const [candidate, setCandidate] = useState<FirstAdminCandidate>();
 	const [checking, setChecking] = useState(false);
 	const [failure, setFailure] = useState<string>();
 	const attempt = useRef(0);
@@ -82,7 +72,7 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 		setFailure(undefined);
 		setCandidate(undefined);
 	}
-	function changeServer(next: Server) {
+	function changeServer(next: PendingFirstAdmin) {
 		clearAccount();
 		setServer(next);
 		setUsername("");
@@ -298,7 +288,7 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 				</p>
 			)}
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button type="button" variant="outline" onClick={props.onCancel}>
+				<Button type="button" variant="outline" disabled={props.pending} onClick={props.onCancel}>
 					Cancel
 				</Button>
 				<Button type="submit" disabled={!selected?.trim()} pending={props.pending}>
