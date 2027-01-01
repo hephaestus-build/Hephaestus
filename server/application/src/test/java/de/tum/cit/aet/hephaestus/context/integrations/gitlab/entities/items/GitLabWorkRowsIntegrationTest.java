@@ -76,7 +76,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
             row.observeHeadPipeline(pipeline.sha(), "failed", Instant.parse("2026-12-01T10:00:00Z"));
             return row.setHeadPipeline(pipeline);
         });
-        sync.apply(pipeline("a", 1, "first"));
+        assertThat(sync.apply(pipeline("a", 1, "first"))).isTrue();
         var next = pipeline("b", 2, "second", "third");
 
         var met = meetings.meet(

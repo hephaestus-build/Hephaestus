@@ -239,7 +239,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
             row.setHeadRefOid(runs.sha());
             return row.observeHeadCheckRuns(runs);
         });
-        sync.apply(runs("a", "first"));
+        assertThat(sync.apply(runs("a", "first"))).isTrue();
         var next = runs("b", "second", "third");
 
         var met = meetings.meet(
