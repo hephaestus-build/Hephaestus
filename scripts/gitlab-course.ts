@@ -118,7 +118,6 @@ function graph(raw: string) {
 		id: "gid://gitlab/Ci::Pipeline/99",
 		sha: tested,
 		source: "merge_request_event",
-		ref: "refs/merge-requests/12/merge",
 		status: "FAILED",
 		updatedAt: now,
 		mergeRequestEventType: "MERGED_RESULT",
@@ -282,6 +281,13 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 	if (path === "/api/v4/projects/35" || path === "/api/v4/projects/course/queue") {
 		return { ...project, permissions: { project_access: { access_level: 50 } } };
 	}
+	if (path.includes("/hooks")) {
+		return registration(method, path, raw);
+	}
+	return discussion(method, path, raw);
+}
+
+function registration(method: string, path: string, raw: string) {
 	if (/^\/api\/v4\/(?:groups\/21|projects\/35)\/hooks$/u.test(path)) {
 		if (method === "POST") {
 			const input = asRecord(parseJson(raw), "hook");
@@ -305,7 +311,8 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 	if (path.endsWith("/hooks/34")) {
 		return hooks.get(path.slice(0, -3));
 	}
-	return discussion(method, path, raw);
+	unknown.add(`${method} ${path}`);
+	return null;
 }
 
 function discussion(method: string, path: string, raw: string) {
