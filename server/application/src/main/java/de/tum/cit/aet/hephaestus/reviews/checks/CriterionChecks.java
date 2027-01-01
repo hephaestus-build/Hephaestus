@@ -508,7 +508,7 @@ public class CriterionChecks {
                     item_id,version,connection_id,part_type,part_key,side,start_line,end_line,quote,quote_before,quote_after,
                     source_digest,search_text,search_relation,searched_count)
                 SELECT r.id,:workspace,r."checkId",r."findingVersionId",r."disputeId",r.ordinal,p.kind,p.subject,
-                    p."itemId",p.version,i.acting_connection_id,p."partType",p."partKey",p.side,p."startLine",p."endLine",
+                    p."itemId",p.version,public.acting_connection(:workspace, p."itemId"),p."partType",p."partKey",p.side,p."startLine",p."endLine",
                     p.quote,p."quoteBefore",p."quoteAfter",p."sourceDigest",p."searchText",p."searchRelation",
                     p."searchedCount"
                 FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,"checkId" uuid,"findingVersionId" uuid,
@@ -516,7 +516,6 @@ public class CriterionChecks {
                 CROSS JOIN LATERAL jsonb_to_record(r.proof) AS p(kind text,subject boolean,"itemId" bigint,version text,
                     "partType" text,"partKey" text,side text,"startLine" int,"endLine" int,quote text,"quoteBefore" text,
                     "quoteAfter" text,"sourceDigest" text,"searchText" text,"searchRelation" text,"searchedCount" int)
-                LEFT JOIN public.item i ON i.id=p."itemId" AND i.workspace_id=:workspace
                 """).param("workspace", workspace).param("rows", rows).update();
         jdbc.sql("""
                 INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
