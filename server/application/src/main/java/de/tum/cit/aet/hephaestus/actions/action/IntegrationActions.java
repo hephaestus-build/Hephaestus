@@ -149,15 +149,64 @@ public class IntegrationActions implements ActionAdapter {
         return provider(client.principal()).current(client, item, thread);
     }
 
+    public record Original(Source source, Location location, Set<Finding> findings) {}
+
+    public record Own(String key, String name, Instant at, Optional<String> thread, String text) {}
+
+    private Optional<Original> original(Principal owner, String item, String editName, String value) {
+        var receipt = mapper.readValue(value, Receipt.class);
+        var source = receipt.source();
+        if (!owner.equals(source.owner())
+                || !item.equals(source.item())
+                || !source.authority().equals("session")
+                || source.undo()
+                || receipt.parts().size() != 1) return Optional.empty();
+        var actions = dispatcher(source);
+        if (!(actions.declaration(editName).binding() instanceof ActionHandler.Edit<?> edit)
+                || edit.coveredBy().stream().noneMatch(a -> a.name().equals(source.action()))) return Optional.empty();
+        var part = receipt.parts().getFirst();
+        return Optional.of(new Original(source, part.location(), part.findings()));
+    }
+
     @Transactional(readOnly = true)
-    public Optional<Location> original(Principal owner, String item, String key) {
-        return rows.confirmed(
+    public Optional<Original> confirmedMessage(Principal owner, String item, String editName, String key) {
+        return rows.liveOriginal(
                         owner.workspace(), "integration:" + owner.workspace() + ":" + owner.connection() + ":do:" + key)
-                .map(value -> mapper.readValue(value, Receipt.class))
-                .filter(r -> owner.equals(r.source().owner())
-                        && item.equals(r.source().item())
-                        && r.parts().size() == 1)
-                .map(r -> r.parts().getFirst().location());
+                .flatMap(value -> original(owner, item, editName, value))
+                .filter(o -> o.source().key().equals(key));
+    }
+
+    public List<Own> own(ConnectionClient client, String item, String editName, Integration.State seen) {
+        var owner = client.principal();
+        return rows.own(owner.workspace(), owner.connection(), item).stream()
+                .flatMap(value -> original(owner, item, editName, value).stream())
+                .filter(o -> o.source().seen().version().equals(seen.version())
+                        && o.source().seen().audience().equals(seen.audience()))
+                .flatMap(o -> {
+                    var source = o.source();
+                    var binding =
+                            dispatcher(source).declaration(source.action()).binding();
+                    if (!(binding instanceof ActionHandler.ReversibleAction<?> action))
+                        return java.util.stream.Stream.<Own>empty();
+                    var address = new ActionInput.Address(item, source.thread());
+                    return action
+                            .handler()
+                            .preview(client, address, o.location())
+                            .map(text -> new Own(
+                                    source.key(),
+                                    source.action(),
+                                    source.cause().at(),
+                                    source.thread(),
+                                    excerpt(text)))
+                            .stream();
+                })
+                .toList();
+    }
+
+    private static String excerpt(String text) {
+        int marker = text.indexOf("<!-- hephaestus");
+        var words = (marker < 0 ? text : text.substring(0, marker)).strip();
+        return words.substring(0, words.offsetByCodePoints(0, Math.min(120, words.codePointCount(0, words.length()))));
     }
 
     private ActionDispatcher.Provider provider(Principal owner) {
@@ -181,7 +230,9 @@ public class IntegrationActions implements ActionAdapter {
     private ActionDispatcher dispatcher(Source source) {
         return new ActionDispatcher(
                 provider(source.owner()).actions(),
-                key -> rows.confirmed(source.owner().workspace(), source.id(false, key))
+                key -> (source.undo()
+                                ? rows.confirmed(source.owner().workspace(), source.id(false, key))
+                                : rows.liveOriginal(source.owner().workspace(), source.id(false, key)))
                         .map(value -> mapper.readValue(value, Receipt.class))
                         .filter(receipt -> receipt.source().item().equals(source.item())
                                 && receipt.source().thread().equals(source.thread()))

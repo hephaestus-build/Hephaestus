@@ -155,7 +155,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                                 .map(input -> new Input(input.name(), input.words(), input.required()))
                                 .toList(),
                         offer.own().stream()
-                                .map(own -> new Own(own.key(), own.name().value(), own.at()))
+                                .map(own -> new Own(
+                                        own.key(), own.name().value(), own.at(), Optional.empty(), Optional.empty()))
                                 .toList()))
                 .forEach(offers::add);
         return offers;
