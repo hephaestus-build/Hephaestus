@@ -2174,6 +2174,7 @@ export const ChangeReviewReasonSchema = {
 		"ALREADY_CURRENT",
 		"WAITING",
 		"UNAVAILABLE",
+		"START_UNCONFIRMED",
 		"WITHHELD",
 	],
 } as const;
@@ -16036,14 +16037,14 @@ export const PracticeDefinitionSchema = {
 				},
 			],
 		},
+		commentAtPlace: {
+			type: "boolean",
+		},
 		criteria: {
 			type: "string",
 		},
 		guidance: {
 			$ref: "#/components/schemas/PracticeGuidance",
-		},
-		lineNotes: {
-			type: "boolean",
 		},
 		name: {
 			type: "string",
@@ -16064,9 +16065,9 @@ export const PracticeDefinitionSchema = {
 	required: [
 		"about",
 		"appliesWhen",
+		"commentAtPlace",
 		"criteria",
 		"guidance",
-		"lineNotes",
 		"name",
 		"reads",
 		"reviewOn",
@@ -16086,7 +16087,7 @@ export const PracticeDefinitionFieldSchema = {
 		"REVIEWED_BY",
 		"CRITERIA",
 		"SCRIPT",
-		"LINE_NOTES",
+		"COMMENT_AT_PLACE",
 		"GUIDANCE",
 	],
 } as const;
@@ -16115,15 +16116,15 @@ export const PracticeDefinitionInputSchema = {
 				},
 			],
 		},
+		commentAtPlace: {
+			type: "boolean",
+		},
 		criteria: {
 			type: "string",
 			minLength: 1,
 		},
 		guidance: {
 			$ref: "#/components/schemas/PracticeGuidance",
-		},
-		lineNotes: {
-			type: "boolean",
 		},
 		name: {
 			type: "string",
@@ -16145,9 +16146,9 @@ export const PracticeDefinitionInputSchema = {
 	required: [
 		"about",
 		"appliesWhen",
+		"commentAtPlace",
 		"criteria",
 		"guidance",
-		"lineNotes",
 		"name",
 		"reads",
 		"reviewOn",

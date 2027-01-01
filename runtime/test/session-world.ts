@@ -109,12 +109,14 @@ const always = new Map<string, object>([
 			offers: [
 				{
 					name: "comment",
+					operation: "COMMENT",
 					words: "Write one comment on the item.",
 					inputs: [{ name: "place", words: "Where to comment", required: false }],
 					own: [],
 				},
 				{
 					name: "reply",
+					operation: "REPLY",
 					words: "Answer in a thread.",
 					inputs: [
 						{ name: "text", words: "Answer", required: true },

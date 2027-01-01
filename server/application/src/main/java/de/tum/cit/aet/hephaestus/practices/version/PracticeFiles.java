@@ -515,7 +515,9 @@ public class PracticeFiles {
         definition.putNull("script");
         definition.set(
                 "commentAtPlace",
-                front.has("commentAtPlace") ? front.get("commentAtPlace") : JsonNodeFactory.instance.booleanNode(false));
+                front.has("commentAtPlace")
+                        ? front.get("commentAtPlace")
+                        : JsonNodeFactory.instance.booleanNode(false));
         var authored = front.path("guidance");
         var guidance = definition.putObject("guidance");
         for (var key : List.of("whyItMatters", "whatGoodLooksLike", "goingWell"))

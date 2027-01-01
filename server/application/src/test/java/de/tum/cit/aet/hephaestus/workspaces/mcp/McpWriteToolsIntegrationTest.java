@@ -1079,7 +1079,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "definition", Map.of("commentAtPlace", false))));
         assertThat(changed.path("versionNumber").asInt()).isEqualTo(2);
         assertThat(changed.path("proposedVersionId").isNull()).isTrue();
-        assertThat(changed.path("definition").path("commentAtPlace").asBoolean()).isFalse();
+        assertThat(changed.path("definition").path("commentAtPlace").asBoolean())
+                .isFalse();
         assertThat(changed.path("definition").path("criteria"))
                 .isEqualTo(practice.path("definition").path("criteria"));
 

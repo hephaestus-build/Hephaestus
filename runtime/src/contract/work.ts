@@ -32,7 +32,14 @@ export const readSchemas = {
 		cursor,
 	}),
 	open: obj({ ...part, cursor }),
-	search: obj({ ...part, text: name("Search for this text in the part."), cursor }),
+	search: obj({
+		...part,
+		text: str({
+			description: "Search the part. Empty text lists members of a pinned revision.",
+			maxLength: 1024,
+		}),
+		cursor,
+	}),
 	follow: obj({
 		...part,
 		relation: name(

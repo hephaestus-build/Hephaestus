@@ -624,7 +624,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .getFirst();
         var practice = scenario.practice();
         var definition = practiceVersions.definitionOf(practice.getCurrentVersion());
-        practiceVersions.append(practice, DefinitionTestFixtures.withCommentAtPlace(definition, false), scenarioAccountId);
+        practiceVersions.append(
+                practice, DefinitionTestFixtures.withCommentAtPlace(definition, false), scenarioAccountId);
         assertThat(seenBy(admitted("v2", 20, CheckOutcome.NOT_MET, CapturedTextProbe.NONE)))
                 .containsExactly(problem);
 

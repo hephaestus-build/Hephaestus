@@ -74,7 +74,7 @@ class WorkspaceSubdomainDatabaseTest {
     private static void insert(Connection connection, long id, String slug) throws SQLException {
         try (var statement = connection.prepareStatement("""
                 INSERT INTO workspace(id, slug, account_login, account_type, created_at, display_name, status)
-                VALUES (?, ?, 'migration-test', 'ORG', now(), 'Migration test', 'ACTIVE')
+                VALUES (?, ?, 'slug-test', 'ORG', now(), 'Slug test', 'ACTIVE')
                 """)) {
             statement.setLong(1, id);
             statement.setString(2, slug);

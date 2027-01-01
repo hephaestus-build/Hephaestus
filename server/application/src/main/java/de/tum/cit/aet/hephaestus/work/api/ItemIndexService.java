@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -14,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemIndexService {
     private final ItemRepository repository;
     private final ItemEventService events;
+    private final ObjectProvider<ScmItemService> changes;
 
     @Transactional
     public void submit(long workspaceId, ItemKind kind, long submissionId) {
@@ -103,6 +109,40 @@ public class ItemIndexService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ItemKind> lockIfPresent(long workspaceId, long itemId) {
         return repository.lockByIdAndWorkspaceId(itemId, workspaceId).map(Item::getKind);
+    }
+
+    /** A provider delivers the head. The event ledger identifies the whole change, including the base and description. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordObservation(Receiver source, ItemEventInput event) {
+        var item = lock(source.workspaceId(), event.itemId());
+        if (event.workspaceId() != source.workspaceId() || !Objects.equals(item.connectionId(), source.connectionId()))
+            throw new SecurityException("The selected connection changed");
+        if (!item.kind().isChange()) {
+            events.record(event);
+            return;
+        }
+        var reader = changes.getObject();
+        try {
+            var version = reader.currentVersion(item)
+                    .filter(current -> ScmVersion.reviewedHead(current).equals(event.itemVersion()));
+            if (version.isEmpty()) return;
+            var pinned = version.orElseThrow();
+            events.record(new ItemEventInput(
+                    event.workspaceId(),
+                    event.itemId(),
+                    event.name(),
+                    pinned.value(),
+                    null,
+                    event.occurredAt(),
+                    event.foundBy(),
+                    event.actorUserId(),
+                    event.requestedById(),
+                    reader.retain(item, pinned, event.foundBy()),
+                    event.sourceKey(),
+                    event.providerTime()));
+        } catch (ItemCaptureException unavailable) {
+            // The mirror writer has kept the unresolved occasion and its fence. A bare head cannot replace it.
+        }
     }
 
     @Transactional
