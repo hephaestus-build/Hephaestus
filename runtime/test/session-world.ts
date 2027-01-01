@@ -175,6 +175,7 @@ export class World extends AsyncDisposableStack {
 	readonly refuses = new Set<string>();
 	// An admin stopped the instance: Java refuses each model call at this step.
 	paused?: "reserve" | "dispatch";
+	unbound?: "model" | "reserve";
 	// The size of its context, in tokens.
 	context = 200_000;
 	// Wakes that are held back, to choose the order of a scenario.
@@ -447,6 +448,17 @@ export class World extends AsyncDisposableStack {
 			response.end();
 		}
 	}
+	private refusal(name: string) {
+		if (this.refuses.has(name)) {
+			return "invalid";
+		}
+		if (this.unbound === name) {
+			return "unbound";
+		}
+		if (this.paused === name) {
+			return "paused";
+		}
+	}
 	private async answer(request: IncomingMessage, response: ServerResponse) {
 		const raw = await bodyOf(request);
 		const op = request.url?.split("/").at(-1) ?? "";
@@ -489,12 +501,9 @@ export class World extends AsyncDisposableStack {
 		const meanwhile = this.during.get(name);
 		this.during.delete(name);
 		await meanwhile?.();
-		if (this.refuses.has(name)) {
-			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
-			return;
-		}
-		if (this.paused === name) {
-			response.end(JSON.stringify({ ok: false, reason: "paused" }));
+		const reason = this.refusal(name);
+		if (reason) {
+			response.end(JSON.stringify({ ok: false, reason }));
 			return;
 		}
 		let value: unknown;
