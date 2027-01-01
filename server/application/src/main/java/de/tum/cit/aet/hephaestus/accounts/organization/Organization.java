@@ -68,12 +68,12 @@ class Organization {
         changeHost(host);
     }
 
-    void rename(String name) {
+    final void rename(String name) {
         if (name.isBlank() || name.length() > 255) throw new IllegalArgumentException("Invalid organization name");
         this.name = name.strip();
     }
 
-    void changeHost(String host) {
+    final void changeHost(String host) {
         if (!OrganizationContext.validHost(host)) throw new IllegalArgumentException("Invalid organization host");
         this.host = host;
     }
