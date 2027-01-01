@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEven
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -143,7 +144,7 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                         kind,
                         "72",
                         event,
-                        Optional.of("4"),
+                        Optional.of(new ProviderVersion("4")),
                         Optional.of("p"),
                         Optional.of(new MessageId("c")),
                         Optional.of(new MessageId("p")),

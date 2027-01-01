@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
@@ -1481,7 +1482,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             events.publishEvent(new ProviderOccasion(
                     ref,
                     DocumentEvents.UPDATED,
-                    revision == null ? null : revision.toString(),
+                    revision == null ? null : new ProviderVersion(revision.toString()),
                     T2,
                     FoundBy.WEBHOOK,
                     null,
