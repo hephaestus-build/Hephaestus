@@ -11,9 +11,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
@@ -44,21 +47,23 @@ class IntegrationRoutingTest {
                 "open",
                 Optional.empty(),
                 Optional.of("D1"),
-                Optional.of("m"),
+                Optional.of(new MessageId("m")),
                 Optional.empty(),
                 Observation.Actor.PERSON,
                 Optional.of("writer"),
                 Optional.empty(),
                 Observation.Address.DIRECT);
         var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
-        var source = new Observation.Observed(cause, Optional.of("1"), fact);
+        var source = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
         when(accounts.resolveActiveAccountId(3L, "writer", "team")).thenReturn(Optional.of(4L));
         assertThat(EventRouter.decide(source, routing.facts(source, principal, Optional.empty())))
                 .isEmpty();
         when(members.activeRole(1, 4)).thenReturn(Optional.of(WorkspaceRole.MEMBER));
+        var input = new Observation.DirectInput("Please explain the decision", false);
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
-                .forEach(route -> routing.apply(route, principal, Optional.empty()));
-        assertThat(events).containsExactly(new Observation.DirectMessage(4, source));
+                .forEach(route -> routing.direct(
+                        new Observation.DirectMessage(route.account().orElseThrow(), source, input)));
+        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, input));
         verifyNoInteractions(items);
     }
 
@@ -74,17 +79,17 @@ class IntegrationRoutingTest {
                 Observation.Kind.MESSAGE_ADDED,
                 "4",
                 "open",
-                Optional.of("head"),
+                Optional.of(new ProviderVersion("head")),
                 Optional.of("thread"),
-                Optional.of("msg"),
+                Optional.of(new MessageId("msg")),
                 Optional.empty(),
                 Observation.Actor.PERSON,
                 Optional.of("writer"),
                 Optional.empty(),
                 Observation.Address.MENTION);
         var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
-        var observed = new Observation.Observed(cause, Optional.of("1"), fact);
-        var current = Optional.of(new Integration.State("head", "readers", "msg", "open"));
+        var observed = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
+        var current = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "msg", "open"));
         when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));
         var step = mock(PlanLock.Step.class);
         when(plans.lock(1, 4)).thenReturn(step);

@@ -52,6 +52,8 @@ final class PersonErasureAllStoresFixture {
             "captured_work",
             "captured_version",
             "slack.channel_member",
+            "personal_message_delivery",
+            "personal_message_place",
             "board_feedback",
             "workflow_decision",
             "item_news_head",
@@ -306,6 +308,51 @@ final class PersonErasureAllStoresFixture {
                 "C2",
                 "slack_user_id",
                 "UTARGET");
+        UUID place = UUID.randomUUID();
+        long organization = Objects.requireNonNull(
+                owner.queryForObject("SELECT organization_id FROM workspace WHERE id=?", Long.class, workspace));
+        row(
+                "personal_message_place",
+                "organization_id",
+                organization,
+                "id",
+                place,
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "account_id",
+                account,
+                "channel",
+                "DPRIVATE",
+                "sender",
+                "UTARGET",
+                "native_id",
+                "123.4",
+                "revision",
+                "123.5");
+        row(
+                "personal_message_delivery",
+                "organization_id",
+                organization,
+                "place_id",
+                place,
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "account_id",
+                account,
+                "channel",
+                "DPRIVATE",
+                "message_id",
+                UUID.randomUUID(),
+                "delivery_key",
+                CANARY,
+                "state",
+                "confirmed",
+                "updated_at",
+                now);
         row(
                 "slack.personal_context_grant",
                 "workspace_id",
@@ -597,7 +644,6 @@ final class PersonErasureAllStoresFixture {
         personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
-        seedContactSettings(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -1010,16 +1056,6 @@ final class PersonErasureAllStoresFixture {
                     'OPEN', 1, now() + interval '1 minute', now(), now())
                 """, call, UUID.randomUUID(), account);
         seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
-    }
-
-    /** The person's contact settings. Row-level security hides the row from an unbound application role. */
-    private void seedContactSettings(Subject person) {
-        owner.update("""
-                INSERT INTO contact_settings(account_id, initiative, preferred_route, paused, revision, created_at,
-                    updated_at)
-                VALUES (?, 'OFTEN', 'SLACK_DM', true, 1, now(), now())
-                """, person.account());
-        seeded.add(new SeededRow("contact_settings", Map.of("account_id", person.account())));
     }
 
     /**

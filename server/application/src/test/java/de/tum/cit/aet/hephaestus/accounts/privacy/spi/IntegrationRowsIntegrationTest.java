@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -122,7 +123,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         comment(1, first, source, subject);
         comment(2, second, connection(second, origin, team), subject);
         var third = workspace();
-        comment(3, third, connection(third, "https://other.example.test", team), subject);
+        comment(3, third, connection(third, "https://other-" + UUID.randomUUID() + ".example.test", team), subject);
         comment(4, first, connection(first, origin, UUID.randomUUID().toString()), subject);
         comment(5, first, source, "another");
     }
@@ -160,14 +161,16 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRequireTheVerifiedServerAndTeamAndRollBackBothWorkspaces() {
+        long reader = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Reader")).getId());
         tx.executeWithoutResult(status -> {
-            owners.ofJob(42);
+            owners.ofPerson(reader, List.of());
             assertThat(visible()).isEmpty();
             assertThat(fixtureRows.queryForObject("""
                 SELECT has_function_privilege(current_user,
                     'public.install_tool_person_policies(regnamespace,text)','EXECUTE')
                 """, Boolean.class)).isFalse();
-            owners.ofPerson(42L, List.of(new PersonIdentity(provider, subject, team)));
+            owners.ofPerson(reader, List.of(new PersonIdentity(provider, subject, team)));
             assertThat(visible()).containsExactly(1L, 2L);
             assertThat(fixtureRows.update("""
                 UPDATE privacy_fixture.comment SET author_subject=NULL,body=NULL WHERE id=1
@@ -177,7 +180,9 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(owner.queryForObject("SELECT body FROM privacy_fixture.comment WHERE id=1", String.class))
                 .isEqualTo("text-1");
-        assertThat(visible()).isEmpty();
+        assertThatThrownBy(this::visible)
+                .isInstanceOf(PermissionDeniedDataAccessException.class)
+                .hasMessageContaining("no workspace is bound");
     }
 
     @Test
@@ -367,7 +372,8 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             """);
         var privateFields = List.of("credentials_encrypted", "renewing_until");
         assertThatThrownBy(() -> rows.linked("privacy_fixture.member", privateFields, "credentials_encrypted"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Cannot disclose private link fields");
         var member = rows.linked("privacy_fixture.member", privateFields, "comment_id");
         IntegrationTables catalog = () -> List.of(member);
         var store = member.stores().getFirst();

@@ -178,8 +178,10 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         var scope = json.readValue(Objects.requireNonNull(preview.getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
         assertThat(scope.outlineDocumentIds())
-                .contains(
-                        documents.findById(erasedRows.document()).orElseThrow().getItemId());
+                .contains(documents
+                        .findByWorkspaceIdAndId(erasedRows.workspaceId(), erasedRows.document())
+                        .orElseThrow()
+                        .getItemId());
         var counts = counts(preview.getCountsJson());
         for (String store : LEFTOVER_STORES)
             assertThat(counts)
@@ -209,7 +211,9 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         // the copy match, so it cannot prove that match. It proves that a request without a team reaches a document in
         // another team than the copy's.
         // The document is the team's: the erasure takes the person off it and keeps its words.
-        var erased = documents.findById(erasedRows.document()).orElseThrow();
+        var erased = documents
+                .findByWorkspaceIdAndId(erasedRows.workspaceId(), erasedRows.document())
+                .orElseThrow();
         assertThat(erased.getTitle()).isEqualTo(WORDS);
         assertThat(erased.getBodyMarkdown()).isEqualTo(WORDS);
         assertThat(erased.getCreatedBySubject()).isNull();
@@ -224,7 +228,9 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
         // The other person of the same instance keeps every row.
         assertThat(rows(control)).as("the other person's rows").containsOnly(1L);
-        var kept = documents.findById(control.document()).orElseThrow();
+        var kept = documents
+                .findByWorkspaceIdAndId(control.workspaceId(), control.document())
+                .orElseThrow();
         assertThat(kept.getBodyMarkdown()).isEqualTo(WORDS);
         assertThat(kept.getTitle()).isEqualTo(WORDS);
         assertThat(kept.getCreatedBySubject()).isEqualTo(control.subject());

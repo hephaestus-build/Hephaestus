@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.productfeedback.drafting;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +29,9 @@ public interface ProductFeedbackDrafts {
         /** Ends the run after this transaction commits, and removes the text that it holds. */
         void erase(Subject subject);
     }
+
+    /** The reporter's organization for an authenticated draft callback, before the organization is bound. */
+    Optional<Long> organization(UUID feedbackId);
 
     /** Takes the filing lock before a run lock. */
     void lock(Subject subject);

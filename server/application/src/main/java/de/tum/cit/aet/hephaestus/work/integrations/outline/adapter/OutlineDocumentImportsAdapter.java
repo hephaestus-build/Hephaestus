@@ -8,9 +8,9 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
-@Component
+@Repository
 @RequiredArgsConstructor
 public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImports {
     private final NamedParameterJdbcTemplate jdbc;
@@ -24,7 +24,7 @@ public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImport
                 """
                 SELECT i.id FROM outline.document d JOIN item i
                   ON i.workspace_id=d.workspace_id AND i.id=d.item_id
-                WHERE i.source_tool='OUTLINE' AND i.kind='docs.document' AND d.id=ANY(:ids)
+                WHERE i.source_tool='OUTLINE' AND i.kind='outline.document' AND d.id=ANY(:ids)
                 """, Map.of("ids", new SqlArrayValue("bigint", documentIds.toArray())), (row, index) -> row.getLong(1));
     }
 }

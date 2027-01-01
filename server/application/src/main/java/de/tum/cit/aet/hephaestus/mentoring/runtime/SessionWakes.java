@@ -3,14 +3,19 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -23,6 +28,7 @@ import tools.jackson.databind.JsonNode;
 
 /** Wakes a session after something was written for it. */
 @Component
+@Slf4j
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
@@ -42,6 +48,10 @@ public class SessionWakes {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void wake(SessionWoken woken) {
+        OrganizationJobs.workspace(woken.workspaceId()).run(() -> deliver(woken));
+    }
+
+    private void deliver(SessionWoken woken) {
         long workspace = woken.workspaceId();
         String session = woken.session();
         var person = person(workspace, session);
@@ -94,13 +104,27 @@ public class SessionWakes {
                 item,
                 wake.session(),
                 wake.id().toString(),
-                input.path("version").asString(),
+                new AnotherLook.Revision.Observed(
+                        new ProviderVersion(input.path("version").asString())),
                 question,
                 wake.cause());
-        var answer = reviews.request(look, () -> deliveries.holdsObjection(wake, item));
-        if (answer instanceof AnotherLook.Answer.Refused) {
+        try {
+            var answer = reviews.request(look, () -> deliveries.holdsObjection(wake, item));
             // The session can still tell the author that it cannot check the point.
-            return false;
+            if (answer instanceof AnotherLook.Answer.Refused) return false;
+        } catch (RuntimeException failure) {
+            // The item or the question can disappear after load. Do not send that question to the runtime.
+            if (!(failure instanceof SecurityException
+                    || failure instanceof EntityNotFoundException
+                    || failure instanceof InvalidInputException)) {
+                throw new IllegalStateException("Could not request the review for wake " + wake.id(), failure);
+            }
+            log.atInfo()
+                    .addKeyValue("workspace.id", wake.workspaceId())
+                    .addKeyValue("item.id", item)
+                    .addKeyValue("wake.id", wake.id())
+                    .addKeyValue("error.type", failure.getClass().getName())
+                    .log("Stopped the recheck because the item or question is no longer available");
         }
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(wake.workspaceId());

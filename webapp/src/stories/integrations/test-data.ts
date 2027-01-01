@@ -23,7 +23,7 @@ const nouns = new Map([
 	["chat.thread", "thread"],
 	["chat.message", "message"],
 	["chat.channel", "channel"],
-	["docs.document", "document"],
+	["outline.document", "document"],
 	["docs.collection", "collection"],
 	["design.board", "board"],
 	["design.section", "section"],

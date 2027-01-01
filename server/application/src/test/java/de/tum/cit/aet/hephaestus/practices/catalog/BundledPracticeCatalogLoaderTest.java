@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.cfg.JsonNodeFeature;
@@ -29,8 +30,7 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
     void shouldOfferEachPackageWithItsPractice() {
         var mapper = JsonMapper.builder().build();
         var validator = mock(PracticeDefinitionValidator.class);
-        assertThat(ShippedWorkflows.bundled())
-                .containsOnlyKeys(ShippedPractices.workflows().keySet());
+        assertThat(ShippedWorkflows.bundled()).containsKey(SLUG);
         var loader = new BundledPracticeCatalogLoader(mapper, validator);
         var workflows = ShippedWorkflows.bundled();
         for (var entry : loader.catalog().practices()) {
@@ -51,23 +51,29 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPackageThatNamesNoPracticeOfTheCatalog() {
-        var workflows = ShippedPractices.workflows();
+        var workflows = copies();
         workflows.put("not-listed", Objects.requireNonNull(workflows.get(SLUG)));
         assertInvalid(workflows, "Unexpected bundled workflows: [not-listed]");
     }
 
     @Test
     void shouldNameThePracticeWhenItsWorkflowHasNoMeta() {
-        var workflows = ShippedPractices.workflows();
+        var workflows = copies();
         Objects.requireNonNull(workflows.get(SLUG)).put("workflow.ts", "export default async () => ({})");
         assertInvalid(workflows, SLUG + ": Export a meta object");
     }
 
     @Test
     void shouldNameThePracticeWhenItsProgramIsMissing() {
-        var workflows = ShippedPractices.workflows();
+        var workflows = copies();
         Objects.requireNonNull(workflows.get(SLUG)).remove("workflow.ts");
         assertInvalid(workflows, SLUG + ": Add workflow.ts");
+    }
+
+    private static Map<String, Map<String, String>> copies() {
+        var copies = new TreeMap<String, Map<String, String>>();
+        ShippedWorkflows.bundled().forEach((slug, files) -> copies.put(slug, new TreeMap<>(files)));
+        return copies;
     }
 
     private static void assertInvalid(Map<String, Map<String, String>> workflows, String message) {

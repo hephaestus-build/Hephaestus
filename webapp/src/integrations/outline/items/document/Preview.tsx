@@ -48,7 +48,7 @@ function ReferenceMetadata({ to, facts }: NativeProps) {
 	return (
 		<div className={styles.meta}>
 			{label !== undefined &&
-				(to.kind === "docs.document" && to.state?.code === "DRAFT" ? (
+				(to.kind === "outline.document" && to.state?.code === "DRAFT" ? (
 					<Badge>{label}</Badge>
 				) : (
 					<span className={styles.row}>

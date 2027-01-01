@@ -27,10 +27,10 @@ class EventRouterTest {
                 kind,
                 address == Address.DIRECT ? null : "note",
                 "open",
-                Optional.of("1"),
+                Optional.of(new ProviderVersion("1")),
                 address == Address.DIRECT ? Optional.of("channel") : Optional.empty(),
-                Optional.of("reply"),
-                Optional.of("parent"),
+                Optional.of(new MessageId("reply")),
+                Optional.of(new MessageId("parent")),
                 actor,
                 Optional.of("writer"),
                 Optional.empty(),
@@ -86,6 +86,18 @@ class EventRouterTest {
     }
 
     @Test
+    void shouldRememberAReactionWithoutStartingASessionTurn() {
+        for (var kind : Set.of(Kind.REACTION_ADDED, Kind.REACTION_REMOVED)) {
+            var routes = EventRouter.decide(event(kind, Actor.PERSON, Address.REPLY_TO_US), facts(false, Set.of()));
+            assertThat(routes)
+                    .filteredOn(route -> route.to() != Destination.AUTOMATION)
+                    .extracting(EventRouter.Route::effect)
+                    .containsExactly(Effect.NOTE, Effect.NOTE);
+            assertThat(routes).noneMatch(EventRouter.Route::acknowledge);
+        }
+    }
+
+    @Test
     void shouldRememberALateQuestionWithoutStartingWork() {
         var routes = EventRouter.decide(event(Actor.PERSON, Address.MENTION), facts(false, Set.of()), true);
         assertThat(routes).extracting(EventRouter.Route::to).containsExactly(Destination.SHARED, Destination.PERSONAL);
@@ -95,8 +107,8 @@ class EventRouterTest {
     @Test
     void shouldAskWhichFindingWhenSeveralWereWrittenTogether() {
         var reply = event(Actor.PERSON, Address.REPLY_TO_US);
-        var first = new Finding("check", "first", "version");
-        var second = new Finding("check", "second", "version");
+        var first = new Finding("check", "first", new ProviderVersion("version"));
+        var second = new Finding("check", "second", new ProviderVersion("version"));
         var one = EventRouter.decide(reply, facts(false, Set.of(first))).getFirst();
         assertThat(one.effect()).isEqualTo(Effect.RECHECK);
         assertThat(one.finding()).contains(first);

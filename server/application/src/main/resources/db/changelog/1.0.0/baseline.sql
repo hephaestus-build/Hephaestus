@@ -4257,6 +4257,7 @@ CREATE TABLE public.session (
     account_id bigint,
     state text DEFAULT 'OPEN'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    model_wait uuid,
     copies_gone_from timestamp with time zone,
     copies_gone_to timestamp with time zone,
     copies_gone_items bigint[],
@@ -6951,19 +6952,6 @@ COMMENT ON COLUMN public.member_view.is_current IS 'The person is a member now.'
 
 COMMENT ON COLUMN public.member_view.has_joined IS 'The person joined the workspace at least once.';
 
-CREATE TABLE public.contact_settings (
-    account_id bigint NOT NULL,
-    initiative character varying(16),
-    preferred_route character varying(16),
-    paused boolean,
-    revision bigint NOT NULL,
-    created_at timestamp(6) with time zone NOT NULL,
-    updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT ck_contact_settings_initiative CHECK (((initiative)::text = ANY (ARRAY[('ONLY_WHEN_AGREED'::character varying)::text, ('SOMETIMES'::character varying)::text, ('OFTEN'::character varying)::text]))),
-    CONSTRAINT ck_contact_settings_preferred_route CHECK (((preferred_route)::text = ANY (ARRAY[('APP'::character varying)::text, ('SLACK_DM'::character varying)::text]))),
-    CONSTRAINT ck_contact_settings_revision CHECK ((revision > 0))
-);
-
 CREATE TABLE public.mentoring_plan (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
@@ -7902,7 +7890,7 @@ CREATE TABLE public.review_occasion (
     waiting_since timestamp with time zone,
     CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (occurred_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
     CONSTRAINT ck_review_occasion_claim CHECK ((((claim_id IS NULL) = (claim_until IS NULL)) AND ((claim_id IS NULL) OR (retry_at IS NOT NULL)))),
-    CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'MEMBER_AI_DECLINED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
+    CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'MEMBER_AI_DECLINED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
 );
 
 CREATE TABLE public.review_person (
@@ -9157,9 +9145,6 @@ ALTER TABLE ONLY public.mcp_client_grant
 
 ALTER TABLE ONLY public.membership
     ADD CONSTRAINT membership_pkey PRIMARY KEY (account_id, workspace_id);
-
-ALTER TABLE ONLY public.contact_settings
-    ADD CONSTRAINT contact_settingspk PRIMARY KEY (account_id);
 
 ALTER TABLE ONLY public.mentoring_plan
     ADD CONSTRAINT "mentoring_planPK" PRIMARY KEY (id);
@@ -10601,7 +10586,7 @@ CREATE UNIQUE INDEX uk_identity_account_provider ON public.identity USING btree 
 
 CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (organization_id, provider_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
 
-CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version) WHERE ((name)::text <> 'scm.pull_request.checks_completed'::text);
+CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version) WHERE ((name)::text <> 'github.pull_request.checks_completed'::text);
 
 CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person USING btree (plan_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
 
@@ -11991,9 +11976,6 @@ ALTER TABLE ONLY public.membership
 ALTER TABLE ONLY public.membership
     ADD CONSTRAINT sfk_membership_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.contact_settings
-    ADD CONSTRAINT sfk_contact_settings_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.mentoring_plan_person
     ADD CONSTRAINT sfk_mentoring_plan_person_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
@@ -12595,10 +12577,6 @@ ALTER TABLE public.llm_budget ENABLE ROW LEVEL SECURITY;
 CREATE POLICY llm_budget_instance ON public.llm_budget TO hephaestus_app USING ((workspace_id IS NULL)) WITH CHECK ((workspace_id IS NULL));
 
 CREATE POLICY llm_budget_workspace ON public.llm_budget TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
-
-ALTER TABLE public.contact_settings ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY contact_settings_owner ON public.contact_settings TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.mentoring_plan ENABLE ROW LEVEL SECURITY;
 
@@ -13366,12 +13344,27 @@ CREATE TABLE public.integration_app (
         OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL))
 );
 
+ALTER TABLE public.integration_server ADD COLUMN installation_app_id uuid
+    REFERENCES public.integration_app(id) ON DELETE SET NULL;
+CREATE INDEX idx_server_installation_app ON public.integration_server(installation_app_id)
+    WHERE installation_app_id IS NOT NULL;
+
 ALTER TABLE public.login_provider
     ADD CONSTRAINT fk_login_server FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id),
     ADD CONSTRAINT fk_login_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 
 CREATE FUNCTION public.check_app_server() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_TABLE_NAME='integration_server' THEN
+        IF NEW.installation_app_id IS NOT NULL AND (NEW.workspace_id IS NOT NULL OR NOT EXISTS (
+            SELECT FROM public.integration_app a WHERE a.id=NEW.installation_app_id
+                AND a.organization_id IS NULL AND a.type=NEW.type AND a.server_url=NEW.server_url
+        )) THEN RAISE EXCEPTION 'Choose an installation app for this organization server.' USING ERRCODE='23503'; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP='UPDATE' AND OLD.organization_id IS NULL AND
+        (NEW.organization_id,NEW.type,NEW.server_url) IS DISTINCT FROM (OLD.organization_id,OLD.type,OLD.server_url)
+    THEN RAISE EXCEPTION 'Register a new installation app to change its server.' USING ERRCODE='23503'; END IF;
     IF NEW.server_id IS NOT NULL AND NOT EXISTS (
         SELECT FROM public.integration_server s WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id
             AND (s.workspace_id IS NULL OR s.workspace_id=NEW.workspace_id)
@@ -13384,6 +13377,9 @@ END $$;
 
 CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
+
+CREATE TRIGGER server_installation_app BEFORE INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
+    ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
@@ -14121,6 +14117,22 @@ ALTER TABLE public.agent_action
     ADD FOREIGN KEY (organization_id,target_account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
     ADD FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE;
 
+CREATE INDEX idx_agent_action_item ON public.agent_action (workspace_id, connection_id, item_id);
+
+-- A write past the fence can still return a receipt. A restore check can still find one.
+CREATE FUNCTION public.withdraw_item_actions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.agent_action
+       SET state='CANCELLED', stop_reason='WITHDRAWN', payload=NULL, leased_until=NULL,
+           ended_at=statement_timestamp(), updated_at=statement_timestamp()
+     WHERE (workspace_id, connection_id, item_id) = (OLD.workspace_id, OLD.connection_id, OLD.item_id)
+       AND ended_at IS NULL AND write_started_at IS NULL AND restore_outcome IS DISTINCT FROM 'PENDING';
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER withdraw_item_actions AFTER DELETE ON public.item_connection
+    FOR EACH ROW EXECUTE FUNCTION public.withdraw_item_actions();
+
 CREATE INDEX idx_agent_action_target ON public.agent_action (organization_id, target_account_id) WHERE target_account_id IS NOT NULL;
 
 CREATE TABLE public.personal_message_place (
@@ -14193,7 +14205,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaes
 DO $$
 DECLARE t regclass;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['public.agreed_moment', 'public.agent_action', 'public.artifact_reference',
+    FOREACH t IN ARRAY ARRAY['public.agreed_moment', 'public.artifact_reference',
                             'outline.document', 'slack.thread']::regclass[] LOOP
         EXECUTE format('ALTER TABLE %s ADD FOREIGN KEY (workspace_id, connection_id, item_id)
             REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE', t);
@@ -14355,6 +14367,16 @@ ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
 
 -- A restore or an emergency stop holds delivery for all organizations in the same transaction.
 -- An organization without a row is already silent.
+-- Only the owner of the stop function may record a change for another organization.
+CREATE FUNCTION public.audit_silent_stop(org bigint, stopped_at timestamptz, actor bigint, stop_reason text)
+    RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
+    VALUES (org, stopped_at, actor, 'SILENT_MODE_CHANGED', 'SUCCESS',
+            json_build_object('engaged', true, 'reason', stop_reason)::text)
+    RETURNING id
+$$;
+REVOKE ALL ON FUNCTION public.audit_silent_stop(bigint,timestamptz,bigint,text) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
     RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE changed integer;
@@ -14380,11 +14402,8 @@ BEGIN
         WHERE NOT engaged OR renew
         RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
     )
-    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
-    SELECT organization_id, stopped_at, changed_by_account_id, 'SILENT_MODE_CHANGED', 'SUCCESS',
-           json_build_object('engaged', true, 'reason', stop_reason)::text
-    FROM stopped WHERE NOT already_silent;
-    GET DIAGNOSTICS changed = ROW_COUNT;
+    SELECT count(public.audit_silent_stop(organization_id, stopped_at, changed_by_account_id, stop_reason))
+    INTO changed FROM stopped WHERE NOT already_silent;
     RETURN changed;
 END $$;
 

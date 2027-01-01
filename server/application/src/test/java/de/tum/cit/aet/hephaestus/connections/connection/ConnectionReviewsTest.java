@@ -14,9 +14,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -24,7 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -131,12 +133,12 @@ class ConnectionReviewsTest {
         var triggers = new ReviewTriggers(queries, new ItemDescriptorRegistry(List.of(change)), items);
         var event = new Observation.Observed(
                 new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH),
-                Optional.of("1"),
+                Optional.of(new DeliveryId("1")),
                 new Observation(
                         Observation.Kind.OPENED,
                         "11",
                         "open",
-                        Optional.of("head"),
+                        Optional.of(new ProviderVersion("head")),
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
@@ -149,7 +151,7 @@ class ConnectionReviewsTest {
         assertThat(reviews.enabled(1, 2)).isEqualTo(comment);
         assertThat(triggers.enabled(event, change.kind())).isTrue();
         triggers.record(event, 11, change.kind());
-        verify(items).recordObservation(any(), any(ItemEventInput.class));
+        verify(items).recordObservation(any(), any(ProviderOccasion.class));
         reviews.choose(1, 2, 3, !comment);
         assertThat(features.getPracticesEnabled()).isTrue();
         assertThat(reviews.enabled(1, 2)).isEqualTo(!comment);

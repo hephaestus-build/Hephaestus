@@ -3,17 +3,14 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.PersonalMessageData;
 import de.tum.cit.aet.hephaestus.reviews.adapter.BoardReviewExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
@@ -23,7 +20,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -52,7 +53,13 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
     private ReviewIntegrationData data;
 
     @Autowired
-    private ConnectionRepository connections;
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private FixtureSql fixtures;
+
+    @Autowired
+    private PersonalMessageData messageData;
 
     @Autowired
     private FeedbackDecisionRepository decisions;
@@ -84,12 +91,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
     @Test
     void shouldPutTheGoalGrantAndMilestoneInTheirOwnFields() {
-        var scenario = data.scenario();
-        long account = Objects.requireNonNull(scenario.account().getId());
-        long workspace = scenario.workspace().getId();
+        long workspace = WorkspaceTestFixtures.saveWithSettings(
+                        workspaces, fixtures, WorkspaceTestFixtures.activeWorkspace("export-" + UUID.randomUUID()))
+                .getId();
+        long account = Objects.requireNonNull(data.member(workspace).getId());
         var plan = UUID.randomUUID();
-        var connection = connections.saveAndFlush(
-                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TGRANT", null, null)));
+        long connection = WorkFixtures.active(workspace, new ItemKind("chat.thread"));
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)
@@ -98,8 +105,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         owner.update("""
                 INSERT INTO slack.personal_context_grant
                     (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
-                VALUES (?,?,?,'TGRANT','UUNLINKED',1,1,now())
-                """, workspace, account, connection.getId());
+                VALUES (?,?,?,?,'UUNLINKED',1,1,now())
+                """, workspace, account, connection, "T" + workspace);
         owner.update("""
                 INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
                 VALUES (?,?,'{}',1,'NAMED_PEOPLE',now(),now())
@@ -113,20 +120,49 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 VALUES (?,?,'merged',?,3,false,now())
                 """, account, plan, workspace);
 
+        UUID place = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO personal_message_place
+                      (organization_id,id,workspace_id,account_id,connection_id,channel,sender,native_id,revision)
+                SELECT organization_id,?,id,?,?,'DPRIVATE','UUNLINKED','123.4','123.5' FROM workspace WHERE id=?
+                """, place, account, connection, workspace);
+        owner.update("""
+                INSERT INTO personal_message_delivery
+                      (organization_id,place_id,account_id,message_id,connection_id,channel,workspace_id,delivery_key,state,updated_at)
+                SELECT organization_id,id,account_id,?,connection_id,channel,workspace_id,'secret-key','confirmed',now()
+                FROM personal_message_place WHERE id=?
+                """, UUID.randomUUID(), place);
+
+        owner.update(
+                "UPDATE integration_app SET disabled_at=now() WHERE id=(SELECT app_id FROM connection WHERE id=?)",
+                connection);
         var file = export(account);
         assertThat(file.path("profile").path("goals"))
                 .singleElement()
                 .satisfies(goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"));
         assertThat(file.path("slackPersonalContext")).singleElement().satisfies(grant -> {
-            assertThat(grant.path("slackTeamId").asString()).isEqualTo("TGRANT");
+            assertThat(grant.path("slackTeamId").asString()).isEqualTo("T" + workspace);
             assertThat(grant.has("revokedAt")).isFalse();
         });
-        assertThat(file.toString()).doesNotContain("UUNLINKED");
+        assertThat(file.path("personalMessages")).singleElement().satisfies(message -> {
+            assertThat(message.path("removed").asBoolean()).isFalse();
+            assertThat(message.path("delivery").asString()).isEqualTo("confirmed");
+        });
+        assertThat(file.toString()).doesNotContain("UUNLINKED", "DPRIVATE", "secret-key");
         assertThat(file.path("mentoringPlanMilestones")).singleElement().satisfies(change -> {
             assertThat(change.path("planId").asString()).isEqualTo(plan.toString());
             assertThat(change.path("milestone").asString()).isEqualTo("merged");
             assertThat(change.path("daysLater").asInt()).isEqualTo(3);
         });
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(account);
+            messageData.eraseAccount(account);
+        });
+        assertThat(owner.queryForObject("SELECT count(*) FROM personal_message_place WHERE id=?", Long.class, place))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM personal_message_delivery WHERE place_id=?", Long.class, place))
+                .isZero();
     }
 
     @Test
@@ -277,7 +313,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " profile? conversationHistory? slackPersonalContext capturedWork boardReviewChecks mentoringPlanMilestones");
+                        + " profile? conversationHistory? slackPersonalContext personalMessages capturedWork boardReviewChecks mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -298,6 +334,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file.path("feedbackResponses"),
                 "workspace feedbackId resolution? usefulness? comment? adminsMayRead createdAt");
         fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
+        fields(file.path("personalMessages"), "removed delivery? updatedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
                 file.path("boardReviewChecks"),

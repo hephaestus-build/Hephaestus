@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineComment;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineRevision;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineRevisionDetail;

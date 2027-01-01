@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;

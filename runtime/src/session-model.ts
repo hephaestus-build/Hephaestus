@@ -2,6 +2,7 @@ import { z } from "zod";
 import { reference, withImages, type ImageInput } from "./images.ts";
 import { grant, imageBudget, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
 import { id } from "./schema.ts";
+import { RefusedError } from "./session/refused.ts";
 import {
 	boundedText,
 	imageInput,
@@ -85,7 +86,7 @@ function granted(answer: Awaited<ReturnType<typeof javaRequest>>, what: string):
 	if (answer.ok) {
 		return answer.value;
 	}
-	throw answer.reason === "paused" ? new PausedError(what) : new Error(`${what} refused`);
+	throw answer.reason === "paused" ? new PausedError(what) : new RefusedError(answer.reason);
 }
 
 const asks = 10;

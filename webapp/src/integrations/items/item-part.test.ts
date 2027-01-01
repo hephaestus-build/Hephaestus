@@ -53,7 +53,11 @@ it("names only the part that the reader received, including an id with colons", 
 });
 
 it("only names Outline headings the passage view can open", () => {
-	const reference = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "guide" });
+	const reference = exampleReference({
+		provider: "OUTLINE",
+		kind: "outline.document",
+		id: "guide",
+	});
 	const response = ownDocument({
 		work: {
 			item: { id: "6", kind: reference.kind, reference },
@@ -72,7 +76,11 @@ it("only names Outline headings the passage view can open", () => {
 });
 
 it("leaves a revision out of the history when Revision history already lists it", () => {
-	const reference = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "guide" });
+	const reference = exampleReference({
+		provider: "OUTLINE",
+		kind: "outline.document",
+		id: "guide",
+	});
 	const author = exampleReference({ provider: "OUTLINE", kind: "person", id: "lena" });
 	const elsewhere = { ...author, origin: { ...author.origin, sourceKey: "another-source" } };
 	const [shown, hidden] = [new Date(1000), new Date(2000)];

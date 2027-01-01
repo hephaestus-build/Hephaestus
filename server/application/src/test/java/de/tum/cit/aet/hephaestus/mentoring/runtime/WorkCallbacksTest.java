@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -37,8 +38,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -76,7 +79,14 @@ class WorkCallbacksTest {
     }
 
     private static Look look(@Nullable String revision, String root) {
-        return new Look(11, 42, "shared:42", "call", revision, "Is the retry safe?", root);
+        return new Look(
+                11,
+                42,
+                "shared:42",
+                "call",
+                revision == null ? null : new AnotherLook.Revision.Reviewed(new ItemVersion(revision, null)),
+                "Is the retry safe?",
+                root);
     }
 
     @BeforeEach
@@ -133,10 +143,12 @@ class WorkCallbacksTest {
             when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(paused));
             assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("paused");
+                    .hasMessage("workspacePaused");
         }
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(WaitReason.BUSY));
-        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode())
+                        .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test

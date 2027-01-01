@@ -55,6 +55,7 @@ class Together implements TogetherCalls {
 
     private final OwnerScope owners;
     private final ItemPlans plans;
+    private final PersonalFeedback.Delivery delivery;
     private final PlanEntryRepository entries;
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
@@ -336,18 +337,23 @@ class Together implements TogetherCalls {
             default -> throw new IllegalArgumentException("invalid");
         };
         long itemId = PlanJson.item(request.required("item"));
-        long n = plans.spoken(
-                workspaceId,
-                itemId,
-                personal,
-                request.required("token").asString(),
-                text,
-                request.hasNonNull("receipt")
-                        ? UUID.fromString(request.required("receipt").asString())
-                        : null);
-        events.publishEvent(
-                new SessionDecided(workspaceId, itemId, personal, Sessions.personOf(workspaceId, personal)));
-        return json.createObjectNode().put("n", n);
+        var receipt = request.hasNonNull("receipt")
+                ? UUID.fromString(request.required("receipt").asString())
+                : null;
+        var spoken = plans.spoken(
+                workspaceId, itemId, personal, request.required("token").asString(), text, receipt);
+        Long person = Sessions.personOf(workspaceId, personal);
+        var at = spoken.confirmedAt();
+        if (at != null
+                && person != null
+                && receipt != null
+                && text != null
+                && !text.isBlank()
+                && request.path("startMessage").isBoolean()
+                && request.path("startMessage").asBoolean())
+            delivery.startMessage(workspaceId, person, receipt, text, at);
+        events.publishEvent(new SessionDecided(workspaceId, itemId, personal, person));
+        return json.createObjectNode().put("n", spoken.n());
     }
 
     private ObjectNode say(long workspaceId, String by, JsonNode request, @Nullable String model) {

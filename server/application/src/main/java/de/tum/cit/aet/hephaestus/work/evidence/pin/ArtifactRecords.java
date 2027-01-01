@@ -343,9 +343,10 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
 
     @Override
     public void removeCase(long workspaceId, UUID id, long itemId) {
+        bind(workspaceId);
         String key = EvidenceKeys.request(id, itemId);
         var requests = new ArrayList<>(List.of(key));
-        for (int part = 2; find(workspaceId, EvidenceKeys.part(key, part)).isPresent(); part++)
+        for (int part = 2; rows.hasRequest(workspaceId, EvidenceKeys.part(key, part)); part++)
             requests.add(EvidenceKeys.part(key, part));
         retireRequests(workspaceId, requests);
         release(workspaceId, "CASE", id);

@@ -1,7 +1,16 @@
 import { z } from "zod";
-import type { Reader } from "../../docker/agents/practice-scripts/host/contract.ts";
-import type { Json } from "../../docker/agents/practice-scripts/lib/workflow.ts";
 import type { CompositionCase, Review } from "./compositions.ts";
+
+type Json = z.infer<ReturnType<typeof z.json>>;
+
+export interface Reader {
+	id: string;
+	person: string;
+	place: "WORK" | "PAGE";
+	checks: readonly Json[];
+	said: readonly { at: string; text: string }[];
+	earlier?: readonly Json[];
+}
 
 const work = z.object({
 	text: z.string(),
@@ -19,7 +28,11 @@ const page = z.object({
 		}),
 	),
 });
-const nothing = z.object({ nothing: z.literal(true) });
+const nothing = z.strictObject({ nothing: z.literal(true) });
+export const answers = {
+	WORK: z.union([nothing, work]),
+	PAGE: z.union([nothing, page]),
+};
 
 function practicePrompt(key: string) {
 	return { key, name: key.replaceAll("-", " "), text: "" };

@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineCollectionModel;
@@ -22,6 +25,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,10 +41,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.BodyExtractors;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
@@ -109,7 +119,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     public record OutlineIdentity(
             String teamId,
             @Nullable String teamName,
-            @Nullable String userId) {}
+            @Nullable String userId) {
+        public Optional<String> activeOwner() {
+            return Optional.ofNullable(userId).filter(id -> !id.isBlank() && id.length() <= 64);
+        }
+    }
 
     /**
      * Validates a token via {@code auth.info}, returning the resolved identity. Throws
@@ -417,6 +431,79 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
         }
         throw new OutlineApiException("Outline subscription listing exceeded its page limit");
+    }
+
+    ImageRead image(String serverUrl, String token, UUID id) {
+        String origin = resolveAndValidateServerUrl(serverUrl);
+        String path = "/api/attachments.redirect";
+        requireSendable(origin, path);
+        URI target;
+        try {
+            var redirect = executeCall(
+                    origin,
+                    path,
+                    () -> webClient
+                            .post()
+                            .uri(origin + path)
+                            .headers(headers -> headers.setBearerAuth(token))
+                            .bodyValue(Map.of("id", id))
+                            .retrieve()
+                            .toBodilessEntity()
+                            .block(REQUEST_TIMEOUT));
+            if (redirect == null || redirect.getStatusCode().value() != 302) return Gap.UNAVAILABLE;
+            URI location = redirect.getHeaders().getLocation();
+            if (location == null) return Gap.UNAVAILABLE;
+            target = URI.create(origin).resolve(location);
+        } catch (IllegalArgumentException malformed) {
+            return Gap.REFUSED;
+        } catch (OutlineApiException failure) {
+            return OutlineRefusals.isForbidden(failure) ? Gap.REFUSED : Gap.UNAVAILABLE;
+        }
+        // The signed URL is a capability. Never send the key with it or return the URL in an exception.
+        if (!"https".equalsIgnoreCase(target.getScheme())
+                || target.getHost() == null
+                || target.getRawUserInfo() != null
+                || target.getRawFragment() != null
+                || !OutlineOriginPolicy.originOf(origin).equals(OutlineOriginPolicy.originOf(target.toASCIIString())))
+            return Gap.REFUSED;
+        OutlineKeys.Attempt.checkAttempt();
+        try {
+            return webClient
+                    .get()
+                    .uri(target)
+                    .accept(MediaType.IMAGE_JPEG, MediaType.IMAGE_PNG)
+                    .exchangeToMono(OutlineApiClient::readImage)
+                    .blockOptional(REQUEST_TIMEOUT)
+                    .orElse(Gap.UNAVAILABLE);
+        } catch (RuntimeException unavailable) {
+            return Gap.UNAVAILABLE;
+        }
+    }
+
+    private static Mono<ImageRead> readImage(ClientResponse response) {
+        if (response.statusCode().value() != 200) return Mono.just(Gap.UNAVAILABLE);
+        if (response.headers().contentLength().orElse(0) > ItemParts.MAX_IMAGE_BYTES) return Mono.just(Gap.TOO_LARGE);
+        var type = response.headers().contentType().orElse(MediaType.APPLICATION_OCTET_STREAM);
+        byte[] signature;
+        if (MediaType.IMAGE_PNG.includes(type)) signature = new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+        else if (MediaType.IMAGE_JPEG.includes(type)) signature = new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff};
+        else return Mono.just(Gap.UNSUPPORTED);
+        return DataBufferUtils.join(response.body(BodyExtractors.toDataBuffers()), ItemParts.MAX_IMAGE_BYTES)
+                .<ImageRead>map(buffer -> {
+                    try {
+                        int length = buffer.readableByteCount();
+                        if (length > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
+                        byte[] bytes = new byte[length];
+                        buffer.read(bytes);
+                        if (length <= signature.length
+                                || !Arrays.equals(signature, 0, signature.length, bytes, 0, signature.length))
+                            return Gap.UNAVAILABLE;
+                        return new ItemParts.Image(bytes);
+                    } finally {
+                        DataBufferUtils.release(buffer);
+                    }
+                })
+                .onErrorReturn(DataBufferLimitException.class, Gap.TOO_LARGE);
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */

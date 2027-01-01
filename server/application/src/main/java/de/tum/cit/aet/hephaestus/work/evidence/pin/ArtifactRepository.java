@@ -108,6 +108,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     String FROM_WORKSPACE = " FROM artifact a WHERE a.workspace_id=:workspaceId ";
     String STORED = FIELDS + FROM_WORKSPACE;
 
+    /** Deleting a case must still work when its stored content cannot be opened. */
+    @NativeQuery("SELECT EXISTS(SELECT 1 FROM artifact WHERE workspace_id=:workspaceId AND request_key=:requestKey)")
+    boolean hasRequest(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
+
     @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
 

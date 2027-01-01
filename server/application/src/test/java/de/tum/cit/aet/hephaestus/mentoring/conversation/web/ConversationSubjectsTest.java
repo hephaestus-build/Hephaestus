@@ -63,7 +63,7 @@ class ConversationSubjectsTest extends BaseUnitTest {
         var reference = new ProviderReference.Visible(
                 "AVAILABLE",
                 "native",
-                "docs.document",
+                "outline.document",
                 ProviderReference.Origin.connection(7L, TOOL, "https://docs.example"),
                 new ProviderReference.Noun("page", "pages"),
                 null,
@@ -74,7 +74,7 @@ class ConversationSubjectsTest extends BaseUnitTest {
                 null,
                 null,
                 null);
-        return new AdmittedWorkItemDTO(Long.toString(id), "docs.document", reference, null, null);
+        return new AdmittedWorkItemDTO(Long.toString(id), "outline.document", reference, null, null);
     }
 
     @Test

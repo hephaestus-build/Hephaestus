@@ -15,6 +15,7 @@ public enum ChangeReviewReason {
     ALREADY_CURRENT,
     WAITING,
     UNAVAILABLE,
+    ITEM_CLOSED,
     START_UNCONFIRMED,
     WITHHELD;
 
@@ -35,6 +36,7 @@ public enum ChangeReviewReason {
             case "OUT_OF_REVIEW_SCOPE" -> OUT_OF_SCOPE;
             case "BOT_AUTHOR", "BOT_REVIEWER" -> BOT;
             case "ALREADY_CURRENT" -> ALREADY_CURRENT;
+            case "ITEM_CLOSED" -> ITEM_CLOSED;
             case "ITEM_GONE", "ITEM_NOT_VISIBLE", "SOURCE_UNAVAILABLE", "OCCASION_EVIDENCE_UNAVAILABLE" -> UNAVAILABLE;
             case null -> UNAVAILABLE;
             default -> WITHHELD;

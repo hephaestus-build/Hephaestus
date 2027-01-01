@@ -381,7 +381,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"github.pull_request", "chat.thread", "docs.document"})
+    @ValueSource(strings = {"github.pull_request", "chat.thread", "outline.document"})
     void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(
             String kind,
             @Autowired OpenWork openWork,

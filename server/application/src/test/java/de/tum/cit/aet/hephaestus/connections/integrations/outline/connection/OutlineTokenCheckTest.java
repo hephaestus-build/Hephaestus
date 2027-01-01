@@ -6,11 +6,11 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
@@ -51,6 +51,12 @@ class OutlineTokenCheckTest extends BaseUnitTest {
 
     private Answer check(@Nullable String team) {
         return check.check(new Question(SERVER_URL, "ol_new", team, List.of()));
+    }
+
+    @Test
+    void refusesToConnectWhenOutlineDoesNotConfirmAnActiveAccount() {
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-1", "Acme", null));
+        assertThat(check(null)).isInstanceOf(Answer.Unanswered.class);
     }
 
     @Test

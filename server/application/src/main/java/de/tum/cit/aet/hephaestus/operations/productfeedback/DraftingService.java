@@ -45,6 +45,12 @@ class DraftingService implements ProductFeedbackDrafts, ProductFeedbackDraftCall
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> organization(UUID feedbackId) {
+        return feedback.organization(feedbackId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<DraftCall> waiting(UUID feedbackId, int generation) {
         ProductFeedbackFiling filing = filings.findById(feedbackId)

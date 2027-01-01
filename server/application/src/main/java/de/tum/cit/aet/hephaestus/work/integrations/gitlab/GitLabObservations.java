@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.StoredVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import java.time.Instant;
@@ -24,7 +26,7 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
             long item,
             Kind kind,
             String state,
-            String version,
+            ProviderVersion version,
             String thread,
             String message,
             Optional<String> parent,
@@ -48,8 +50,8 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
                     note.state(),
                     Optional.of(note.version()),
                     Optional.of(note.thread()),
-                    Optional.of(note.message()),
-                    note.parent(),
+                    Optional.of(new MessageId(note.message())),
+                    note.parent().map(MessageId::new),
                     note.actor(),
                     Optional.of(Long.toString(note.author())),
                     note.at(),
@@ -76,7 +78,7 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
                 kind,
                 Long.toString(change.item()),
                 state,
-                Optional.of(version.head()),
+                Optional.of(new ProviderVersion(version.head())),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),

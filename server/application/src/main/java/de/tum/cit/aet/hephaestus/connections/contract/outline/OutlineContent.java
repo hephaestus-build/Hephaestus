@@ -16,9 +16,6 @@ public interface OutlineContent {
      */
     Catalog catalog(Access access, CatalogMode mode);
 
-    /** The authenticated subject of this exact grant, only when Outline confirms its team. */
-    Optional<String> apiKeyOwner(Access access, Mode mode);
-
     /** An absent list was refused or incomplete and cannot prove that a prior row was removed. */
     Optional<List<Comment>> comments(Access access, String documentId, Mode mode);
 

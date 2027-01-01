@@ -14,8 +14,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -34,10 +37,11 @@ class RuntimeControllerTest {
     private final TextCallbacks texts = mock(TextCallbacks.class);
     private final RuntimeOrganizations organizations = mock(RuntimeOrganizations.class);
     private final OrganizationContext customer = new OrganizationContext(12, "second.example", false);
+    private final SessionWaits waits = mock();
     private final RuntimeController controller = new RuntimeController(
             operations,
             new SessionOperations(
-                    List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
+                    List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class), waits),
             new TextOperations(texts),
             organizations);
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -114,6 +118,7 @@ class RuntimeControllerTest {
         var binding = new RuntimeBinding(7, run, "system", 1, "PERSONAL");
         when(operations.invoke(eq(binding), eq("record"), any())).thenAnswer(invocation -> {
             assertThat(OrganizationContext.current()).contains(customer);
+            assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
             return RuntimeProtocol.object().put("position", 1);
         });
         var accepted = controller.invoke("record", request("7", run.toString(), "1"));
@@ -153,12 +158,32 @@ class RuntimeControllerTest {
         verifyNoInteractions(operations);
 
         var binding = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
-        when(personal.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
+        when(personal.invoke(eq(binding), eq("profile"), any())).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
+            return RuntimeProtocol.object();
+        });
         assertThat(controller
                         .invoke("profile", session("personal:7/4", "PERSONAL", "account:4"))
                         .path("ok")
                         .asBoolean())
                 .isTrue();
+    }
+
+    @Test
+    void shouldRegisterAWaitBeforeCheckingForAConcurrentModelChange() throws IOException {
+        when(personal.kind()).thenReturn("personal");
+        var binding = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
+        when(personal.invoke(eq(binding), eq("model"), any()))
+                .thenThrow(new IllegalArgumentException("unbound"))
+                .thenReturn(RuntimeProtocol.object().put("id", "bound"));
+        var request = session("personal:7/4", "PERSONAL", "account:4");
+        request.setContent("""
+                {"op":"model","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"personal:7/4"}}}
+                """.getBytes(StandardCharsets.UTF_8));
+        assertThat(controller.invoke("model", request).at("/value/id").asString()).isEqualTo("bound");
+        var registered = ArgumentCaptor.forClass(UUID.class);
+        verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture());
+        verify(waits).clear(7, "personal:7/4", registered.getValue());
     }
 
     private MockHttpServletRequest instance(

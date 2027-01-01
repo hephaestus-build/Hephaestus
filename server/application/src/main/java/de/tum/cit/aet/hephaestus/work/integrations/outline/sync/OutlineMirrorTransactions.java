@@ -26,6 +26,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import jakarta.persistence.EntityManager;
@@ -39,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -66,6 +71,7 @@ public class OutlineMirrorTransactions {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
+    private final ApplicationEventPublisher events;
     private final Outline access;
     private final ItemImports imports;
     private final ConnectionLocks locks;
@@ -115,6 +121,7 @@ public class OutlineMirrorTransactions {
                 ? sourceUpdatedAt == null
                         || ProviderStateVersion.cannotReplace(sourceUpdatedAt, doc.getOutlineUpdatedAt())
                 : ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt());
+        var previousArchive = doc.getArchivedAt();
         if (!older) {
             // The privacy check can flush the persistence context. Keep the document out of it until
             // the collection is held. saveAndFlush merges it with its original optimistic version.
@@ -146,7 +153,9 @@ public class OutlineMirrorTransactions {
             doc.setItemId(imports.supply(source, version, DocumentEvents.DOCUMENT, documentId, null)
                     .itemId());
         }
-        return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
+        var saved = documentRepository.saveAndFlush(doc);
+        if (existing.isPresent() && previousArchive == null) archived(saved, attempt);
+        return OutlineDocumentSnapshot.of(saved);
     }
 
     /**
@@ -264,13 +273,33 @@ public class OutlineMirrorTransactions {
                         return OutlineDocumentSnapshot.of(doc);
                     }
                     boolean live = !doc.isDeleted();
+                    var previousArchive = doc.getArchivedAt();
                     mutator.accept(doc);
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
                     // After the flush, which holds the row: the other modules take their locks after it.
                     if (live && written.isDeleted()) erasure.deletedInOutline(workspaceId, written.getId());
+                    if (live && previousArchive == null) archived(written, attempt);
                     return OutlineDocumentSnapshot.of(written);
                 })
                 .orElse(null);
+    }
+
+    /** Archive withdraws the listing. Report the transition under the row lock, without reopening the document. */
+    private void archived(OutlineDocument document, EventSteps attempt) {
+        var at = document.getArchivedAt();
+        var id = document.getItemId();
+        if (at == null || id == null || document.isDeleted()) return;
+        var item = new ItemRef(document.getWorkspaceId(), id, DocumentEvents.DOCUMENT, document.getConnectionId());
+        var sync = attempt.eventReceipt() == null;
+        events.publishEvent(new ProviderOccasion(
+                item,
+                DocumentEvents.ARCHIVED,
+                null,
+                at,
+                sync ? FoundBy.SYNC : FoundBy.WEBHOOK,
+                null,
+                null,
+                sync ? new ProviderTime(at) : null));
     }
 
     /**

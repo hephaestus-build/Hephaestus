@@ -594,7 +594,7 @@ await step("erasure of a person ends what a session holds about them, with a rec
 		});
 	const first = await erase();
 	assert.ok(first.ok);
-	assert.deepEqual(first.value.ended, { notes: 1, entries: 0, messages: 0 });
+	assert.deepEqual(first.value.ended, { notes: 1, messages: 0 });
 	// Java asks again until it has the receipt. The second answer is the first.
 	assert.deepEqual(await erase(), first);
 	const left = z

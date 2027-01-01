@@ -54,6 +54,8 @@ class WorkspaceAppsDatabaseTest {
                         .param(organization.toString())
                         .query(String.class)
                         .single();
+                assertThat(apps.select(first, FIGMA)).isEmpty();
+                choose(owner, server, offered.appId());
                 assertThat(apps.select(first, FIGMA)).contains(offered);
                 var shared = app(owner, organization, null, server);
                 assertThat(apps.select(first, FIGMA)).contains(shared);
@@ -102,6 +104,97 @@ class WorkspaceAppsDatabaseTest {
         assertThat(other.sql("DELETE FROM integration_app WHERE id=?").param(id).update())
                 .isZero();
         assertThat(first.sql(rotate).param(id).update()).isOne();
+    }
+
+    @Test
+    void shouldWithdrawOnlyTheChosenAppAndNeverInheritPermissionByAddress() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("app_choices");
+        NativeOrganization.seed(database);
+        var owner = JdbcClient.create(PostgreSQLTestContainer.ownerJdbc(database));
+        var first = client(PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database)));
+        var second = client(NativeOrganization.otherApplication(database));
+        var one = new WorkspaceAppLookup(first, secrets);
+        var two = new WorkspaceAppLookup(second, secrets);
+        long alpha = workspace(owner, 978000, "alpha");
+        long beta = workspace(owner, 978100, "beta");
+        long a = server(owner, 978000);
+        long b = server(owner, 978100);
+        var offered = app(owner, null, null, null);
+        var id = offered.appId();
+        var firstOffers = new InstallationApps(first);
+        var secondOffers = new InstallationApps(second);
+        assertThat(firstOffers.list().getFirst().allowed()).isFalse();
+        assertThat(firstOffers.allow(a, id)).isTrue();
+        assertThat(secondOffers.list().getFirst().allowed()).isFalse();
+        assertThat(secondOffers.allow(b, id)).isTrue();
+        assertThat(firstOffers.list().getFirst().allowed()).isTrue();
+        assertThat(one.available(alpha, id)).isTrue();
+        assertThat(two.available(beta, id)).isTrue();
+        assertThat(one.available(beta, id)).isFalse();
+        assertThat(firstOffers.withdraw(id)).isTrue();
+        assertThat(one.available(alpha, id)).isFalse();
+        assertThat(one.find(alpha, FIGMA, id)).isEmpty();
+        assertThat(two.find(beta, FIGMA, id)).contains(offered);
+        assertThat(firstOffers.allow(a, id)).isTrue();
+        assertThat(one.find(alpha, FIGMA, id)).contains(offered);
+        owner.sql("UPDATE integration_app SET disabled_at=now() WHERE id=?")
+                .param(id)
+                .update();
+        assertThat(one.available(alpha, id)).isFalse();
+        assertThat(two.available(beta, id)).isFalse();
+        assertThat(firstOffers.list().getFirst().enabled()).isFalse();
+        assertThat(firstOffers.list().getFirst().allowed()).isTrue();
+        var replacement = app(owner, null, null, null);
+        assertThat(firstOffers.allow(a, replacement.appId())).isFalse();
+        assertThat(firstOffers.withdraw(replacement.appId())).isFalse();
+        assertThat(one.select(alpha, FIGMA)).isEmpty();
+        assertThat(two.available(beta, replacement.appId())).isFalse();
+        owner.sql("UPDATE integration_app SET disabled_at=NULL WHERE id=?")
+                .param(id)
+                .update();
+        assertThat(one.select(alpha, FIGMA)).contains(offered);
+        assertThat(two.select(beta, FIGMA)).contains(offered);
+        var local = app(owner, 978000L, null, a);
+        assertThatThrownBy(() -> choose(first, a, local.appId())).isInstanceOf(DataAccessException.class);
+        long wrong = owner.sql(
+                        "INSERT INTO integration_server(organization_id,type,server_url) VALUES(978100,'SLACK','https://slack.com') RETURNING id")
+                .query(Long.class)
+                .single();
+        assertThatThrownBy(() -> choose(second, wrong, id)).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(
+                        () -> owner.sql("UPDATE integration_app SET server_url='https://other.example.test' WHERE id=?")
+                                .param(id)
+                                .update())
+                .isInstanceOf(DataAccessException.class);
+        long privateServer = owner.sql("""
+                INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
+                VALUES (978000,?,'FIGMA','https://www.figma.com') RETURNING id
+                """).param(alpha).query(Long.class).single();
+        assertThatThrownBy(() -> choose(first, privateServer, id)).isInstanceOf(DataAccessException.class);
+        owner.sql("DELETE FROM integration_app WHERE id=?").param(id).update();
+        assertThat(two.select(beta, FIGMA)).isEmpty();
+        assertThat(owner.sql(
+                                "SELECT count(*) FROM integration_server WHERE id IN (?,?) AND installation_app_id IS NULL")
+                        .params(a, b)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+    }
+
+    private static long server(JdbcClient jdbc, long organization) {
+        return jdbc.sql(
+                        "INSERT INTO integration_server(organization_id,type,server_url) VALUES (?,'FIGMA','https://www.figma.com') RETURNING id")
+                .param(organization)
+                .query(Long.class)
+                .single();
+    }
+
+    private static void choose(JdbcClient jdbc, long server, @Nullable UUID id) {
+        assertThat(jdbc.sql("UPDATE integration_server SET installation_app_id=? WHERE id=?")
+                        .param(id)
+                        .param(server)
+                        .update())
+                .isOne();
     }
 
     private static JdbcClient client(PostgreSQLTestContainer.TestDatabase database) {

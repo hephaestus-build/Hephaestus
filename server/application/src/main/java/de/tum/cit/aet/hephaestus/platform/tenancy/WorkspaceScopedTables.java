@@ -79,8 +79,6 @@ public class WorkspaceScopedTables {
             "learning_goal",
             "feedback_preference",
             "own_note",
-            // A person's contact settings: account-owned, with no workspace.
-            "contact_settings",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",

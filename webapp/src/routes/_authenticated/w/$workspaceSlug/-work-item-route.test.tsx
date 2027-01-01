@@ -402,7 +402,7 @@ it("opens the exact heading of a document and returns to the full text", async (
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({
 		provider: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		id: "guide",
 		title: "Travel guide",
 	});

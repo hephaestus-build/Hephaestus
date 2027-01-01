@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsService;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 
 /** The integration test exercises the lock order. These tests check the choice and the audit. */
 class LlmBudgetCapWriteTest extends BaseUnitTest {
@@ -56,6 +58,10 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     private LlmUsageAdminService adminService;
     private LlmUsageService workspaceService;
+
+    @Mock
+    private ApplicationEventPublisher events;
+
     private final WorkspaceState workspace = new WorkspaceState(WORKSPACE_ID, SLUG, "ACTIVE", true);
 
     @Mock
@@ -64,12 +70,14 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var choices = new WorkspaceBudgets(
+                events,
                 budgetRepository,
                 mock(InstanceLlmSettingsService.class),
                 workspaces,
                 mock(Workspaces.class),
                 mock(OwnerScope.class));
-        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup);
+        adminService =
+                new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup, events);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
@@ -84,6 +92,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         var limit = new AdminAction.InstallationBudgetChanged(BigDecimal.TEN, false);
         when(configAudit.adminAction(limit)).thenReturn(true);
         adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(BigDecimal.TEN, null));
+        verify(events).publishEvent(new SessionWaits.BudgetChanged());
         verify(budgetRepository).chooseInstallation(BigDecimal.TEN, "ADMIN");
         assertThatThrownBy(() -> adminService.chooseInstallation(new UpdateLlmBudgetRequestDTO(null, true)))
                 .isInstanceOf(IllegalStateException.class);
@@ -117,6 +126,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
         adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(new BigDecimal("250.00"), null));
 
         verify(budgetRepository).choose(WORKSPACE_ID, "INSTANCE", new BigDecimal("250.00"), null);
+        verify(events).publishEvent(new SessionWaits.Changed(WORKSPACE_ID));
 
         // The audit row must name WHICH purse moved and to what. Recording the own-provider entity
         // type here would attribute the host's spending decision to the workspace that pays its own

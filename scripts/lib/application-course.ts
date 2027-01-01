@@ -118,40 +118,45 @@ export async function firstReview(
 	title: string,
 ) {
 	let status: string | undefined;
-	return eventually(
-		"the first Review",
-		async () => {
-			const last = asRecord(
-				await owner.json(
-					"GET",
-					`${place}/practices/reviews/connections/${connectionId}/last-change`,
-				),
-				"last change",
-			);
-			if (last.change == null) {
-				return;
-			}
-			const change = asRecord(last.change, "change");
-			assert.equal(change.title, title);
-			const next = asString(change.reason ?? change.status, "review decision");
-			if (next !== status) {
-				console.info("Review decision", next);
-				status = next;
-			}
-			if (change.reason === "WAITING") {
-				return;
-			}
-			assert.ok(
-				change.reason == null &&
-					change.status !== "FAILED" &&
-					change.status !== "CANCELLED" &&
-					change.status !== "PARTIAL",
-				JSON.stringify(change),
-			);
-			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
-		},
-		{ seconds: 75, pause: 750 },
-	);
+	try {
+		return await eventually(
+			"the first Review",
+			async () => {
+				const last = asRecord(
+					await owner.json(
+						"GET",
+						`${place}/practices/reviews/connections/${connectionId}/last-change`,
+					),
+					"last change",
+				);
+				if (last.change == null) {
+					return;
+				}
+				const change = asRecord(last.change, "change");
+				assert.equal(change.title, title);
+				const next = asString(change.reason ?? change.status, "review decision");
+				if (next !== status) {
+					console.info("Review decision", next);
+					status = next;
+				}
+				if (change.reason === "WAITING") {
+					return;
+				}
+				assert.ok(
+					change.reason == null &&
+						change.status !== "FAILED" &&
+						change.status !== "CANCELLED" &&
+						change.status !== "PARTIAL",
+					JSON.stringify(change),
+				);
+				return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
+			},
+			{ seconds: 75, pause: 750 },
+		);
+	} catch (error) {
+		console.error("Last Review decision before the course stopped", status ?? "no change recorded");
+		throw error;
+	}
 }
 
 export async function checkPrivateReviews(owner: Person, place: string, reviewId: string) {

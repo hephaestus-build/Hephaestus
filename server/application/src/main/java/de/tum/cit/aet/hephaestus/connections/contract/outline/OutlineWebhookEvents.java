@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.contract.outline;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -63,10 +66,17 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
     public record Notice(JsonNode event) implements Payload {}
 
     /** The verified inbox keeps no author or comment body. Resolve the writer and parent on the selected document. */
-    public record Delivery(JsonNode event, long itemId, Actor actor, Optional<String> subject, Address address)
+    public record Delivery(
+            JsonNode event,
+            long itemId,
+            long revision,
+            Actor actor,
+            Optional<String> subject,
+            Address address,
+            Optional<ItemParts.Address> messageAddress)
             implements Payload {
         public Delivery {
-            if (itemId < 1) throw new IllegalArgumentException("Expected a Work item");
+            if (itemId < 1 || revision < 0) throw new IllegalArgumentException("Expected a Work item");
         }
     }
 
@@ -92,7 +102,8 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
         if (document.isEmpty()) return List.of();
         var kind = switch (event) {
             case "documents.publish" -> Kind.OPENED;
-            case "documents.update", "documents.title_change" -> Kind.VERSION;
+            case "documents.update", "documents.title_change", "documents.restore", "documents.unarchive" ->
+                Kind.VERSION;
             case "comments.create" -> Kind.MESSAGE_ADDED;
             case "comments.update" -> Kind.MESSAGE_EDITED;
             case "comments.delete" -> Kind.MESSAGE_REMOVED;
@@ -100,23 +111,23 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
         };
         var message = comment ? id : Optional.<String>empty();
         var parent = comment ? reference(model.path("parentCommentId")) : Optional.<String>empty();
-        var revision = model.path("revision");
-        var version =
-                !comment && revision.isIntegralNumber() && revision.canConvertToLong() && revision.longValue() >= 0
-                        ? Optional.of(revision.asString())
-                        : Optional.<String>empty();
         return List.of(new Observation(
                 kind,
                 Long.toString(delivery.itemId()),
                 event,
-                version,
+                Optional.of(new ProviderVersion(Long.toString(delivery.revision()))),
                 parent.or(() -> message),
-                message,
-                parent,
+                message.map(MessageId::new),
+                parent.map(MessageId::new),
                 delivery.actor(),
                 delivery.subject(),
-                time(root.path("createdAt")),
-                delivery.address()));
+                switch (kind) {
+                    case OPENED -> time(model.path("publishedAt")).or(() -> time(root.path("createdAt")));
+                    case VERSION -> time(model.path("updatedAt")).or(() -> time(root.path("createdAt")));
+                    default -> time(root.path("createdAt"));
+                },
+                delivery.address(),
+                delivery.messageAddress()));
     }
 
     private static Optional<String> reference(JsonNode value) {

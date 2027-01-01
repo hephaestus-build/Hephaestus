@@ -9,10 +9,13 @@ import org.springframework.modulith.NamedInterface;
 
 /** One handler per action. The executor supplies a read-only client for the search. */
 @NamedInterface(name = "spi", propagate = false)
-public interface ActionHandler<T extends ActionHandler.Target> {
+public interface ActionHandler<T extends ActionHandler.Destination> {
+    @NamedInterface(name = "spi", propagate = false)
+    sealed interface Destination permits Target, ActionInput.DirectMessage {}
+
     /** Use this item and this thread for the request. They are checked against the decision before dispatch. */
     @NamedInterface(name = "spi", propagate = false)
-    interface Target {
+    non-sealed interface Target extends Destination {
         String item();
 
         Optional<String> thread();
@@ -39,7 +42,7 @@ public interface ActionHandler<T extends ActionHandler.Target> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    sealed interface Binding<T extends Target> {
+    sealed interface Binding<T extends Destination> {
         String name();
 
         Class<T> input();
@@ -54,7 +57,7 @@ public interface ActionHandler<T extends ActionHandler.Target> {
             implements Binding<T> {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Irreversible<T extends Target>(String name, Class<T> input, Absence absence, ActionHandler<T> handler)
+    record Irreversible<T extends Destination>(String name, Class<T> input, Absence absence, ActionHandler<T> handler)
             implements Binding<T> {}
 
     @NamedInterface(name = "spi", propagate = false)

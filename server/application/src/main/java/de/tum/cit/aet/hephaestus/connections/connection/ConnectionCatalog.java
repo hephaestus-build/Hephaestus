@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -28,6 +29,7 @@ public class ConnectionCatalog {
     private static final Comparator<SummaryRow> RECONNECT =
             Comparator.comparing((SummaryRow row) -> row.eraseAfter() != null).thenComparing(SummaryRow::createdAt);
 
+    private final WorkspaceApps apps;
     private final ConnectionRepository connectionRepository;
     private final IntegrationCatalog tools;
     private final ConnectableKinds connectable;
@@ -69,7 +71,7 @@ public class ConnectionCatalog {
             long workspaceId, IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
         boolean managed = row != null && row.managedAtProvider();
         boolean tokenEnds = row != null && tokenEnds(row);
-        var noAction = noActionReason(kind, row, rows);
+        var noAction = noActionReason(workspaceId, kind, row, rows);
         return new IntegrationCatalogEntryDTO(
                 kind,
                 kind.displayName(),
@@ -114,7 +116,7 @@ public class ConnectionCatalog {
 
     /** @param rows every connection of the workspace */
     private @Nullable IntegrationNoActionReason noActionReason(
-            IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
+            long workspaceId, IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
         if (row != null && !live(row)) {
             var same = rows.stream().filter(other -> other.kind().equals(kind)).toList();
             if (!tools.severalConnections(kind) && same.stream().anyMatch(ConnectionCatalog::live))
@@ -126,6 +128,8 @@ public class ConnectionCatalog {
                 return IntegrationNoActionReason.ERASING;
         }
         if (row != null && row.state() == ConnectionState.ACTIVE) {
+            var app = row.config().oauthAppId();
+            if (app != null && !apps.available(workspaceId, app)) return IntegrationNoActionReason.APP_UNAVAILABLE;
             // Source control still syncs its connection when an admin cannot connect it here any more.
             if (disabled(kind)) return IntegrationNoActionReason.NOT_ENABLED;
             boolean stopped =
@@ -174,7 +178,7 @@ public class ConnectionCatalog {
         var memberConnectionIds = memberConnections.of(workspaceId);
         return wanted.stream()
                 .map(row -> {
-                    var noAction = noActionReason(row.kind(), row, rows);
+                    var noAction = noActionReason(workspaceId, row.kind(), row, rows);
                     boolean tokenEnds = tokenEnds(row);
                     boolean managed = row.managedAtProvider();
                     var read = progressed.get(row.id());

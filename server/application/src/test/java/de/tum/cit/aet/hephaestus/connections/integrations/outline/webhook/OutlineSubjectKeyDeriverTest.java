@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -123,22 +126,33 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
             """.formatted(event).getBytes(StandardCharsets.UTF_8);
         var stored = mapper.readTree(deriver.contentToStore(body));
         assertThat(deriver.read(stored, "route").about()).containsExactly("document:d");
+        Optional<ItemParts.Address> comment = kind == Observation.Kind.MESSAGE_REMOVED
+                ? Optional.empty()
+                : Optional.of(new ItemParts.Address(
+                        "outline.document", "72", "comments", Optional.of("c"), Optional.of("discussion")));
         var delivery = new OutlineWebhookEvents.Delivery(
-                stored, 72, Observation.Actor.PERSON, Optional.of("writer"), Observation.Address.REPLY_TO_US);
+                stored,
+                72,
+                4,
+                Observation.Actor.PERSON,
+                Optional.of("writer"),
+                Observation.Address.REPLY_TO_US,
+                comment);
         var observations = new OutlineWebhookEvents().translate(delivery);
         assertThat(observations)
                 .containsExactly(new Observation(
                         kind,
                         "72",
                         event,
-                        Optional.empty(),
+                        Optional.of(new ProviderVersion("4")),
                         Optional.of("p"),
-                        Optional.of("c"),
-                        Optional.of("p"),
+                        Optional.of(new MessageId("c")),
+                        Optional.of(new MessageId("p")),
                         Observation.Actor.PERSON,
                         Optional.of("writer"),
                         Optional.empty(),
-                        Observation.Address.REPLY_TO_US));
+                        Observation.Address.REPLY_TO_US,
+                        comment));
     }
 
     @Test

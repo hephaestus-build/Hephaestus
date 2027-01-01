@@ -93,7 +93,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     private enum Kind {
         THREAD("chat.thread"),
-        DOCUMENT("docs.document");
+        DOCUMENT("outline.document");
 
         private final String item;
 

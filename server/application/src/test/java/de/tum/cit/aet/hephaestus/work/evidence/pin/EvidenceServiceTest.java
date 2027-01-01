@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -292,7 +293,7 @@ class EvidenceServiceTest {
                  "content":[{"place":"item/description.md","placeName":"An admitted name","kind":"text","content":"old"}]}
                 """);
         var id = part(List.of(new ItemContent.Part("item/description.md", ItemContent.Kind.TEXT, "old", List.of())));
-        when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
+        when(tools.pinned(any(), eq(review), eq(4L), eq(new ItemVersion("a", null)), eq("open"), eq(RECORD)))
                 .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("scm.record"), Optional.of(id)));
     }
 
@@ -304,7 +305,7 @@ class EvidenceServiceTest {
         else {
             var result = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
             result.putArray("items");
-            when(tools.pinned(reader, review, 4, "a", operation, RECORD))
+            when(tools.pinned(reader, review, 4, new ItemVersion("a", null), operation, RECORD))
                     .thenReturn(new WorkTools.Answer(result, List.of()));
         }
         var response = evidence.read(reader, review, run, operation, pin, RECORD);
@@ -324,7 +325,7 @@ class EvidenceServiceTest {
                             .decrypt(7, identity, proof))
                     .doesNotContain("A private title", "An admitted name", "old");
         }
-        when(tools.pinned(reader, review, 4, "a", operation, RECORD))
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), operation, RECORD))
                 .thenThrow(new AssertionError("The provider is offline"));
         var closure = JSON.createObjectNode()
                 .put("review", review.toString())
@@ -460,14 +461,14 @@ class EvidenceServiceTest {
                 """);
         var listing = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
         listing.putArray("items").add(member);
-        when(tools.pinned(reader, review, 4, "a", "search", search))
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "search", search))
                 .thenReturn(new WorkTools.Answer(listing, List.of()));
         receipts.add(evidence.read(reader, review, run, "search", pin, search).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         var file = ((ObjectNode) member).deepCopy().put("state", "opened");
         file.putArray("content");
         var memberId = part(List.of());
-        when(tools.pinned(reader, review, 4, "a", "open", member))
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", member))
                 .thenReturn(new WorkTools.Answer(file, List.of(), new SourceKind("work.part"), Optional.of(memberId)));
         receipts.add(evidence.read(reader, review, run, "open", pin, member).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isPresent();
@@ -571,7 +572,8 @@ class EvidenceServiceTest {
         assertThat(evidence.unread(reader, review, run, pin, "record")).isEmpty();
         var input = JSON.createObjectNode().put("item", "4").put("part", "issues");
         var gap = JSON.createObjectNode().put("state", "gap").put("reason", "unavailable");
-        when(tools.pinned(reader, review, 4, "a", "open", input)).thenReturn(new WorkTools.Answer(gap, List.of()));
+        when(tools.pinned(reader, review, 4, new ItemVersion("a", null), "open", input))
+                .thenReturn(new WorkTools.Answer(gap, List.of()));
         assertThat(evidence.read(reader, review, run, "open", pin, input).toString())
                 .contains("unavailable")
                 .doesNotContain("acme/api#1", "PROVIDER_ERROR");

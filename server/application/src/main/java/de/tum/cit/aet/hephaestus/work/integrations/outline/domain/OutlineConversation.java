@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequ
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ReadClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.Comparator;
@@ -66,7 +67,7 @@ public class OutlineConversation {
                         .addNullable(c.anchor())
                         .addNullable(c.parent()));
         return Optional.of(new State(
-                document.number().toString(),
+                new ProviderVersion(document.number().toString()),
                 audience.hex(),
                 conversation.hex(),
                 root.map(c -> c.resolvedAt() == null ? "open" : "resolved").orElse("document")));

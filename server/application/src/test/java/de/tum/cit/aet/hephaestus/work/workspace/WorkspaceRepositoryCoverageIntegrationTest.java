@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -30,7 +31,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
@@ -185,6 +188,12 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private GitHubGraphQlClientProvider gitHubClients;
 
     @MockitoSpyBean
+    private AppInstallations installations;
+
+    @MockitoSpyBean
+    private GitHubCalls calls;
+
+    @MockitoSpyBean
     private WorkspaceScopeFilter scopeFilter;
 
     private static final String PAT = "synthetic-pat-token";
@@ -215,25 +224,27 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
         // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
-        when(gitHubClients.forConnection(anyLong(), any(), any()))
-                .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
-                                .filter((_, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                                        .body("""
-                                        {"data":{"repository":{"databaseId":9001,"nameWithOwner":"%s"}}}
-                                        """.formatted(SHARED_NAME))
-                                        .build())))
-                        .url("https://api.github.com/graphql")
-                        .documentSource(new FragmentMergingDocumentSource(
-                                List.of(
-                                        new ClassPathResource("graphql/github/operations/"),
-                                        new ClassPathResource("graphql/github/fragments/")),
-                                List.of(".graphql", ".gql"),
-                                List.of(
-                                        new ClassPathResource(GitHubGraphQlFragments.ACTOR_FRAGMENTS_RESOURCE),
-                                        new ClassPathResource(
-                                                GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
-                        .build());
+        when(gitHubClients.forConnection(anyLong(), any(), any())).thenReturn(graphQl("""
+                    {"data":{"repository":{"databaseId":9001,"nameWithOwner":"%s"}}}
+                    """.formatted(SHARED_NAME)));
+    }
+
+    private static HttpGraphQlClient graphQl(String reply) {
+        return HttpGraphQlClient.builder(WebClient.builder()
+                        .filter((_, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                .body(reply)
+                                .build())))
+                .url("https://api.github.com/graphql")
+                .documentSource(new FragmentMergingDocumentSource(
+                        List.of(
+                                new ClassPathResource("graphql/github/operations/"),
+                                new ClassPathResource("graphql/github/fragments/")),
+                        List.of(".graphql", ".gql"),
+                        List.of(
+                                new ClassPathResource(GitHubGraphQlFragments.ACTOR_FRAGMENTS_RESOURCE),
+                                new ClassPathResource(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
+                .build();
     }
 
     @Test
@@ -565,6 +576,22 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void requestInitialRead(Workspace workspace) {
+        // Sync binds the installation's author before reading the selection.
+        doReturn("coverage[bot]").when(installations).appLogin();
+        // A read of an existing monitor can fail too. Keep the first warning on the job.
+        when(gitHubClients.forScope(anyLong(), any())).thenReturn(graphQl("""
+                {"errors":[{"message":"Repository metadata unavailable."}]}
+                """));
+        ExchangeFilterFunction bot = (request, _) -> {
+            assertThat(request.url().getPath()).isEqualTo("/users/coverage[bot]");
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body("{\"id\":1234}")
+                    .build());
+        };
+        doReturn(GitHubCallsFixture.over(bot, "synthetic-installation-token").ofWorkspace(workspace.getId()))
+                .when(calls)
+                .ofWorkspace(anyLong(), any(ConnectionFencingToken.class));
         var connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();

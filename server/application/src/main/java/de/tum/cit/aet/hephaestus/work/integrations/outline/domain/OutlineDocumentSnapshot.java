@@ -50,10 +50,10 @@ public record OutlineDocumentSnapshot(
                 .add(documentId)
                 .add(collectionId)
                 .addNullable(parentDocumentId)
-                .addNullable(outlineRevision == null ? null : outlineRevision.toString())
                 .addNullable(outlineUpdatedAt == null ? null : outlineUpdatedAt.toString())
                 .hex();
-        return DocumentEvents.version(title, observed, archivedAt != null, createdBySubject);
+        return DocumentEvents.atRevision(
+                DocumentEvents.version(title, observed, archivedAt != null, createdBySubject), outlineRevision);
     }
 
     /** Whether the document has been tombstoned (removed upstream). Mirrors {@link OutlineDocument#isDeleted()}. */

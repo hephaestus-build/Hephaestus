@@ -1,6 +1,7 @@
 import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import { cx } from "#src/session/index.ts";
+import { questionRequests } from "#src/session/question.ts";
 import { Session } from "#src/session/session.ts";
 import { envelope } from "#src/session/wire.ts";
 import { sha, type Env as Runtime } from "#src/transport.ts";
@@ -20,26 +21,15 @@ async function record(env: Env, kind: string, key: string, details: unknown) {
 }
 const at = { workspace: "17", address: "shared:42" } as const;
 export class Room extends Session {
+	async nextAlarm() {
+		return this.ctx.storage.getAlarm();
+	}
 	async remembers() {
 		await this.control(at, "status");
 		const current = await this.session;
 		const room = await current?.harness.conversation(ROOT_CONVERSATION_ID, cx);
 		const entries = await room?.entries({}, 100, undefined, cx);
 		return entries !== undefined && JSON.stringify(entries.items).includes("CI passed.");
-	}
-	async waitForQueue() {
-		for (let i = 0; i < 250; i += 1) {
-			const current = await this.session;
-			if (!current) {
-				return false;
-			}
-			const { submissions } = await current.harness.inspect(cx);
-			if (submissions.some((entry) => entry.status === "queued")) {
-				return true;
-			}
-			await scheduler.wait(20);
-		}
-		return false;
 	}
 	async admit(content: string) {
 		const parsed = envelope.safeParse(JSON.parse(content));
@@ -73,6 +63,7 @@ function checkFeedback(raw: string, content: string) {
 		thread = "11";
 	}
 	if (
+		!raw.includes(String.raw`Work version \"head\"`) ||
 		!raw.includes(`Earlier on thread ${thread}.`) ||
 		raw.match(/Earlier on thread/gu)?.length !== 1 ||
 		raw.includes("internal-key") ||
@@ -82,21 +73,34 @@ function checkFeedback(raw: string, content: string) {
 		throw new Error("Missing or unrelated feedback in the question");
 	}
 }
-function answer(raw: string, image: typeof png) {
+function requestOf(raw: string) {
 	const { messages, tools } = z
 		.object({
 			messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
 			tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
 		})
 		.parse(JSON.parse(raw));
-	if (
-		tools
-			.map((tool) => tool.function.name)
-			.toSorted()
-			.join(",") !== "end,find,follow,open,practices,search"
-	) {
+	const names = tools
+		.map((tool) => tool.function.name)
+		.toSorted()
+		.join(",");
+	const question = messages.findLastIndex(
+		(m) => m.role === "user" && JSON.stringify(m).includes("Work version"),
+	);
+	// The provider drops the first empty answer. Count that request and the current one.
+	const last =
+		JSON.stringify(messages.at(question) ?? "").includes("Try until done.") &&
+		messages.slice(question).filter((m) => m.role === "tool").length === questionRequests - 2;
+	if (names !== (last ? "end" : "end,find,follow,open,practices,search")) {
 		throw new Error("Wrong tools for an addressed question");
 	}
+	if (last && !JSON.stringify(messages.at(-1)).includes("Final request.")) {
+		throw new Error("Missing final request");
+	}
+	return { messages, last };
+}
+function answer(raw: string, image: typeof png) {
+	const { messages, last } = requestOf(raw);
 	if (raw.includes(image.data)) {
 		if (messages.at(-2)?.role !== "tool" || messages.at(-1)?.role !== "user") {
 			throw new Error("Image split a tool call from its result");
@@ -109,7 +113,7 @@ function answer(raw: string, image: typeof png) {
 	if (content.includes("Try until done.")) {
 		return { words: " " };
 	}
-	if (content.includes("Your answer was empty.") && raw.includes("Try until done.")) {
+	if (last || (content.includes("Your answer was empty.") && raw.includes("Try until done."))) {
 		return { name: "open", arguments: { item: "item:42", part: "checks" } };
 	}
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
@@ -191,8 +195,16 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 			input.version,
 		);
 	}
-	if (input.version === "budget") {
-		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
+	if (input.version === "paused-read") {
+		const { id } = z.object({ id: z.uuid() }).parse(body.cause);
+		await receiver.record("denied", id, input.version);
+		const { ready } = await receiver.inspect();
+		if (ready?.some((r) => r.key === id) !== true) {
+			return Response.json({ ok: false, reason: "workspacePaused" });
+		}
+	}
+	if (["budget", "unbound", "workspacePaused", "early"].includes(input.version)) {
+		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, input.version);
 	}
 	if (["ambiguous", "blocked", "misnamed", "revoked", "unavailable"].includes(input.version)) {
 		await receiver.record("permission", key, input.version);
@@ -241,11 +253,14 @@ async function payment(env: Env, { op, key, body }: z.infer<typeof call>) {
 	await receiver.record(op, key, id);
 	if (op === "reserve") {
 		const state = await receiver.inspect();
-		if (state.denied?.some((r) => r.key === id) === true) {
-			if (await env.ROOM.getByName("test").waitForQueue()) {
-				await receiver.record("queued", key, id);
+		const denial = state.denied?.find((r) => r.key === id);
+		if (denial && state.ready?.some((r) => r.key === id) !== true) {
+			if (denial.details === "early") {
+				await receiver.record("ready", id, "");
+				await env.ROOM.getByName("test").control(at, "resume");
+				return Response.json({ ok: false, reason: "unbound" });
 			}
-			return Response.json({ ok: false, reason: "budget" });
+			return Response.json({ ok: false, reason: denial.details });
 		}
 		return ok({
 			state: "granted",
@@ -346,6 +361,37 @@ function picture(input: unknown) {
 		},
 	});
 }
+async function control(request: Request, env: Env) {
+	const receiver = env.RECEIVER.getByName("test");
+	if (request.method === "DELETE") {
+		return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
+	}
+	if (new URL(request.url).pathname === "/alarm") {
+		return Response.json(await env.ROOM.getByName("test").nextAlarm());
+	}
+	if (new URL(request.url).pathname === "/remembers") {
+		return Response.json(await env.ROOM.getByName("test").remembers());
+	}
+	if (new URL(request.url).pathname === "/resume") {
+		const state = await receiver.inspect();
+		const last = state.denied?.at(-1);
+		if (last) {
+			await receiver.record("ready", last.key, "");
+		}
+		return Response.json(await env.ROOM.getByName("test").control(at, "resume"));
+	}
+	if (new URL(request.url).pathname === "/status") {
+		return Response.json(await env.ROOM.getByName("test").control(at, "status"));
+	}
+	if (new URL(request.url).pathname === "/erase") {
+		return Response.json(await env.ROOM.getByName("test").control(at, "erase"));
+	}
+	return Response.json(
+		request.method === "POST"
+			? await env.ROOM.getByName("test").admit(await request.text())
+			: await receiver.inspect(),
+	);
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
@@ -392,23 +438,7 @@ const worker = {
 			await record(env, "reply", key, body.request);
 			return ok({ ok: true });
 		}
-		if (request.method === "DELETE") {
-			return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
-		}
-		if (new URL(request.url).pathname === "/remembers") {
-			return Response.json(await env.ROOM.getByName("test").remembers());
-		}
-		if (new URL(request.url).pathname === "/status") {
-			return Response.json(await env.ROOM.getByName("test").control(at, "status"));
-		}
-		if (new URL(request.url).pathname === "/erase") {
-			return Response.json(await env.ROOM.getByName("test").control(at, "erase"));
-		}
-		return Response.json(
-			request.method === "POST"
-				? await env.ROOM.getByName("test").admit(await request.text())
-				: await receiver.inspect(),
-		);
+		return control(request, env);
 	},
 };
 export default worker;

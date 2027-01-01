@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ModelAssignmentService {
+    private final ApplicationEventPublisher events;
 
     private final WorkspaceModelAssignmentRepository bindingRepository;
     private final WorkspaceQueries workspaceQueries;
@@ -90,6 +93,7 @@ public class ModelAssignmentService {
 
         WorkspaceModelAssignment saved = bindingRepository.save(binding);
         audit(purpose, workspaceId, before, BindingSnapshot.of(saved));
+        if (saved.isEnabled()) events.publishEvent(new SessionWaits.Changed(workspaceId));
         return saved;
     }
 

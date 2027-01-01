@@ -270,6 +270,14 @@ export const handlers = [
 		return HttpResponse.json(count <= 1 ? exportPending : exportReady);
 	}),
 
+	http.get("*/admin/instance/integration-apps", () =>
+		HttpResponse.json({ providers: [], apps: [] }),
+	),
+	http.get("*/admin/installation-apps", () => HttpResponse.json([])),
+	http.get("*/admin/integration-apps", () => HttpResponse.json({ providers: [], apps: [] })),
+	http.get("*/workspaces/:workspaceSlug/integration-apps", () =>
+		HttpResponse.json({ providers: [], apps: [] }),
+	),
 	http.get("*/admin/organizations", () =>
 		HttpResponse.json({
 			content: [

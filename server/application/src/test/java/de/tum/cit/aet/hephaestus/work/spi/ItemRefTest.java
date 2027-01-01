@@ -16,7 +16,7 @@ class ItemRefTest extends BaseUnitTest {
         "GITLAB,gitlab.work_item",
         "GITLAB,gitlab.merge_request",
         "SLACK,chat.thread",
-        "OUTLINE,docs.document"
+        "OUTLINE,outline.document"
     })
     void shouldKeepTheSelectedConnectionAndDeriveTheToolFromTheKind(String tool, String name) {
         var kind = new ItemKind(name);
@@ -34,7 +34,7 @@ class ItemRefTest extends BaseUnitTest {
         "github.pull_request,change",
         "gitlab.merge_request,change",
         "github.pull_request_review,review",
-        "docs.document,document",
+        "outline.document,document",
         "chat.thread,conversation",
         "design.board,design"
     })

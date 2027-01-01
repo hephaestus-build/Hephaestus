@@ -11,10 +11,10 @@ public record Observation(
         Kind kind,
         @Nullable String item,
         String state,
-        Optional<String> version,
+        Optional<ProviderVersion> version,
         Optional<String> thread,
-        Optional<String> message,
-        Optional<String> parent,
+        Optional<MessageId> message,
+        Optional<MessageId> parent,
         Actor actor,
         Optional<String> subject,
         Optional<Instant> occurredAt,
@@ -24,10 +24,10 @@ public record Observation(
             Kind kind,
             @Nullable String item,
             String state,
-            Optional<String> version,
+            Optional<ProviderVersion> version,
             Optional<String> thread,
-            Optional<String> message,
-            Optional<String> parent,
+            Optional<MessageId> message,
+            Optional<MessageId> parent,
             Actor actor,
             Optional<String> subject,
             Optional<Instant> occurredAt,
@@ -96,7 +96,7 @@ public record Observation(
                     || state.isBlank()
                     || thread.filter(v -> !v.isBlank()).isEmpty()
                     || subject.filter(v -> !v.isBlank()).isEmpty()
-                    || message.filter(v -> !v.isBlank()).isEmpty())
+                    || message.isEmpty())
                 throw new IllegalArgumentException(
                         "A direct message needs a sender, channel and message ID without a work item");
         } else if (item == null || item.isBlank() || state.isBlank())
@@ -112,7 +112,7 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record DirectMessage(long accountId, Observed source) {
+    public record DirectMessage(long accountId, Observed source, DirectInput input) {
         public long workspaceId() {
             return source.workspaceId();
         }
@@ -133,7 +133,7 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Observed(Cause cause, Optional<String> delivery, Observation event) {
+    public record Observed(Cause cause, Optional<DeliveryId> delivery, Observation event) {
         public long workspaceId() {
             return cause.receiver().workspaceId();
         }

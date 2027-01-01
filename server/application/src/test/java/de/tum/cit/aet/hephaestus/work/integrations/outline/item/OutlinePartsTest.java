@@ -7,15 +7,19 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
@@ -24,8 +28,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
@@ -37,11 +44,17 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Tag("unit")
 class OutlinePartsTest {
@@ -62,7 +75,9 @@ class OutlinePartsTest {
             new OutlineReaders.Reader(List.of("reader"), List.of(1L), NOW.minusSeconds(60), NOW, 3, 4);
     private final Occurrence first =
             new Occurrence(41, 19, 1, 77, 2, NOW, "writer", null, NOW, "PUBLISHED", null, null, "");
+    private final ObjectProvider<ConnectionClients> clients = mock();
     private Authorized reads;
+    private OutlineIntegration reader;
 
     @BeforeEach
     void bind() {
@@ -82,10 +97,75 @@ class OutlinePartsTest {
                 .thenReturn(Optional.of(new OutlineWorkRepository.Content(
                         19, "[Plan](/doc/plan)\n![Diagram](/api/attachments.redirect?id=" + FILE + ")", null, null)));
         var parts = new OutlineParts(
-                new OutlineAccess(sources, viewers, documents), documents, viewers, permissions, providers);
-        var integration =
-                new OutlineIntegration(sources, mock(), mock(), parts, mock()).outline(new OutlineActions(mock()));
+                new OutlineAccess(sources, viewers, documents),
+                documents,
+                viewers,
+                permissions,
+                providers,
+                clients,
+                TransactionOperations.withoutTransaction());
+        reader = new OutlineIntegration(sources, mock(), mock(), parts, mock());
+        var integration = reader.outline(new OutlineActions(mock()));
         reads = new PartReads<>(integration, grants, "VIEW");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SHARED", "REVIEW"})
+    void systemReadsOnlyItsSelectedDocumentRevisionAndCannotSeeItsCollection(String purpose) {
+        var selected = new OutlineReaders.Reader(List.of(), List.of(), NOW.minusSeconds(60), NOW, 3, 4, 41);
+        when(grants.check(any())).thenReturn(new Reader(7, 21, 0, ORIGIN, new ConnectionVersion(3, 4), Set.of()));
+        when(viewers.shared(7, server, 41)).thenReturn(Optional.of(selected));
+        when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("writer"));
+        when(documents.entries(eq(7L), eq(server), eq(selected), eq(41L), any(), isNull(), isNull()))
+                .thenReturn(List.of(new Entry(41, 19, 2, "A road map", "plan", "Private plans")));
+        when(documents.occurrences(eq(7L), eq(server), eq(selected), eq(41L), any(), any()))
+                .thenReturn(List.of(first));
+        when(documents.content(7, server, selected, 41, first))
+                .thenReturn(Optional.of(new OutlineWorkRepository.Content(19, "Review", null, null)));
+        when(documents.comments(7, server, selected, 41, first))
+                .thenReturn(List.of(new Comment(COMMENT, null, "writer", null, NOW, NOW, "Why?", null, null, null)));
+        var integration = reader.outline(new OutlineActions(mock()));
+        var origin = new PartReads<>(integration, grants, purpose);
+        var destination =
+                "REVIEW".equals(purpose) ? origin.reviewDestination(KIND, "41", "2") : origin.destination(KIND, "41");
+        assertThat(destination).isEqualTo(BODY.at("2"));
+        Shared audience = (connection, target, projection, workspace, members) ->
+                destination.item().equals(target.item())
+                        && origin.visibleToItemReaders(destination, target, projection);
+        var shared = new PartReads<>(integration, grants, purpose, Optional.of(audience));
+        assertThat(shared.open(destination)).isInstanceOf(Content.class);
+        assertThat(shared.describe(destination).orElseThrow().parts())
+                .containsKeys("comments", "body")
+                .doesNotContainKey("collection");
+        var discussion = (Content) shared.open(COMMENTS);
+        assertThat(discussion.value().parts())
+                .singleElement()
+                .extracting(ItemContent.Part::content)
+                .isEqualTo("Why?");
+        assertThat(shared.open(new Address(KIND, "41", "collection", Optional.empty(), Optional.of("2"))))
+                .isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(COMMENTS.at("1"))).isEqualTo(Gap.REFUSED);
+        var captured = COMMENTS.at(discussion.value().version());
+        assertThat(shared.open(captured)).isEqualTo(discussion);
+        when(documents.comments(7, server, selected, 41, first)).thenReturn(List.of());
+        assertThat(shared.open(captured)).isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(BODY)).isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(new Address(KIND, "42", "body", Optional.empty(), Optional.of("2"))))
+                .isEqualTo(Gap.REFUSED);
+        when(viewers.shared(7, server, 41)).thenReturn(Optional.empty());
+        assertThat(shared.open(destination)).isEqualTo(Gap.REFUSED);
+    }
+
+    @Test
+    void onlyAFixedRevisionCanCompleteAPagedSearch() {
+        var firstPage = reads.search(new Search(BODY, "a", new Page(0, 1)));
+        assertThat(firstPage.completeAt()).isEmpty();
+        var last = firstPage.next().orElseThrow();
+        assertThat(reads.search(new Search(BODY, "a", last)).completeAt()).isEmpty();
+        var result = reads.search(new Search(BODY.at("2"), "a", last));
+        assertThat(result.completeAt()).contains("2");
+        assertThat(result.items()).singleElement().extracting(Address::member).isEqualTo(Optional.of("text"));
+        assertThat(result.next()).isEmpty();
     }
 
     @Test
@@ -120,7 +200,7 @@ class OutlinePartsTest {
 
     @Test
     void changingOrRemovingACommentInvalidatesItsAddressWithoutChangingTheDocumentRevision() {
-        var row = new Comment(COMMENT, null, "reader", NOW, NOW, "Why?", "Plan", null, null);
+        var row = new Comment(COMMENT, null, "reader", "Anita", NOW, NOW, "Why?", "Plan", null, null);
         when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader", "writer"));
         when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of(row));
         var url = URI.create(ORIGIN + "/doc/plan?commentId=" + COMMENT);
@@ -129,13 +209,20 @@ class OutlinePartsTest {
         assertThat(result.value().parts()).singleElement().satisfies(p -> {
             assertThat(p.place()).isEqualTo(COMMENT);
             assertThat(p.content()).contains("Plan", "Why?");
+            var byline = Objects.requireNonNull(p.byline());
+            assertThat(byline.writer()).isEqualTo(PersonIdentity.of(11, "reader", "team"));
+            assertThat(byline.name()).isEqualTo("Anita");
+            assertThat(byline.time()).isEqualTo(NOW);
+            assertThat(byline.version()).isNotBlank();
         });
+        assertThat(result.gap()).isEmpty();
         assertThat(result.writers())
                 .containsExactlyInAnyOrder(
                         PersonIdentity.of(11, "writer", "team"), PersonIdentity.of(11, "reader", "team"));
         assertThat(reads.link(target)).contains(url);
         when(documents.comments(7, server, viewer, 41, first))
-                .thenReturn(List.of(new Comment(COMMENT, null, "reader", NOW, NOW, "Changed", "Plan", null, null)));
+                .thenReturn(List.of(
+                        new Comment(COMMENT, null, "reader", "Anita", NOW, NOW, "Changed", "Plan", null, null)));
         assertThat(reads.open(target.address())).isEqualTo(Gap.REFUSED);
         when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of());
         assertThat(reads.resolve(url)).isEmpty();
@@ -147,9 +234,42 @@ class OutlinePartsTest {
         when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader"));
         when(documents.comments(7, server, viewer, 41, first))
                 .thenReturn(List.of(
-                        new Comment(COMMENT, null, "other", NOW, NOW, "Why?", "Plan", null, null),
-                        new Comment("child", COMMENT, "reader", NOW, NOW, "Reply", null, null, null)));
+                        new Comment(COMMENT, null, "other", null, NOW, NOW, "Why?", "Plan", null, null),
+                        new Comment("child", COMMENT, "reader", null, NOW, NOW, "Reply", null, null, null)));
         assertThat(((Content) reads.open(COMMENTS)).value().parts()).isEmpty();
+    }
+
+    @Test
+    void anImageHasACaptionAndRemainsBoundToItsDocumentAndRevision() {
+        var address = new Address(KIND, "41", "attachments", Optional.of(FILE), Optional.of("2"));
+        var result = (Content) reads.open(address);
+        assertThat(result.value().parts())
+                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, "Diagram", List.of()));
+        assertThat(result.gap()).isEmpty();
+        assertThat(reads.open(address.at("1"))).isEqualTo(Gap.REFUSED);
+        when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
+        assertThat(reads.open(address)).isEqualTo(Gap.REFUSED);
+    }
+
+    @Test
+    void theImageReadRequiresTheSameDocumentGrantAfterTheDownload() {
+        var address = new Address(KIND, "41", "attachments", Optional.of(FILE), Optional.of("2"));
+        assertThat(reads.image(address.at("1"))).isEqualTo(Gap.REFUSED);
+        assertThat(reads.image(new Address(KIND, "41", "attachments", Optional.of(COMMENT), Optional.of("2"))))
+                .isEqualTo(Gap.REFUSED);
+        verifyNoInteractions(clients);
+        var connections = mock(ConnectionClients.class);
+        var client = mock(ConnectionClient.class);
+        when(clients.getObject()).thenReturn(connections);
+        when(connections.open(new Receiver(7, 21))).thenReturn(client);
+        var request = new OutlineRequests.Attachment(UUID.fromString(FILE), new ConnectionVersion(3, 4));
+        var image = new ItemParts.Image(new byte[] {1, 2});
+        when(client.send(OutlineRequests.IMAGE, request)).thenReturn(image).thenAnswer(call -> {
+            when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
+            return image;
+        });
+        assertThat(reads.image(address)).isSameAs(image);
+        assertThat(reads.image(address)).isEqualTo(Gap.REFUSED);
     }
 
     @Test
@@ -161,7 +281,7 @@ class OutlinePartsTest {
                         + "[redirect](/doc/plan?redirect=other)\n"
                         + "![image](/api/attachments.redirect?id=" + FILE + ")");
         assertThat(references.attachments())
-                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, FILE, List.of()));
+                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, "image", List.of()));
         assertThat(references.links()).isEmpty();
     }
 }

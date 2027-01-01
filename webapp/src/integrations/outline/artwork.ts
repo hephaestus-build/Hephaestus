@@ -39,10 +39,10 @@ const activities = new Map<string, NativeActivity>([
 ]);
 
 const kinds = new Map<string, Glyph>([
-	["docs.document", Document],
-	["docs.document.published", Publish],
-	["docs.document.updated", Edit],
-	["docs.document.archived", Archive],
+	["outline.document", Document],
+	["outline.document.published", Publish],
+	["outline.document.updated", Edit],
+	["outline.document.archived", Archive],
 	["collection", Collection],
 	["comment", Comment],
 	["person", User],
@@ -82,7 +82,7 @@ export const adapter = {
 	},
 	state(kind, state) {
 		// The item facts distinguish archived from active. Active says nothing about publication.
-		if (kind !== "docs.document" || state === "UNKNOWN") {
+		if (kind !== "outline.document" || state === "UNKNOWN") {
 			return;
 		}
 		return states.get(state);
