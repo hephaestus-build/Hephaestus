@@ -42,8 +42,8 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 		return {
 			access_token: code,
 			token_type: "Bearer",
-			refresh_token: "recorded-" + code,
-			expires_in: code === "connect" ? 3600 : 90 * 86_400,
+			refresh_token: `recorded-${code}`,
+			expires_in: 90 * 86_400,
 		};
 	}
 	if (path === "/v1/oauth/refresh") {
