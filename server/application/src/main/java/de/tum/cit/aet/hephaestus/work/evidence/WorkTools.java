@@ -100,16 +100,21 @@ public class WorkTools {
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         try {
             long connection = Objects.requireNonNull(root.connectionId());
+            var nativeRevision = descriptors.all().stream()
+                    .filter(descriptor -> descriptor.kind().value().equals(root.kind()))
+                    .findFirst()
+                    .map(descriptor -> descriptor.readRevision(revision))
+                    .orElse(revision);
             if (!saved && access.accountId() == 0) {
-                var bound =
-                        readers.review(access.workspaceId(), connection, root.kind(), Long.toString(item), revision);
+                var bound = readers.review(
+                        access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision);
                 var reader = bound.reader();
                 if (!reader.covers(bound.address())) throw new SecurityException();
                 var answer = atRoot(
                         new Read(reader, cause, WorkReads.Owner.TRACE),
                         root.kind(),
                         Long.toString(item),
-                        revision,
+                        nativeRevision,
                         operation,
                         input);
                 if (!reader.covers(bound.address())
@@ -125,7 +130,7 @@ public class WorkTools {
                     new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
                     root.kind(),
                     Long.toString(item),
-                    revision,
+                    nativeRevision,
                     operation,
                     input);
         } catch (SecurityException denied) {
@@ -251,6 +256,10 @@ public class WorkTools {
                 if (bound.version().isEmpty() || (version.isPresent() && !version.equals(bound.version())))
                     return gap(Gap.REFUSED);
                 version = bound.version();
+            }
+            if (operation.equals("search")) {
+                var text = input.required("text").asString();
+                if (text.isBlank() && (!text.isEmpty() || version.isEmpty())) return gap(Gap.UNSUPPORTED);
             }
             var bound = new Read(source, read.cause(), read.owner());
             var requested = new Address(kind, id, part, member, version);
