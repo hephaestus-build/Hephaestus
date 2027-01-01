@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ReadClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Position;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Diff;
@@ -122,6 +124,32 @@ public class GitLabDiffs {
         } catch (RuntimeException failure) {
             return new Candidates(result, Optional.of(failure(failure)), Optional.empty(), Optional.empty());
         }
+    }
+
+    static Optional<Position> position(ReadClient client, GitLabSelection.Work work, String revision, String place) {
+        int split = place.lastIndexOf("#L");
+        var subject = work.subject();
+        if (!subject.mergeRequest() || split <= 0 || !place.substring(split + 2).matches("[1-9][0-9]{0,8}"))
+            return Optional.empty();
+        var before = client.send(GitLabWorkRequests.REVISION, subject);
+        var refs = before.refs();
+        if (!before.matches(subject, work.nativeId()) || before.locked() || !revision.equals(before.sha())
+                || refs == null || !revision.equals(refs.head()) || refs.base() == null || refs.start() == null)
+            return Optional.empty();
+        var path = place.substring(0, split);
+        int line = Integer.parseInt(place.substring(split + 2));
+        for (int offset = 0; offset < MAX_FILES; offset += PAGE) {
+            var files = client.send(GitLabWorkRequests.DIFFS, new Diffs(subject, offset / PAGE + 1));
+            for (var file : files) {
+                if (!path.equals(file.path())) continue;
+                if (!complete(file) || file.oldPath() == null || file.oldPath().isBlank()
+                        || !before.equals(client.send(GitLabWorkRequests.REVISION, subject)))
+                    return Optional.empty();
+                return Optional.of(new Position(refs.base(), refs.start(), revision, file.oldPath(), path, line));
+            }
+            if (files.size() < PAGE) break;
+        }
+        return Optional.empty();
     }
 
     private static boolean complete(Diff file) {

@@ -48,7 +48,7 @@ public class GitLabActions {
                         Set.of(GitLabNotes.COMMENT),
                         Set.of(GitLabNotes.REMOVE),
                         new Usage<>(
-                                "Start a discussion on the issue or merge request.", Target::of)),
+                                "Start a discussion. Use path#Lnumber for a new line in the merge request.", Target::of)),
                 new Act<>(
                         Operation.REPLY,
                         reply,
@@ -185,7 +185,10 @@ public class GitLabActions {
             var target = action.target();
             var client = action.client();
             var work = work(client, target.item()).orElse(null);
-            if (work == null || target.line().isPresent()) return Failure.REFUSED;
+            if (work == null) return Failure.REFUSED;
+            var position = target.line().flatMap(place -> GitLabDiffs.position(client, work, target.revision(), place));
+            if (target.line().isPresent() && (operation != GitLabNotes.COMMENT || position.isEmpty()))
+                return Failure.REFUSED;
             var thread = target.thread();
             if (operation == GitLabNotes.COMMENT && thread.isPresent()) return Failure.REFUSED;
             if (operation == GitLabNotes.REPLY && (thread.isEmpty()
@@ -201,7 +204,7 @@ public class GitLabActions {
             var destination = thread;
             var body = operation == GitLabNotes.REACT ? target.emoji() : target.text() + "\n\n" + marker(action.marker());
             var location = client.sendAtTransport(operation, guard -> new Write(
-                    work.subject(), destination, target.message(), body, guard));
+                    work.subject(), destination, target.message(), body, position, guard));
             if (location.isEmpty() || (operation == GitLabNotes.EDIT && !location.get().equals(target.location())))
                 return Failure.UNKNOWN;
             return new Performed(List.of(location.get()));
@@ -263,7 +266,7 @@ public class GitLabActions {
             }
             client.sendAtTransport(GitLabNotes.REMOVE, guard -> new Write(work.subject(),
                     operation == GitLabNotes.REACT ? Optional.empty() : Optional.of(location.place()),
-                    Optional.of(location), "", guard));
+                    Optional.of(location), "", Optional.empty(), guard));
             return UndoResult.UNDONE;
         }
     }

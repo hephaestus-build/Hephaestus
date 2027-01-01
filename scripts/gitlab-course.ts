@@ -106,7 +106,7 @@ function graph(raw: string) {
 	const query = asString(input.query, "query");
 	const variables = asRecord(input.variables ?? {}, "variables");
 	assert.doesNotMatch(query, /\b(?:trace|systemOutput|jobLog)\b/u);
-	const operation = /query\s+(?<operation>\w+)/u.exec(query)?.groups?.operation;
+	const operation = /^\s*query\s+(?<operation>\w+)/mu.exec(query)?.groups?.operation;
 	const { after } = variables;
 	const user = { ...author, id: "gid://gitlab/User/42", webUrl: author.web_url };
 	const pipeline = {
@@ -289,6 +289,15 @@ function discussion(method: string, path: string, raw: string) {
 	if (path === `${mr}/discussions`) {
 		if (method === "POST") {
 			const input = asRecord(parseJson(raw), "comment");
+			assert.deepEqual(input.position, {
+				position_type: "text",
+				base_sha: base,
+				start_sha: base,
+				head_sha: head,
+				old_path: file.old_path,
+				new_path: file.new_path,
+				new_line: 1,
+			});
 			const body = asString(input.body, "body");
 			notes.push(note(900, bot, body));
 			return { id: thread, individual_note: false, notes };

@@ -67,7 +67,7 @@ public final class GitLabWorkRequests {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Diff(@JsonProperty("new_path") String path, @Nullable String diff,
+    public record Diff(@JsonProperty("new_path") String path, @JsonProperty("old_path") String oldPath, @Nullable String diff,
             boolean collapsed, @JsonProperty("too_large") boolean tooLarge) {
         @Override
         public String toString() {

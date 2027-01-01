@@ -75,8 +75,21 @@ public final class GitLabNotes {
         }
     }
 
+    public record Position(
+            @JsonProperty("base_sha") String base,
+            @JsonProperty("start_sha") String start,
+            @JsonProperty("head_sha") String head,
+            @JsonProperty("old_path") String oldPath,
+            @JsonProperty("new_path") String newPath,
+            @JsonProperty("new_line") int line) {
+        @JsonProperty("position_type")
+        public String type() {
+            return "text";
+        }
+    }
+
     public record Write(Subject subject, Optional<String> thread, Optional<Location> message,
-            String text, ProviderWriteGuard guard) {
+            String text, Optional<Position> position, ProviderWriteGuard guard) {
         public Write {
             thread.ifPresent(GitLabNotes::requireDiscussion);
         }
@@ -144,7 +157,9 @@ public final class GitLabNotes {
                     && account.equals(Long.toString(award.user().id())) && write.text().equals(award.name())
                     ? Optional.of(award.location(note.note())) : Optional.empty());
         }
-        var body = Map.of("body", write.text());
+        Map<String, Object> body = write.position()
+                .map(position -> Map.<String, Object>of("body", write.text(), "position", position))
+                .orElseGet(() -> Map.of("body", write.text()));
         Note note;
         String thread;
         if (operation == COMMENT) {

@@ -43,7 +43,7 @@ class GitLabDiffsTest extends BaseUnitTest {
     }
 
     private static Diff file(int index) {
-        return new Diff("file-" + index, "@@ -1 +1 @@\n-old\n+new", false, false);
+        return new Diff("file-" + index, "file-" + index, "@@ -1 +1 @@\n-old\n+new", false, false);
     }
 
     private Requests.ConnectionClient client() {
@@ -93,8 +93,8 @@ class GitLabDiffsTest extends BaseUnitTest {
         var client = client();
         when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision(HEAD, 2));
         when(client.send(GitLabWorkRequests.DIFFS, new Diffs(MERGE.subject(), 1)))
-                .thenReturn(List.of(new Diff("binary", null, true, false),
-                        new Diff("long", "+one", false, true)));
+                .thenReturn(List.of(new Diff("binary", "binary", null, true, false),
+                        new Diff("long", "long", "+one", false, true)));
         var page = new Page(0, 100);
         var answer = changes.search(MERGE, new Search(ROOT, "missing", page));
         assertThat(answer.gap()).contains(Gap.INCOMPLETE);
