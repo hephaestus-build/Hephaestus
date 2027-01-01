@@ -133,7 +133,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         connectionId = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
                 .ref()
                 .connectionId();
-        slack = new SlackThreadTestSupport(jdbcTemplate, connectionId);
+        slack = new SlackThreadTestSupport(fixtureRows, connectionId);
         slack.seedChannel(workspace.getId(), "T1", "C1", "ACTIVE");
         github = provider;
         practice = savePractice(workspace);
@@ -337,7 +337,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 : SlackThreadTestSupport.connect(connections, workspaceId, "T1")
                         .ref()
                         .connectionId();
-        var rows = new SlackThreadTestSupport(jdbcTemplate, connection);
+        var rows = new SlackThreadTestSupport(fixtureRows, connection);
         rows.seedChannel(workspaceId, "T1", channelId, "ACTIVE");
         var item = rows.seedThread(
                 workspaceId,

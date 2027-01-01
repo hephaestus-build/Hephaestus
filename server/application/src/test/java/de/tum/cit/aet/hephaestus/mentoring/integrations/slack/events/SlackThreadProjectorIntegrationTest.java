@@ -79,9 +79,6 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     private SlackMonitoredChannelRepository channels;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -177,12 +174,12 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUpSourceFixtures() {
-        support = new SlackThreadTestSupport(jdbc);
+        support = new SlackThreadTestSupport(fixtureRows);
     }
 
     private void seedChannel(long workspaceId, String channelId, String consentState) {
         new SlackThreadTestSupport(
-                        jdbc,
+                        fixtureRows,
                         slackConnections
                                 .findActive(workspaceId)
                                 .orElseThrow()

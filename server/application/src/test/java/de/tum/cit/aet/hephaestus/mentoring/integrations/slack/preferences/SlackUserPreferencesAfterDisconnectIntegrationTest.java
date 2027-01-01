@@ -123,7 +123,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionId = connections.saveAndFlush(slack).getId();
-        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspace.getId(), team, CHANNEL, "ACTIVE");
+        new SlackThreadTestSupport(fixtureRows, connectionId).seedChannel(workspace.getId(), team, CHANNEL, "ACTIVE");
         link(SLACK_USER, account, Instant.now());
     }
 
@@ -509,7 +509,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private long insertThread(long... members) {
-        var item = new SlackThreadTestSupport(jdbc, connectionId)
+        var item = new SlackThreadTestSupport(fixtureRows, connectionId)
                 .seedThread(
                         workspace.getId(),
                         CHANNEL,

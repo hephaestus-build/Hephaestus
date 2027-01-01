@@ -235,7 +235,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        support = new SlackThreadTestSupport(jdbcTemplate);
+        support = new SlackThreadTestSupport(fixtureRows);
 
         IdentityProvider provider = identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")

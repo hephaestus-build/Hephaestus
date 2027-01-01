@@ -649,10 +649,12 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(delivery("EvAsked", message(ts)));
         for (String channelId : List.of("CKEPT", "CGONE")) {
             seedChannel(channelId, ConsentState.ACTIVE);
-            new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
+            new SlackThreadTestSupport(fixtureRows)
+                    .seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
         }
         String root = SlackTs.ofInstant(Instant.now().minusSeconds(1));
-        new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, "CKEPT", root, null, "private words of a root");
+        new SlackThreadTestSupport(fixtureRows)
+                .seedMessage(workspaceId, TEAM, "CKEPT", root, null, "private words of a root");
         fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         accept(channelDelivery("EvWaitsForTheResume", "CGONE", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(state("EvWaitsForTheResume")).isEqualTo("QUEUED");
@@ -753,7 +755,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void seedChannel(String channelId, ConsentState state) {
-        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspaceId, TEAM, channelId, state.name());
+        new SlackThreadTestSupport(fixtureRows, connectionId).seedChannel(workspaceId, TEAM, channelId, state.name());
     }
 
     private byte[] channelDelivery(String eventId, String channelId, ObjectNode event) {

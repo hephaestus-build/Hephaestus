@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -185,6 +186,10 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ObjectMapper mapper;
@@ -383,7 +388,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         answer(answered);
         String waiting = nextTs();
         send("EvBeforeThePause", message(USER, waiting, EDITED));
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
 
         send("EvInThePause", message(USER, nextTs(), QUESTION));
         send("EvDeletedInPause", deletion(null, answered));
@@ -394,7 +399,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(session.messages(owner(account))).isEmpty();
         assertThat(session.receipts).containsExactly("failed");
 
-        jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        fixtureRows.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
         handle();
         assertThat(session.messages(owner(account))).containsExactly(Map.entry(waiting, EDITED));
     }
@@ -585,9 +590,9 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .findActive(workspace, IntegrationKind.SLACK)
                 .orElseThrow()
                 .getId();
-        var slackRows = new SlackThreadTestSupport(jdbc, connection);
+        var slackRows = new SlackThreadTestSupport(fixtureRows, connection);
         slackRows.seedChannel(workspace, TEAM, "CTEAM", "ACTIVE");
-        jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspace);
+        fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspace);
         slackRows.seedMessage(workspace, TEAM, "CTEAM", root, null, "Words in the channel");
         return slackRows.seedThread(workspace, "CTEAM", root, root, 1, "{}").itemId();
     }
@@ -758,7 +763,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
             removal.set(running);
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> running.isDone()
-                            || Boolean.TRUE.equals(jdbc.queryForObject(
+                            || Boolean.TRUE.equals(fixtureRows.queryForObject(
                                     "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)",
                                     Boolean.class)));
         });
@@ -792,7 +797,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private Map<String, @Nullable Object> noticeOf(String ts) {
-        return jdbc.queryForMap("""
+        return fixtureRows.queryForMap("""
                 SELECT state, stop_reason, payload, readback_ref FROM agent_action
                 WHERE workspace_id = ? AND kind = 'SLACK_NOTICE' AND position(? IN idempotency_key) > 0
                 """, workspace, ts);
@@ -872,7 +877,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private String answerTs() {
-        String receipt = Objects.requireNonNull(jdbc.queryForObject(
+        String receipt = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT readback_ref FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
                 String.class,
                 workspace));

@@ -354,7 +354,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                             byte[] payload = Objects.requireNonNull(fixtureRows.queryForObject(
                                     "SELECT payload FROM provider_event WHERE id = ?", byte[].class, held));
                             if (namedStep && !attempt.claim("slack.message.ingest")) return;
-                            new SlackThreadTestSupport(jdbcTemplate)
+                            new SlackThreadTestSupport(fixtureRows)
                                     .seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, new String(payload, UTF_8));
                         })))
                 .hasMessage("erased-during-processing");
@@ -411,7 +411,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-        new SlackThreadTestSupport(jdbcTemplate, connection.getId()).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
+        new SlackThreadTestSupport(fixtureRows, connection.getId()).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         fixtureRows.update("""
                 UPDATE slack.channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
                 WHERE workspace_id = ?
@@ -482,7 +482,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
         long otherId = connectionRepository.saveAndFlush(other).getId();
-        new SlackThreadTestSupport(jdbcTemplate)
+        new SlackThreadTestSupport(fixtureRows)
                 .seedMessage(neighbour.getId(), "TOTHER", CHANNEL, TS, TS, "a message of the other workspace");
         long queued = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "slack.TERASE.CERASE.message");
         long otherProvider = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "github.acme.app.push");
@@ -693,7 +693,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(stored().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         reconnect();
-        new SlackThreadTestSupport(jdbcTemplate)
+        new SlackThreadTestSupport(fixtureRows)
                 .seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message after the reconnect");
 
         // Even if Slack refuses the new token too, an event that already ended the connection cannot end it again.
@@ -842,7 +842,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseAPersonAndKeepTheDateWhileTheDataOfTheOthersWaits() {
         seedConversation();
-        new SlackThreadTestSupport(jdbcTemplate)
+        new SlackThreadTestSupport(fixtureRows)
                 .seedMessage(workspaceId, TEAM, CHANNEL, "1700000000.000200", TS, "a message of the member");
         fixtureRows.update(
                 "UPDATE slack.message SET author_account_id = ?, author_slack_user_id = 'UMEMBER' WHERE slack_ts = ?",
@@ -988,7 +988,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private BoundConversation seedConversation() {
-        var seed = new SlackThreadTestSupport(jdbcTemplate, connection.getId());
+        var seed = new SlackThreadTestSupport(fixtureRows, connection.getId());
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");

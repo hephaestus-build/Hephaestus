@@ -42,9 +42,6 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     private SlackThreadProjector projector;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -107,7 +104,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUpSourceFixtures() {
-        support = new SlackThreadTestSupport(jdbc);
+        support = new SlackThreadTestSupport(fixtureRows);
     }
 
     private void seedChannel(long workspaceId, String channelId, String consentState) {
@@ -115,7 +112,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         var connection = connections
                 .findByProviderAccount(workspaceId, IntegrationKind.SLACK, team)
                 .orElseThrow();
-        new SlackThreadTestSupport(jdbc, connection.getId()).seedChannel(workspaceId, team, channelId, consentState);
+        new SlackThreadTestSupport(fixtureRows, connection.getId())
+                .seedChannel(workspaceId, team, channelId, consentState);
     }
 
     private void seedThread(
