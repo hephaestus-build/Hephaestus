@@ -613,12 +613,6 @@
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A result also opens as a level over the page."
 		},
 		{
-			"load": "src/routes/-GetStartedContainer.tsx",
-			"growthBytes": 22161,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. It also names the setup steps of each tool."
-		},
-		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
 			"growthBytes": 28227,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
