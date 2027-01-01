@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.notifications.metrics;
+package de.tum.cit.aet.hephaestus.notifications.delivery;
 
 public final class NotificationMetrics {
 
