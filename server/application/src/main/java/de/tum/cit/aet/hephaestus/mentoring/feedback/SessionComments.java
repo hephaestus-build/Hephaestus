@@ -63,7 +63,7 @@ class SessionComments {
                 .isPresent();
     }
 
-    Optional<Current> current(long workspace, long item, Optional<String> thread, String text, boolean retryLinks) {
+    Optional<Current> current(long workspace, long item, Optional<String> thread, String text, String call) {
         var selected = items.selected(workspace, item)
                 .filter(s -> actions.installed(s.provider()))
                 .orElse(null);
@@ -80,7 +80,7 @@ class SessionComments {
                         actions.available(client),
                         tools.readableLinks(
                                 workspace, item, client.principal().connection(), FeedbackTextPolicy.links(text)),
-                        retryLinks));
+                        call));
     }
 
     List<Offer> offers(long ws, long item) {
@@ -275,6 +275,7 @@ class SessionComments {
         }
         var action = offer;
         IntegrationActions.Original original = null;
+        SessionDeliveries.Question addressed = null;
         if (offer.operation() == Operation.EDIT || correcting.isPresent()) {
             var key = Objects.requireNonNull(inputs.get("originalKey"));
             original = actions.confirmedMessage(current.owner(), Long.toString(item), offer.name(), key)
@@ -319,6 +320,7 @@ class SessionComments {
                     current.seen().version());
             if (question.isEmpty()) return refuse(ws, item, send);
             var asked = question.orElseThrow();
+            addressed = asked;
             cause = asked.cause();
             // The first addressed turn owns the answer, even after several edits to the question.
             if (asked.firstDelivery().isPresent()) {
@@ -356,8 +358,9 @@ class SessionComments {
                 reply ? FeedbackTextPolicy.forReply(current.readableLinks()) : FeedbackTextPolicy.suppliedBy(quotes);
         var blocked = policy.refusal(Map.of("comment", words));
         var admittedText = send;
-        if (reply && blocked != null && blocked.rule() == FeedbackTextPolicy.Rule.LINK) {
-            if (!current.retryLinks()) {
+        if (reply && addressed != null && blocked != null && blocked.rule() == FeedbackTextPolicy.Rule.LINK) {
+            if (!addressed.refusedBefore(current.call())) {
+                if (addressed.refusedCall().isEmpty()) deliveries.refused(ws, item, addressed.id(), current.call());
                 var missing = FeedbackTextPolicy.links(words).stream()
                         .filter(link -> !current.readableLinks().contains(link))
                         .sorted()

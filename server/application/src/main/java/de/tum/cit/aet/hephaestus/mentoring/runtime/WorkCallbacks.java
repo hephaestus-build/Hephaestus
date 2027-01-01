@@ -135,7 +135,7 @@ class WorkCallbacks implements SessionCallbacks {
                     item(session),
                     thread.isString() ? Optional.of(thread.asString()) : Optional.empty(),
                     request.path("text").asString(""),
-                    request.path("retryLinks").asBoolean(false));
+                    SessionCalls.text(body, "key"));
             if (snapshot.isPresent())
                 return ScopedValue.where(OnWork.CURRENT, snapshot.orElseThrow()).call(() -> invokeSession(b, op, body));
         }

@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -128,7 +129,7 @@ class SessionCommentsTest {
 
     private Answer<Intent> attempt() {
         var offer = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct an answer.", false);
-        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer), Set.of(), false);
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer), Set.of(), "first");
         return ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, send, "edit", Map.of("thread", "t", "originalKey", "answer"), null));
     }
@@ -150,9 +151,10 @@ class SessionCommentsTest {
                 Map.of());
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var edit = new IntegrationActions.Offered("edit", Integration.Operation.EDIT, "Correct.", false);
-        var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit), Set.of(), false);
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply, edit), Set.of(), "first");
         when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))
-                .thenReturn(Optional.of(new SessionDeliveries.Question("edited", Optional.of(first))));
+                .thenReturn(Optional.of(
+                        new SessionDeliveries.Question(event, "edited", Optional.of(first), Optional.empty())));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
@@ -215,7 +217,7 @@ class SessionCommentsTest {
                 List.of(),
                 Map.of());
         var offer = new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", false);
-        var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer), Set.of(), false);
+        var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer), Set.of(), "first");
         var target = mock(DeliveryTarget.class);
         when(target.itemId()).thenReturn(4L);
         when(target.itemVersion()).thenReturn("reviewed");
@@ -272,7 +274,7 @@ class SessionCommentsTest {
                 List.of(covered));
         var root = new Location("t", "6:7");
         var offer = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Reply.", true);
-        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer), Set.of(), false);
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer), Set.of(), "first");
         var inputs = Map.of("thread", "t", "originalKey", "first", "text", send.text());
         var scope = ScopedValue.where(OnWork.CURRENT, current);
         var saved = new Intent(
@@ -377,16 +379,20 @@ class SessionCommentsTest {
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
         when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))
-                .thenReturn(Optional.of(new SessionDeliveries.Question("asked", Optional.empty())));
+                .thenReturn(
+                        Optional.of(new SessionDeliveries.Question(event, "asked", Optional.empty(), Optional.empty())))
+                .thenReturn(Optional.of(new SessionDeliveries.Question(
+                        event, "asked", Optional.empty(), Optional.of(CanonicalDigest.sha256Hex("first")))));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
                 .thenAnswer(call -> new Answer.Refused<>(
                         Answer.Reason.NOT_ALLOWED, 4, List.of(), call.getArgument(3, String.class)));
-        var initial = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(visible), false);
+        var initial = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(visible), "first");
         var refused = ScopedValue.where(OnWork.CURRENT, initial)
                 .call(() -> comments.send(1, 4, answer, "reply", inputs, null));
         assertThat(((Answer.Refused<?>) refused).why()).contains(hidden).doesNotContain(visible);
         verify(actions, never()).enqueue(any(), any(), isNull(), isNull(), any());
-        var retry = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(visible), true);
+        verify(deliveries).refused(1, 4, event, "first");
+        var retry = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(visible), "second");
         when(sends.send(eq(1L), eq(4L), any(), eq(Map.of()))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var result =
                 ScopedValue.where(OnWork.CURRENT, retry).call(() -> comments.send(1, 4, answer, "reply", inputs, null));

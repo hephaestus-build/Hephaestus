@@ -47,7 +47,7 @@ public interface OnWork {
     /** An earlier text of Hephaestus that the action can change. */
     record Own(String key, String name, Instant at, Optional<String> thread, Optional<String> text) {}
 
-    Optional<Current> current(long workspaceId, long itemId, Optional<String> thread, String text, boolean retryLinks);
+    Optional<Current> current(long workspaceId, long itemId, Optional<String> thread, String text, String call);
 
     /** Bound only while the data read outside the transaction is admitted by the plan. */
     ScopedValue<Current> CURRENT = ScopedValue.newInstance();
@@ -59,7 +59,7 @@ public interface OnWork {
             State seen,
             List<Offered> offers,
             Set<String> readableLinks,
-            boolean retryLinks) {}
+            String call) {}
 
     Optional<Intent> receipt(long workspaceId, long itemId, String key);
 
