@@ -53,14 +53,15 @@ export const setup = {
 			alternative:
 				"To change which repositories Hephaestus can read, change the app installation on GitHub instead.",
 			stops: "Hephaestus stops syncing this account. The app stays installed on GitHub.",
-			again: "Hephaestus syncs the work again. Erased results and feedback do not come back.",
+			again:
+				"Hephaestus syncs the work again. Erased Checks, Findings and feedback do not come back.",
 		},
 		GITHUB_TOKEN: {
 			...common,
 			alternative: "To use a new token instead, replace the token above.",
 			stops: "Hephaestus stops syncing this GitHub account.",
 			again:
-				"Enter a new token and add each repository again. Hephaestus then syncs the work again. Erased results and feedback do not come back.",
+				"Enter a new token and add each repository again. Hephaestus then syncs the work again. Erased Checks, Findings and feedback do not come back.",
 		},
 	},
 } satisfies Setup;

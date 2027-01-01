@@ -33,8 +33,8 @@ const ERASED: Words<ErasedCategory> = {
 	CONTEXT_PERMISSIONS: ({ name }) => `Permissions you gave Hephaestus in ${name}`,
 	DOCUMENTS: () => "Mirrored documents",
 	COLLECTIONS: () => "The list of mirrored collections",
-	PRACTICE_CHECKS: ({ results }) => `Practice results about ${results}`,
-	FEEDBACK: () => "Feedback from those results",
+	PRACTICE_CHECKS: ({ results }) => `Checks and Findings about ${results}`,
+	FEEDBACK: () => "Feedback from those Checks",
 	// No record says which channel an answer used, so a Slack disconnect erases every answer that could have.
 	ANSWERS: ({ answerSource, erasesAllPotentialAnswers }) =>
 		erasesAllPotentialAnswers === true
@@ -50,7 +50,7 @@ const KEPT: Words<KeptCategory> = {
 	MESSAGE_CHOICES: () => "each person’s choice about their channel messages",
 	CHANNEL_HISTORY: () => "the record of who activated or removed a channel",
 	OTHER_CHECKS: ({ quote = "this data" }) =>
-		`results and feedback about other work, also if they quote ${quote}`,
+		`Checks, Findings and feedback about other work, also if they quote ${quote}`,
 	REVIEW_RECORDS: () => "the record that a review ran",
 	CONNECTION_HISTORY: () => "the history of this connection",
 	SHARED_WORK: () => "work that another connection or workspace also uses",

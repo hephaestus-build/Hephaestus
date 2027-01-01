@@ -50,7 +50,7 @@ export const setup = {
 			stopsWithToken:
 				"Hephaestus stops syncing this GitLab group. It also revokes its access token in GitLab, but not while silent mode is on. Everything else that uses a revoked token loses access.",
 			again:
-				"Hephaestus syncs the work again. If you used selected projects, select them again. Erased results and feedback do not come back.",
+				"Hephaestus syncs the work again. If you used selected projects, select them again. Erased Checks, Findings and feedback do not come back.",
 			answerSource: "this feedback",
 			content: "projects in GitLab with the feedback posted there",
 			results: "this work",

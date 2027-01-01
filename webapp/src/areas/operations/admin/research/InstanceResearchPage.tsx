@@ -325,7 +325,7 @@ function ReleaseDuties() {
 						outcomes can still identify people.
 					</li>
 					<li>
-						Each person in the file agreed to research use and has a result or feedback in the
+						Each person in the file agreed to research use and has a Check or feedback in the
 						selected days. You cannot pick people.
 					</li>
 					<li>

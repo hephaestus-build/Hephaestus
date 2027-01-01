@@ -174,7 +174,7 @@ function isPerPersonResultsRemoval(entry: ConfigAuditEntryView): boolean {
 
 export function changeSummary(entry: ConfigAuditEntryView): string {
 	if (isPerPersonResultsRemoval(entry)) {
-		return "Names in admin practice results removed";
+		return "Names removed from the Checks that admins see";
 	}
 	if (entry.action === "CREATED" || entry.action === "DELETED") {
 		return "";

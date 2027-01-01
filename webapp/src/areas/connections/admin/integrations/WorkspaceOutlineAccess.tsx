@@ -287,8 +287,8 @@ function StoredOutlineKey({
 							<p className="text-sm text-muted-foreground">
 								First ask your instance operator to approve the new address and to keep the old one
 								approved. Then disconnect Outline and connect again at the new address. The
-								disconnect erases the mirrored documents, the list of collections, and the results
-								and feedback that came from the documents. It also erases the answers from
+								disconnect erases the mirrored documents, the list of collections, and the Checks,
+								Findings and feedback that came from the documents. It also erases the answers from
 								Hephaestus that used them. You can connect again after Hephaestus has tried to
 								remove its webhook from the old address. This can take up to an hour.
 							</p>

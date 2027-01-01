@@ -46,9 +46,9 @@ export interface DisconnectWords {
 	answerSource: string;
 	/** What stays at the provider. */
 	content: string;
-	/** What the erased practice results are about. */
+	/** What the erased Checks and Findings are about. */
 	results: string;
-	/** What a kept result about other work can quote. */
+	/** What a kept Check or Finding about other work can quote. */
 	quote?: string;
 }
 

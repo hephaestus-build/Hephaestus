@@ -181,7 +181,7 @@ export function firstReviewContent(
 			description: (
 				<>
 					It is on <ItemReference to={item.reference} level="placed" />.{" "}
-					{firstReviewSentences(activeReview)} Its result appears on your Practices page when it
+					{firstReviewSentences(activeReview)} What it finds appears on your Practices page when it
 					finishes.
 				</>
 			),

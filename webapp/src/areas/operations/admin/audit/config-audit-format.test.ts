@@ -176,7 +176,7 @@ describe("changeSummary", () => {
 					oldValue: '{"perPersonResultsForAdmins":true}',
 				}),
 			),
-		).toBe("Names in admin practice results removed");
+		).toBe("Names removed from the Checks that admins see");
 	});
 
 	it("leaves the summary empty for created/deleted, where the Action badge already says it", () => {
