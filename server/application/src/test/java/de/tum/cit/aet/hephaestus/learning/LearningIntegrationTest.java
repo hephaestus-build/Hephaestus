@@ -312,8 +312,9 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldKeepTheEntriesOfTwoWorkspacesApart() {
-        var one = learning("learn-one");
-        var two = slugPath("learn-two", persistUser("learn-two-owner"));
+        var admin = persistUser("admin");
+        var one = slugPath("learn-one", admin);
+        var two = slugPath("learn-two", admin);
         create(one, material(TESTS, "Of the first"));
         publish(one, TESTS);
 
