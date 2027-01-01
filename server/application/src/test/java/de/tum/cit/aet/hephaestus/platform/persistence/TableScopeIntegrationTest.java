@@ -109,7 +109,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             // The organization of a workspace may stand before it: it narrows the key and never replaces the owner.
             String owned = key.startsWith("organization_id,") ? key.substring("organization_id,".length()) : key;
             boolean ownerFirst = owned.startsWith(privateRows ? "account_id," : "workspace_id,");
-            assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))
+            assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + owned))
                     .as("%s unique key %s must include the owner", table, key)
                     .isTrue();
         });
