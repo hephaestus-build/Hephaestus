@@ -5,7 +5,7 @@ import { recordedSession } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import { configureCourseModel } from "./lib/application-course.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
-import { receivedCalls, slackSignature, slackTs } from "./lib/slack-turn.ts";
+import { registerSlackApp, receivedCalls, slackSignature, slackTs } from "./lib/slack-turn.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 import {
 	FAKE_APP,
@@ -282,8 +282,6 @@ export function recordSlack(port: number) {
 
 if (import.meta.main) {
 	const port = Number(process.env.SLACK_RECORDING_PORT);
-	const registration = asString(process.env.SLACK_RECORDING_REGISTRATION, "Slack registration");
-	const key = asString(process.env.SLACK_RECORDING_SECRET, "recording key");
 	assert.ok(Number.isInteger(port) && port > 0);
 	assert.ok(["localhost", "127.0.0.1"].includes(new URL(SERVER_URL).hostname));
 	const slack = recordSlack(port);
@@ -300,7 +298,21 @@ if (import.meta.main) {
 			displayName: "Slack Course",
 		});
 		await configureCourseModel(owner, place, port, ["CONVERSATION"]);
+		const { registration, signingSecret: key } = await registerSlackApp(
+			async (method, path, body) => owner.json(method, path, body),
+			place,
+			FAKE_APP,
+		);
 		const connection = await connectSlackApp(owner, place);
+		const apps = asRecord(
+			await owner.json("GET", `${place}/integration-apps`),
+			"app registrations",
+		);
+		const selected = asArray(apps.apps, "apps")
+			.map((a) => asRecord(a, "registration"))
+			.find((a) => a.id === registration);
+		assert.equal(selected?.connectionCount, 1);
+		assert.equal(JSON.stringify(apps).includes(key), false);
 		await slack.ask(owner, place, registration, key);
 		await slack.remove(owner, place, connection);
 		runtime.verify();

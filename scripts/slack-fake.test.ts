@@ -246,6 +246,7 @@ await test("a direct message event names its team, member, channel and delivery"
 	const event = asRecord(
 		parseJson(
 			directMessageEvent({
+				app: FAKE_APP,
 				team: "T1",
 				user: "U1",
 				channel: "D1",
@@ -256,6 +257,7 @@ await test("a direct message event names its team, member, channel and delivery"
 		),
 		"event",
 	);
+	assert.equal(event.api_app_id, FAKE_APP);
 	assert.equal(event.team_id, "T1");
 	assert.equal(event.event_id, "Ev1");
 	assert.deepEqual(event.event, {

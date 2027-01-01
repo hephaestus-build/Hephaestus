@@ -2,20 +2,14 @@ package de.tum.cit.aet.hephaestus;
 
 import static org.mockito.Mockito.doAnswer;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationApp;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderClientRegistrationRepository;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -24,7 +18,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Requires the browser suite's installed Node dependencies and a real workerd executable. */
 @Tag("live")
@@ -62,15 +55,6 @@ class SlackCourseIntegrationTest {
     @LocalServerPort
     private int server;
 
-    @Autowired
-    private EntityManager entities;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
-    private SystemSecrets secrets;
-
     @MockitoSpyBean
     private LoginProviderClientRegistrationRepository registrations;
 
@@ -89,17 +73,6 @@ class SlackCourseIntegrationTest {
                 .when(registrations)
                 .findByRegistrationId("slack");
 
-        var key = UUID.randomUUID().toString();
-        var app = IntegrationApp.offer(ProviderType.SLACK, "https://slack.com");
-        app.setClientId("slack-course");
-        app.replaceClientSecret("recording-only", secrets);
-        app.configureSigning("A0TURNROLL", key, secrets);
-        app.setScopes(
-                "chat:write reactions:read reactions:write files:read im:write im:history channels:history groups:history channels:read channels:join groups:read users:read");
-        transactions.executeWithoutResult(status -> entities.persist(app));
-        COURSE.run(
-                server,
-                directory,
-                Map.of("SLACK_RECORDING_REGISTRATION", app.getId().toString(), "SLACK_RECORDING_SECRET", key));
+        COURSE.run(server, directory, Map.of());
     }
 }
