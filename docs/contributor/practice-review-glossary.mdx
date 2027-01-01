@@ -338,7 +338,7 @@ The evidence is not missing then: this server may not read it until the tool acc
 ## Session addresses
 
 A [personal session](./practice-feedback-language.mdx#conversation) uses `personal:<workspace>/<account>`.
-A shared session uses `shared:<item>`.
+A shared session uses `shared:<item>`. The session of a Slack channel uses `shared:<workspace>/<server>/<channel>`.
 The address identifies the session. Access to the work determines who can read the shared discussion.
 A private answer does not prevent Hephaestus from commenting on the work.
 
@@ -409,7 +409,7 @@ The catalog grants no access to the underlying decision.
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their Checks stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
 | **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
 | **Workflow package** | The versioned files of a practice workflow and any child workflows. See the [catalog guide](./practice-catalog.mdx#workflow-packages). | `workflow_version` |
-| **Session** | A durable object of the workflow runtime with one address, a journal, notes and conversations. A personal session belongs to one person in one workspace. A shared session concerns one item. See [Conversation runtime](./unified-pi-runtime.mdx#sessions). | session |
+| **Session** | A durable object of the workflow runtime with one address, a journal, notes and conversations. A personal session belongs to one person in one workspace. A shared session concerns one item, or one Slack channel with its threads. See [Conversation runtime](./unified-pi-runtime.mdx#sessions). | session |
 | **Turn** | One run of a session for one question, or for what arrived in its inbox. It ends with an answer or with a reason for no answer. | Turn in `journal.ts` |
 | **Installation budget**        | The monthly USD limit for instance model tests and product feedback drafts. It excludes workspace calls and personal conversations. | llm_budget |
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |

@@ -17,7 +17,7 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
 | Personal session | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `checks`, `take`, `profile` |
-| Shared session | `shared:<item>` | Decides what Hephaestus says on one item, from its Checks, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
+| Shared session | `shared:<item>`, or `shared:<workspace>/<server>/<channel>` for a Slack channel | Decides what Hephaestus says on one item, from its Checks, its news and the messages about it. Answers the questions in its place | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/personal/kind.ts` and `runtime/src/shared/kind.ts` hold what differs between them.
 
@@ -153,6 +153,37 @@ If the session cannot read them, it does not send the request.
 The model finds older messages with `history` and reads work with `read`.
 `history` reads a conversation only if everyone who reads this conversation can also read that one.
 Both kinds read the practices that people of the workspace see with `practices`.
+
+### A question in a place [#a-question-in-a-place]
+
+A person can ask Hephaestus in a comment or in a Slack channel. The shared session of that place answers (`question.ts`).
+Each thread is one plain Pi conversation. The commit that accepts the first question of a thread also creates its conversation.
+All comments on the item itself are one conversation.
+
+**What a turn hears.** The server stores the messages. Pi gets no copy of a message that does not ask Hephaestus.
+At the start of a turn, the session asks the server for the news of the place (`news`, `PlaceNews`).
+The turn then gets what its conversation did not hear before:
+
+- the messages where everybody sees them,
+- one line for each other thread with new messages,
+- the new messages of its own thread, and the threads where another turn answers now.
+
+The model opens a thread with `open` to read all of it.
+If the server refuses the news, the turn gets a sentence that says so, and it can still answer.
+
+**Where the answer goes.** The final text goes to the thread of the question.
+The tool `reply` can name another place: another thread, the top level, or the thread and the top level together.
+The code decides, not the instructions (`addressed` in `place.ts`):
+
+- The conversation must have heard of the other thread.
+- The connection must have an action for that place (`Reach`). GitHub can write at the top level. Slack can also write one message in both places.
+- A question from the top level can get its answer there.
+- For a question from a thread, the person must ask for the top level. The model repeats these words of the person. The code looks for them in the message.
+
+**When a person changes or deletes a message.** The old words can be in a transcript, also in a thought or in the result of a tool.
+So the session drops its transcripts and builds them again from the news (`Conversations.changed`).
+A question that still waits is asked again, after the session checks that its answer was not sent.
+What Hephaestus said stays. The model is told that the source can be gone.
 
 ### A question about work [#a-question-about-work]
 

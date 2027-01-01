@@ -16,7 +16,11 @@ The [conversation runtime](./unified-pi-runtime.mdx#sessions) owns the addresses
 | Session | Readers | What the session can do |
 | --- | --- | --- |
 | Personal | One person in the workspace | Read that person's Checks and answer a question |
-| Shared | People who can read the item | Read the work and use the actions of its connection |
+| Shared | People who can read the place | Read the work and use the actions of its connection |
+
+One shared session serves one place.
+A pull request, an issue, a document or a design is a place. A Slack channel is also one place, with all its threads.
+In a place, each thread is a separate conversation. [A question in a place](./unified-pi-runtime.mdx#a-question-in-a-place) describes what each conversation knows of the others.
 
 The delivery surface also matters.
 For example, a direct message in Slack and an answer in the app can have different readers.
