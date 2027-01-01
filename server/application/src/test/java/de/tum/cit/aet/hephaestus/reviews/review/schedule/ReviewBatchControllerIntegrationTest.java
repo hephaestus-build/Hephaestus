@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -117,7 +118,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var batch = batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .fromAt(now.minusSeconds(60))
                 .toAt(now)
                 .status(status)
@@ -157,7 +158,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of(
                         "itemKind",
-                        "scm.pull_request",
+                        "github.pull_request",
                         "from",
                         Instant.now().minusSeconds(60).toString(),
                         "to",
@@ -172,7 +173,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         return batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(owner.workspace().getId())
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .fromAt(at.minusSeconds(60))
                 .toAt(at)
                 .status(status)
@@ -202,7 +203,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var schedule = batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
-                .kind("scm.pull_request")
+                .kind("github.pull_request")
                 .origin(ReviewBatchOrigin.SCHEDULE)
                 .fromAt(at.minusSeconds(60))
                 .toAt(at)
@@ -308,7 +309,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var key = UUID.randomUUID();
         var end = Instant.parse("2026-03-01T00:00:00.123456789Z");
         var input = Map.of(
-                "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
+                "itemKind", "github.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
         opened(scenario.item(), end.minusSeconds(20));
         var first = estimate(key, input);
         assertThat(batches.findByWorkspaceIdAndRequestKey(scenario.workspace().getId(), key)
@@ -326,7 +327,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         key,
                         Map.of(
                                 "itemKind",
-                                "scm.pull_request",
+                                "github.pull_request",
                                 "from",
                                 end.minusSeconds(60).toString(),
                                 "to",
@@ -348,7 +349,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var key = UUID.randomUUID();
         var end = Instant.now();
         var input = Map.of(
-                "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
+                "itemKind", "github.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
         http.post()
                 .uri(root() + "/practices/review-batches")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
@@ -402,7 +403,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var key = UUID.randomUUID();
         var end = Instant.now();
         var input = Map.of(
-                "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
+                "itemKind", "github.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
         transactions.executeWithoutResult(status -> {
             assertThat(batches.tryLockRequest(scenario.workspace().getId(), key))
                     .isTrue();
@@ -450,13 +451,13 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("itemKind", "scm.pull_request", "from", from.toString(), "to", to.toString()))
+                .bodyValue(Map.of("itemKind", "github.pull_request", "from", from.toString(), "to", to.toString()))
                 .exchange()
                 .expectStatus()
                 .isCreated()
                 .expectBody()
                 .jsonPath("$.itemKind")
-                .isEqualTo("scm.pull_request")
+                .isEqualTo("github.pull_request")
                 .jsonPath("$.status")
                 .isEqualTo("AWAITING_CONFIRMATION")
                 .jsonPath("$.estimatedItems")
@@ -499,25 +500,25 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private Item pullRequest(long workspaceId) {
-        var item = new Item();
-        item.setWorkspaceId(workspaceId);
-        item.setKind(new ItemKind("scm.pull_request"));
-        item.setSourceTool("GITHUB");
-        item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        return items.saveAndFlush(item);
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        var ref = WorkFixtures.supply(workspaceId, WorkFixtures.active(workspaceId, kind), kind,
+                Long.toString(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE)), null);
+        jdbc.sql("UPDATE item SET created_at=:created WHERE workspace_id=:workspace AND id=:item")
+                .param("created", Instant.now().minusSeconds(3600)).param("workspace", workspaceId)
+                .param("item", ref.itemId()).update();
+        return items.findByIdAndWorkspaceId(ref.itemId(), workspaceId).orElseThrow();
     }
 
     private void opened(Item item, Instant at) {
         var event = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
-                VALUES(:id,:workspaceId,:itemId,'scm.pull_request.opened',:version,:at,'WEBHOOK')
+                VALUES(:id,:workspaceId,:itemId,'github.pull_request.opened',:version,:at,'WEBHOOK')
                 """)
                 .param("id", event)
                 .param("workspaceId", item.getWorkspaceId())
                 .param("itemId", item.getId())
-                .param("version", "scm.pull_request:v1:" + item.getId())
+                .param("version", "github.pull_request:v1:" + item.getId())
                 .param("at", Timestamp.from(at))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -128,7 +129,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -1203,7 +1203,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         long projectId = project.getNativeId();
         long item = issueWithWords(connected, projectId);
         long issue = Objects.requireNonNull(
-                eventJdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, item));
+                StoredWorkFixtures.mirrorId(eventJdbc, connected.getId(), item));
         long own = connectionId(connected);
         var hook = registeredHooks.getLast();
         var second = new Connection(
@@ -1236,7 +1236,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         awaitAcknowledged();
         assertThat(eventJdbc.queryForList(
-                        "SELECT connection_id FROM item_reader WHERE item_id=? AND ended_at IS NULL", Long.class, item))
+                        "SELECT connection_id FROM item_connection WHERE item_id=?", Long.class, item))
                 .as("only the other connection still reads the issue")
                 .containsExactly(peer);
         assertThat(retained(item)).as("words that the other connection reads").isOne();
@@ -1301,7 +1301,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         long item = Objects.requireNonNull(eventJdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id=? AND source_id=? AND kind='scm.issue'",
+                "SELECT i.id FROM item i JOIN gitlab.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.workspace_id=? AND w.id=? AND i.kind='gitlab.work_item'",
                 Long.class,
                 connected.getId(),
                 issue));
@@ -1312,13 +1312,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     /** The same issue as another connection imported it. */
     private long imported(Workspace target, long connection, Project project, long issue) {
         connectProject(target, connection, project.getPathWithNamespace(), project.getNativeId());
-        long root = itemWriter
-                .importRoot(
-                        new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
-                        connection)
+        long root = StoredWorkFixtures.selectPlace(target.getId(), connection, project.getId())
                 .itemId();
-        return itemWriter
-                .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root))
+        return StoredWorkFixtures.selectWork(target.getId(), root, issue)
                 .itemId();
     }
 
@@ -1943,10 +1939,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         ReviewSettingsFixtures.select(workspaceId, ReviewScopeMode.SELECTED, ReviewScopeMode.ALL);
-        long repositoryItemId = itemWriter
-                .importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
-                        WorkspaceTestFixtures.sourceId(workspaceId))
+        long repositoryItemId = StoredWorkFixtures.selectPlace(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getId())
                 .itemId();
         practiceReviewRepositoryTargetRepository.save(
                 new ReviewScopeRepository(workspaceId, repositoryItemId, List.of()));
@@ -2084,11 +2077,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private Optional<Long> shownItem(Workspace target, Project project) {
         return jdbc
                 .query(
-                        "SELECT id FROM item WHERE workspace_id = ? AND kind = ? AND source_id = ? AND removed_at IS NULL",
+                        "SELECT id FROM item WHERE workspace_id=? AND server_id=? AND native_id=? AND kind='gitlab.project' AND removed_at IS NULL",
                         (row, number) -> row.getLong(1),
                         target.getId(),
-                        ScmItemEvents.REPOSITORY.value(),
-                        project.getId())
+                        project.getProviderId(),
+                        Long.toString(project.getNativeId()))
                 .stream()
                 .findFirst();
     }

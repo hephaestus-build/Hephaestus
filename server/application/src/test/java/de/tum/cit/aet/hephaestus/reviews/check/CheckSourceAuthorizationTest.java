@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCheckCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -74,10 +73,9 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
     final ItemSourceAccess source = mock(ItemSourceAccess.class);
     final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
     final EvidenceRepository evidence = mock(EvidenceRepository.class);
-    final WorkItems itemRows = mock(WorkItems.class);
     final JsonMapper json = new JsonMapper();
     final SourceUsePurpose purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-    final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), null);
+    final ItemRef item = new ItemRef(1, 2, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), null);
     final UUID job = UUID.randomUUID();
     private static final UUID REVIEW = UUID.randomUUID();
     /** A check that names each source it rests on, and rests on none. */
@@ -106,7 +104,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
             people,
             accounts,
             evidence,
-            itemRows,
             new CheckWorkRefusals(List.of(source), mock(SourceSuppressions.class), practices, json, catalog),
             runtime);
 
@@ -728,7 +725,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .aboutRole("AUTHOR")
                 .build();
         final ReviewCheck repositoryRemoved = row(2, custody(List.of(), List.of(10L)));
-        final ReviewCheck repositoryDoubled = row(2, custody(List.of(), List.of(11L)));
+        final ReviewCheck wrongRepositoryKind = row(2, custody(List.of(), List.of(11L)));
         final ReviewCheck sourceRefused = row(20, custody(List.of(), List.of()));
         final ReviewCheck itemRemoved = row(21, custody(List.of(), List.of()));
         final ReviewCheck incomplete = row(2, new HistoryCustody(false, false, List.of(), List.of(), List.of()));
@@ -736,7 +733,11 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
         Batch() {
             var refusedItem = new ItemRef(1, 20, item.kind(), null);
-            Map<Long, ItemRef> workItems = Map.of(2L, item, 20L, refusedItem);
+            var repository = new ItemRef(1, 9, new ItemKind(ItemKind.GITHUB_REPOSITORY), 5L);
+            var notARepository = new ItemRef(1, 11, item.kind(), 5L);
+            Map<Long, ItemRef> workItems = Map.of(2L, item, 9L, repository, 11L, notARepository, 20L, refusedItem);
+            Mockito.lenient().when(source.kinds()).thenReturn(Set.of(item.kind(), repository.kind()));
+            Mockito.lenient().when(source.permits(repository, purpose)).thenReturn(true);
             Mockito.lenient()
                     .when(items.find(eq(1L), anyLong()))
                     .thenAnswer(call -> Optional.ofNullable(workItems.get(call.<Long>getArgument(1))));
@@ -747,9 +748,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 return found;
             });
             when(source.permits(refusedItem, purpose)).thenReturn(false);
-            Mockito.lenient().when(itemRows.activeRepositoryIds(1, 9)).thenReturn(List.of(2L));
-            Mockito.lenient().when(itemRows.activeRepositoryIds(1, 10)).thenReturn(List.of());
-            Mockito.lenient().when(itemRows.activeRepositoryIds(1, 11)).thenReturn(List.of(2L, 20L));
             when(people.providers())
                     .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
             owner("native-7", 7, Account.Status.ACTIVE, AiChoice.CLOUD);
@@ -794,7 +792,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                     quotesErasing,
                     aboutNoAi,
                     repositoryRemoved,
-                    repositoryDoubled,
+                    wrongRepositoryKind,
                     sourceRefused,
                     itemRemoved,
                     incomplete,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -610,16 +610,12 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private long recordItem(ItemKind kind, Row original) {
-        return index.upsert(new ItemRegistration(workspaceId, kind, original.id(), root.itemId()))
+        return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), original.id())
                 .itemId();
     }
 
     private void assertItemSource(long itemId, Row original) {
-        assertThat(jdbc.queryForObject(
-                        "SELECT source_id FROM item WHERE workspace_id = ? AND id = ?",
-                        Long.class,
-                        workspaceId,
-                        itemId))
+        assertThat(StoredWorkFixtures.mirrorId(jdbc, workspaceId, itemId))
                 .isEqualTo(original.id());
     }
 

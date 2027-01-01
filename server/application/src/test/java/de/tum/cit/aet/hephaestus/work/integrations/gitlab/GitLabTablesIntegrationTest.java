@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Objects;
@@ -113,12 +113,11 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
                 users.saveAndFlush(TestUserFactory.createUser(nativeId(), "reviewer-" + UUID.randomUUID(), provider));
         project = projects.saveAndFlush(project(slug + "/source"));
         connected.saveAndFlush(connectedProject());
-        root = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null), connectionId);
+        root = StoredWorkFixtures.selectPlace(workspaceId, connectionId, project.getId());
     }
 
     protected ItemRef item(ItemKind kind, GitLabWork work) {
-        return index.upsert(new ItemRegistration(workspaceId, kind, work.getId(), root.itemId()));
+        return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), work.getId());
     }
 
     protected GitLabIssue issue(int iid, int notesCount) {

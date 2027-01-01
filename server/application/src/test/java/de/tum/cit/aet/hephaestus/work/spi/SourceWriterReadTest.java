@@ -65,7 +65,7 @@ class SourceWriterReadTest extends BaseUnitTest {
     private final IdentityProviderLookup origins = mock();
     private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, origins);
     private final ScmItemSourceAccess scm =
-            new ScmItemSourceAccess(items, index, stored, access, people, removals, mock(), identities, accounts);
+            new ScmItemSourceAccess(items, index, mock(), stored, access, people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
     private final Outline history = mock();
     private final GitProviderRegistry providers = mock();
