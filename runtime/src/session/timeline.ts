@@ -306,12 +306,18 @@ export class Timeline {
 		}
 		return states;
 	}
+	private focus(q: Extract<Inspection, { op: "timeline" }>, standing: string) {
+		return q.section === "entries" || q.conversation === undefined
+			? standing
+			: this.named(q.conversation);
+	}
 	inspect(q: Extract<Inspection, { op: "timeline" }>, position: number, standing: string) {
 		if (q.section === "changes" && q.after === position) {
 			return { position };
 		}
-		const focus = q.conversation === undefined ? standing : this.named(q.conversation);
+		const focus = this.focus(q, standing);
 		const inScope = (room: string) =>
+			q.section === "entries" ||
 			q.section === "submission" ||
 			q.section === "entry" ||
 			q.section === "turn" ||
@@ -358,6 +364,15 @@ export class Timeline {
 				scopeEpoch: this.epoch,
 			};
 		};
+		if (q.section === "entries") {
+			const byId = new Map(rows.map((row) => [row.id, row]));
+			return {
+				entries: q.ids.flatMap((id) => {
+					const row = byId.get(id);
+					return !row || row.deleted === true ? [] : [entry(row)];
+				}),
+			};
+		}
 		const page = (room: string) => {
 			const matches = rows.filter(
 				(m) => m.conversation === room && m.position < (q.before ?? Infinity),

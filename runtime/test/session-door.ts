@@ -101,6 +101,24 @@ const timeline = async (section: string, options: object = {}) =>
 	const work = "shared:pr1" as const;
 	const words = { ...event, to: work };
 	assert.deepEqual(await world.post(work, "event", "door", words, "7"), denied);
+	const batch = { op: "timeline", section: "entries", ids: [randomUUID()] };
+	assert.deepEqual(
+		await world.post(maya, "inspect", "batch", { owner, query: batch }, "8"),
+		denied,
+	);
+	assert.deepEqual(
+		await world.post(work, "inspect", "batch", {
+			owner: { kind: "session", address: work },
+			query: batch,
+		}),
+		denied,
+	);
+	for (const ids of [undefined, [], ["bad"], Array.from({ length: 51 }, () => randomUUID())]) {
+		assert.deepEqual(
+			await world.post(maya, "inspect", "batch", { owner, query: { ...batch, ids } }, "7"),
+			{ ok: false, reason: "invalid" },
+		);
+	}
 	assert.equal(world.prompts.length, 0);
 }
 console.log("ok the door");
@@ -189,6 +207,12 @@ const count = async (n: number, conversation = side) =>
 	const voted = z
 		.object({ position: z.int().gt(answer.position), vote: z.literal("HELPFUL") })
 		.parse(await timeline("entry", { id: answer.id }));
+	const batch = async (ids: string[]) => timeline("entries", { ids });
+	const ids = [answer.id, randomUUID(), asked.id, answer.id];
+	const questionEntry = await timeline("entry", { id: asked.id });
+	const answerEntry = await timeline("entry", { id: answer.id });
+	assert.deepEqual(await batch(ids), { entries: [answerEntry, questionEntry, answerEntry] });
+	assert.deepEqual(await batch(Array.from({ length: 50 }, () => randomUUID())), { entries: [] });
 	assert.deepEqual(await mark(asked.nativeId, "up"), conflict);
 
 	// The work can change or close between the question and the answer. Java says it when the turn starts.
@@ -270,6 +294,7 @@ const count = async (n: number, conversation = side) =>
 	await count(4);
 	world.dieOn("removed", "after");
 	await accepted(mark(request, "erase"));
+	assert.deepEqual(await batch(ids), { entries: [] });
 	const left = await list();
 	assert.deepEqual(
 		left.content.map((one) => [one.text, one.deleted]),

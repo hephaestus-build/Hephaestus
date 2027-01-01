@@ -216,6 +216,14 @@ function permitted(
 	if ("body" in body) {
 		return acceptsInput(body, person, principal, own);
 	}
+	if (
+		"query" in body &&
+		body.query.op === "timeline" &&
+		body.query.section === "entries" &&
+		person === undefined
+	) {
+		return false;
+	}
 	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
 		return principal === "system";
 	}
