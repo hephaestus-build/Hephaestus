@@ -19,7 +19,8 @@ import tools.jackson.databind.JsonNode;
         name = "artifact_reference",
         indexes = {
             @Index(name = "idx_artifact_reference_owner", columnList = "workspace_id,owner_kind,owner_id"),
-            @Index(name = "idx_artifact_reference_reader", columnList = "workspace_id,authority")
+            @Index(name = "idx_artifact_reference_reader", columnList = "workspace_id,authority"),
+            @Index(name = "idx_artifact_reference_end", columnList = "workspace_id,owner_kind,trace_ended_at,owner_id")
         })
 @IdClass(ArtifactReference.Key.class)
 class ArtifactReference {
@@ -54,6 +55,10 @@ class ArtifactReference {
 
     @Column(name = "read_at", nullable = false)
     private Instant readAt;
+
+    @Nullable
+    @Column(name = "trace_ended_at")
+    private Instant traceEndedAt;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "address", columnDefinition = "jsonb", nullable = false)
