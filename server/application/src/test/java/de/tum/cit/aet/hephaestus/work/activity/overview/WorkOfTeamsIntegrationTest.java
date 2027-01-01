@@ -43,9 +43,6 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WebTestClient http;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -57,7 +54,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        rows = new ToolRows(jdbc);
+        rows = new ToolRows(fixtureRows);
         workspace = createWorkspace(
                 "work-teams", "Work teams", "work-teams", AccountType.ORG, persistUser("work-teams-owner"));
         space = Objects.requireNonNull(workspace.getId());
