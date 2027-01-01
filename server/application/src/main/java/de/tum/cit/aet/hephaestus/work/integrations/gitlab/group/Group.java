@@ -24,12 +24,18 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uq_group",
-                        columnNames = {"provider_id", "native_id"}))
+                        columnNames = {"connection_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
 public class Group extends BaseGitServiceEntity {
+
+    @Column(name = "workspace_id", nullable = false, updatable = false)
+    private long workspaceId;
+
+    @Column(name = "connection_id", nullable = false, updatable = false)
+    private long connectionId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_group_id", foreignKey = @ForeignKey(name = "fk_group_parent_group"))

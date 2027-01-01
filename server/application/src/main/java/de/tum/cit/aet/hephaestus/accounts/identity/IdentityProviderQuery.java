@@ -35,13 +35,7 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
     @Override
     public Optional<Provider> findByOrigin(IdentityProviderType type, String origin) {
         if (type.sourceOrigin(origin).isEmpty()) return Optional.empty();
-        // Retained provider namespaces may spell the same exact origin differently.
-        return providers
-                .findViewByTypeAndServerUrl(type, origin)
-                .or(() -> providers.findViewsByType(type).stream()
-                        .filter(provider ->
-                                type.sourceOrigin(provider.serverUrl()).equals(Optional.of(origin)))
-                        .findFirst());
+        return providers.findViewByTypeAndServerUrl(type, origin);
     }
 
     @Override

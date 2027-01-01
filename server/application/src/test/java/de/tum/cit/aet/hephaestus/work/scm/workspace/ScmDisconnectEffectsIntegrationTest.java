@@ -355,7 +355,15 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** @return the merge request, which a review of this test names */
     private long seedGitLab(Workspace workspace, IdentityProvider provider, long contributor) {
-        long group = row("gitlab.group", provider, "full_path", "acme");
+        long group = row(
+                "gitlab.group",
+                provider,
+                "workspace_id",
+                workspace.getId(),
+                "connection_id",
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                "full_path",
+                "acme");
         WorkspaceTestFixtures.linkGroup(workspaces.findById(workspace.getId()).orElseThrow(), group);
         insert("gitlab.group_member", Map.of("group_id", group, "user_id", contributor, "origin", "DIRECT"));
         insert(

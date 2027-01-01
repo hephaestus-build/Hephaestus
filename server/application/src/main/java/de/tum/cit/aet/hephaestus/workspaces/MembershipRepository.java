@@ -24,6 +24,19 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface MembershipRepository extends JpaRepository<Membership, Membership.Id> {
+    String CURRENT_GRANT = """
+            SELECT id FROM emergency_access
+             WHERE workspace_id = :workspaceId AND instance_admin_id = :accountId
+               AND ended_at IS NULL AND started_at <= clock_timestamp() AND expires_at > clock_timestamp()
+            """;
+
+    @Query(value = "SELECT EXISTS (" + CURRENT_GRANT + ")", nativeQuery = true)
+    boolean hasEmergencyAccess(long workspaceId, long accountId);
+
+    /** A concurrent revocation waits for the effect, or commits first and this read returns no grant. */
+    @Query(value = CURRENT_GRANT + " FOR SHARE", nativeQuery = true)
+    Optional<Long> holdEmergencyAccess(long workspaceId, long accountId);
+
     /**
      * The native query sees the pending changes of these tables. Hibernate cannot see the tables behind a view of
      * Accounts, and without query spaces it flushes the whole session.

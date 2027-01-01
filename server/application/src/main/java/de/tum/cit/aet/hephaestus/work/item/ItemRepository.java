@@ -64,6 +64,19 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             """)
     Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, long connectionId);
 
+    /** A retained import keeps its reader for history after the connection stops monitoring the repository. */
+    @NativeQuery("""
+            SELECT EXISTS (
+                SELECT FROM item i
+                JOIN item_reader r ON r.item_id = i.id AND r.workspace_id = i.workspace_id
+                JOIN item_actor a ON a.workspace_id = i.workspace_id AND a.connection_id = r.connection_id
+                    AND a.source_id = i.source_id
+                JOIN workspace_source_provider active ON active.workspace_id = a.workspace_id
+                    AND active.connection_id = a.connection_id
+                WHERE i.workspace_id = :workspaceId AND i.id = :itemId AND r.ended_at IS NULL)
+            """)
+    boolean isMonitored(long workspaceId, long itemId);
+
     /** Work that another connection reads now is not only of this one, so it is not here. */
     String IMPORTED = """
             WITH RECURSIVE imported AS (

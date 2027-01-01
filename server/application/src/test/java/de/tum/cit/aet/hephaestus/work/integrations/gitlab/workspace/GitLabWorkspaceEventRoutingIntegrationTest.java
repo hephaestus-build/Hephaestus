@@ -865,7 +865,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         assertThat(WorkspaceTestFixtures.groupOf(
                         workspaceRepository.findById(connected.getId()).orElseThrow()))
-                .isEqualTo(groups.findByProviderIdAndNativeId(gitLabProviderId(), GROUP_ID)
+                .isEqualTo(groups.findByConnectionIdAndProviderIdAndNativeId(
+                                WorkspaceTestFixtures.sourceId(
+                                        Objects.requireNonNull(workspace).getId()),
+                                gitLabProviderId(),
+                                GROUP_ID)
                         .orElseThrow()
                         .getId());
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -1032,7 +1036,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-created");
         awaitAcknowledged();
 
-        Group stored = groups.findByProviderIdAndNativeId(gitLabProviderId(), SUBGROUP_ID)
+        Group stored = groups.findByConnectionIdAndProviderIdAndNativeId(
+                        WorkspaceTestFixtures.sourceId(
+                                Objects.requireNonNull(workspace).getId()),
+                        gitLabProviderId(),
+                        SUBGROUP_ID)
                 .orElseThrow();
         assertThat(stored.getName()).isEqualTo("Confirmed");
         assertThat(stored.getFullPath()).isEqualTo(path);
@@ -1360,8 +1368,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(renamed);
-        Group root =
-                groups.findByProviderIdAndNativeId(gitLabProviderId(), GROUP_ID).orElseThrow();
+        Group root = groups.findByConnectionIdAndProviderIdAndNativeId(
+                        WorkspaceTestFixtures.sourceId(
+                                Objects.requireNonNull(workspace).getId()),
+                        gitLabProviderId(),
+                        GROUP_ID)
+                .orElseThrow();
         assertThat(root.getFullPath()).isEqualTo("renamed-group");
         assertThat(parentIdOf(subgroup)).isEqualTo(root.getId());
         // The group that had the path before keeps its subgroup.
@@ -2933,15 +2945,20 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     /** The stored row of a group, which the group sync writes. */
     private Group group(long nativeId, String path) {
         long providerId = gitLabProviderId();
-        return groups.findByProviderIdAndNativeId(providerId, nativeId).orElseGet(() -> {
-            Group group = new Group();
-            group.setNativeId(nativeId);
-            group.setProviderId(providerId);
-            group.setFullPath(path);
-            group.setName(path.substring(path.lastIndexOf('/') + 1));
-            group.setWebUrl(SERVER_URL + "/" + path);
-            return groups.save(group);
-        });
+        long connectionId =
+                WorkspaceTestFixtures.sourceId(Objects.requireNonNull(workspace).getId());
+        return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, nativeId)
+                .orElseGet(() -> {
+                    Group group = new Group();
+                    group.setWorkspaceId(Objects.requireNonNull(workspace).getId());
+                    group.setConnectionId(connectionId);
+                    group.setNativeId(nativeId);
+                    group.setProviderId(providerId);
+                    group.setFullPath(path);
+                    group.setName(path.substring(path.lastIndexOf('/') + 1));
+                    group.setWebUrl(SERVER_URL + "/" + path);
+                    return groups.save(group);
+                });
     }
 
     /** The rows GitLab project discovery writes for the group's one project. */

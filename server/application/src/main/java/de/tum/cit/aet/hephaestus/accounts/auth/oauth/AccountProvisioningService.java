@@ -113,14 +113,7 @@ public class AccountProvisioningService {
         if (oidc) requireIssuerOf(provider, principal);
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
         boolean allowCreation = auth.allowsAccountCreation(provider);
-        // Resolving a new provider commits its namespace separately. A refused first sign-in must write nothing.
-        boolean lookupOnly =
-                provider.getType().linksDirectly() && mode != AuthIntentCookie.Intent.Mode.LINK && !allowCreation;
-        long providerId = lookupOnly
-                ? gitProviderRegistry
-                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
-                        .orElseThrow(() -> new OAuth2AuthenticationException("no_account"))
-                : gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
+        long providerId = provider.getServerId();
         // Recheck the provider at the callback, even though AuthBeginController checks it at the start.
         if (!IdentitySignIn.allowsIntent(provider.getType().isLinkOnly(), mode == AuthIntentCookie.Intent.Mode.LINK)) {
             throw new LinkOnlyProviderLoginException(registrationId);

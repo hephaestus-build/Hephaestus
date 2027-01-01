@@ -100,7 +100,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
 
     private Facts facts(Collection<PersonCopyIdentity> people, boolean hold) {
         var addresses = jdbc
-                .query("SELECT id,type,server_url FROM identity_provider", (rs, row) -> {
+                .query("SELECT id,type,server_url FROM integration_server", (rs, row) -> {
                     String type = Objects.requireNonNull(rs.getString(2));
                     return new Address(rs.getLong(1), type, ProviderNamespace.of(type, rs.getString(3)));
                 })

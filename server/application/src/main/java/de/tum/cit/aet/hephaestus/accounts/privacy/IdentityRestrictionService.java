@@ -58,7 +58,9 @@ public class IdentityRestrictionService {
     /** The URL backfill must check which controls a new origin would inherit before registering it. */
     public static boolean hasConflictingServer(JdbcOperations jdbc, String kind, String origin) {
         var type = IdentityProviderType.valueOf(kind);
-        return jdbc.queryForList("SELECT server_url FROM identity_provider WHERE type = ?", String.class, kind).stream()
+        return jdbc
+                .queryForList("SELECT server_url FROM integration_server WHERE type = ?", String.class, kind)
+                .stream()
                 .anyMatch(url -> type.conflictsWithOrigin(origin, url));
     }
 
@@ -87,7 +89,7 @@ public class IdentityRestrictionService {
         var target = instance(jdbc, providerId);
         return jdbc
                 .query(
-                        "SELECT id,server_url FROM identity_provider WHERE type=? AND id<>? ORDER BY id",
+                        "SELECT id,server_url FROM integration_server WHERE type=? AND id<>? ORDER BY id",
                         (rs, row) -> new ProviderAlias(rs.getLong(1), rs.getString(2)),
                         target.type(),
                         providerId)
@@ -99,7 +101,7 @@ public class IdentityRestrictionService {
 
     private static ProviderInstance instance(JdbcOperations jdbc, long providerId) {
         var instance = jdbc.query(
-                "SELECT type,server_url FROM identity_provider WHERE id=?",
+                "SELECT type,server_url FROM integration_server WHERE id=?",
                 (rs, row) -> new ProviderInstance(Objects.requireNonNull(rs.getString(1)), rs.getString(2)),
                 providerId);
         if (instance.size() != 1) throw new IllegalStateException("The exact provider namespace does not exist");

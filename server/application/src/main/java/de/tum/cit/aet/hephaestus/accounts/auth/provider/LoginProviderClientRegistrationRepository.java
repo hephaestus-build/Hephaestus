@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -57,6 +58,11 @@ public class LoginProviderClientRegistrationRepository
 
     private record Built(String version, ClientRegistration registration) {}
 
+    private String callback() {
+        return OrganizationContext.publicAddress(java.net.URI.create(callbackBase))
+                .toString();
+    }
+
     private final Cache<String, Built> cache = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(60))
             .maximumSize(256)
@@ -94,7 +100,12 @@ public class LoginProviderClientRegistrationRepository
     private Optional<ClientRegistration> registrationOf(LoginProvider provider) {
         String version = provider.registrationVersion();
         Built built = cache.getIfPresent(provider.getRegistrationId());
-        if (built != null && built.version().equals(version)) return Optional.of(built.registration());
+        if (built != null
+                && built.version().equals(version)
+                && built.registration()
+                        .getRedirectUri()
+                        .equals(callback() + "/login/oauth2/code/" + provider.getRegistrationId()))
+            return Optional.of(built.registration());
         Optional<ClientRegistration> registration = toRegistration(provider, version);
         registration.ifPresent(value -> cache.put(provider.getRegistrationId(), new Built(version, value)));
         return registration;
@@ -136,13 +147,14 @@ public class LoginProviderClientRegistrationRepository
     public boolean isApproved(LoginProvider provider) {
         if (provider.getType().operatorPinned())
             return app.accepts(provider.getRegistrationId(), provider.getBaseUrl(), provider.getScopes());
-        if (provider.getType() == LoginProvider.ProviderType.GITLAB) return allowedGitLab(provider.getBaseUrl());
+        if (provider.getType() == LoginProvider.ProviderType.GITLAB
+                || provider.getType() == LoginProvider.ProviderType.GITHUB) return allowedServer(provider.getBaseUrl());
         return (provider.getType() != LoginProvider.ProviderType.OUTLINE
                 || outlineOriginPolicy.allows(provider.getBaseUrl()));
     }
 
-    /** A stored GitLab keeps following the current list: removing a host from it ends sign-in there. */
-    private boolean allowedGitLab(String baseUrl) {
+    /** A saved server keeps following the current list: removing a host from it ends sign-in there. */
+    private boolean allowedServer(String baseUrl) {
         try {
             scmEndpoints.validate(baseUrl);
             return true;
@@ -161,7 +173,7 @@ public class LoginProviderClientRegistrationRepository
                 .clientSecret(provider.clientSecret(secrets))
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .redirectUri(callbackBase + "/login/oauth2/code/" + provider.getRegistrationId())
+                .redirectUri(callback() + "/login/oauth2/code/" + provider.getRegistrationId())
                 .scope(provider.getScopes().trim().split("\\s+"))
                 .userNameAttributeName("id")
                 .clientName(provider.getDisplayName());
@@ -173,11 +185,12 @@ public class LoginProviderClientRegistrationRepository
                         .tokenUri(app.tokenUri())
                         .userInfoUri(app.userInfoUri());
             }
-            case GITHUB ->
-                // github.com only (GHE is out of scope). The user API lives on the api. host, not the OAuth host.
-                builder.authorizationUri("https://github.com/login/oauth/authorize")
-                        .tokenUri("https://github.com/login/oauth/access_token")
-                        .userInfoUri("https://api.github.com/user");
+            case GITHUB -> {
+                String api = base.equals("https://github.com") ? "https://api.github.com" : base + "/api/v3";
+                builder.authorizationUri(base + "/login/oauth/authorize")
+                        .tokenUri(base + "/login/oauth/access_token")
+                        .userInfoUri(api + "/user");
+            }
             case SLACK ->
                 // "Sign in with Slack" is OIDC: the id_token carries the stable subject (sub) and the verified
                 // team_id claim that keys a Slack identity within its workspace. Setting jwkSetUri (+ the openid

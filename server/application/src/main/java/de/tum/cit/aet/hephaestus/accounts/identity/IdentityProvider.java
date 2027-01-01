@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +13,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,41 +21,28 @@ import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Represents an identity provider instance (e.g., github.com, gitlab.lrz.de, slack.com).
- *
- * <p>Each unique combination of provider type and server URL is a distinct provider. This supports
- * multiple instances of the same provider type (e.g., GitLab SaaS and self-hosted GitLab
- * Enterprise) as well as non-SCM identity providers (Slack).
- *
- * <p>All git service entities reference an {@link IdentityProvider} via foreign key, scoping native
- * IDs to prevent cross-provider collisions; {@code identity} rows key their federated-login subject
- * by the same provider row.
- */
+/** One server in an organization or one of its workspaces. Only the ID identifies it. */
 @Entity
-@Table(
-        name = "identity_provider",
-        uniqueConstraints = {
-            @UniqueConstraint(
-                    name = "uq_identity_provider_type_server_url",
-                    columnNames = {"type", "server_url"}),
-        })
+@Table(name = "integration_server")
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString
-public class IdentityProvider {
+public class IdentityProvider extends OrganizationOwned {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Nullable
     private Long id;
 
+    @Column(name = "workspace_id", updatable = false)
+    private @Nullable Long workspaceId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private IdentityProviderType type;
 
-    @Column(name = "server_url", nullable = false, length = 512)
+    @Column(name = "server_url", updatable = false, nullable = false, length = 512)
     private String serverUrl;
 
     @Nullable

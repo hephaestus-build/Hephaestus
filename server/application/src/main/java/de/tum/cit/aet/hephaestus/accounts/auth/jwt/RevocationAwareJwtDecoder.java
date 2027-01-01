@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import java.time.Clock;
@@ -145,7 +146,9 @@ public class RevocationAwareJwtDecoder implements JwtDecoder {
         OAuth2TokenValidator<Jwt> defaults = JwtValidators.createDefault();
         OAuth2TokenValidator<Jwt> issuer = new JwtClaimValidator<String>(
                 JwtClaimNames.ISS,
-                iss -> iss != null && iss.equals(properties.issuer().toString()));
+                iss -> iss != null
+                        && iss.equals(OrganizationContext.publicAddress(properties.issuer())
+                                .toString()));
         // A delegated token names one account as acting for another; nothing here may act for anyone.
         OAuth2TokenValidator<Jwt> notDelegated = jwt -> jwt.hasClaim("act")
                 ? OAuth2TokenValidatorResult.failure(new OAuth2Error(

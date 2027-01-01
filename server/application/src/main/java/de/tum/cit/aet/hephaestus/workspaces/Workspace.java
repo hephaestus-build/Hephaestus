@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
@@ -16,6 +17,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -43,12 +45,16 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "workspace",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_workspace_slug",
+                        columnNames = {"organization_id", "slug"}),
         indexes = @Index(name = "idx_workspace_membership_connection", columnList = "membership_connection_id"))
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString
-public class Workspace {
+public class Workspace extends OrganizationOwned {
 
     @Column(nullable = false)
     @ColumnDefault("false")
@@ -75,7 +81,7 @@ public class Workspace {
 
     // Identity & Display
 
-    @Column(name = "slug", unique = true, nullable = false, length = 64)
+    @Column(name = "slug", nullable = false, length = 64)
     @NotBlank(message = "Workspace slug is required")
     @WorkspaceSlug
     private String workspaceSlug;

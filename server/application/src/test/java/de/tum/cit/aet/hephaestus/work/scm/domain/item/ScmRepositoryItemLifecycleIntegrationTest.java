@@ -501,8 +501,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A stopped GitLab project keeps its item. Its review choice goes when the last connection stops it. */
-    @Test
-    void shouldKeepTheReviewChoiceUntilTheLastConnectionStopsAGitLabProject() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheReviewChoiceUntilTheLastConnectionStopsAGitLabProject(boolean retainSecond) {
         var fixture = fixture(IdentityProviderType.GITLAB);
         var repository = fixture.repository();
         var first = monitor(fixture.workspace(), repository);
@@ -517,7 +518,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(fixture.workspace(), itemId, true);
         assertThat(isChosen(itemId)).isTrue();
 
-        stopRetained(second, repository);
+        if (retainSecond) stopRetained(second, repository);
+        else stop(second, repository);
 
         assertActive(fixture.workspace(), itemId, true);
         assertThat(isChosen(itemId)).isFalse();

@@ -15,7 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param rpId WebAuthn relying party ID, the domain that passkeys are bound to. When it is empty, the host of the auth
  *     issuer is used. Passkeys registered under one RP ID do not work under another.
  * @param allowedOrigins Browser origins that may register and use passkeys, as a comma-separated list. Each must be an
- *     HTTPS origin on the RP ID or one of its subdomains. When it is empty, the origin of the auth issuer is used.
+ *     HTTPS origin on the exact RP ID. When it is empty, the origin of the auth issuer is used.
  * @param adminMaxAge How long one passkey verification opens admin work that a passkey protects. After it, the admin
  *     verifies a passkey again; the session itself continues. Sensitive actions keep the shorter
  *     {@code hephaestus.auth.step-up-max-age}.

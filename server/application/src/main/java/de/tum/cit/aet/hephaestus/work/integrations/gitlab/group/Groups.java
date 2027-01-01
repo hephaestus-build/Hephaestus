@@ -108,30 +108,30 @@ public class Groups {
 
     /** Stores the groups, each one after its parent. */
     @Transactional
-    public List<Group> storeTopDown(long providerId, Collection<Seen> seen) {
+    public List<Group> storeTopDown(long connectionId, long providerId, Collection<Seen> seen) {
         return seen.stream()
                 .sorted((a, b) -> Integer.compare(a.depth(), b.depth()))
-                .map(group -> stored(providerId, group))
+                .map(group -> stored(connectionId, providerId, group))
                 .toList();
     }
 
     /** Stores one group. A parent that GitLab does not show says nothing about the stored one. */
     @Transactional
-    public Group store(long providerId, Seen seen) {
-        return stored(providerId, seen);
+    public Group store(long connectionId, long providerId, Seen seen) {
+        return stored(connectionId, providerId, seen);
     }
 
-    private Group stored(long providerId, Seen seen) {
-        Group group = groups.findByProviderIdAndNativeId(providerId, seen.nativeId())
+    private Group stored(long connectionId, long providerId, Seen seen) {
+        Group group = groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, seen.nativeId())
                 .orElseGet(() -> {
-                    groups.insertIfAbsent(providerId, seen.nativeId(), seen.fullPath(), seen.createdAt());
-                    return groups.findByProviderIdAndNativeId(providerId, seen.nativeId())
+                    groups.insertIfAbsent(connectionId, providerId, seen.nativeId(), seen.fullPath(), seen.createdAt());
+                    return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, seen.nativeId())
                             .orElseThrow();
                 });
         if (seen.parentNativeId() != null) {
             // A parent that is not stored yet proves no move: a list can stop before it, and a list of this group alone
             // never names it. The whole list of the group above decides whether this one left.
-            groups.findByProviderIdAndNativeId(providerId, seen.parentNativeId())
+            groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, seen.parentNativeId())
                     .ifPresent(group::setParentGroup);
         } else if (seen.topLevel()) {
             group.setParentGroup(null);
@@ -147,8 +147,8 @@ public class Groups {
     }
 
     @Transactional(readOnly = true)
-    public Optional<Group> find(long providerId, long nativeId) {
-        return groups.findByProviderIdAndNativeId(providerId, nativeId);
+    public Optional<Group> find(long connectionId, long providerId, long nativeId) {
+        return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, nativeId);
     }
 
     /** Stores members that GitLab named. It removes nobody. */
@@ -201,23 +201,19 @@ public class Groups {
      * holds stays until that workspace lets it go.
      */
     @Transactional
-    public void delete(long providerId, long nativeId) {
-        groups.lockForRemoval();
-        groups.findByProviderIdAndNativeId(providerId, nativeId)
+    public void delete(long connectionId, long providerId, long nativeId) {
+        groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, nativeId)
                 .map(Group::getId)
                 .filter(id -> workspaceGroups.findByGroupId(id).isEmpty())
                 .ifPresent(id -> erasure.delete(List.of(id)));
     }
 
     /**
-     * Deletes the stored groups below the root that a complete list of its groups did not name. A group that a
-     * workspace holds, or that lies below one, only leaves the tree: the list of the held group decides about its row.
+     * Deletes the stored groups below the root that a complete list of its groups did not name. Each connection has its own tree.
      */
     @Transactional
     public int removeUnlistedBelow(long rootGroupId, Collection<Long> listedNativeIds) {
         Long[] listed = listedNativeIds.toArray(Long[]::new);
-        groups.lockForRemoval();
-        groups.detachUnlistedHeldBelow(rootGroupId, listed);
         return erasure.delete(groups.findUnlistedBelow(rootGroupId, listed));
     }
 }

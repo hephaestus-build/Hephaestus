@@ -26,6 +26,7 @@ class MemberLocksAdapter implements MemberLocks {
         if (role == HeldRole.NOT_ACTIVE) return false;
         if (memberships.isAdministrator(workspaceId, accountId)) return true;
         return role == HeldRole.INSTANCE_ADMIN
+                && memberships.holdEmergencyAccess(workspaceId, accountId).isPresent()
                 && workspaces
                         .findById(workspaceId)
                         .filter(workspace -> !workspace.isPersonal())

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -241,6 +242,23 @@ class RevocationAwareJwtDecoderTest extends BaseUnitTest {
         assertThatThrownBy(() -> decoder(repo, cacheManager()).decode(mintWithRawJti("not-a-uuid")))
                 .isInstanceOf(BadJwtException.class)
                 .hasMessageContaining("malformed jti");
+    }
+
+    @Test
+    void shouldRefuseTheFirstHostsTokenEvenAfterACacheHit() {
+        UUID jti = UUID.randomUUID();
+        var repo = mock(IssuedJwtRepository.class);
+        var row = new IssuedJwt(jti, 42L, NOW, NOW.plus(Duration.ofMinutes(15)));
+        when(repo.findActive(eq(jti), any())).thenReturn(Optional.of(row));
+        var decoder = decoder(repo, cacheManager());
+        String token = validToken(jti);
+        new OrganizationContext(1, ISSUER.getHost(), true)
+                .bind()
+                .run(() -> assertThat(decoder.decode(token).getId()).isEqualTo(jti.toString()));
+        new OrganizationContext(2, "other.example.test", false)
+                .bind()
+                .run(() -> assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class));
+        verify(repo).findActive(eq(jti), any());
     }
 
     @Test

@@ -39,11 +39,11 @@ public class AccountProviderRegistry implements GitProviderRegistry {
     }
 
     /**
-     * Get-or-create the {@code identity_provider} row, committing in its OWN transaction ({@link
+     * Get-or-create the {@code integration_server} row, committing in its OWN transaction ({@link
      * Propagation#REQUIRES_NEW}). This is required for correctness, not just isolation: account
      * provisioning inserts the {@code identity} (FK {@code sfk_identity_provider}) inside {@code
      * AccountJitCreator}'s {@code REQUIRES_NEW} transaction, which under READ_COMMITTED cannot see
-     * an uncommitted {@code identity_provider} row. The first login on a not-yet-seen instance
+     * an uncommitted {@code integration_server} row. The first login on a not-yet-seen instance
      * (e.g. a self-hosted gitlab.lrz.de) would otherwise create the row in the outer login
      * transaction and then fail the FK from the inner JIT transaction. The provider row is
      * idempotent reference data (an SCM instance registration, reused across logins — exactly like

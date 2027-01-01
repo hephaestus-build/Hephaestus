@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +17,6 @@ public class SignInProviders {
 
     private final LoginProviderRepository repository;
     private final IdentityRepository identities;
-    private final GitProviderRegistry providerRegistry;
     private final LoginProviderClientRegistrationRepository registrationCache;
     private final AuthProperties authProperties;
 
@@ -39,25 +36,20 @@ public class SignInProviders {
 
     /** The identity namespaces of the providers that still accept sign-in. */
     public Set<Long> identityProviderIds() {
-        return list().stream()
-                .map(this::identityProviderId)
-                .flatMap(Optional::stream)
-                .collect(Collectors.toUnmodifiableSet());
+        return list().stream().map(LoginProvider::getServerId).collect(Collectors.toUnmodifiableSet());
     }
 
     /** The accounts with a link to the provider that no provider of {@link #list()} signs in. */
     List<Long> accountsSignedInOnlyThrough(LoginProvider closed) {
         if (!closed.getType().signsIn()) return List.of();
         Long[] signingIn = identityProviderIds().toArray(Long[]::new);
-        return identityProviderId(closed)
-                .map(id -> identities.findAccountsSigningInOnlyThrough(id, signingIn))
-                .orElseGet(List::of);
+        return identities.findAccountsSigningInOnlyThrough(closed.getServerId(), signingIn);
     }
 
     /** Only OpenID Connect stores an identifier beside the subject. Each person's next sign-in captures it again. */
     void clearIdentifiers(LoginProvider provider) {
         if (provider.getType() == LoginProvider.ProviderType.OIDC)
-            identityProviderId(provider).ifPresent(identities::clearOidcIdentifiers);
+            identities.clearOidcIdentifiers(provider.getServerId());
     }
 
     /**
@@ -71,12 +63,6 @@ public class SignInProviders {
         if (type == null || !type.signsIn() || !registrationCache.isApproved(provider)) return false;
         if (!type.linksDirectly()) return true;
         return authProperties.allowsAccountCreation(provider)
-                || identityProviderId(provider)
-                        .map(identities::existsActiveLinkOfActiveAccount)
-                        .orElse(false);
-    }
-
-    private Optional<Long> identityProviderId(LoginProvider provider) {
-        return providerRegistry.findProviderId(provider.getType().name(), provider.getBaseUrl());
+                || identities.existsActiveLinkOfActiveAccount(provider.getServerId());
     }
 }
