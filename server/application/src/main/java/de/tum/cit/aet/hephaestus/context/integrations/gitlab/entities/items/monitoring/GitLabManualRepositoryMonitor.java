@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ManualMonitorGrants;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ManualRepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryProviderNotConnectedException;
@@ -27,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @RequiredArgsConstructor
 @WorkspaceAgnostic("Coordinates workspace repository mapping grants against their own provider authority")
-public class GitLabManualRepositoryMonitor {
+public class GitLabManualRepositoryMonitor implements ManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
     private final WorkspaceScopeFilter scope;
     private final ConnectedProjectRepository connected;
@@ -35,7 +37,13 @@ public class GitLabManualRepositoryMonitor {
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
     /** @param expectedNativeId the project that must be at the path, or null for any */
+    @Override
     public RepositoryMonitor add(
             SyncedWorkspace workspace, ActiveConnection source, String nameWithOwner, @Nullable Long expectedNativeId) {
         Long workspaceId = workspace.id();
