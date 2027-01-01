@@ -40,6 +40,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.app_connection_count(p_app uuid)",
             "public.webhook_registration(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
+            "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.github_installation_organization(p_installation bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",

@@ -100,7 +100,7 @@ public class SlackParts implements ItemParts<Scope> {
                                 FILES,
                                 "Read a shared file by message timestamp and file ID."),
                         Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
-                        Set.of(FILES)));
+                        Set.of(FILES), Set.of(), Set.of(), List.of("File contents")));
     }
 
     @Override

@@ -71,7 +71,9 @@ class OutlineParts implements ItemParts<Scope> {
                             "parent",
                             "Find the parent document, or child documents in the other direction."),
                     INDEPENDENT,
-                    Set.of("comments", "revisions")));
+                    Set.of("comments", "revisions"),
+                    Set.of(),
+                    List.of("Comments", "Previous revisions", "Attachments")));
 
     private final OutlineAccess reading;
     private final OutlineWorkRepository documents;
