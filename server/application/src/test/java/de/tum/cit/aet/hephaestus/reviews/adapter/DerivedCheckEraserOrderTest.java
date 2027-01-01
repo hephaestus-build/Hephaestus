@@ -103,16 +103,16 @@ class DerivedCheckEraserOrderTest {
         var open = review("RUNNING");
         var ended = review("COMPLETE");
         var work = ErasedWork.DOCUMENTS;
-        when(rows.lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null))
+        when(rows.lockReviews(WORKSPACE, "outline.document", true, new Long[0], null, null))
                 .thenReturn(List.of(open, ended));
 
         eraser.erase(WORKSPACE, work);
 
         var order = inOrder(context, rows, termination, reviews);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
+        order.verify(rows).lockReviews(WORKSPACE, "outline.document", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
-        order.verify(rows).checkIds(WORKSPACE, "docs.%", true, new Long[0], null);
+        order.verify(rows).checkIds(WORKSPACE, "outline.document", true, new Long[0], null);
         order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
         verifyNoMoreInteractions(termination, items);
     }

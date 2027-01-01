@@ -22,7 +22,7 @@ record ErasedWork(
         @Nullable String copiedPerson,
         @Nullable WorkspaceConnectionRef origin) {
     static final ErasedWork CODE = new ErasedWork("scm.%", null, null, null, null);
-    static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null, null, null);
+    static final ErasedWork DOCUMENTS = new ErasedWork("outline.document", null, null, null, null);
     static final ErasedWork THREADS = new ErasedWork("chat.%", null, null, null, null);
 
     static ErasedWork of(ItemKind kind, Collection<Long> sources) {
