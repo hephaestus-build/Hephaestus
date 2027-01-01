@@ -148,6 +148,13 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var author = accountId(overlapUser);
         String words = "Feedback in " + ws.getWorkspaceSlug();
         var check = modelFixtures.checkWithProblem(work, author, words, words);
+        // A read needs the record of whose words the capture copied. This one copied nobody's.
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc, ws.getId(), scope -> scope.update("""
+                UPDATE review_item SET detail=jsonb_build_object('custody', jsonb_build_object('complete', true,
+                    'refused', false, 'repositoryIds', '[]'::jsonb, 'sourceJobIds', '[]'::jsonb))
+                WHERE workspace_id=? AND review_id=?
+                """, ws.getId(), check.getReviewId()));
         var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                 .getFirst();
         var entry = new EntryKey(finding.requireProblemId(), People.person(author), Place.PRIVATE);
