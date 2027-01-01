@@ -29,9 +29,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Collections;
@@ -53,7 +55,8 @@ class StoppedPracticesTest extends BaseUnitTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final ReviewModelBindings models = mock(ReviewModelBindings.class);
-    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()));
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
+            new PullRequestItemDescriptor(), new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
     private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
@@ -72,6 +75,30 @@ class StoppedPracticesTest extends BaseUnitTest {
         workspace.getFeatures().setPracticeReviewRequestEnabled(true);
         lenient().when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
         model(new FrozenModel("1", "openai", "review-model", null, Map.of()));
+    }
+
+    @Test
+    void reportsOnlyDesignPracticesThatNeitherAFileNorASubmissionCanRun() {
+        var board = design(1, "board", "design.work.elements", false);
+        var file = design(2, "file", "design.file.pages", true);
+        var impossible = design(3, "missing", "design.work.elements", true);
+        assertThat(stopped.problems(WORKSPACE, List.of(board, file, impossible)))
+                .containsExactly(problem(Code.UNCAPTURABLE_READS, Severity.WARNING, "missing"));
+    }
+
+    private static PracticeFacts design(long id, String slug, String source, boolean connected) {
+        var design = new PracticeDefinition(
+                REVIEWED.name(),
+                new ReviewOn(connected ? List.of("new_version") : List.of(), Map.of()),
+                null,
+                connected ? REVIEWED.about() : null,
+                new PracticeReads(List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
+                REVIEWED.reviewedBy(),
+                REVIEWED.criteria(),
+                null,
+                connected,
+                REVIEWED.guidance());
+        return ReviewTestData.practice(WORKSPACE, id, slug, design, FigmaFileDescriptor.FILE);
     }
 
     @Test

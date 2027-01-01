@@ -44,14 +44,7 @@ class StoppedPractices {
         var unoffered = new ArrayList<String>();
         var uncapturable = new ArrayList<String>();
         for (var practice : inUse) {
-            var descriptors = practice.kind().descriptors(items.all());
-            var refusal = descriptors.isEmpty()
-                    ? gate.refusal(practice, null).orElse(null)
-                    : descriptors.stream()
-                            .map(item -> gate.refusal(practice, item))
-                            .flatMap(Optional::stream)
-                            .findFirst()
-                            .orElse(null);
+            var refusal = refusal(practice).orElse(null);
             if (refusal == TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS) continue;
             reviewed.add(practice.slug());
             (gate.startsFromActivity(practice) ? fromActivity : onlyOnRequest).add(practice.slug());
@@ -86,6 +79,20 @@ class StoppedPractices {
         if (!unoffered.isEmpty()) problems.add(problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, unoffered));
         if (!uncapturable.isEmpty()) problems.add(problem(Code.UNCAPTURABLE_READS, Severity.WARNING, uncapturable));
         return problems;
+    }
+
+    private Optional<TrialRefusal> refusal(PracticeFacts practice) {
+        var descriptors = practice.kind().descriptors(items.all());
+        if (descriptors.isEmpty()) return gate.refusal(practice, null);
+        // A submission is an independent way to request a review. Connected providers share the event rules.
+        var connected = descriptors.stream().filter(item -> !item.kind().isCapturedWork()).toList();
+        if (!connected.isEmpty() && descriptors.stream()
+                .filter(item -> item.kind().isCapturedWork())
+                .anyMatch(item -> gate.refusal(practice, item).isEmpty())) return Optional.empty();
+        return (connected.isEmpty() ? descriptors : connected).stream()
+                .map(item -> gate.refusal(practice, item))
+                .flatMap(Optional::stream)
+                .findFirst();
     }
 
     private static Problem problem(Code code, Severity severity, List<String> slugs) {
