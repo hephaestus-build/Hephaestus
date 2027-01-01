@@ -101,6 +101,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

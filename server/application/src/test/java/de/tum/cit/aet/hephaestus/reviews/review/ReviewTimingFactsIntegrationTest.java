@@ -37,6 +37,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     ReviewTimingFactsQuery facts;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired

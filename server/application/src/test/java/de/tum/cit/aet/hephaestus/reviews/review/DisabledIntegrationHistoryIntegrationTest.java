@@ -35,6 +35,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest {
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

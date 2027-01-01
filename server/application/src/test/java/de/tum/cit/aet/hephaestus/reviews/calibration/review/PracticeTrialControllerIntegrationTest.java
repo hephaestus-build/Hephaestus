@@ -91,6 +91,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     CheckRetentionService retention;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

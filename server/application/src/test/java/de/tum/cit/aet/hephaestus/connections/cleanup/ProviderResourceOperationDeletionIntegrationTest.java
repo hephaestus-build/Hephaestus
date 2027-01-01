@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -99,6 +100,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     private PlatformTransactionManager manager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

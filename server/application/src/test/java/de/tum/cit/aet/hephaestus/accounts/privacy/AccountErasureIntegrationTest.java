@@ -350,7 +350,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 keptWords);
         assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords);
 
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)
                 VALUES (?,?,?,'WITHDRAW',?,'Withdraw the affected feedback')
                 """, UUID.randomUUID(), workspace.getId(), withdrawn.getId(), operator);
@@ -411,7 +411,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.requestErasure(id, adminId, false, false);
         pauseAfterStore(id, registry.stores().getFirst().store());
 
-        assertThat(jdbc.update("UPDATE account SET organization_admin=false WHERE id=?", adminId))
+        assertThat(fixtureRows.update("UPDATE account SET organization_admin=false WHERE id=?", adminId))
                 .isOne();
         personData.run(id);
 
@@ -672,7 +672,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var current = ConnectionFixtures.slack(workspace, new SlackConfig("TB", null, null));
         ConnectionFixtures.reachState(current, ConnectionState.ACTIVE);
         connections.saveAndFlush(current);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO slack.participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
                 VALUES (?,'TA','U1',true,'2026-01-01T00:00:00Z'), (?,'TB','U1',true,'2026-02-01T00:00:00Z')
                 """, workspace, workspace);
@@ -705,9 +705,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var paused = pauseAfterStore(id, "slack_channel_consent_event");
         var frozen = mapper.readValue(Objects.requireNonNull(paused.getSelectionsJson()), ObjectNode.class);
         frozen.set(store, mapper.valueToTree(old));
-        jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen.toString(), id);
+        fixtureRows.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen.toString(), id);
         if (resume) {
-            jdbc.update("""
+            fixtureRows.update("""
                     UPDATE person_data_request SET state='FAILED', failure_code='STORE_ERASURE_FAILED' WHERE id=?
                     """, id);
             personData.requestErasure(id, operator, true, false);
@@ -719,7 +719,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry(store, 1L);
         personData.run(id);
         assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForMap("""
+        assertThat(fixtureRows.queryForMap("""
                 SELECT slack_team_id, ingestion_opted_out FROM slack.participant_consent
                 WHERE workspace_id=? AND slack_user_id='U1'
                 """, workspace))
@@ -818,7 +818,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var oldSelection =
                 mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
         oldSelection.remove("check_mark");
-        jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
+        fixtureRows.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
 
         personData.run(id);
         assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -838,7 +838,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .orElseGet(() -> providers.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         String delivery = inboxArrival(workspace.getId(), IntegrationKind.GITHUB, provider, "owner", "{}");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET replayed_by=?,state='DONE',ended_at=clock_timestamp()-interval '4 days'"
                         + " WHERE delivery_key=?",
                 person,
@@ -846,7 +846,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var preview = personData.preview(administratorId, person, List.of());
         providerEvents.deleteEnded(
                 Instant.now().minus(3, ChronoUnit.DAYS), Instant.now().minus(30, ChronoUnit.DAYS));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE delivery_key=?", Long.class, delivery))
                 .isZero();
         personData.requestErasure(preview.request().getId(), administratorId, true, false);
@@ -892,14 +892,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         List<String> erasedDeliveries = new ArrayList<>(List.of(frozen, beforeAdmission, afterAdmission));
         if (resume) {
             // The inbox step committed, then a later store failed. Recovery must run the live predicate again.
-            jdbc.update(
+            fixtureRows.update(
                     "DELETE FROM provider_event WHERE delivery_key IN (?,?,?)",
                     frozen,
                     beforeAdmission,
                     afterAdmission);
             String completed = mapper.writeValueAsString(
                     Map.of("provider_event", new PersonDataStoreReceipt(3, Instant.now(), administratorId)));
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE person_data_request SET"
                             + " state='FAILED',failure_code='STORE_ERASURE_FAILED',completed_json=? WHERE id=?",
                     completed,
@@ -914,12 +914,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .get("provider_event"))
                 .isEqualTo(resume ? 4L : 3L);
         for (String erased : erasedDeliveries) {
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM provider_event WHERE delivery_key=?", Long.class, erased))
                     .isZero();
         }
         for (String kept : List.of(foreign, anotherTeam)) {
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM provider_event WHERE delivery_key=?", Long.class, kept))
                     .isEqualTo(1);
         }
@@ -990,9 +990,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         link(target, github, "4242", null);
         long personalInstallation = installation("personal-install", "Target-Login", AccountType.USER);
         long activeInstallation = installation("active-personal", "target-login", AccountType.USER);
-        jdbc.update("UPDATE workspace SET status='PURGED' WHERE slug='personal-install'");
+        fixtureRows.update("UPDATE workspace SET status='PURGED' WHERE slug='personal-install'");
         // The slug that the login names, which an earlier slug of the workspace was.
-        jdbc.update("INSERT INTO workspace_slug_reservation(slug) VALUES ('target-login') ON CONFLICT DO NOTHING");
+        fixtureRows.update(
+                "INSERT INTO workspace_slug_reservation(slug) VALUES ('target-login') ON CONFLICT DO NOTHING");
         // Neither an organization of the same name nor another person's installation is the person's.
         installation("org-install", "target-login", AccountType.ORG);
         installation("other-install", "other-login", AccountType.USER);
@@ -1015,7 +1016,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "review-request:ip:192.0.2.7");
         for (String bucket :
                 Stream.concat(targetBuckets.stream(), keptBuckets.stream()).toList())
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO auth_rate_limit_bucket(id, state, expires_at) VALUES (?, ?, ?)",
                     bucket,
                     new byte[] {1},
@@ -1063,8 +1064,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         String author = "SELECT created_by_account_id FROM practice_version WHERE id=?";
-        assertThat(jdbc.queryForObject(author, Long.class, authored)).isNull();
-        assertThat(jdbc.queryForObject(author, Long.class, otherAuthored)).isEqualTo(otherId);
+        assertThat(fixtureRows.queryForObject(author, Long.class, authored)).isNull();
+        assertThat(fixtureRows.queryForObject(author, Long.class, otherAuthored))
+                .isEqualTo(otherId);
         assertThat(decisions.queryForList(
                         "SELECT admin_id FROM workflow_decision WHERE workspace_id=? AND workflow_key='privacy' ORDER BY revision",
                         Long.class,
@@ -1079,17 +1081,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(publication(otherCorrected))
                 .containsExactly(
                         Long.toString(otherId), "SAME", "Published by " + otherId, Long.toString(otherAuthored));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM practice p JOIN practice_version v ON v.id=p.current_version_id"
                                 + " WHERE v.id=? AND v.definition IS NOT NULL",
                         Long.class,
                         authored))
                 .as("the shared practice keeps its definition")
                 .isOne();
-        assertThat(jdbc.queryForList("SELECT id FROM auth_rate_limit_bucket", String.class))
+        assertThat(fixtureRows.queryForList("SELECT id FROM auth_rate_limit_bucket", String.class))
                 .doesNotContainAnyElementsOf(targetBuckets)
                 .containsAll(keptBuckets);
-        var erased = jdbc.queryForMap(
+        var erased = fixtureRows.queryForMap(
                 "SELECT w.id, w.slug, w.display_name, w.account_login, c.display_name AS connection_name,"
                         + " (c.config->'orgLogin') IS NOT NULL AS has_login FROM connection c JOIN workspace w ON"
                         + " w.id=c.workspace_id WHERE c.id=?",
@@ -1103,7 +1105,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry("has_login", false);
         assertThat(erased.toString()).doesNotContainIgnoringCase("target-login");
         assertThat(erased).containsEntry("account_login", erasedSlug);
-        assertThat(jdbc.queryForList("SELECT slug FROM workspace_slug_reservation", String.class))
+        assertThat(fixtureRows.queryForList("SELECT slug FROM workspace_slug_reservation", String.class))
                 .doesNotContain("personal-install", "target-login")
                 .contains(
                         namespaceReservations.slugToken("personal-install"),
@@ -1112,7 +1114,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(workspaceSlugs.isAvailable("personal-install"))
                 .as("the erased slug stays reserved")
                 .isFalse();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT display_name FROM connection WHERE id=?", String.class, activeInstallation))
                 .as("an active personal workspace keeps its login as its namespace")
                 .isEqualTo("target-login");
@@ -1181,18 +1183,18 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         long lookalike = installation("lookalike-pending", "lookalike-pending", AccountType.USER);
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, lookalike));
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, lookalike));
         String chosen = "erased-" + workspaceId + "-x";
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE workspace SET slug=?, account_login=?, display_name='Erased workspace', status='PURGED'"
                         + " WHERE id=?",
                 chosen,
                 chosen,
                 workspaceId);
-        jdbc.update("UPDATE connection SET display_name=? WHERE id=?", chosen, lookalike);
+        fixtureRows.update("UPDATE connection SET display_name=? WHERE id=?", chosen, lookalike);
         long unnamed = installation("unnamed-connection", chosen, AccountType.USER);
-        jdbc.update("UPDATE connection SET display_name=NULL WHERE id=?", unnamed);
-        jdbc.update(
+        fixtureRows.update("UPDATE connection SET display_name=NULL WHERE id=?", unnamed);
+        fixtureRows.update(
                 "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?",
                 unnamed);
         users.saveAndFlush(TestUserFactory.createUser(4545L, chosen, github));
@@ -1211,7 +1213,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .get("installation_account"))
                 .isEqualTo(2L);
         for (long connection : List.of(lookalike, unnamed)) {
-            var workspace = jdbc.queryForMap(
+            var workspace = fixtureRows.queryForMap(
                     "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
                             + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                     connection);
@@ -1244,10 +1246,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long connection = installation(
                 "own-name-" + UUID.randomUUID().toString().substring(0, 8), "placeholder-login", AccountType.USER);
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
         String login = loginFormat.formatted(workspaceId);
-        jdbc.update("UPDATE workspace SET account_login=?, status='PURGED' WHERE id=?", login, workspaceId);
-        jdbc.update("UPDATE connection SET display_name=? WHERE id=?", login, connection);
+        fixtureRows.update("UPDATE workspace SET account_login=?, status='PURGED' WHERE id=?", login, workspaceId);
+        fixtureRows.update("UPDATE connection SET display_name=? WHERE id=?", login, connection);
         long nativeId = 460_000L + workspaceId;
         users.saveAndFlush(TestUserFactory.createUser(nativeId, login, github));
         link(target, github, Long.toString(nativeId), null);
@@ -1264,7 +1266,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(PersonDataReceiptCounts.of(mapper, request.getCompletedJson())
                         .get("installation_account"))
                 .isEqualTo(1L);
-        var erased = jdbc.queryForMap(
+        var erased = fixtureRows.queryForMap(
                 "SELECT w.slug, w.account_login, c.display_name AS connection_name FROM connection c"
                         + " JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 connection);
@@ -1301,9 +1303,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long other = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("owned-name"))
                 .getId());
-        jdbc.update("INSERT INTO workspace_slug_reservation(slug) VALUES ('owned-name') ON CONFLICT DO NOTHING");
+        fixtureRows.update("INSERT INTO workspace_slug_reservation(slug) VALUES ('owned-name') ON CONFLICT DO NOTHING");
         installation("owned-name-install", "Owned-Name", AccountType.USER);
-        jdbc.update("UPDATE workspace SET status='PURGED' WHERE slug='owned-name-install'");
+        fixtureRows.update("UPDATE workspace SET status='PURGED' WHERE slug='owned-name-install'");
         UUID requestId = personData
                 .preview(administratorId, targetId, List.of())
                 .request()
@@ -1313,9 +1315,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, other))
+        assertThat(fixtureRows.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, other))
                 .isEqualTo("owned-name");
-        assertThat(jdbc.queryForList("SELECT slug FROM workspace_slug_reservation", String.class))
+        assertThat(fixtureRows.queryForList("SELECT slug FROM workspace_slug_reservation", String.class))
                 .as("the other workspace's slug keeps its plain reservation; the erased slug moved to a token")
                 .contains("owned-name", namespaceReservations.slugToken("owned-name-install"))
                 .doesNotContain("owned-name-install", namespaceReservations.slugToken("owned-name"));
@@ -1358,7 +1360,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     private Map<String, @Nullable Object> namespace(long connection) {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 "SELECT w.id, w.slug, w.account_login, w.display_name, w.namespace_erased_at IS NOT NULL AS erased,"
                         + " w.namespace_erasure_pending_at IS NOT NULL AS pending, c.display_name AS connection_name,"
                         + " (c.config->'orgLogin') IS NOT NULL AS has_login,"
@@ -1474,7 +1476,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         token.setConfig(new GitHubPatConfig(null, 4747L));
         connections.saveAndFlush(token);
         String settings = "SELECT config::text FROM connection WHERE id=?";
-        assertThat(jdbc.queryForObject(settings, String.class, connection)).contains("4747");
+        assertThat(fixtureRows.queryForObject(settings, String.class, connection))
+                .contains("4747");
         if (purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
@@ -1487,7 +1490,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         if (!purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
 
         assertThat(namespace(connection)).containsEntry("erased", true);
-        assertThat(jdbc.queryForObject(settings, String.class, connection))
+        assertThat(fixtureRows.queryForObject(settings, String.class, connection))
                 .contains("GITHUB_PAT")
                 .doesNotContain("4747");
     }
@@ -1503,10 +1506,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         token.setConfig(new GitHubPatConfig(null, 4545L));
         token.setDisplayName("former-login");
         connections.saveAndFlush(token);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE workspace SET account_login='former-login' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
                 connection);
-        jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE native_id=4545");
+        fixtureRows.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE native_id=4545");
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
@@ -1529,7 +1532,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         Connection token = connections.findById(connection).orElseThrow();
         token.setConfig(new GitHubPatConfig(null, 4949L));
         connections.saveAndFlush(token);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE workspace SET account_type='ORG' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
                 connection);
 
@@ -1566,16 +1569,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldEraseAConnectionThatCameAfterTheRequestAtThePurge() {
         long before = erasableInstallation(4444L, "installed-again", "installed-again-install");
         eraseAndComplete(previewErasure());
-        jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", before);
+        fixtureRows.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", before);
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, before));
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, before));
         var again = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(4444L, null));
         again.setDisplayName("installed-again");
         long after = Objects.requireNonNull(connections.saveAndFlush(again).getId());
 
         workspaceLifecycle.purgeWorkspace("installed-again-install");
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT display_name FROM connection WHERE id IN (?, ?)", String.class, before, after))
                 .containsExactly("Erased connection", "Erased connection");
     }
@@ -1586,7 +1589,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         Connection token = connections.findById(connection).orElseThrow();
         token.setConfig(new GitHubPatConfig(null, 4646L));
         connections.saveAndFlush(token);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO connection(workspace_id, kind, credentials_associated_data, state, config)"
                         + " SELECT workspace_id, 'RETIRED', 'unreadable', 'ACTIVE', '{\"mode\":\"RETIRED\"}'"
                         + " FROM connection WHERE id=?",
@@ -1615,16 +1618,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldLeaveTheWorkspaceOfAConnectionDeletedBeforeTheStepToItsPurge() {
         long connection = erasableInstallation(4949L, "deleted-connection", "deleted-connection-install");
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
         UUID requestId = previewErasure();
         personData.requestErasure(requestId, erasingAdministrator, false, false);
-        jdbc.update("DELETE FROM connection WHERE id=?", connection);
+        fixtureRows.update("DELETE FROM connection WHERE id=?", connection);
 
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         workspaceLifecycle.purgeWorkspace("deleted-connection-install");
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT account_login, namespace_erased_at IS NOT NULL AS erased FROM workspace WHERE id=?",
                         workspaceId))
                 .containsEntry("account_login", "erased-" + workspaceId)
@@ -1636,8 +1639,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldRenameAnErasedWorkspaceOnlyOnce() {
         long connection = erasableInstallation(5050L, "renamed-once", "renamed-once-install");
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
-        jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+        fixtureRows.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
         UUID requestId = previewErasure();
         eraseAndComplete(requestId);
         var first = namespace(connection);
@@ -1678,13 +1681,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldEraseTheNamespaceOnceWhenAPurgeHoldsTheWorkspaceDuringTheStep() throws Exception {
         long connection = erasableInstallation(5151L, "held-by-purge", "held-by-purge-install");
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
         UUID requestId = previewErasure();
         personData.requestErasure(requestId, erasingAdministrator, false, false);
         ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
         var purge = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspaceId);
-            jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
+            fixtureRows.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspaceId);
+            fixtureRows.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
         });
         var pass = CompletableFuture.runAsync(() -> personData.run(requestId));
         purge.commitAfter(pass);
@@ -1717,10 +1720,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         long connection = installation("own-name-" + suffix, "placeholder-login", AccountType.USER);
         long workspaceId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
+                fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
         String login = loginFormat.formatted(workspaceId);
-        jdbc.update("UPDATE workspace SET account_login=?, status='PURGED' WHERE id=?", login, workspaceId);
-        jdbc.update("UPDATE connection SET display_name=? WHERE id=?", login, connection);
+        fixtureRows.update("UPDATE workspace SET account_login=?, status='PURGED' WHERE id=?", login, workspaceId);
+        fixtureRows.update("UPDATE connection SET display_name=? WHERE id=?", login, connection);
         long nativeId = 470_000L + workspaceId;
         long userId = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(nativeId, login, github))
                 .getId());
@@ -1749,9 +1752,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             personData.run(requestId);
             assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
             firstName = Objects.requireNonNull(
-                    jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, workspaceId));
+                    fixtureRows.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, workspaceId));
             added = installation("own-name-added-" + suffix, login, AccountType.USER);
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?",
                     added);
             personData.requestErasure(requestId, administratorId, false, false);
@@ -1761,13 +1764,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        var addedNamespace = jdbc.queryForMap(
+        var addedNamespace = fixtureRows.queryForMap(
                 "SELECT w.id, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 added);
         assertThat(addedNamespace.get("account_login"))
                 .as("the Resume added the second workspace, and its pass erased it")
                 .isEqualTo("erased-" + addedNamespace.get("id"));
-        var erased = jdbc.queryForMap(
+        var erased = fixtureRows.queryForMap(
                 "SELECT w.slug, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 connection);
         String label = workspaceSlugs.label(login);
@@ -1782,7 +1785,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     assertThat(String.valueOf(name)).isNotEqualToIgnoringCase(login);
                     assertThat(workspaceSlugs.label(String.valueOf(name))).isNotEqualTo(label);
                 });
-        assertThat(jdbc.queryForObject("SELECT display_name FROM connection WHERE id=?", String.class, connection))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT display_name FROM connection WHERE id=?", String.class, connection))
                 .isEqualTo("Erased connection");
     }
 
@@ -1820,7 +1824,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private long reportedInstallation(long nativeId, String login) {
         var reported = installationBinding.report(new InstallationData(
                 900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of(), null));
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));
     }
 
@@ -1890,10 +1894,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.run(requestId);
 
         var receipt = personData.get(requestId).request();
-        Long remainingChecks =
-                jdbc.queryForObject("SELECT count(*) FROM review_check WHERE id=?", Long.class, targetCheck.getId());
-        Long remainingProblems =
-                jdbc.queryForObject("SELECT count(*) FROM problem WHERE about_account_id=?", Long.class, targetId);
+        Long remainingChecks = fixtureRows.queryForObject(
+                "SELECT count(*) FROM review_check WHERE id=?", Long.class, targetCheck.getId());
+        Long remainingProblems = fixtureRows.queryForObject(
+                "SELECT count(*) FROM problem WHERE about_account_id=?", Long.class, targetId);
         assertThat(receipt.getState())
                 .as(
                         "erasure failure: %s; check rows=%s; problem rows=%s",
@@ -1904,12 +1908,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         Map<String, Long> erased = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         assertThat(erased).containsEntry("review_check", 1L).containsEntry("problem", 1L);
         for (String proof : List.of("finding", "evidence"))
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM " + proof + " WHERE check_id=?", Long.class, targetCheck.getId()))
                     .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_check WHERE id=?", Long.class, otherCheck.getId()))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM review_check WHERE id=?", Long.class, otherCheck.getId()))
                 .isOne();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM problem p JOIN finding s ON s.problem_id=p.id WHERE s.check_id=?",
                         Long.class,
                         otherCheck.getId()))
@@ -1933,14 +1938,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var feedback = modelFixtures.feedback(
                 check, FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, "Developer feedback");
         UUID mark = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
             INSERT INTO check_mark(id, workspace_id, check_id, kind, reason, created_by_id, created_at,
                 removed_by_id, removed_at, removal_reason)
             VALUES (?, ?, ?, 'INCORRECT', 'Marked by the developer', ?, now() - interval '1 hour', ?, now(),
                 'Decider removal words')
             """, mark, check.getWorkspaceId(), check.getId(), developerId, deciderId);
         UUID decision = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
             INSERT INTO feedback_decision(id, workspace_id, feedback_id, action, actor_account_id, reason, note,
                 content_digest)
             VALUES (?, ?, ?, 'WITHDRAW', ?, 'Decider reason words', 'Decider note words', ?)
@@ -1952,7 +1957,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT removed_by_id, removal_reason, removed_at IS NOT NULL AS removed, created_by_id"
                                 + " FROM check_mark WHERE id=?",
                         mark))
@@ -1960,7 +1965,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry("removal_reason", "Erased administrator text")
                 .containsEntry("removed", true)
                 .containsEntry("created_by_id", developerId);
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT actor_account_id, reason, note, action, content_digest FROM feedback_decision"
                                 + " WHERE id=?",
                         decision))
@@ -1969,14 +1974,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry("note", null)
                 .containsEntry("action", "WITHDRAW")
                 .containsEntry("content_digest", "a".repeat(64));
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='RESTORE' WHERE id=?", decision))
+        assertThatThrownBy(
+                        () -> fixtureRows.update("UPDATE feedback_decision SET action='RESTORE' WHERE id=?", decision))
                 .as("a history row still refuses an edit that is not the privacy redaction")
                 .hasMessageContaining("feedback history is append-only");
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET reason='Other words' WHERE id=?", decision))
+        assertThatThrownBy(() ->
+                        fixtureRows.update("UPDATE feedback_decision SET reason='Other words' WHERE id=?", decision))
                 .hasMessageContaining("feedback history is append-only");
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET note='Other words' WHERE id=?", decision))
+        assertThatThrownBy(() ->
+                        fixtureRows.update("UPDATE feedback_decision SET note='Other words' WHERE id=?", decision))
                 .hasMessageContaining("feedback history is append-only");
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE feedback_decision SET note=NULL, decided_at=now() - interval '1 day' WHERE id=?",
                         decision))
                 .as("a redaction cannot change another column")
@@ -1986,7 +1994,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     @Test
     void shouldPreserveUnconfirmedCopyCustodyUntilExternalRemovalIsConfirmed() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
-        jdbc.update("UPDATE feedback SET state='UNCONFIRMED' WHERE id=?", fixture.feedbackId());
+        fixtureRows.update("UPDATE feedback SET state='UNCONFIRMED' WHERE id=?", fixture.feedbackId());
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         assertThat(preview.externalDeliveries())
@@ -1996,7 +2004,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         personData.requestErasure(preview.request().getId(), fixture.administratorId(), false, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("un-deliver runbook");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM feedback_copy WHERE feedback_id=?", Long.class, fixture.feedbackId()))
                 .isEqualTo(1L);
     }
@@ -2013,7 +2021,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
                 request);
         lateCopy(fixture);
@@ -2112,7 +2120,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
-        jdbc.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
+        fixtureRows.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
         stopAtTheLimit(request);
 
         personData.requestErasure(request, fixture.administratorId(), true, false);
@@ -2132,7 +2140,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .update(
                         "UPDATE comment_placement SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP WHERE owner_id=?",
                         fixture.feedbackId());
-        long repository = Objects.requireNonNull(jdbc.queryForObject("""
+        long repository = Objects.requireNonNull(fixtureRows.queryForObject("""
                 INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (6793,?,'repo','team/admitted-as-stopped',false,false,false,'https://example.com/repo',
@@ -2145,7 +2153,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var sync = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "INSERT INTO github.repository_collaborator(repository_id,user_id,permission)"
                                 + " SELECT ?,id,'WRITE' FROM \"user\" WHERE provider_id=? AND native_id=42",
                         repository,
@@ -2166,14 +2174,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.run(request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT (completed_json::jsonb)->'github.repository_collaborator'->>'count' FROM person_data_request"
                                 + " WHERE id=?",
                         String.class,
                         request))
                 .as("the request's own receipt counts the late row")
                 .isEqualTo("1");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.repository_collaborator WHERE repository_id=?",
                         Long.class,
                         repository))
@@ -2189,7 +2197,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
-        jdbc.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
+        fixtureRows.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
 
         personData.run(request);
 
@@ -2200,7 +2208,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     private void stopAtTheLimit(UUID request) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='OPEN_WRITES_NOT_ENDED' WHERE id=?",
                 request);
     }
@@ -2328,7 +2336,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 work, Objects.requireNonNull(accountFor(target).getId()), "Inspection check");
         var feedback =
                 modelFixtures.feedback(check, FeedbackDestination.ON_WORK, FeedbackState.READY, "Prepared feedback");
-        jdbc.update("""
+        fixtureRows.update("""
             INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
               max_attempts,next_attempt_at,created_at,updated_at, wanted, seen)
             SELECT uuidv7(),f.workspace_id,'WORK_COMMENT','POST','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
@@ -2380,7 +2388,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var preview = personData.preview(administratorId, person, List.of());
         UUID id = preview.request().getId();
         personData.requestErasure(id, administratorId, true, false);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET selections_json=(CAST(selections_json AS jsonb)"
                         + " - 'github.repository_access' - 'gitlab.project_access')::text WHERE id=?",
                 id);
@@ -2479,7 +2487,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
             membership(workspace, other);
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
                         acting_account_id,entity_type,entity_id,action,changed_keys)
@@ -2489,7 +2497,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     otherAccount.getId(),
                     targetAccount.getId(),
                     workspace.getId().toString());
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
                         entity_type,entity_id,action,changed_keys,old_value,new_value)
@@ -2499,7 +2507,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(targetAccount.getId()).toString());
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
                         entity_type,entity_id,action,changed_keys)
@@ -2586,7 +2594,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 FeedbackState.READY,
                 "Practice guidance for developer " + other.getId());
         for (var work : List.of(secondWork, otherWork)) {
-            jdbc.update("""
+            fixtureRows.update("""
                 WITH stored AS (
                   INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position)
                   VALUES (gen_random_uuid(),?,?, 'SUMMARY',0) RETURNING id,workspace_id,feedback_id
@@ -2622,11 +2630,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
               (installation_id, account_id, account_login, account_type, status, received_at, decided_by_account_id)
             VALUES (?, ?, ?, ?, ?, now(), ?)
             """;
-        jdbc.update(installationRow, 991001L, 4242L, "target-github", "USER", "PENDING", null);
-        jdbc.update(installationRow, 991002L, 4242L, "target-github", "USER", "ADOPTED", null);
-        jdbc.update(installationRow, 991003L, 7777L, "decided-org", "ORGANIZATION", "DECLINED", targetAccount.getId());
-        jdbc.update(installationRow, 991004L, 8484L, "other-github", "USER", "PENDING", null);
-        var figma = figmaProvider();
+        fixtureRows.update(installationRow, 991001L, 4242L, "target-github", "USER", "PENDING", null);
+        fixtureRows.update(installationRow, 991002L, 4242L, "target-github", "USER", "ADOPTED", null);
+        fixtureRows.update(
+                installationRow, 991003L, 7777L, "decided-org", "ORGANIZATION", "DECLINED", targetAccount.getId());
+        fixtureRows.update(installationRow, 991004L, 8484L, "other-github", "USER", "PENDING", null);
+        var figma = providers
+                .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
         String figmaSubject = "figma-42";
         long figmaIdentity = link(targetAccount, figma, figmaSubject, null);
         var figmaFile = allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaSubject);
@@ -2670,7 +2682,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // A pending email to each person: the outbox holds it until it is sent or erased.
         for (Account addressed : List.of(targetAccount, otherAccount)) {
             String key = "email:erasure-test:" + UUID.randomUUID();
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, subject_account_id,
                   max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING')
@@ -2678,7 +2690,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         }
         // A copy generation lane for each person: the erasure deletes only the target's.
         for (Account holder : List.of(targetAccount, otherAccount))
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO work_copy_generation(workspace_id,copy_lane,account_id,last_generation)"
                             + " VALUES (?,?,?,2)",
                     firstWorkspace,
@@ -2711,13 +2723,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         });
         allStores.seedRoleChangeNotifications(subject.account(), Objects.requireNonNull(otherAccount.getId()));
         // A trial that read the person's work: a copy of one of their reviews, ended with its membership tried.
-        UUID source = jdbc.queryForObject("""
+        UUID source = fixtureRows.queryForObject("""
                         SELECT r.id FROM review r WHERE r.kind='ITEM' AND EXISTS (SELECT 1 FROM review_check x
                          WHERE (x.review_id, x.workspace_id) = (r.id, r.workspace_id) AND x.about_account_id = ?)
                          ORDER BY r.id LIMIT 1
                         """, UUID.class, targetAccount.getId());
         UUID trial = UUID.randomUUID();
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                         INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(r)
                           || jsonb_build_object('id', ?::text, 'kind', 'TRIAL', 'origin', 'TRIAL', 'event_id', NULL, 'batch_id', NULL,
                                                 'request_key', NULL, 'request_digest', NULL, 'requested_by_id', ?::bigint, 'status', 'COMPLETE',
@@ -2725,19 +2737,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                           FROM review r WHERE r.id = ?
                         """, trial.toString(), targetAccount.getId(), source))
                 .isOne();
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                         INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                           || jsonb_build_object('review_id', ?::text))).*
                           FROM review_practice p WHERE p.review_id = ?
                         """, trial.toString(), source)).isPositive();
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                         INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                           || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'job_id', NULL, 'detail', NULL))).*
                     FROM review_item m WHERE m.review_id = ?
                     """, trial.toString(), source)).isPositive();
         ReviewPeopleFixtures.author(jdbc, trial, Objects.requireNonNull(targetAccount.getId()));
         correction(
-                Objects.requireNonNull(jdbc.queryForObject("""
+                Objects.requireNonNull(fixtureRows.queryForObject("""
                         SELECT v.id FROM practice_version v WHERE v.workspace_id = ? AND NOT EXISTS (
                             SELECT 1 FROM practice_version later
                             WHERE later.practice_id = v.practice_id AND later.number > v.number)
@@ -2745,13 +2757,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         """, Long.class, firstWorkspace)),
                 Objects.requireNonNull(targetAccount.getId()));
         // The person's personal space, which only its owner can enter.
-        Long personalSpace = jdbc.queryForObject(
+        Long personalSpace = fixtureRows.queryForObject(
                 "INSERT INTO workspace (slug, display_name, account_login, account_type, status, kind,"
                         + " personal_account_id) VALUES ('me--aaaaaaaaaaaaaaaa', 'Personal space',"
                         + " 'me--aaaaaaaaaaaaaaaa', 'USER', 'ACTIVE', 'PERSONAL', ?) RETURNING id",
                 Long.class,
                 targetAccount.getId());
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 personalSpace,
                 targetAccount.getId());
@@ -2765,7 +2777,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
                 Map.of("workspaceId", recoveryWorkspaceId, "accountId", targetId, "endedBy", "ADMIN")));
         // An admin's request about the person: its address and browser are the admin's.
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO auth_event(id,account_id,acting_account_id,event_type,result,ip_inet,user_agent,occurred_at)"
                         + " VALUES (996099,?,?,'ACCOUNT_STATUS_CHANGED','SUCCESS','192.0.2.7'::inet,?,now())",
                 targetId,
@@ -2773,7 +2785,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 ADMIN_BROWSER);
         // An approval that the upgrade marked, without a check.
         String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE feedback SET checks = CAST(? AS jsonb), item_tool='GITHUB' WHERE id = ?",
                 approved,
                 onWork.getId());
@@ -3018,8 +3030,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .isNotEqualTo(Optional.of(ConversationRefusal.PERSON_ERASED));
         }
         for (long threadId : sharedThreads) {
-            long workspaceId = Objects.requireNonNull(
-                    jdbc.queryForObject("SELECT workspace_id FROM slack.thread WHERE id=?", Long.class, threadId));
+            long workspaceId = Objects.requireNonNull(fixtureRows.queryForObject(
+                    "SELECT workspace_id FROM slack.thread WHERE id=?", Long.class, threadId));
             assertThat(sources.isSuppressed(workspaceId, "slack.thread", threadId))
                     .isTrue();
             assertThat(sources.isSuppressed(-1L, "slack.thread", threadId)).isFalse();
@@ -3027,7 +3039,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.
         personData.run(requestId);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT requested_by_id IS NULL AND report IS NULL FROM review WHERE id=?",
                         Boolean.class,
                         trial))
@@ -3068,10 +3080,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsExactlyInAnyOrderElementsOf(otherCases);
         String placements = "SELECT count(*) FROM comment_placement WHERE workspace_id=? AND owner_id=?";
         for (var work : List.of(onWork, secondWork)) {
-            assertThat(jdbc.queryForObject(placements, Long.class, work.getWorkspaceId(), work.getId()))
+            assertThat(fixtureRows.queryForObject(placements, Long.class, work.getWorkspaceId(), work.getId()))
                     .isZero();
         }
-        assertThat(jdbc.queryForObject(placements, Long.class, otherWork.getWorkspaceId(), otherWork.getId()))
+        assertThat(fixtureRows.queryForObject(placements, Long.class, otherWork.getWorkspaceId(), otherWork.getId()))
                 .isOne();
         assertThat(otherSourceRows.snapshot())
                 .as("another person's GitHub, GitLab and Outline source rows")
@@ -3080,7 +3092,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(ownerJdbc.queryForList("SELECT id FROM llm_budget WHERE workspace_id = ?", personalSpace))
                 .isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, personalSpace))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, personalSpace))
                 .isZero();
         assertThat(receipt.getScopeJson()).isNull();
         assertThat(receipt.getSelectionsJson()).isNull();
@@ -3111,7 +3123,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(completed)
                 .as("store receipts, including the explicit retained/cascade exceptions")
                 .isEqualTo(expectedReceipts);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT kind FROM privacy_journal WHERE entry_id=?", String.class, recoveryEntry))
                 .isEqualTo("MEMBERSHIP_ENDED");
         // Both closures may retain only anonymised, tombstone or control rows. The store of each such row says why
@@ -3142,24 +3154,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .orElseThrow()
                         .getStatus())
                 .isEqualTo(Account.Status.DELETED);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT installation_id FROM github.installation WHERE installation_id BETWEEN 991001"
                                 + " AND 991004 ORDER BY installation_id",
                         Long.class))
                 .as("the target's unadopted installation goes; the adopted one and another person's stay")
                 .containsExactly(991002L, 991003L, 991004L);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT decided_by_account_id IS NULL AND status = 'DECLINED' FROM github.installation"
                                 + " WHERE installation_id = 991003",
                         Boolean.class))
                 .isTrue();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT account_login IS NULL AND account_id IS NULL AND status = 'ADOPTED'"
                                 + " FROM github.installation WHERE installation_id = 991002",
                         Boolean.class))
                 .as("the target's adopted installation keeps only what stops a replay")
                 .isTrue();
-        assertThat(jdbc.queryForObject("""
+        assertThat(fixtureRows.queryForObject("""
             SELECT display_name='deleted-account' AND primary_email IS NULL AND primary_email_verified_at IS NULL
               AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL AND ai_choice_wording IS NULL
               AND NOT feedback_delivery_enabled AND NOT public_activity_visible
@@ -3169,12 +3181,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             """, Boolean.class, targetAccount.getId()))
                 .isTrue();
         for (long userId : List.of(target.getId(), githubUser.getId())) {
-            assertThat(jdbc.queryForObject("""
+            assertThat(fixtureRows.queryForObject("""
                 SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                 FROM "user" WHERE id=?
                 """, Boolean.class, userId)).isTrue();
         }
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE active_request_id=?", Long.class, requestId))
                 .isZero();
         for (var identity : frozen.identities()) {
@@ -3186,13 +3198,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             assertThat(conversation.refusal(derived.workspaceId(), targetAccount.getId()))
                     .contains(ConversationRefusal.PERSON_ERASED);
         }
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM config_audit_event WHERE actor_account_id=?"
                                 + " AND acting_account_id IS NULL",
                         Long.class,
                         otherAccount.getId()))
                 .isEqualTo(2L);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM config_audit_event WHERE"
                                 + " entity_type='WORKSPACE_ROLE' AND entity_id='ERASED' AND"
                                 + " (old_value::jsonb)->>'role'='MEMBER' AND (new_value::jsonb)->>'role'='ADMIN'"
@@ -3200,17 +3212,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         Long.class,
                         administrator.getId()))
                 .isEqualTo(2L);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM config_audit_event WHERE entity_type='ACTIVITY_AUTOMATION'"
                                 + " AND entity_id='ERASED' AND actor_account_id=?",
                         Long.class,
                         administrator.getId()))
                 .isEqualTo(2L);
         for (long threadId : sharedThreads) {
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT message_count FROM slack.thread WHERE id=?", Integer.class, threadId))
                     .isEqualTo(1);
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT cardinality(participant_account_ids) FROM slack.thread" + " WHERE id=?",
                             Integer.class,
                             threadId))

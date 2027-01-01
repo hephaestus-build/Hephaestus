@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
@@ -54,6 +55,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
     PracticeStandingService standings;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

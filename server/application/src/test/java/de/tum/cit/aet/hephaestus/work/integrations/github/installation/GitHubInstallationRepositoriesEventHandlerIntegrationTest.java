@@ -81,6 +81,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

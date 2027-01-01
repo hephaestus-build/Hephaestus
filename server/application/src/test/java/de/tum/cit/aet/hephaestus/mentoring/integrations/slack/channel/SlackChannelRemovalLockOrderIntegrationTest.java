@@ -86,6 +86,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private ObjectMapper mapper;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

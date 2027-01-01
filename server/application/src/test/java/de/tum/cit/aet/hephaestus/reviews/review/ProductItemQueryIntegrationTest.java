@@ -49,6 +49,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     ScmItemSourceAccess sourceAccess;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

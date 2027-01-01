@@ -84,6 +84,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     private MeetingTransactions meetings;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -1,14 +1,20 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.framework.ProxyFactory;
@@ -19,6 +25,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -33,8 +40,48 @@ public class FixtureSql {
     private final TransactionTemplate transactions;
 
     public FixtureSql(JdbcTemplate jdbc, TransactionTemplate transactions) {
-        this.jdbc = jdbc;
+        this.jdbc = uninspected(Objects.requireNonNull(jdbc.getDataSource()));
         this.transactions = transactions;
+    }
+
+    /**
+     * The workspace inspector checks the SQL of the application. A fixture reads and writes rows by their own keys, so
+     * the inspector skips the text of its statements and nothing else. It still checks a statement that the application
+     * sends while a fixture reads its rows. PostgreSQL applies the row policies to both.
+     */
+    private static JdbcTemplate uninspected(DataSource pool) {
+        var proxy = new ProxyFactory(new JdbcTemplate(new TransactionAwareDataSourceProxy(pool) {
+            @Override
+            protected Connection getTransactionAwareConnectionProxy(DataSource target) {
+                return uninspected(Connection.class, super.getTransactionAwareConnectionProxy(target));
+            }
+        }));
+        proxy.setProxyTargetClass(true);
+        // A test builds clients for application code from this source, so it is the inspected one.
+        proxy.addAdvice(
+                (MethodInterceptor) call -> call.getMethod().getName().equals("getDataSource") ? pool : call.proceed());
+        return (JdbcTemplate) proxy.getProxy();
+    }
+
+    @SuppressWarnings("ReferenceEquality") // Calling equals on the proxy would enter this handler again.
+    private static <T> T uninspected(Class<T> type, T delegate) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            if (method.getName().equals("equals")) return proxy == args[0];
+            if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+            try {
+                if (args != null && args.length > 0 && args[0] instanceof String) {
+                    try (TenancyBypass.Scope _ = TenancyBypass.open("text of a fixture statement")) {
+                        return method.invoke(delegate, args);
+                    }
+                }
+                Object result = method.invoke(delegate, args);
+                return method.getName().equals("createStatement") && result instanceof Statement statement
+                        ? uninspected(Statement.class, statement)
+                        : result;
+            } catch (InvocationTargetException failure) {
+                throw failure.getCause();
+            }
+        }));
     }
 
     /** Explicit field injection for fixture statements. Never pass this client to application code. */

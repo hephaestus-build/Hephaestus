@@ -122,6 +122,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     private OAuthStateService states;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

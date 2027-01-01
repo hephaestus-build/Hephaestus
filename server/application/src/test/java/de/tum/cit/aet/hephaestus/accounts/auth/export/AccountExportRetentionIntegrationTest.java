@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -38,6 +39,7 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accountRepository;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /** The same clock the service reads — fixtures are positioned relative to it. */

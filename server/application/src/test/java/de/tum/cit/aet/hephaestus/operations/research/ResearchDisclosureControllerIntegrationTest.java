@@ -90,6 +90,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private ResearchDisclosureSubjectRepository subjects;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

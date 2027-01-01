@@ -148,6 +148,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     private PracticeDraftService drafts;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
@@ -76,6 +77,10 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ObjectMapper mapper;
@@ -171,7 +176,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long completedOrganization = organization();
         membership(completedOrganization, userId);
         long team = team();
-        jdbc.update("INSERT INTO github.team_member(team_id,user_id,role) VALUES (?,?,'MEMBER')", team, userId);
+        fixtureRows.update("INSERT INTO github.team_member(team_id,user_id,role) VALUES (?,?,'MEMBER')", team, userId);
         long otherUser = restoredUser(nativeId());
         long otherOrganization = organization();
         membership(otherOrganization, otherUser);
@@ -198,7 +203,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(memberships(completedOrganization, userId))
                 .as("a resumed pass skips the completed store, so the sweep repairs its restored row")
                 .isZero();
-        assertThat(Objects.requireNonNull(jdbc.queryForObject(
+        assertThat(Objects.requireNonNull(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.team_member WHERE team_id=? AND user_id=?",
                         Long.class,
                         team,
@@ -261,9 +266,11 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newFixedThreadPool(2)) {
             // A Resume holds the request's row while it rebuilds the selection, and freezes the late edge.
             var resume = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.queryForObject("SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
-                jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
-                resumePid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                fixtureRows.queryForObject(
+                        "SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
+                fixtureRows.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
+                resumePid.set(
+                        Objects.requireNonNull(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 resumed.countDown();
                 try {
                     if (!release.await(30, TimeUnit.SECONDS))
@@ -288,7 +295,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     /** Whether a session waits for a lock that this test's Resume session holds. */
     private boolean waitsFor(int holderPid) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT count(*) > 0 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
                 Boolean.class,
                 holderPid));
@@ -302,18 +309,18 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         membership(organization, userId);
         long team = team();
         String insert = "INSERT INTO github.team_member(team_id,user_id,role) VALUES (?,?,'MEMBER')";
-        assertThat(jdbc.update(insert, team, userId)).isOne();
+        assertThat(fixtureRows.update(insert, team, userId)).isOne();
         restrict(nativeId, null);
 
         sweep.repairAll();
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT user_id FROM github.team_member WHERE team_id=? AND user_id=?",
                         Long.class,
                         team,
                         userId))
                 .isEmpty();
-        assertThat(jdbc.update(insert, team, userId)).isZero();
+        assertThat(fixtureRows.update(insert, team, userId)).isZero();
         assertThat(tombstoned(userId)).isTrue();
         assertThat(memberships(organization, userId)).isZero();
     }
@@ -400,7 +407,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     private long restoredUser(long nativeId) {
         String login = "restored-" + nativeId;
         return Objects.requireNonNull(
-                jdbc.queryForObject("""
+                fixtureRows.queryForObject("""
                 INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r',?,'USER')
                 RETURNING id
@@ -422,14 +429,14 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     private void membership(long organization, long userId) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO github.organization_member(organization_id,user_id,role) VALUES (?,?,'MEMBER')",
                 organization,
                 userId);
     }
 
     private void restrict(long nativeId, @Nullable UUID request) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
                         + " VALUES (?,?,?,'','ERASED',?)",
                 UUID.randomUUID(),
@@ -439,7 +446,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     private long memberships(long organization, long userId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM github.organization_member WHERE organization_id=? AND user_id=?",
                 Long.class,
                 organization,
@@ -447,7 +454,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean tombstoned(long userId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
+        return Boolean.TRUE.equals(fixtureRows.queryForObject("""
                 SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                 FROM "user" WHERE id=?
                 """, Boolean.class, userId));
@@ -455,11 +462,11 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     private String xmin(long userId) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT xmin::text FROM \"user\" WHERE id=?", String.class, userId));
+                fixtureRows.queryForObject("SELECT xmin::text FROM \"user\" WHERE id=?", String.class, userId));
     }
 
     private String receipts(UUID request) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT concat_ws('|',state,completed_json,selections_json) FROM person_data_request WHERE id=?",
                 String.class,
                 request));

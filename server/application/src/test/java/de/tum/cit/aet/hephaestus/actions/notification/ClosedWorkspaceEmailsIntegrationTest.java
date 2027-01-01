@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.CapturingMailTestCon
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.actions.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -72,6 +73,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     private TransactionTemplate transactionTemplate;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

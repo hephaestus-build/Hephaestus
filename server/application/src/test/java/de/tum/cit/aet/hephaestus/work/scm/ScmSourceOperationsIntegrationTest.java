@@ -50,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

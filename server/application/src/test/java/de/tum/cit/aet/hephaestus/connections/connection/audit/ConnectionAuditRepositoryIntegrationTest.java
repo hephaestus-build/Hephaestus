@@ -42,6 +42,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     private ConnectionAuditRetentionJob retention;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

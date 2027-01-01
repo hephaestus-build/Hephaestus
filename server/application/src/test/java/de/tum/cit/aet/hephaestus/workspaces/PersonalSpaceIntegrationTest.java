@@ -54,6 +54,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceMemberships workspaceMemberships;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

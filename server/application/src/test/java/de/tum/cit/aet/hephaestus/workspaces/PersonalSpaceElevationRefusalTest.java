@@ -54,6 +54,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

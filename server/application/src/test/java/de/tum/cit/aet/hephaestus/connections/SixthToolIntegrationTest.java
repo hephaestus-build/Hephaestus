@@ -153,6 +153,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Received received;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

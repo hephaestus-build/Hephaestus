@@ -82,6 +82,7 @@ public class SharedTestDoubles {
     }
 
     @Bean
+    @Primary
     @ConditionalOnProperty("hephaestus.review.test")
     InMemoryEvidenceObjects reviewObjects() {
         return new InMemoryEvidenceObjects();

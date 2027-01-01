@@ -95,6 +95,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private ActionExecutor executor;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

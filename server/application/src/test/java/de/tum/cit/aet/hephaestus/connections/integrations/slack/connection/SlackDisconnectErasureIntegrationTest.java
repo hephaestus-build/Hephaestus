@@ -209,6 +209,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private SlackMessageRepository messages;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbcTemplate;
 
     @Autowired

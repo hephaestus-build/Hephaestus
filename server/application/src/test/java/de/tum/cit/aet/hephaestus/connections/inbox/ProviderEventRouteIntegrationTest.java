@@ -40,6 +40,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

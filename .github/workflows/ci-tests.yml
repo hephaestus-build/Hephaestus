@@ -243,15 +243,19 @@ jobs:
           phase: wait
       # Start the workers only for this class. The other test JVMs use their own runtime settings.
       - name: Verify workflow result admission
+        id: admission
         if: env.INTEGRATION_SHARD == 'review'
         env:
           HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
           TESTCONTAINERS_RYUK_DISABLED: "true"
         run: node --test runtime/test/review.ts
+      # A failure of these two checks fails the job, but the test classes of the shard still run and report.
       - name: Verify runtime state in a bucket
-        if: env.INTEGRATION_SHARD == 'review'
+        id: state
+        if: ${{ !cancelled() && env.INTEGRATION_SHARD == 'review' && (success() || steps.admission.outcome == 'failure') }}
         run: node --test runtime/test/state.ts
       - name: Run integration tests
+        if: ${{ !cancelled() && (success() || steps.admission.outcome == 'failure' || steps.state.outcome == 'failure') }}
         env:
           HEPHAESTUS_SPLIT_INTEGRATION: "true"
           HEPHAESTUS_INTEGRATION_SHARD: ${{ env.INTEGRATION_SHARD }}

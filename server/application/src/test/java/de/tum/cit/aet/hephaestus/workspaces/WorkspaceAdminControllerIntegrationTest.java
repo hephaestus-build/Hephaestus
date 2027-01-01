@@ -36,6 +36,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbcTemplate;
 
     @Autowired

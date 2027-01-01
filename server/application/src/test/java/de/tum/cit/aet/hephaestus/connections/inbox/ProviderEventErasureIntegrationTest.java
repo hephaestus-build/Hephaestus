@@ -110,6 +110,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectedProjectRepository gitLabProjects;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

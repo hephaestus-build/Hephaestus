@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -155,6 +156,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     // A plain mock, not a @MockitoBean: the services below are built over it, so the shared context stays unchanged.

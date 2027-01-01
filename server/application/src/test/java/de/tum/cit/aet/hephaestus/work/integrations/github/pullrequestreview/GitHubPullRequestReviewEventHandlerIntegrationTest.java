@@ -92,6 +92,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     private GitHubPullRequestProcessor pullRequests;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

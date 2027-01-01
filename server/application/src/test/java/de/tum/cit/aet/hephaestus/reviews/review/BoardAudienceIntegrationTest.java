@@ -35,6 +35,7 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
     private CheckRepository checks;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

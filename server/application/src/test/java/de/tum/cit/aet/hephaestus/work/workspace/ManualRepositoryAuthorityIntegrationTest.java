@@ -141,6 +141,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private IdentityRepository identities;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate proof;
 
     @Autowired

@@ -142,9 +142,11 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient sql;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

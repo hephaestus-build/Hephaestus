@@ -72,6 +72,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
     private SharedEventRecorder events;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

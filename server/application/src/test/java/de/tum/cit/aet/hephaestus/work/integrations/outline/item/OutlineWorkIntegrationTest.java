@@ -275,6 +275,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private CredentialBundleConverter credentials;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

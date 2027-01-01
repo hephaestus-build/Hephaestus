@@ -40,6 +40,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private ConnectionChangeLogWriter service;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

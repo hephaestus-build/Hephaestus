@@ -40,6 +40,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     private TransactionTemplate transactionTemplate;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

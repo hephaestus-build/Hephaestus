@@ -136,6 +136,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private MeetingTransactions meetings;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

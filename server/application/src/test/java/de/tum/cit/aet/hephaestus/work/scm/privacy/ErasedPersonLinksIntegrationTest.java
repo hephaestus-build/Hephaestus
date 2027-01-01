@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -128,6 +129,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
@@ -305,15 +310,17 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     .isNotNull();
             // The erasure clears both links in its own transaction and commits while the session is still open.
             CompletableFuture.runAsync(() -> {
-                        jdbc.update("UPDATE github.review_thread SET resolved_by_id = NULL WHERE id = ?", threadId);
-                        jdbc.update("UPDATE github.pull_request SET merged_by_id = NULL WHERE id = ?", pullRequestId);
+                        fixtureRows.update(
+                                "UPDATE github.review_thread SET resolved_by_id = NULL WHERE id = ?", threadId);
+                        fixtureRows.update(
+                                "UPDATE github.pull_request SET merged_by_id = NULL WHERE id = ?", pullRequestId);
                     })
                     .join();
             thread.setResolvedAt(AFTER_ERASURE);
             pullRequest.setTitle("A title the session changed");
         });
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT resolved_by_id, resolved_at FROM github.review_thread WHERE id = ?", threadId))
                 .as("the resolver stays cleared and the session's change lands")
                 .containsEntry("resolved_by_id", null)
@@ -337,7 +344,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(ERASED_ID);
 
         for (var link : LINKS)
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE " + link.getKey() + " SET " + link.getValue() + " = ? WHERE " + link.getValue() + " = ?",
                     erased,
                     other);
@@ -403,7 +410,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             thread.setResolvedBy(users.findById(erasedUser).orElseThrow());
             thread.setResolvedAt(AFTER_ERASURE);
             threads.saveAndFlush(thread);
-            assertThat(jdbc.queryForMap(
+            assertThat(fixtureRows.queryForMap(
                             "SELECT resolved_by_id, resolved_at FROM github.review_thread WHERE id = ?", threadId))
                     .as("the update names no resolver and keeps the rest of the change")
                     .containsEntry("resolved_by_id", null)
@@ -436,7 +443,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
         assertThat(assignees(pullRequestId)).containsExactly(otherUser);
         assertThat(reviewers(pullRequestId)).containsExactly(otherUser);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT additions FROM github.pull_request WHERE id = ?", Integer.class, pullRequestId))
                 .as("the rest of the transaction commits")
                 .isEqualTo(7);
@@ -459,7 +466,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long otherUser = userId(OTHER_ID);
         long providerId = Objects.requireNonNull(gitHub.getId());
         long teamId = 960_100L;
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.issue SET state = 'CLOSED', closed_at = ? WHERE id = ?",
                 Timestamp.from(CREATED),
                 issueId);
@@ -474,7 +481,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                         Objects.requireNonNull(repository.getOrganization())
                                                 .getId(),
                                 "name", "erasure-team"));
-        jdbc.update("INSERT INTO github.requested_team(pull_request_id, team_id) VALUES (?, ?)", pullRequestId, teamId);
+        fixtureRows.update(
+                "INSERT INTO github.requested_team(pull_request_id, team_id) VALUES (?, ?)", pullRequestId, teamId);
         Runnable sync = () -> transactions.executeWithoutResult(status -> {
             workActors.closedIssue(issueId, CREATED, erasedUser);
             workActors.requestedPerson(pullRequestId, otherUser, AFTER_ERASURE, erasedUser);
@@ -507,7 +515,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
         for (String table : List.of("github.requested_reviewer", "github.requested_team")) {
             assertThat(count(table, "requested_by_id", erasedUser)).as(table).isZero();
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM " + table + " WHERE pull_request_id = ? AND requested_at = ?"
                                     + " AND requested_by_id IS NULL",
                             Long.class,
@@ -519,7 +527,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThat(count("github.issue", "closed_by_id", erasedUser))
                 .as("no closer")
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT closed_by_id FROM github.issue WHERE id = ?", Long.class, issueId))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT closed_by_id FROM github.issue WHERE id = ?", Long.class, issueId))
                 .as("the close of the erased person has no name")
                 .isNull();
     }
@@ -566,7 +575,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     void shouldSweepLinksThatAnEarlierReleaseStoredAgainAfterACompletedErasure() {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
-        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
+        fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
         seedLinks(960_003L, List.of(erased, other));
         restrict(ERASED_ID);
 
@@ -625,7 +634,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         var deletion = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(jdbc.update(
+                () -> assertThat(fixtureRows.update(
                                 "DELETE FROM github.requested_reviewer WHERE pull_request_id = ? AND user_id = ?",
                                 pullRequestId,
                                 erasedUser))
@@ -635,7 +644,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
         var refreshPid = new AtomicInteger();
         var refresh = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            refreshPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+            refreshPid.set(
+                    Objects.requireNonNull(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class)));
             pullRequests.process(pullRequest(AFTER_ERASURE), context());
         }));
         // The refresh itself must wait for the holder, directly or behind a sweep pass that reached the row first.
@@ -650,7 +660,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         refresh.get(30, TimeUnit.SECONDS);
 
         assertThat(reviewers(pullRequestId)).containsExactly(userId(OTHER_ID));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT updated_at = CAST(? AS timestamptz) FROM github.pull_request WHERE id = ?",
                         Boolean.class,
                         AFTER_ERASURE.toString(),
@@ -672,7 +682,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
         PersonScope scope = new PersonScope(null, List.of(identity), List.of(userId));
         transactions.executeWithoutResult(status -> {
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
@@ -816,7 +826,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(interrupted::repairAll)
                 .as("a pass that does not know the actors did not finish")
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id = ?", String.class, restored))
+        assertThat(fixtureRows.queryForObject("SELECT login FROM \"user\" WHERE id = ?", String.class, restored))
                 .as("the pass still repairs the people that it found without the item events")
                 .isEqualTo("erased:" + restored);
 
@@ -830,10 +840,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     /** People whose mirror row is erased already, each still named by one item event. */
     private void seedTombstonedActors(List<Long> people) {
         transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
             for (long person : people) {
-                jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", person);
+                fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", person);
                 rows.insert(
                         "item_event",
                         Map.of(
@@ -872,7 +882,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             assertThat(selected.rows())
                     .as("the erased person's merger row is selected")
                     .hasSize(1);
-            jdbc.update("UPDATE github.pull_request SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
+            fixtureRows.update("UPDATE github.pull_request SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
             return ((StillMatchingErasure) merger).eraseStillMatching(selected, scope);
         }));
 
@@ -920,7 +930,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long provider = Objects.requireNonNull(gitHub.getId());
         long source = Objects.requireNonNull(repository.getId());
         transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
             rows.insert(
                     "github.pull_request",
@@ -956,7 +966,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     /** One row per link table for each person, under the replica role so foreign keys are not checked. */
     private void seedLinks(long item, List<Long> people) {
         transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
             for (long person : people) {
                 rows.insert("github.issue_assignee", Map.of("issue_id", item, "user_id", person));
@@ -1021,7 +1031,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long user(long nativeId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
@@ -1030,7 +1040,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private void restrict(long nativeId) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
@@ -1039,12 +1049,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String table, String column, long userId) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Long.class, userId));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Long.class, userId));
     }
 
     private long itemId(int number) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM github.pull_request WHERE repository_id=? AND number=?"
                         + " UNION ALL SELECT id FROM github.issue WHERE repository_id=? AND number=?",
                 Long.class,
@@ -1061,7 +1071,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> item(long id) {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 "SELECT author_id,merged_by_id,title,body,html_url FROM github.pull_request WHERE id=?"
                         + " UNION ALL SELECT author_id,NULL::bigint,title,body,html_url FROM github.issue WHERE id=?",
                 id,
@@ -1069,7 +1079,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable Long> assignees(long itemId) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT user_id FROM github.issue_assignee WHERE issue_id=?"
                         + " UNION ALL SELECT user_id FROM github.pull_request_assignee WHERE pull_request_id=?",
                 Long.class,
@@ -1078,7 +1088,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable Long> reviewers(long itemId) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT user_id FROM github.requested_reviewer WHERE pull_request_id=?", Long.class, itemId);
     }
 }

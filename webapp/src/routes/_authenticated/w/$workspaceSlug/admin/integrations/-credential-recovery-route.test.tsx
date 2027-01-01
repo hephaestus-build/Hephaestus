@@ -1503,6 +1503,7 @@ describe("Slack", () => {
 		const removals: unknown[] = [];
 		const changes: unknown[] = [];
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
 			http.get("*/workspaces/acme/connections/7/channels/:nativeId", () =>
 				HttpResponse.json({
 					channel: standupChannel,

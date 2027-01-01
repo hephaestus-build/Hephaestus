@@ -52,6 +52,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

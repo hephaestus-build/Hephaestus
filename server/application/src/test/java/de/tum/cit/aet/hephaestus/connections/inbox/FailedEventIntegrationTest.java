@@ -61,6 +61,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WebTestClient client;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

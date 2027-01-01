@@ -106,6 +106,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore eventStore;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate eventJdbc;
 
     @Autowired

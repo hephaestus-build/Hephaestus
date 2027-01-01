@@ -87,6 +87,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionCompletion callbacks;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

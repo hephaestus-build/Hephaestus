@@ -121,6 +121,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private MergeRequestRepository mergeRequests;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

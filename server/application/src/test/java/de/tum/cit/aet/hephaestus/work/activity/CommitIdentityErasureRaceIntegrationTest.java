@@ -32,6 +32,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2025-01-03T10:11:12Z");
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -69,6 +70,10 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
@@ -121,7 +126,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://rolling.example.test"));
         target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE \"user\" SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
                 target.getId());
         var administrator = new Account("Administrator");
@@ -224,8 +229,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         UUID id = admit(older);
         selectedAgain(id);
         var receipt = new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId);
-        jdbc.update("UPDATE \"user\" SET name=NULL WHERE id=?", target.getId());
-        jdbc.update(
+        fixtureRows.update("UPDATE \"user\" SET name=NULL WHERE id=?", target.getId());
+        fixtureRows.update(
                 "UPDATE person_data_request SET completed_json=? WHERE id=?",
                 mapper.writeValueAsString(Map.of("profile_step", receipt)),
                 id);
@@ -280,7 +285,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         UUID id = admit(older);
         selectedAgain(id);
         var start = Instant.parse("2026-11-30T00:00:00Z");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET waiting_for='SLACK_REPLY_DELETION', waiting_since=? WHERE id=?",
                 Timestamp.from(start),
                 id);
@@ -350,7 +355,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
 
     /** The request as a pass leaves it once it selected the person's data again. */
     private void selectedAgain(UUID id) {
-        jdbc.update("UPDATE person_data_request SET selected_again_at=now(), listed_copies_json=NULL WHERE id=?", id);
+        fixtureRows.update(
+                "UPDATE person_data_request SET selected_again_at=now(), listed_copies_json=NULL WHERE id=?", id);
     }
 
     private PersonDataService latest(PersonDataContributor link) {
@@ -390,7 +396,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         var calls = new AtomicInteger();
         when(shipping.erasurePending(id)).thenAnswer(invocation -> {
             if (calls.incrementAndGet() == call)
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE person_data_request SET completed_json=(completed_json::jsonb || CAST(? AS jsonb))::text"
                                 + " WHERE id=?",
                         mapper.writeValueAsString(Map.of(
@@ -429,18 +435,18 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable String profileName() {
-        return jdbc.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, target.getId());
     }
 
     private void storeLink() {
-        jdbc.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
+        fixtureRows.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
     }
 
     private @Nullable String profileLink() {
-        return jdbc.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId());
     }
 
     private @Nullable String avatar() {
-        return jdbc.queryForObject("SELECT avatar_url FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject("SELECT avatar_url FROM \"user\" WHERE id=?", String.class, target.getId());
     }
 }
