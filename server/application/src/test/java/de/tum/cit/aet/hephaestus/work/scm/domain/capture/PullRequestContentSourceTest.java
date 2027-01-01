@@ -57,7 +57,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
@@ -140,7 +139,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     void setUp() {
         mirroredPullRequest = pullRequest();
         lenient()
-                .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
+                .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong()))
                 .thenAnswer(invocation -> deliveredComments);
         lenient().when(pullRequestRepository.findById(456L)).thenAnswer(invocation -> mirrored());
         lenient().when(pullRequestRepository.findStored(456L)).thenAnswer(invocation -> mirrored());
@@ -167,7 +166,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     void shouldOnlyReadTheBoundedInlinePageWhenOpeningDiscussionEvidence() {
         provider.commentsForRead(456L, author -> false);
         verify(reviewCommentRepository).findSubmittedByPullRequestId(456L, Limit.of(48));
-        verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong(), any());
+        verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong());
     }
 
     private ObjectNode sampleMetadata() {
