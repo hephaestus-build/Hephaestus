@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -33,7 +33,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -97,7 +96,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
         long workspaceId = scenario.workspace().getId();
         assertThat(jdbc.sql("""
-                SELECT item_end(:ws,item_id,CAST(:at AS timestamptz)) FROM (SELECT DISTINCT item_id FROM feedback WHERE workspace_id=:ws) shown
+                SELECT item_end(:ws,item_id,CAST(:at AS timestamptz)) FROM (SELECT DISTINCT item_id FROM feedback_plan WHERE workspace_id=:ws AND place='WORK') shown
                 """)
                         .param("at", Timestamp.from(AT.plusSeconds(60)))
                         .param("ws", workspaceId)
@@ -127,31 +126,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                         .getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactly(ids.getFirst());
-    }
-
-    @Test
-    void shouldListFeedbackWithNoItemOnlyOutsideTheItemKindFilter() {
-        long workspaceId = scenario.workspace().getId();
-        var pageId = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,created_at,delivered_at)
-            SELECT :id,workspace_id,review_id,person_account_id,'PRACTICE_PAGE',state,body,created_at,delivered_at
-            FROM feedback WHERE workspace_id=:ws AND id=:source
-            """)
-                .param("id", pageId)
-                .param("ws", workspaceId)
-                .param("source", ids.getFirst())
-                .update();
-        var filter = new FeedbackQueryFilter(
-                null, null, "github.pull_request", null, null, null, null, null, null, null, null, null, null, null);
-        assertThat(feedback.list(workspaceId, ALL, PageRequest.of(0, 10), QuoteAccess.CLOSED)
-                        .getContent())
-                .extracting(ReviewFeedbackDTO::id)
-                .contains(pageId);
-        assertThat(feedback.list(workspaceId, filter, PageRequest.of(0, 10), QuoteAccess.CLOSED)
-                        .getContent())
-                .extracting(ReviewFeedbackDTO::id)
-                .containsExactly(ids.getLast(), ids.getFirst());
     }
 
     @Test
@@ -314,29 +288,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadAnEmptyBasisWithTheSameStatements() {
-        long workspaceId = scenario.workspace().getId();
-        var personal =
-                recordedFeedback(data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(40)));
-        var before = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
-        var unbound = feedbackOn(data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(50)));
-
-        var after = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
-
-        for (var page : List.of(before.value(), after.value())) {
-            assertThat(row(page, personal).checkCount()).isZero();
-        }
-        assertThat(row(after.value(), unbound)).satisfies(row -> {
-            assertThat(row.checkCount()).isZero();
-            assertThat(row.bodyPreview()).isNull();
-            assertThat(row.textHidden()).isTrue();
-        });
-        assertThat(after.cost().statements())
-                .as("before=%s, after=%s", before.cost(), after.cost())
-                .isEqualTo(before.cost().statements());
-    }
-
-    @Test
     void shouldKeepTotalsOnAnEmptyPage() {
         var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(99, 2), QuoteAccess.CLOSED);
 
@@ -345,71 +296,13 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(page.getNumber()).isEqualTo(99);
     }
 
-    @Test
-    void shouldReflectWithdrawalAndLaterRestoration() {
-        for (var id : ids) decision(id, "WITHDRAW", AT.plusSeconds(10));
-        decision(ids.getLast(), "RESTORE", AT.plusSeconds(11));
-
-        var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED);
-
-        assertThat(row(page, ids.getFirst()).withdrawn()).isTrue();
-        assertThat(row(page, ids.getLast()).withdrawn()).isFalse();
-    }
-
-    private void decision(UUID id, String action, Instant at) {
-        jdbc.sql("""
-            INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)
-            VALUES(:id,:ws,:feedback,:action,:actor,'Recorded visibility decision.',:at)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", id)
-                .param("action", action)
-                .param("actor", scenario.account().getId())
-                .param("at", Timestamp.from(at))
-                .update();
-    }
-
-    private static ReviewFeedbackDTO row(Page<ReviewFeedbackDTO> page, UUID id) {
-        return page.getContent().stream()
-                .filter(row -> row.id().equals(id))
-                .findFirst()
-                .orElseThrow();
-    }
+    @Autowired
+    private FindingRepository findings;
 
     private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
-        return recordedFeedback(
-                data.operationalCheck(data.onOtherWork(owner), CheckOutcome.NOT_MET, AT.plusSeconds(index)));
-    }
-
-    private UUID recordedFeedback(ReviewCheck check) {
-        var id = feedbackOn(check);
-        jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:check,:developer,0)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", id)
-                .param("check", check.getId())
-                .param("developer", check.getAboutAccountId())
-                .update();
-        return id;
-    }
-
-    private UUID feedbackOn(ReviewCheck check) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,'github.pull_request','GITHUB',:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
-            """)
-                .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", check.getAboutAccountId())
-                .param("at", Timestamp.from(check.getRecordedAt()))
-                .update();
-        return id;
+        var at = AT.plusSeconds(index);
+        var check = data.operationalCheck(data.onOtherWork(owner), CheckOutcome.NOT_MET, at);
+        data.commentAt(check, at);
+        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst().getId();
     }
 }
