@@ -341,6 +341,19 @@ await test("the default judges a complete change with its record and an empty li
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
 });
+await test("a recheck gives the judge the question and lets it open the reply on the pinned item", async () => {
+	const question = { words: "Read reply 9 in thread 3. Does it change this finding?", sources: [] };
+	const result = await run(
+		async (kit) => standard({ ...kit, question }),
+		{ change: [page("limits.ts", "+const limit = input || 10;")] },
+		undefined,
+		[{ ...target, practice: { ...target.practice, required: ["change"] } }],
+	);
+	const [call] = result.calls;
+	assert.ok(call);
+	assert.ok(call.prompt.includes(question.words));
+	assert.deepEqual(call.tools, {});
+});
 await test("the default never judges without the commits that a practice needs", async () => {
 	const selected: Target = {
 		...target,
