@@ -4,9 +4,9 @@ import {
 	type LibraryAdapter,
 } from "@/domain/integrations/contract/define-integration";
 import { columns } from "@/domain/items/work-columns";
+import { activityNouns } from "./declaration/vocabulary";
 import { designLink } from "./design-link";
 import { tool } from "./tool";
-import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
