@@ -96,7 +96,13 @@ const pull = {
 	html_url: `${repository.html_url}/pull/12`,
 	url: `${repository.url}/pulls/12`,
 };
+const preference = {
+	said: "Please keep your feedback to one sentence. Long comments make me nervous in front of my team.",
+	reason: "make me nervous",
+	words: "Give me one sentence and no example",
+};
 const courseModel = new CourseModel({
+	preference,
 	title: "limits.ts",
 	passage: "const limit = input || 10;",
 	place: "limits.ts#L1",
@@ -544,6 +550,21 @@ async function linkAuthor(owner: Person) {
 		"The workspace owner is the GitHub author",
 	);
 }
+/** Said in private before any review. The first comment on the pull request follows it. */
+async function prefer(owner: Person, place: string) {
+	await owner.json("POST", `${place}/conversation/turns`, {
+		requestId: randomUUID(),
+		text: preference.said,
+	});
+	await eventually("the preference in the profile", async () => {
+		const profile = asRecord(await owner.json("GET", "/user/profile"), "profile");
+		return asArray(profile.preferences, "preferences").some(
+			(one) => asRecord(one, "preference").words === preference.words,
+		)
+			? true
+			: undefined;
+	});
+}
 async function review(owner: Person, place: string, connectionId: string) {
 	await webhook("pull_request", { action: "opened", number: pull.number, pull_request: pull });
 	const reviewId = await firstReview(owner, place, connectionId, pull.title);
@@ -551,6 +572,9 @@ async function review(owner: Person, place: string, connectionId: string) {
 		seconds: 45,
 	});
 	assert.match(asString(first.body, "comment"), /Explain why the default limit is ten\./u);
+	for (const words of [preference.words, preference.reason]) {
+		assert.ok(!asString(first.body, "comment").includes(words));
+	}
 	assert.equal(first.path, "limits.ts");
 	assert.equal(first.line, 1);
 	assert.equal(first.commit_id, pull.head.sha);
@@ -626,6 +650,7 @@ async function course() {
 		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
 		criteria: "Explain why the code uses this fallback value.",
 	});
+	await prefer(owner, place);
 	await review(owner, place, String(connection.id));
 	await webhook("status", { sha: pull.head.sha, state: "failure", context: "Queue compatibility" });
 	await eventually(

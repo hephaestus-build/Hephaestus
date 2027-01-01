@@ -133,6 +133,8 @@ export interface CourseExample {
 	/** Words from a comment that the first Review must receive. */
 	context?: string;
 	frameImage?: string;
+	/** What the author says in private before the review, with its reason, and what Hephaestus saves of it. */
+	preference?: { said: string; reason: string; words: string };
 }
 
 function review(example: CourseExample, prompt: string, recheck: boolean) {
@@ -209,8 +211,10 @@ export class CourseModel {
 		"review";
 	failed = false;
 	private entry?: string;
+	private preferred: "no" | "saved" | "yes" = "no";
 
 	verify() {
+		assert.equal(this.preferred, this.example.preference === undefined ? "no" : "yes");
 		assert.equal(this.failed, false);
 		if (this.question) {
 			assert.equal(this.question.stage, "done");
@@ -264,6 +268,24 @@ export class CourseModel {
 
 	private session(prompt: string) {
 		const now = prompt.split("Now. This replaces every earlier copy.").at(-1) ?? "";
+		const { preference } = this.example;
+		if (preference !== undefined) {
+			if (prompt.includes(preference.said) && this.preferred !== "yes") {
+				if (this.preferred === "saved") {
+					this.preferred = "yes";
+					return "I will keep it to one sentence.";
+				}
+				this.preferred = "saved";
+				const { words } = preference;
+				const change = JSON.stringify({ op: "preference", on: "always", words });
+				return { name: "profile", args: { change } };
+			}
+			// The session of the work reads how the author wants feedback, and nothing else that they said.
+			if (now.includes("On item:")) {
+				assert.ok(!prompt.includes(preference.reason));
+				assert.ok(now.includes(preference.words));
+			}
+		}
 		const entry = /^- (?<entry>\S+\|work): for .* on the work, planned/mu.exec(now)?.groups?.entry;
 		if (this.stage === "comment" && entry !== undefined && now.includes("Explain the fallback")) {
 			this.entry = entry;
