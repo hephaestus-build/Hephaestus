@@ -319,6 +319,8 @@ export class Session extends Erasable<Env> {
 	// The same message, where the request must not go out.
 	private readonly barred = new WeakSet<object>();
 	private closing?: Promise<void>;
+	// The question that is being written. Closing waits for it, so its rows are in what closing reads.
+	private admitting?: Promise<unknown>;
 	private sizes?: Model;
 	private merging = false;
 	// A settings change can reach the session before the refusal that registered its wait.
@@ -458,6 +460,7 @@ export class Session extends Erasable<Env> {
 			this.session ??= this.open(new Java(this.env, at.workspace, at.address));
 		}
 		const current = await this.session;
+		await this.admitting?.catch(() => {});
 		// Transfer only receipts, and the addresses of the questions that wait, before dropping the transcript.
 		const removal = onItem && current ? await current.question.removal(current.harness) : undefined;
 		await current?.harness.close(cx);
@@ -498,27 +501,22 @@ export class Session extends Erasable<Env> {
 			(body.kind === "said" && this.conversations.forgot(body.message))
 		);
 	}
-	async accept(at: Identity, key: string, entry: Envelope) {
-		const index = await receiptKey(key);
-		const digest = await digestOf(entry);
-		if (this.fenced) {
-			return refused("conflict");
-		}
-		this.bind(at);
-		const changed = entry.body.kind === "wake" && entry.body.changed === true;
-		const item = entry.body.kind === "wake" ? entry.body.item : undefined;
-		if (changed && item !== undefined && !this.revoked()) {
-			this.ctx.storage.transactionSync(() => {
-				this.conversations.changed(item);
-			});
-		}
+	// Undefined: the session closed before the message was written.
+	private async admitted(
+		at: Identity,
+		key: string,
+		index: string,
+		digest: string,
+		entry: Envelope,
+	) {
 		await this.reset();
 		// Opening needs the input gate. So nothing behind the gate below may wait for it.
-		const current =
+		const opened =
 			personOf(at.address) === undefined && !this.inactive()
-				? await (this.session ??= this.open(this.java(at)))
+				? (this.session ??= this.open(this.java(at)))
 				: undefined;
-		const result = await this.ctx.blockConcurrencyWhile(async () => {
+		const current = await opened;
+		return this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
 			const { kv } = storage;
 			if (this.revoked()) {
@@ -553,8 +551,16 @@ export class Session extends Erasable<Env> {
 			}
 			await storage.setAlarm(Date.now() + 1);
 			if (current) {
+				// A session that closes drops its rows, and closing waits for the gate. Ask the next one.
+				if (this.closing || kv.get<boolean>("reset") === true || this.session !== opened) {
+					return;
+				}
 				const { harness, question } = current;
-				const position = await question.admit(harness, entry, index, digest);
+				const admitting = question.admit(harness, entry, index, digest);
+				this.admitting = admitting;
+				const position = await admitting.finally(() => {
+					this.admitting = undefined;
+				});
 				if (typeof position === "string") {
 					return refused(position);
 				}
@@ -595,6 +601,25 @@ export class Session extends Erasable<Env> {
 				throw error;
 			}
 		});
+	}
+	async accept(at: Identity, key: string, entry: Envelope) {
+		const index = await receiptKey(key);
+		const digest = await digestOf(entry);
+		if (this.fenced) {
+			return refused("conflict");
+		}
+		this.bind(at);
+		const changed = entry.body.kind === "wake" && entry.body.changed === true;
+		const item = entry.body.kind === "wake" ? entry.body.item : undefined;
+		if (changed && item !== undefined && !this.revoked()) {
+			this.ctx.storage.transactionSync(() => {
+				this.conversations.changed(item);
+			});
+		}
+		let result: Awaited<ReturnType<typeof this.admitted>>;
+		do {
+			result = await this.admitted(at, key, index, digest, entry);
+		} while (result === undefined);
 		await this.reset();
 		if (result.ok && entry.body.kind === "stop") {
 			this.halt();

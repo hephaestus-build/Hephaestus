@@ -674,8 +674,11 @@ export function questions(java: Java, conversations: Conversations) {
 			for (const { id, input, done } of await open(session)) {
 				const index = Object.keys(receipts).find((key) => receipts[key]?.position === id);
 				const receipt = index === undefined ? undefined : receipts[index];
-				if (done || input.stopped === true || index === undefined || !receipt) {
+				if (done || input.stopped === true) {
 					decidedOnly.push(input);
+				} else if (index === undefined || !receipt) {
+					// Both come in one commit. Closing now would lose a question that nobody answered.
+					throw new Error("A question has no receipt");
 				} else {
 					delete receipts[index];
 					waiting.push({ index, digest: receipt.digest, input: { ...input, again: true } });

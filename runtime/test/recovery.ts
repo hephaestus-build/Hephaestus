@@ -581,6 +581,50 @@ for (const end of ["source", "change"]) {
 	assert.equal(state.parse(await request()).reply.length, after.reply.length);
 }
 
+// A question and a change reach a session that is not open yet. Both wait for the same opening,
+// so the change can end the transcripts while the question is being written.
+const besides = Array.from({ length: 24 }, (_, step) => ({ gap: step * 8, id: crypto.randomUUID() }));
+const beside = async ({ gap }: { gap: number }, events: object[]) => {
+	const sent = events.map((event) => JSON.stringify(event));
+	const positions = await request(JSON.stringify({ room: `beside-${gap}`, gap, sent }), "beside");
+	assert.deepEqual(z.array(z.number()).parse(positions).length, events.length);
+};
+const asks = (asked: string) => ({
+	...wake,
+	cause: { ...cause, id: asked },
+	body: { ...wake.body, messageVersion: "beside" },
+});
+const answersOf = async (ids: readonly string[]) => {
+	for (let i = 0; i < 400; i += 1) {
+		const { done, reply } = state.parse(await request());
+		const settled = new Set(done.map(({ key }) => key));
+		if (ids.every((asked) => settled.has(asked))) {
+			const sent = new Set(reply.map(({ key }) => key));
+			return ids.filter((asked) => sent.has(`reply:${asked}`));
+		}
+		await delay(50);
+	}
+	assert.fail("A question was lost");
+};
+const earlier = besides.map(({ gap }) => ({ gap, id: crypto.randomUUID() }));
+await Promise.all(earlier.map(async (room) => beside(room, [asks(room.id)])));
+await answersOf(earlier.map((room) => room.id));
+await restart();
+await Promise.all(
+	besides.map(async (room) =>
+		beside(room, [
+			asks(room.id),
+			{
+				...wake,
+				cause: { ...cause, id: crypto.randomUUID() },
+				body: { ...wake.body, effect: "NOTE", changed: true },
+			},
+		]),
+	),
+);
+const every = besides.map((room) => room.id);
+assert.deepEqual(await answersOf(every), every, "every accepted question gets its answer");
+
 // A channel holds many items. The question names its item, and everything that it writes belongs to that one.
 {
 	const before = state.parse(await request());

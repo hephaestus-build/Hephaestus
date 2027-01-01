@@ -52,6 +52,14 @@ export class Room extends Session {
 		const result = await this.accept({ ...at, address: to }, parsed.data.cause.id, parsed.data);
 		return "value" in result ? result.value.position : result.reason;
 	}
+	// Two messages arrive at a session that is not open yet, the second `gap` steps after the first.
+	async beside(gap: number, first: string, second?: string) {
+		const one = this.admit(first);
+		for (let step = 0; step < gap; step += 1) {
+			await Promise.resolve();
+		}
+		return Promise.all(second === undefined ? [one] : [one, this.admit(second)]);
+	}
 }
 const call = z.object({
 	op: z.enum([
@@ -497,6 +505,12 @@ async function control(request: Request, env: Env) {
 	const receiver = env.RECEIVER.getByName("test");
 	if (request.method === "DELETE") {
 		return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
+	}
+	if (new URL(request.url).pathname === "/beside") {
+		const { room, gap, sent } = z
+			.object({ room: z.string(), gap: z.number(), sent: z.tuple([z.string(), z.string().optional()]) })
+			.parse(await request.json());
+		return Response.json(await env.ROOM.getByName(room).beside(gap, ...sent));
 	}
 	if (new URL(request.url).pathname === "/alarm") {
 		return Response.json(await env.ROOM.getByName("test").nextAlarm());
