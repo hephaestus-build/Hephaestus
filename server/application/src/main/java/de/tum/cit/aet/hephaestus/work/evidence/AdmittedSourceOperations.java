@@ -250,7 +250,7 @@ class AdmittedSourceOperations implements SourceOperations {
         var item = indexed.get().ref();
         if (item.workspaceId() != access.workspaceId()
                 || item.itemId() != id
-                || !Objects.equals(indexed.get().connectionId(), item.connectionId())
+                || (!item.kind().isCapturedWork() && item.connectionId() == null)
                 || item.kind().isCapturedWork() != audience.equals("BOARD")) return Optional.empty();
 
         var tool = item.sourceTool();
@@ -295,14 +295,14 @@ class AdmittedSourceOperations implements SourceOperations {
                 keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
             }
         }
-        return ancestor.parentId() == null ? Optional.of(keys) : Optional.empty();
+        return items.parentId(ancestor).isEmpty() ? Optional.of(keys) : Optional.empty();
     }
 
     private Optional<ItemRef> parent(ItemRef item, ItemKind kind) {
-        Long id = item.parentId();
+        Long id = items.parentId(item).orElse(null);
         if (id == null) return Optional.empty();
         return items.find(item.workspaceId(), id)
-                .filter(row -> !row.removed() && Objects.equals(item.connectionId(), row.connectionId()))
+                .filter(row -> !row.removed())
                 .map(ItemIndexService.IndexedItem::ref)
                 .filter(parent -> parent.itemId() == id
                         && parent.workspaceId() == item.workspaceId()
@@ -359,8 +359,7 @@ class AdmittedSourceOperations implements SourceOperations {
                 .add(Long.toString(item.workspaceId()))
                 .add(Long.toString(item.itemId()))
                 .add(Objects.toString(item.connectionId()))
-                .add(Objects.toString(item.sourceId()))
-                .add(Objects.toString(item.parentId()))
+                .add(item.kind().value())
                 .add(revision)
                 .add(Long.toString(access.accountId()))
                 .add(Long.toString(access.generation()))

@@ -47,6 +47,17 @@ public class ItemIndexService {
         return repository.findByIdAndWorkspaceId(itemId, workspaceId).map(Item::getSubmissionId);
     }
 
+    public Optional<Long> parentId(ItemRef item) {
+        return item.connectionId() == null ? Optional.empty()
+                : repository.parent(item.workspaceId(),item.connectionId(),item.itemId());
+    }
+
+    public Map<Long, Long> submissionIds(long workspaceId, Collection<Long> ids) {
+        return repository.findByWorkspaceIdAndIdIn(workspaceId,List.copyOf(ids)).stream()
+                .filter(row -> row.getKind().isCapturedWork())
+                .collect(Collectors.toUnmodifiableMap(Item::getId, row -> Objects.requireNonNull(row.getSubmissionId())));
+    }
+
     /** Work that loses its last copy when this connection is removed. */
     public List<Long> imports(WorkspaceConnectionRef source) {
         return repository.importedIds(source.workspaceId(), source.connectionId(), source.kind().name());
@@ -94,6 +105,6 @@ public class ItemIndexService {
     }
 
     private static ItemRef ref(Item item) {
-        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), null);
+        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), item.getActingConnectionId());
     }
 }

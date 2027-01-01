@@ -70,8 +70,18 @@ public class ItemImports {
                     """).params(parentItemId, workspace, connection, item).query(Boolean.class).single();
             if (!sameParent) throw new IllegalStateException("Withdraw the old copy before moving the item");
         } else {
-            jdbc.sql("UPDATE item SET removed_at=NULL WHERE workspace_id=? AND id=? AND removed_at IS NOT NULL")
-                    .params(workspace, item).update();
+            // The first selection chooses the root. A second copy can never take over a pin.
+            jdbc.sql("""
+                    UPDATE item i SET removed_at=NULL,
+                        acting_connection_id=CASE
+                            WHEN CAST(? AS bigint) IS NULL AND NOT EXISTS (
+                                SELECT FROM item_connection other WHERE other.workspace_id=i.workspace_id
+                                   AND other.item_id=i.id AND other.connection_id<>?)
+                            OR EXISTS (SELECT FROM item parent WHERE parent.workspace_id=i.workspace_id
+                                   AND parent.id=? AND parent.acting_connection_id=?)
+                            THEN ? ELSE i.acting_connection_id END
+                    WHERE i.workspace_id=? AND i.id=?
+                    """).params(parentItemId, connection, parentItemId, connection, connection, workspace, item).update();
         }
         return new ItemRef(workspace, item, kind, connection);
     }
@@ -97,10 +107,12 @@ public class ItemImports {
         jdbc.sql("DELETE FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace, connection, itemId).update();
         jdbc.sql("""
-                UPDATE item i SET removed_at=statement_timestamp()
+                UPDATE item i SET acting_connection_id=NULLIF(i.acting_connection_id,?),
+                    removed_at=CASE WHEN NOT EXISTS (
+                        SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id)
+                        THEN statement_timestamp() ELSE i.removed_at END
                 WHERE i.workspace_id=? AND i.id=ANY(CAST(? AS bigint[]))
-                  AND NOT EXISTS (SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id)
-                """).params(workspace, ids.toArray(Long[]::new)).update();
+                """).params(connection, workspace, ids.toArray(Long[]::new)).update();
         return true;
     }
 }

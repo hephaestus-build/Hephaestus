@@ -57,6 +57,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             """)
     List<Long> childIds(long workspaceId, long parentId);
 
+    @NativeQuery("""
+            SELECT parent_item_id FROM item_connection
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND item_id=:itemId
+            """)
+    Optional<Long> parent(long workspaceId,long connectionId,long itemId);
+
     @NativeQuery("SELECT MIN(created_at) FROM item WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS bigint[]))")
     Instant firstStored(long workspaceId, Long[] ids);
 }
