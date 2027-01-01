@@ -59,13 +59,19 @@ record RunJudgment(
                 .toList();
     }
 
-    // Replay verifies the cursor chain. A complete search or follow proves only what that query returned.
+    // Replay verifies the cursor chain. A follow covers its outgoing relation, never the source part.
     private static boolean openedWholePart(JsonNode receipt) {
         var query = receipt.path("query");
         var work = receipt.at("/pin/work");
         return "complete".equals(receipt.path("status").asString(""))
                 && !receipt.has("cursor")
-                && "open".equals(query.path("op").asString(""))
+                && switch (query.path("op").asString("")) {
+                    case "open" -> receipt.path("scope").equals(query.path("part"));
+                    case "follow" -> query.path("relation").isString()
+                            && receipt.path("scope").equals(query.path("relation"))
+                            && !query.path("incoming").asBoolean(false);
+                    default -> false;
+                }
                 && work.isString()
                 && work.equals(query.path("item"))
                 && !query.has("member");
@@ -92,18 +98,15 @@ record RunJudgment(
             if (text(claim, "kind").equals("missing")) {
                 String expected = readerText(claim, "expected");
                 String section = readerText(claim, "scope");
-                String boundary = "follow".equals(claim.at("/search/query/op").asString(""))
-                        ? "Issues linked from the record"
-                        : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)
                         .filter(kind -> sections.holds(kind, section))
                         .distinct()
                         .toList();
-                search = new SearchWarrant(kinds, expected, boundary, null);
+                search = new SearchWarrant(kinds, expected, section, null);
                 consulted.addAll(kinds);
                 missing.add(expected);
-                scopes.add(boundary);
+                scopes.add(section);
             }
             explanation.add(statement);
             if (outcome == CheckOutcome.NOT_MET) {
