@@ -62,10 +62,10 @@ final class WorkspaceConnections implements BeanPostProcessor {
     // These pool operations touch no table. Match the entire command so a second statement cannot follow.
     private static boolean configuresLockWait(String sql) {
         return switch (sql) {
-            case "SET LOCAL lock_timeout TO DEFAULT",
+            case "SET lock_timeout = 0",
+                    "SET LOCAL lock_timeout TO DEFAULT",
                     "SET LOCAL lock_timeout = 0",
                     "SET LOCAL lock_timeout = '30s'",
-                    "SET lock_timeout = 0",
                     "RESET lock_timeout" -> true;
             default -> false;
         };

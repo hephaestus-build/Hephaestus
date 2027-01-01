@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -59,6 +60,9 @@ class WorkspaceConnectionsTest extends BaseUnitTest {
                 verify(statement).execute("RESET lock_timeout");
                 assertThat(checked.prepareStatement(GUARDED)).isSameAs(prepared);
             }
+            // One checkout for JdbcClient and one for the plain statement. The wrapper holds no session.
+            verify(pool, times(2)).getConnection();
+            verify(connection, times(2)).close();
         }
     }
 }
