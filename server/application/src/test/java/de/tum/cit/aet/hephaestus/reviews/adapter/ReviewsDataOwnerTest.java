@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.reviews.checks.UnattributedChecks;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStores;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Set;
@@ -29,17 +31,17 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         var reviewers = stores("review_person", "review_target", "evidence_author");
         when(people.contributors()).thenReturn(reviewers);
         var occasions = mock(ReviewOccasionPersonDataCatalog.class);
-        var stores = stores("evaluation_case", "workflow_conversation");
+        var stores = stores("evaluation_case");
+        var unattributed = mock(UnattributedChecks.class);
         var occasion = stores("review_occasion");
         when(cases.contributors()).thenReturn(stores);
         when(occasions.contributors()).thenReturn(occasion);
-        when(cases.resultsWithoutMakers(person)).thenReturn(Set.of(result));
+        when(unattributed.of(person)).thenReturn(Set.of(result));
         var reviews = new ReviewsDataOwner(
                 new PersonDataRows(),
                 new ObjectMapper(),
-                cases,
-                people,
-                occasions,
+                new ReviewStores[] {cases, people, occasions},
+                unattributed,
                 mock(BoardReviewExportAdapter.class));
 
         assertThat(reviews.find(new Sources(person)))

@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStores;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
         value = {"review_person", "review_target", "evidence_author"},
         dependents = @PersonDataStores.Dependent(table = "run_event", store = "review_target"))
 @ErasesColumns({"review_target.person_account_id", "evidence.writer_keys", "evidence.writer_account_ids"})
-public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
+public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;

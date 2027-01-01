@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,6 +20,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Resolve addresses under each account's policy, then publish in the transaction that removes the rows. */
 @Component
+@NamedInterface(name = "review", propagate = false)
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @OwnerScope.StoredOwnerOperation

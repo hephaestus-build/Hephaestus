@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.UnattributedChecks;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStores;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,19 +19,18 @@ import tools.jackson.databind.ObjectMapper;
 final class ReviewsDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ObjectMapper mapper;
-    private final CasePersonDataCatalog cases;
+    private final UnattributedChecks unattributed;
     private final BoardReviewExportAdapter reviews;
 
     ReviewsDataOwner(
             PersonDataRows operations,
             ObjectMapper mapper,
-            CasePersonDataCatalog cases,
-            ReviewPeoplePersonDataCatalog people,
-            ReviewOccasionPersonDataCatalog occasions,
+            ReviewStores[] stores,
+            UnattributedChecks unattributed,
             BoardReviewExportAdapter reviews) {
-        local = OwnedStores.of(operations, cases, people, occasions);
+        local = OwnedStores.of(operations, stores);
         this.mapper = mapper;
-        this.cases = cases;
+        this.unattributed = unattributed;
         this.reviews = reviews;
     }
 
@@ -41,8 +42,8 @@ final class ReviewsDataOwner implements DataOwner {
     @Override
     public Found find(Search search) {
         if (!(search instanceof Sources(var person))) return local.find(search);
-        return new Person(person.withEvidence(
-                person.derivedJobIds(), union(person.derivedCheckIds(), cases.resultsWithoutMakers(person))));
+        return new Person(
+                person.withEvidence(person.derivedJobIds(), union(person.derivedCheckIds(), unattributed.of(person))));
     }
 
     private static List<UUID> union(List<UUID> known, Set<UUID> found) {
