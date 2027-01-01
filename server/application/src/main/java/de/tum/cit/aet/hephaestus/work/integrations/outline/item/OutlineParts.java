@@ -124,7 +124,8 @@ class OutlineParts implements ItemParts<Scope> {
         var reader = access.parameters().reader();
         Stream<Access> candidates;
         if (reader.accountId() == 0) {
-            if (!"SHARED".equals(access.parameters().request().purpose())
+            if (!Set.of("SHARED", "REVIEW")
+                            .contains(access.parameters().request().purpose())
                     || address == null
                     || restricted(access, address)) return Optional.empty();
             candidates = reading.servers(reader.workspaceId())

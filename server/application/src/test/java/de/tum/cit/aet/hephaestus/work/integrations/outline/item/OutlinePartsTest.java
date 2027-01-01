@@ -51,6 +51,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -107,8 +109,9 @@ class OutlinePartsTest {
         reads = new PartReads<>(integration, grants, "VIEW");
     }
 
-    @Test
-    void conversationReadsOnlyItsSelectedDocumentRevisionAndCannotSeeItsCollection() {
+    @ParameterizedTest
+    @ValueSource(strings = {"SHARED", "REVIEW"})
+    void systemReadsOnlyItsSelectedDocumentRevisionAndCannotSeeItsCollection(String purpose) {
         var selected = new OutlineReaders.Reader(List.of(), List.of(), NOW.minusSeconds(60), NOW, 3, 4, 41);
         when(grants.check(any())).thenReturn(new Reader(7, 21, 0, ORIGIN, new ConnectionVersion(3, 4), Set.of()));
         when(viewers.shared(7, server, 41)).thenReturn(Optional.of(selected));
@@ -122,13 +125,14 @@ class OutlinePartsTest {
         when(documents.comments(7, server, selected, 41, first))
                 .thenReturn(List.of(new Comment(COMMENT, null, "writer", null, NOW, NOW, "Why?", null, null, null)));
         var integration = reader.outline(new OutlineActions(mock()));
-        var origin = new PartReads<>(integration, grants, "SHARED");
-        var destination = origin.destination(KIND, "41");
+        var origin = new PartReads<>(integration, grants, purpose);
+        var destination =
+                "REVIEW".equals(purpose) ? origin.reviewDestination(KIND, "41", "2") : origin.destination(KIND, "41");
         assertThat(destination).isEqualTo(BODY.at("2"));
         Shared audience = (connection, target, projection, workspace, members) ->
                 destination.item().equals(target.item())
                         && origin.visibleToItemReaders(destination, target, projection);
-        var shared = new PartReads<>(integration, grants, "SHARED", Optional.of(audience));
+        var shared = new PartReads<>(integration, grants, purpose, Optional.of(audience));
         assertThat(shared.open(destination)).isInstanceOf(Content.class);
         assertThat(shared.describe(destination).orElseThrow().parts())
                 .containsKeys("comments", "body")
