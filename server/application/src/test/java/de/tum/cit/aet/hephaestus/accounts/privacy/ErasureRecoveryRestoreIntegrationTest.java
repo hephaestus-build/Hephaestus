@@ -1435,12 +1435,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         mirror(outlineId, siblingId, "runbook");
         var backup = Backup.of(jdbc, workspace.getId());
         // The admin's erase: the registration and every mirrored document go.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            outlineErasure.eraseCollection(workspace.getId(), outlineId, collectionId);
-            outlineCollections
-                    .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), outlineId, collectionId)
-                    .ifPresent(outlineCollections::delete);
-        });
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    outlineErasure.eraseCollection(workspace.getId(), outlineId, collectionId);
+                    outlineCollections
+                            .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), outlineId, collectionId)
+                            .ifPresent(outlineCollections::delete);
+                }));
 
         backup.restore();
         assertThat(mirrored(collectionId))
@@ -1457,13 +1458,15 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(mirrored(siblingId))
                 .as("the sibling collection keeps its documents")
                 .isOne();
-        assertThat(outlineCollections.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                        workspace.getId(), outlineId, siblingId))
-                .isPresent();
-        assertThat(outlineCollections.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                        workspace.getId(), outlineId, collectionId))
-                .as("the collection is no longer registered, so no sync mirrors it again")
-                .isEmpty();
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            assertThat(outlineCollections.findByWorkspaceIdAndConnectionIdAndCollectionId(
+                            workspace.getId(), outlineId, siblingId))
+                    .isPresent();
+            assertThat(outlineCollections.findByWorkspaceIdAndConnectionIdAndCollectionId(
+                            workspace.getId(), outlineId, collectionId))
+                    .as("the collection is no longer registered, so no sync mirrors it again")
+                    .isEmpty();
+        });
         // The same manifest is safe after a restart.
         recover(manifest);
         assertThat(mirrored(collectionId)).isZero();
@@ -1735,7 +1738,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                     .isEqualTo(0);
             assertThat(connectedProjects.findById(monitor)).isEmpty();
-            assertThat(gitLabStops(restored).excludes(project.nativeId())).isTrue();
+            assertThat(OrganizationJobs.workspace(workspaceId)
+                            .call(() ->
+                                    stops.find(workspaceId, owner).orElseThrow().excludes(project.nativeId())))
+                    .isTrue();
             assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
             assertThat(readersOf(workspaceId, item)).containsExactly(peer);
             assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
@@ -2304,6 +2310,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         // Commits of both tools are in one table, so each tool has its own IDs.
         long ids = gitHub ? 971000L : 973000L;
         var scope = gitHub ? workspace : gitLabWorkspace();
+        var selected = OrganizationJobs.workspace(scope.getId());
         var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
         indexChange(
                 scope,
@@ -2311,13 +2318,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 gitHub,
                 gitHub
                         ? theirs.seedGitHub(developerId, provider, ids)
-                        : OrganizationJobs.workspace(scope.getId())
-                                .call(() -> theirs.seedGitLab(
-                                        developerId,
-                                        provider,
-                                        ids,
-                                        scope.getId(),
-                                        WorkspaceTestFixtures.connectionOf(scope))));
+                        : selected.call(() -> theirs.seedGitLab(
+                                developerId, provider, ids, scope.getId(), WorkspaceTestFixtures.connectionOf(scope))));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
         indexChange(
                 scope,
@@ -2325,13 +2327,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 gitHub,
                 gitHub
                         ? unrelated.seedGitHub(colleagueId, provider, ids + 1000)
-                        : OrganizationJobs.workspace(scope.getId())
-                                .call(() -> unrelated.seedGitLab(
-                                        colleagueId,
-                                        provider,
-                                        ids + 1000,
-                                        scope.getId(),
-                                        WorkspaceTestFixtures.connectionOf(scope))));
+                        : selected.call(() -> unrelated.seedGitLab(
+                                colleagueId,
+                                provider,
+                                ids + 1000,
+                                scope.getId(),
+                                WorkspaceTestFixtures.connectionOf(scope))));
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),
@@ -2340,12 +2341,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         AccountType.ORG,
                         colleague)
                 .getId();
-        sessions.saidNow(workspace.getId(), other);
+        sessions.saidNow(scope.getId(), other);
         sessions.saidNow(elsewhere, other);
-        var before = theirs.snapshot();
-        var othersBefore = unrelated.snapshot();
+        var before = selected.call(theirs::snapshot);
+        var othersBefore = selected.call(unrelated::snapshot);
         var backup = AccountBackup.of(this, List.of(account));
-        var synced = theirs.held();
+        var synced = selected.call(theirs::held);
         var profile = fixtureRows.queryForMap("SELECT * FROM provider_user WHERE id = ?", developerId);
         var restrictions =
                 fixtureRows
@@ -2362,8 +2363,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         service.requestErasure(request, administrator, false, false);
         service.run(request);
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertErased(theirs, stores, account);
-        assertOnlyTheWorkspaceOfTheirWorkForgot(sessions, elsewhere, other);
+        selected.run(() -> assertErased(theirs, stores, account));
+        assertOnlyTheWorkspaceOfTheirWorkForgot(sessions, scope.getId(), elsewhere, other);
         String manifest = manifestAfter(mark);
         assertThat(manifest).contains("PERSON_ERASED");
 
@@ -2384,35 +2385,40 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         restore, row.table(), row.columns(), backup.workspace().generated());
             }
         });
-        assertThat(theirs.snapshot()).as("the rows are back").isEqualTo(before);
+        assertThat(selected.call(theirs::snapshot)).as("the rows are back").isEqualTo(before);
         for (var held : List.of(COMMITS, stores)) {
             for (String table : held.deleted())
-                assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
+                assertThat(selected.call(() -> theirs.left(table, mapper)))
+                        .as(table)
+                        .isNotEmpty();
         }
 
-        sessions.saidNow(workspace.getId(), other);
+        sessions.saidNow(scope.getId(), other);
 
         recover(manifest);
 
-        assertErased(theirs, stores, account);
-        assertOnlyTheWorkspaceOfTheirWorkForgot(sessions, elsewhere, other);
+        selected.run(() -> assertErased(theirs, stores, account));
+        assertOnlyTheWorkspaceOfTheirWorkForgot(sessions, scope.getId(), elsewhere, other);
         assertThat(accounts.findById(account).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
-        assertThat(unrelated.snapshot()).as("the rows of the colleague").isEqualTo(othersBefore);
+        assertThat(selected.call(unrelated::snapshot))
+                .as("the rows of the colleague")
+                .isEqualTo(othersBefore);
         assertThat(accountId(colleague)).isEqualTo(other);
 
         // A restart before the replay record committed replays the same manifest, and finds nothing left to erase.
-        var once = theirs.snapshot();
+        var once = selected.call(theirs::snapshot);
         restoreJournal(mark);
         recover(manifest);
-        assertThat(theirs.snapshot()).as("after a second replay").isEqualTo(once);
-        assertThat(unrelated.snapshot())
+        assertThat(selected.call(theirs::snapshot)).as("after a second replay").isEqualTo(once);
+        assertThat(selected.call(unrelated::snapshot))
                 .as("the rows of the colleague after a second replay")
                 .isEqualTo(othersBefore);
     }
 
     /** The session of the colleague could repeat the work of the person only in the workspace of that work. */
-    private void assertOnlyTheWorkspaceOfTheirWorkForgot(SessionStores sessions, long elsewhere, long colleague) {
-        assertThat(sessions.of(workspace.getId(), colleague)).containsExactly(SessionStores.UNRELATED);
+    private static void assertOnlyTheWorkspaceOfTheirWorkForgot(
+            SessionStores sessions, long source, long elsewhere, long colleague) {
+        assertThat(sessions.of(source, colleague)).containsExactly(SessionStores.UNRELATED);
         assertThat(sessions.of(elsewhere, colleague)).containsExactly(SessionStores.REPEATED, SessionStores.UNRELATED);
     }
 
@@ -3506,7 +3512,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 "slack.thread",
                 "slack.channel")) {
             String query = "SELECT to_jsonb(t)::text FROM " + table + " t WHERE t.workspace_id = ? ORDER BY 1";
-            rows.addAll(fixtureRows.queryForList(query, String.class, workspace.getId()));
+            rows.addAll(OrganizationJobs.workspace(workspace.getId())
+                    .call(() -> fixtureRows.queryForList(query, String.class, workspace.getId())));
         }
         return rows;
     }
