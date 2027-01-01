@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -123,12 +122,6 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
     @Override
     public Optional<ItemVersion> currentVersion(ItemRef item) {
         return current(item).map(row -> new ItemVersion(row.file().version(), null));
-    }
-
-    @Override
-    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
-    public ItemSnapshot pinOccasion(ItemRef item, ItemVersion requested, UUID eventId) {
-        return pin(item, requested);
     }
 
     @Override
