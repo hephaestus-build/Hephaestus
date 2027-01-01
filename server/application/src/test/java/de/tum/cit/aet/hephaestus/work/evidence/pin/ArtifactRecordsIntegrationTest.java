@@ -281,7 +281,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.begin(workspace, "request", object, null, metadata)).isTrue();
             assertThat(records.publish(workspace, object, "version")).isTrue();
             for (String kind : List.of("TRACE", "CASE")) {
-                records.recordRead(workspace, object, kind, owner, kind, address);
+                records.recordRead(workspace, object, kind, owner, kind, address, null);
                 assertThat(records.reads(workspace, kind)).singleElement().satisfies(row ->
                         assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }

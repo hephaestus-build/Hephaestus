@@ -114,10 +114,10 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
-    public void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address) {
+    public void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId) {
         bind(workspaceId);
         if (!workspaces.holdActive(workspaceId) || rows.retain(workspaceId, object) != 1) throw new SecurityException();
-        if (rows.recordRead(workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address)) != 1)
+        if (rows.recordRead(workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address), connectionId) != 1)
             throw new SecurityException();
     }
 
