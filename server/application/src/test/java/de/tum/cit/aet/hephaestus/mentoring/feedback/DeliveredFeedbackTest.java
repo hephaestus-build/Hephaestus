@@ -208,12 +208,20 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         assertThat(query.summary(2, 7, check.reviewId(), 6, check.id())).isEmpty();
         assertThat(query.own(2, 7, List.of(check.id())).getOrDefault(check.id(), List.of()).getFirst().copies())
                 .containsExactly(card.copy());
+        assertThat(feedback.onWork(2, 7, 6)).isEmpty();
+        var shared = feedback.onWork(2, 7, 5).getFirst();
+        assertThat(shared.finding()).isEqualTo(id);
+        assertThat(shared.version()).isEqualTo(4L);
+        assertThat(shared.copy().id()).isEqualTo(card.copy().id());
+        assertThat(shared.copy().kindLabel().code()).isEqualTo("feedback.copy-kind.summary");
+        assertThat(shared.copy().externalRef()).isEqualTo(point.receipt());
         assertThat(card.removable()).isTrue();
         assertThat(card.at()).isEqualTo(Instant.EPOCH.plusSeconds(60));
         when(removals.save(eq(2L), eq(5L), anyString(), eq(List.of(entry)))).thenReturn(true);
         feedback.withdraw(2, card);
         verify(comments).withdraw(eq(comment), anyString());
         when(comments.delivered(2, 5)).thenReturn(List.of());
+        assertThat(feedback.onWork(2, 7, 5)).isEmpty();
         assertThatThrownBy(() -> cards.getFeedbackCard(workspace, id)).isInstanceOf(EntityNotFoundException.class);
         assertThat(query.summary(2, 7, check.reviewId(), 5, check.id())).isEmpty();
         verifyNoInteractions(sessions);

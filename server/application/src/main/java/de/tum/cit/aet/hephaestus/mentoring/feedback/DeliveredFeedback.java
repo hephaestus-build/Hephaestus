@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -94,7 +95,33 @@ public class DeliveredFeedback {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
         if (developer.currentDeveloperIdElseThrow() != account) return List.of();
-        var delivered = plans.delivered(workspace, account);
+        return read(workspace, account, plans.delivered(workspace, account));
+    }
+
+    /** The extension gets the provider's comment handle and the version that was checked, without the words. */
+    public record OnWork(UUID finding, long version, DeliveredWorkFeedbackCopyDTO copy) {}
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<OnWork> onWork(long workspace, long account, long item) {
+        if (developer.currentDeveloperIdElseThrow() != account) return List.of();
+        var points = plans.delivered(workspace, account).stream()
+                .filter(row -> row.item() == item && row.key().place() == Place.WORK)
+                .toList();
+        return read(workspace, account, points).stream()
+                .limit(50)
+                .map(card -> {
+                    var copy = card.copy();
+                    var location = Objects.requireNonNull(card.comment()).original().location();
+                    return new OnWork(
+                            card.id(),
+                            Objects.requireNonNull(card.check().practiceVersionId()),
+                            new DeliveredWorkFeedbackCopyDTO(
+                                    copy.id(), copy.kind(), location.object(), null, null, null, null, null, card.at()));
+                })
+                .toList();
+    }
+
+    private List<Card> read(long workspace, long account, List<Delivery> delivered) {
         if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);
