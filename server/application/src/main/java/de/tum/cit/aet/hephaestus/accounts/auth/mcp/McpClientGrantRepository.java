@@ -28,6 +28,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     /** The grant that a client session holds, read on every MCP request and every refresh. */
     @Query("SELECT g FROM McpClientGrant g WHERE g.clientSessionId = :sessionId AND g.status = 'ACTIVE'")
     @WorkspaceAgnostic("A token names its session, and the grant behind it decides the workspace")
+    @Transactional(readOnly = true)
     Optional<McpClientGrant> findActiveBySession(@Param("sessionId") UUID sessionId);
 
     /** An active grant as the workspace console lists it, with the deadline of the client session it holds. */
