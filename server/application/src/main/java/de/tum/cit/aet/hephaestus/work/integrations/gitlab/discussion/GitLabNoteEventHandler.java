@@ -83,7 +83,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
 
     @Override
     protected void handlePayload(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
+        refresh(attempt, () -> handleEvent(delivery, event, attempt));
         deliveries.note(delivery, event, attempt);
     }
 

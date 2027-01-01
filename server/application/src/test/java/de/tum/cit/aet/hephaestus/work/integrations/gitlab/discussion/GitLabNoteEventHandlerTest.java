@@ -81,6 +81,9 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GitLabDeliveries deliveries;
+
     private GitLabNoteEventHandler handler;
 
     @BeforeEach
@@ -93,7 +96,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 eventPublisher,
-                mock(GitLabDeliveries.class));
+                deliveries);
         lenient().when(notes.storeDelivered(any(), any(), any(), any())).thenReturn(stored("Test note body"));
 
         lenient()
@@ -107,12 +110,14 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWriteNothingWhenAnEarlierAttemptCommittedTheEvent() {
+    void retriesRoutingWithoutStoringTheNoteTwiceOrTakingTheRoutingClaim() {
         var steps = mock(EventSteps.class);
+        var note = createIssueNoteEvent("create", false, false, false);
 
-        assertThat(handleNote(createIssueNoteEvent("create", false, false, false), steps))
-                .isEqualTo(new Answer.Done());
-        verify(steps).claimEvent();
+        assertThat(handleNote(note, steps)).isEqualTo(new Answer.Done());
+        verify(steps).claim("refresh");
+        verify(steps, never()).claimEvent();
+        verify(deliveries).note(any(), eq(note), eq(steps));
         verifyNoInteractions(contextResolver, parents, notes);
     }
 
