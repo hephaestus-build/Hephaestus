@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCo
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -247,7 +247,8 @@ public class GitHubWebhookRedelivery {
                 .register(meterRegistry);
     }
 
-    @OrganizationJob
+    @InstallationJob(
+            "GitHub keeps one list of deliveries for the App. The receiver finds the organization of each one.")
     @Scheduled(fixedDelayString = INTERVAL_ISO, initialDelayString = "PT2M")
     @SchedulerLock(name = "github-webhook-redelivery", lockAtMostFor = LOCK_AT_MOST, lockAtLeastFor = "PT1M")
     public void redeliverFailed() {

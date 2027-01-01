@@ -110,7 +110,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -732,8 +731,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITLAB, runner)),
-                new SimpleMeterRegistry());
+                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITLAB, runner)));
     }
 
     @UnboundEntryPoint

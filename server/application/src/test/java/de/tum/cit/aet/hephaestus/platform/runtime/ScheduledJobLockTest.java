@@ -47,13 +47,10 @@ class ScheduledJobLockTest {
      * nothing to do. LOCAL: the job acts only on this process's memory, gauges or streams.
      */
     private static final Map<String, String> UNLOCKED = Map.ofEntries(
-            Map.entry("ReviewModelToolChoiceGauge#sample", "LOCAL"),
             Map.entry("ReviewOccasionPass#tick", "ROW"),
             Map.entry("ActionExecutor#runDue", "ROW"),
             Map.entry("RestoreChecks#runDue", "ROW"),
             Map.entry("RuntimePayments#expire", "ROW"),
-            Map.entry("ActionBacklogSampler#sample", "LOCAL"),
-            Map.entry("UnknownCostSampler#sample", "LOCAL"),
             Map.entry("ModelCallOutcomes#register", "LOCAL"),
             Map.entry("ProviderEventClaimers#reap", "ROW"),
             Map.entry("StoredGauges#sample", "LOCAL"),
@@ -63,9 +60,6 @@ class ScheduledJobLockTest {
             Map.entry("DatabaseSizeMonitor#sample", "LOCAL"),
             Map.entry("OverduePublicationMeter#measure", "LOCAL"),
             Map.entry("RepositoryReadersMeter#measure", "LOCAL"),
-            Map.entry("WorkspaceErasureOverdueMeter#measure", "LOCAL"),
-            Map.entry("ClosedWorkspaceOwnersMeter#measure", "LOCAL"),
-            Map.entry("OwnerlessWorkspaceMeter#measure", "LOCAL"),
             Map.entry("FeedbackDeliveryFreshness#sample", "LOCAL"),
             Map.entry("ReleaseCheckService#poll", "LOCAL"),
             Map.entry("GitHubAppSubscriptionMonitor#check", "LOCAL"),
@@ -76,7 +70,6 @@ class ScheduledJobLockTest {
             Map.entry("SyncRuns#tick", "ROW"),
             Map.entry("BoardFeedbackOverdue#end", "ROW"),
             Map.entry("FilingService#fileDue", "ROW"),
-            Map.entry("FilingService#measureWaiting", "LOCAL"),
             Map.entry("RoutingService#routeAnswered", "ROW"),
             Map.entry("PublicUsagePolicyService#refreshLastKnownAllowed", "LOCAL"));
 

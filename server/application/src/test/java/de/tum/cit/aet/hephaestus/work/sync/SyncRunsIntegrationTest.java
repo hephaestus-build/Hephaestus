@@ -22,9 +22,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
@@ -124,6 +126,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class Server {
         final List<String> reads = new ArrayList<>();
         final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        final StoredGauges gauges = GaugeFixtures.stored(meters, fixtureSql.first());
         final SyncJobService jobs = new SyncJobService(jobRows, rows, connections, requests, transactions);
         final SyncRuns runs;
         boolean sourcesWait;
@@ -152,7 +155,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
             });
-            var scheduled = new AspectJProxyFactory(new SyncRuns(
+            var target = new SyncRuns(
                     jobs,
                     rows,
                     jobRows,
@@ -160,8 +163,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     admission,
                     transactions,
                     executor,
-                    SyncTestSchedules.of(connections, runners),
-                    meters));
+                    SyncTestSchedules.of(connections, runners));
+            target.registerWaiting(gauges);
+            var scheduled = new AspectJProxyFactory(target);
             scheduled.setProxyTargetClass(true);
             scheduled.addAspect(organizationJobs);
             // The tick selects its organizations itself. A request comes from a caller that has one.
@@ -169,6 +173,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         double oldestWaitingSeconds(IntegrationKind kind) {
+            gauges.sample();
             return meters.get(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS)
                     .tag("kind", kind.name())
                     .gauge()

@@ -118,7 +118,6 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -2517,8 +2516,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                             syncRequests,
                             transactions,
                             new TaskExecutorAdapter(Runnable::run),
-                            SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.OUTLINE, outline.read())),
-                            new SimpleMeterRegistry())
+                            SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.OUTLINE, outline.read())))
                     .request(fullSync(), null));
             assertThat(fixture(OutlineDocumentSyncIntegrationTest.this::jobs))
                     .singleElement()

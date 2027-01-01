@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Clock;
@@ -51,7 +52,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
     void shouldSucceedWithoutAnyReviewOfSubmittedWork() {
         when(reviews.page(any(), anyInt())).thenReturn(List.of());
 
-        sweeper().sweepNow();
+        sweep(sweeper());
 
         verify(cleanup).ended(0, true);
     }
@@ -66,7 +67,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         when(eraser.erase(WORKSPACE, List.of(free.check()), CheckErasureCause.WITHDRAWAL))
                 .thenReturn(1);
 
-        sweeper().sweepNow();
+        sweep(sweeper());
 
         verify(eraser).erase(WORKSPACE, List.of(free.check()), CheckErasureCause.WITHDRAWAL);
         verify(cleanup).ended(1, false);
@@ -82,7 +83,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         when(eraser.erase(WORKSPACE, List.of(free.check()), CheckErasureCause.WITHDRAWAL))
                 .thenReturn(1);
 
-        sweeper().sweepNow();
+        sweep(sweeper());
 
         verify(eraser).erase(WORKSPACE, List.of(free.check()), CheckErasureCause.WITHDRAWAL);
         verify(cleanup).failed(1);
@@ -101,13 +102,13 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         when(clock.instant()).thenReturn(start, start.plus(Duration.ofHours(1)));
         var sweeper = sweeper(clock);
 
-        sweeper.sweepNow();
+        sweep(sweeper);
 
         verify(eraser).erase(WORKSPACE, List.of(first.check()), CheckErasureCause.WITHDRAWAL);
         verify(eraser, never()).erase(WORKSPACE, List.of(second.check()), CheckErasureCause.WITHDRAWAL);
         verify(cleanup).ended(0, false);
 
-        sweeper.sweepNow();
+        sweep(sweeper);
 
         verify(reviews).page(eq(cursor), anyInt());
         verify(eraser, times(2)).erase(WORKSPACE, List.of(first.check()), CheckErasureCause.WITHDRAWAL);
@@ -122,7 +123,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         when(emptied.getReviewId()).thenReturn(UUID.randomUUID());
         when(reviews.page(any(), anyInt())).thenReturn(List.of(emptied));
 
-        sweeper().sweepNow();
+        sweep(sweeper());
 
         verify(reviews, never()).lockReview(anyLong(), any());
         verify(cleanup).ended(0, true);
@@ -136,7 +137,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         UUID review = ended.row().getReviewId();
         states(ended);
 
-        sweeper().sweepNow();
+        sweep(sweeper());
 
         var order = inOrder(context, reviews, eraser);
         order.verify(context).exclude(List.of(WORKSPACE));
@@ -155,7 +156,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         when(runtime.activeJobIds(WORKSPACE, runningId)).thenReturn(Set.of(UUID.randomUUID()));
         states(empty, running);
 
-        sweeper().sweepNow();
+        sweep(sweeper());
 
         verify(context, never()).exclude(anyCollection());
         verify(eraser, never()).erase(anyLong(), any(), any());
@@ -195,6 +196,10 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
         Map<SubmittedVersions.Ref, SubmittedVersions.State> states =
                 Arrays.stream(ended).collect(Collectors.toMap(Ended::ref, ignored -> SubmittedVersions.State.ENDED));
         when(versions.states(anyLong(), any())).thenReturn(states);
+    }
+
+    private static void sweep(EndedVersionCheckSweeper sweeper) {
+        TwoOrganizations.FIRST.bind().run(sweeper::sweepNow);
     }
 
     private EndedVersionCheckSweeper sweeper() {

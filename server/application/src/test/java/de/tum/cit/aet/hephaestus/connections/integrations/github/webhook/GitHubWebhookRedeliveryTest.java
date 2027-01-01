@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Clock;
@@ -132,6 +133,16 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         assertThat(github.getRequestCount())
                 .as("no older page and no request for the delivery that GitHub no longer keeps")
                 .isEqualTo(2);
+    }
+
+    @Test
+    void shouldReadTheDeliveriesOfTheAppOnceWhenTheInstallationHasTwoOrganizations() {
+        respond(deliveries(), null);
+        respond(deliveries(), null);
+
+        TwoOrganizations.visitedBy(redelivery).redeliverFailed();
+
+        assertThat(github.getRequestCount()).isOne();
     }
 
     @Test

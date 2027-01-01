@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubEventType
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -59,7 +59,7 @@ class GitHubAppSubscriptionMonitor {
     }
 
     // Each server replica reports its own reading, so none can inherit a stale result from a previous run.
-    @OrganizationJob
+    @InstallationJob("GitHub keeps one set of subscriptions for the App.")
     @Scheduled(fixedDelayString = "P1D")
     @WorkspaceAgnostic("Subscription settings belong to the instance GitHub App")
     public void check() {

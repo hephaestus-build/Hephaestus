@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -52,9 +53,10 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldMeasureADeletionThatWaits() {
         workspace(Instant.now().minus(Duration.ofDays(3)));
         var registry = new SimpleMeterRegistry();
-        var meter = new WorkspaceErasureOverdueMeter(workspaces, registry);
+        var gauges = GaugeFixtures.stored(registry);
+        new WorkspaceErasureOverdueMeter(workspaces, gauges, GaugeFixtures.organizations(fixtureSql.first()));
 
-        meter.measure();
+        gauges.sample();
 
         assertThat(registry.get("workspace.erasure.overdue.seconds").gauge().value())
                 .isGreaterThanOrEqualTo((double) Duration.ofDays(3).toSeconds());

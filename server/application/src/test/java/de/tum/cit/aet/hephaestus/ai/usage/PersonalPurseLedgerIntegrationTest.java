@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -119,9 +120,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldCountThisMonthsCallsOfUnknownCostBySource() {
         long ada = accountId(persistUser("purse-gauge"));
         var meters = new SimpleMeterRegistry();
-        var sampler = new UnknownCostSampler(ledger, meters);
+        var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
+        new UnknownCostSampler(ledger, gauges);
         fixtureSql.asCaller(new TransactionTemplate(transactionManager)).executeWithoutResult(status -> {
-            sampler.sample();
+            gauges.sample();
             double personalBefore = unknownCostCalls(meters, "personal_conversation");
             double probesBefore = unknownCostCalls(meters, "probe");
             Instant now = Instant.now();
@@ -134,7 +136,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                             + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
                             + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
 
-            sampler.sample();
+            gauges.sample();
 
             assertThat(unknownCostCalls(meters, "personal_conversation")).isEqualTo(personalBefore + 1);
             assertThat(unknownCostCalls(meters, "probe")).isEqualTo(probesBefore + 1);

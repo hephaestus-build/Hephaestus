@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -17,13 +18,14 @@ class OwnerlessWorkspaceMeterTest extends BaseUnitTest {
     @Test
     void shouldKeepTheLastValueWhenAMeasurementFails() {
         var registry = new SimpleMeterRegistry();
-        var meter = new OwnerlessWorkspaceMeter(workspaces, registry);
+        var gauges = GaugeFixtures.stored(registry);
+        new OwnerlessWorkspaceMeter(workspaces, gauges);
         var gauge = registry.get(WorkspaceMetrics.WORKSPACE_OWNERLESS).gauge();
         assertThat(gauge.value()).isNaN();
 
         when(workspaces.countWithoutActiveOwner()).thenReturn(2L).thenThrow(new IllegalStateException("no database"));
-        meter.measure();
-        meter.measure();
+        gauges.sample();
+        gauges.sample();
 
         assertThat(gauge.value()).isEqualTo(2);
     }

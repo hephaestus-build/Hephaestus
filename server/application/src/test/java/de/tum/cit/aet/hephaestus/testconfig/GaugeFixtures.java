@@ -3,12 +3,20 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.util.List;
 
 public final class GaugeFixtures {
     private GaugeFixtures() {}
+
+    /** Gauges that a test reads itself with {@link StoredGauges#sample}. */
+    public static StoredGauges stored(MeterRegistry meters, OrganizationContext... organizations) {
+        return new StoredGauges(meters, Clock.systemUTC(), organizations(organizations));
+    }
 
     public static OrganizationJobs organizations(OrganizationContext... entries) {
         var jobs = mock(OrganizationJobs.class);

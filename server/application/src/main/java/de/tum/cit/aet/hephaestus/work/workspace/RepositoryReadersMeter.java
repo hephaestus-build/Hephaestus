@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
@@ -16,9 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -43,6 +42,7 @@ public class RepositoryReadersMeter {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryReadersMeter.class);
 
+    private final OrganizationJobs organizations;
     private final List<ToolRepositoryAccess> tools;
     private final WorkspaceScopeFilter scopeFilter;
     private final WorkspaceProviderAccounts accounts;
@@ -53,11 +53,13 @@ public class RepositoryReadersMeter {
     private final AtomicReference<Double> waitingSeconds = new AtomicReference<>(Double.NaN);
 
     public RepositoryReadersMeter(
+            OrganizationJobs organizations,
             List<ToolRepositoryAccess> tools,
             WorkspaceProviderAccounts accounts,
             ConnectionStatus sources,
             WorkspaceScopeFilter scopeFilter,
             MeterRegistry meterRegistry) {
+        this.organizations = organizations;
         this.tools = tools;
         this.accounts = accounts;
         this.sources = sources;
@@ -75,18 +77,17 @@ public class RepositoryReadersMeter {
                 .register(meterRegistry);
     }
 
-    @OrganizationJob
+    /** The proofs of one organization, and since when those that wait for a sync wait. */
+    private record Measured(List<MonitoredReadersProof> proofs, List<Instant> waiting) {}
+
+    @InstallationJob("Only the counts over all organizations leave this pass. Each organization is read on its own.")
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     public void measure() {
-        List<MonitoredReadersProof> proofs;
-        Set<Long> active;
-        Map<Long, String> paths;
+        List<Measured> measured;
         try {
-            proofs = tools.stream().flatMap(tool -> tool.proofs().stream()).toList();
-            active = accounts.activeSourceAccounts().stream()
-                    .map(SourceAccount::id)
-                    .collect(Collectors.toSet());
-            paths = sources.activeSourcePaths();
+            measured = organizations.active().stream()
+                    .map(organization -> organization.bind().call(this::read))
+                    .toList();
         } catch (RuntimeException e) {
             // Keep the last values: a database blip must not read as "every repository is proven".
             log.warn(
@@ -95,7 +96,8 @@ public class RepositoryReadersMeter {
             return;
         }
         readers.register(
-                proofs.stream()
+                measured.stream()
+                        .flatMap(organization -> organization.proofs().stream())
                         .collect(Collectors.groupingBy(
                                 proof -> Tags.of(
                                         "visibility_class", proof.visibilityClass(),
@@ -108,19 +110,28 @@ public class RepositoryReadersMeter {
                         .toList(),
                 true);
         Instant now = Instant.now();
-        waitingSeconds.set(proofs.stream()
-                .filter(MonitoredReadersProof::isWaiting)
-                .filter(proof -> {
-                    var account = paths.get(proof.connectionId());
-                    return active.contains(proof.workspaceId())
-                            && account != null
-                            && scopeFilter.isRepositoryAllowed(proof.nameWithOwner());
-                })
-                .map(MonitoredReadersProof::waitingSince)
-                .filter(Objects::nonNull)
+        waitingSeconds.set(measured.stream()
+                .flatMap(organization -> organization.waiting().stream())
                 .min(Comparator.naturalOrder())
                 .map(waitingSince ->
                         (double) Duration.between(waitingSince, now).toSeconds())
                 .orElse(Double.NaN));
+    }
+
+    private Measured read() {
+        var proofs = tools.stream().flatMap(tool -> tool.proofs().stream()).toList();
+        var active =
+                accounts.activeSourceAccounts().stream().map(SourceAccount::id).collect(Collectors.toSet());
+        var paths = sources.activeSourcePaths();
+        return new Measured(
+                proofs,
+                proofs.stream()
+                        .filter(MonitoredReadersProof::isWaiting)
+                        .filter(proof -> active.contains(proof.workspaceId())
+                                && paths.get(proof.connectionId()) != null
+                                && scopeFilter.isRepositoryAllowed(proof.nameWithOwner()))
+                        .map(MonitoredReadersProof::waitingSince)
+                        .filter(Objects::nonNull)
+                        .toList());
     }
 }

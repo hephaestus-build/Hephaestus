@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
@@ -73,7 +74,7 @@ class EndedVersionCheckSweeper {
     private final Clock clock;
 
     /** The last review that a run which stopped at its deadline handled; the head after a complete pass. */
-    private volatile UUID resumeAfter = HEAD;
+    private final PerOrganization<UUID> resumeAfter = new PerOrganization<>(() -> HEAD);
 
     EndedVersionCheckSweeper(
             EndedVersionRepository reviews,
@@ -122,7 +123,7 @@ class EndedVersionCheckSweeper {
 
     /** Reads every review once, from where the last run stopped, until the deadline. */
     private void pass(Run run, Instant deadline) {
-        UUID cursor = resumeAfter;
+        UUID cursor = resumeAfter.current();
         boolean fromHead = HEAD.equals(cursor);
         while (true) {
             var page = reviews.page(cursor, PAGE);
@@ -145,7 +146,7 @@ class EndedVersionCheckSweeper {
                 break;
             }
         }
-        resumeAfter = cursor;
+        resumeAfter.set(cursor);
     }
 
     /** Handles the page in its order until the deadline, at least one review, and returns the last one handled. */

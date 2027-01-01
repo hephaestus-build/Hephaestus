@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.SyncSourceRequests;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -29,11 +29,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
@@ -77,7 +77,6 @@ public class SyncRuns implements SyncSourceRequests {
     private final AsyncTaskExecutor executor;
     private final SyncSchedules schedules;
     private final Map<IntegrationKind, Semaphore> slots = new HashMap<>();
-    private final Map<IntegrationKind, AtomicLong> oldestWaitingSeconds = new HashMap<>();
 
     public SyncRuns(
             SyncJobService jobs,
@@ -87,8 +86,7 @@ public class SyncRuns implements SyncSourceRequests {
             SyncRequests requests,
             TransactionTemplate transactions,
             @Qualifier("syncRunExecutor") AsyncTaskExecutor executor,
-            SyncSchedules schedules,
-            MeterRegistry meters) {
+            SyncSchedules schedules) {
         this.jobs = jobs;
         this.rows = rows;
         this.jobRows = jobRows;
@@ -102,12 +100,23 @@ public class SyncRuns implements SyncSourceRequests {
             String cron = runner(kind).schedule();
             // An invalid schedule stops the start, as Spring does for a scheduled method.
             if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
-            var age = new AtomicLong();
-            oldestWaitingSeconds.put(kind, age);
-            Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, age, AtomicLong::get)
-                    .tag("kind", kind.name())
-                    .description("Seconds that the oldest eligible sync of this tool has waited. Zero when none waits.")
-                    .register(meters);
+        }
+    }
+
+    @Autowired
+    void registerWaiting(StoredGauges gauges) {
+        var waiting = gauges.rows(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, this::waiting);
+        for (var kind : schedules.readers().keySet()) {
+            waiting.gauge(
+                    SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS,
+                    "Seconds that the oldest eligible sync of this tool has waited. Zero when none waits.",
+                    Tags.of("kind", kind.name()),
+                    all -> all.stream()
+                            .filter(job ->
+                                    IntegrationKind.fromName(job.getKind()).equals(kind))
+                            .mapToLong(SyncRunRepository.Waiting::getWaitedSeconds)
+                            .max()
+                            .orElse(0));
         }
     }
 
@@ -174,14 +183,15 @@ public class SyncRuns implements SyncSourceRequests {
         if (schedules.readers().isEmpty()) return;
         Instant now = rows.databaseNow();
         for (var connection : connections.findActive(schedules.readers().keySet())) askIfDue(connection, now);
-        var oldest = new HashMap<IntegrationKind, Long>();
-        for (var waiting : rows.findWaiting(kinds())) {
-            if (requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId())) {
-                oldest.merge(IntegrationKind.fromName(waiting.getKind()), waiting.getWaitedSeconds(), Math::max);
-            }
-        }
-        oldestWaitingSeconds.forEach((kind, age) -> age.set(oldest.getOrDefault(kind, 0L)));
         schedules.readers().keySet().forEach(this::wake);
+    }
+
+    /** The jobs that wait and that a server may take. */
+    private List<SyncRunRepository.Waiting> waiting() {
+        if (schedules.readers().isEmpty()) return List.of();
+        return rows.findWaiting(kinds()).stream()
+                .filter(job -> requests.canStart(job.getWorkspaceId(), job.getConnectionId()))
+                .toList();
     }
 
     private void takeFromLostServers() {

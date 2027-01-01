@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -997,9 +998,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(barrier.isUp()).isFalse();
 
         var meters = new SimpleMeterRegistry();
-        var sampler = new ActionBacklogSampler(
-                repository, new ActionUncertainty(repository), context.getBean(ActionKinds.class), meters);
-        sampler.sample();
+        var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
+        new ActionBacklogSampler(
+                repository, new ActionUncertainty(repository), context.getBean(ActionKinds.class), meters, gauges);
+        gauges.sample();
 
         assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)
                         .gauge()

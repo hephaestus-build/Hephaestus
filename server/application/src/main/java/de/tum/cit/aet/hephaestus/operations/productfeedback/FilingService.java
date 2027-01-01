@@ -8,10 +8,14 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import io.micrometer.core.instrument.Tags;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +32,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -46,14 +51,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class FilingService {
     private static final Logger log = LoggerFactory.getLogger(FilingService.class);
     /**
-     * Lets one replica claim or hand over at a time, so the hourly limit, which counts the database, holds for the whole
-     * instance.
+     * Lets one replica claim or hand over at a time, so the hourly limit, which counts the stored filings of the
+     * organization, holds over all replicas.
      */
     private static final long PACE_LOCK = 0x5046_4649_4c49_4e47L;
 
     /**
-     * The least time between two hand-overs of one replica. Each replica keeps its own, so with several replicas
-     * hand-overs can come closer together; the hourly limit is the instance-wide bound.
+     * The least time between two hand-overs of one organization on one replica. With several replicas they can come closer
+     * together; the hourly limit is the bound over all replicas.
      */
     static final Duration SPACING = Duration.ofSeconds(10);
 
@@ -77,7 +82,7 @@ class FilingService {
     private final FileIssueQueue fileIssues;
     private final Clock clock;
 
-    private volatile Instant lastWrite = Instant.EPOCH;
+    private final PerOrganization<Instant> lastWrite = new PerOrganization<>(() -> Instant.EPOCH);
 
     FilingService(
             ProductFeedbackFilingRepository filings,
@@ -106,10 +111,20 @@ class FilingService {
         this.clock = clock;
     }
 
+    @Autowired
+    void registerWaiting(StoredGauges gauges) {
+        gauges.oldest(ProductFeedbackMetrics.OLDEST_WAITING, this::oldestWaitingSeconds)
+                .gauge(
+                        ProductFeedbackMetrics.OLDEST_WAITING,
+                        "Seconds that the oldest report not yet on GitHub or saved for the admins has waited",
+                        Tags.empty(),
+                        Long::doubleValue);
+    }
+
     @OrganizationJob
     @Scheduled(fixedDelayString = "PT5S", initialDelayString = "PT20S")
     void fileDue() {
-        if (Duration.between(lastWrite, clock.instant()).compareTo(SPACING) < 0) return;
+        if (Duration.between(lastWrite.current(), clock.instant()).compareTo(SPACING) < 0) return;
         try {
             Lookup intent = transactions.execute(status -> claim());
             if (intent == null) return;
@@ -119,7 +134,7 @@ class FilingService {
                     ? frozen
                     : reach(intent).orElse(null);
             if (Boolean.TRUE.equals(transactions.execute(status -> complete(intent, repository))))
-                lastWrite = clock.instant();
+                lastWrite.set(clock.instant());
         } catch (RuntimeException failed) {
             meters.failed(failed);
             log.warn(
@@ -128,15 +143,13 @@ class FilingService {
         }
     }
 
-    @OrganizationJob
-    @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT30S")
-    void measureWaiting() {
+    private long oldestWaitingSeconds() {
         Instant now = clock.instant();
         // Silent Mode holds a routed report on purpose, so its wait is no sign of a stuck filing.
-        meters.oldestWaiting(filings.oldestWaiting(!fileIssues.heldBySilentMode())
+        return filings.oldestWaiting(!fileIssues.heldBySilentMode())
                 .map(filing ->
                         Math.max(0, Duration.between(filing.getCreatedAt(), now).toSeconds()))
-                .orElse(0L));
+                .orElse(0L);
     }
 
     private record Lookup(

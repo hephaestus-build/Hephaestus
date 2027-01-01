@@ -113,7 +113,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -1130,8 +1129,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 requests,
                 transactions,
                 new ConcurrentTaskExecutor(Runnable::run),
-                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITHUB, runner)),
-                new SimpleMeterRegistry());
+                SyncTestSchedules.of(connections, Map.of(IntegrationKind.GITHUB, runner)));
     }
 
     private record Run(

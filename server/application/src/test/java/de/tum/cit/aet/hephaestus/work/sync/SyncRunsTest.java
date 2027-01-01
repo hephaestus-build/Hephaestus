@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
@@ -76,7 +75,6 @@ class SyncRunsTest extends BaseUnitTest {
                 mock(SyncRequests.class),
                 mock(TransactionTemplate.class),
                 mock(AsyncTaskExecutor.class),
-                new SyncSchedules(mock(), Map.of(IntegrationKind.OUTLINE, runner)),
-                new SimpleMeterRegistry());
+                new SyncSchedules(mock(), Map.of(IntegrationKind.OUTLINE, runner)));
     }
 }

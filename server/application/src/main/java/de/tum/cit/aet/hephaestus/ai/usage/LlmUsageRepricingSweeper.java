@@ -4,14 +4,15 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -50,7 +51,7 @@ public class LlmUsageRepricingSweeper {
     private final MeterRegistry meterRegistry;
 
     /** Where this replica's next pass resumes. Each replica keeps its own place; any of them reaches every row in turn. */
-    private volatile @Nullable UUID resumeAfter;
+    private final PerOrganization<Optional<UUID>> resumeAfter = new PerOrganization<>(Optional::empty);
 
     public LlmUsageRepricingSweeper(
             LlmUsageEventRepository usageRepository, LlmUsageRepricer repricer, MeterRegistry meterRegistry) {
@@ -73,14 +74,15 @@ public class LlmUsageRepricingSweeper {
      */
     public Map<LlmUsageRepricer.ResultOutcome, Integer> repriceNow() {
         var page = PageRequest.of(0, MAX_ROWS_PER_PASS);
-        UUID after = resumeAfter;
-        var afterRow = after == null ? null : usageRepository.findById(after).orElse(null);
+        var afterRow = resumeAfter.current().flatMap(usageRepository::findById).orElse(null);
         List<UnpricedLedgerRow> unpriced = afterRow == null
                 ? usageRepository.findUnpriced(page)
                 : usageRepository.findUnpricedAfter(afterRow.getOccurredAt(), afterRow.getId(), page);
         // A full page resumes after its last row next time; a short one reached the end, so the next pass starts over.
-        resumeAfter =
-                unpriced.size() < MAX_ROWS_PER_PASS ? null : unpriced.getLast().id();
+        resumeAfter.set(
+                unpriced.size() < MAX_ROWS_PER_PASS
+                        ? Optional.empty()
+                        : Optional.of(unpriced.getLast().id()));
         return repriceBatch(unpriced);
     }
 

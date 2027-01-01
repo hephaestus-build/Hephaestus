@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -54,8 +53,7 @@ public class SyncControllerTestConfiguration {
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                schedules,
-                new SimpleMeterRegistry());
+                schedules);
         return new SyncStatusService(
                 syncConnections,
                 syncJobService,

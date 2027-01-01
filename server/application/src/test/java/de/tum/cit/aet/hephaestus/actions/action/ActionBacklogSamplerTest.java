@@ -6,7 +6,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
@@ -18,13 +22,19 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     private final AgentActionRepository repository = mock(AgentActionRepository.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ActionKinds kinds = ActionKinds.of(ActionTestSupport.adapters(_ -> new ActionResult.Abandoned()));
-    // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
-    // state, for the meter's lifetime, as the Spring singleton does.
-    private final ActionBacklogSampler sampler =
-            new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters);
+    private final StoredGauges gauges = GaugeFixtures.stored(meters, TwoOrganizations.FIRST);
+
+    ActionBacklogSamplerTest() {
+        sampled(gauges);
+    }
+
+    private void sampled(StoredGauges into) {
+        new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters, into);
+    }
 
     @Test
-    void shouldStartWithAnEmptyBacklogForEveryKindAndOpenState() {
+    void shouldShowAnEmptyBacklogForEveryKindAndOpenState() {
+        gauges.sample();
         for (ActionKind kind : ActionTestSupport.KINDS) {
             for (String state : List.of("ADMITTED", "EXECUTING"))
                 assertThat(backlog(kind, state)).isZero();
@@ -35,10 +45,10 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     @Test
     void shouldKeepTheLastValuesAndCountTheFailureWhenAPassFails() {
         when(repository.backlog(kinds.names())).thenReturn(List.of(row("EMAIL", "ADMITTED", 4, 900)));
-        sampler.sample();
+        gauges.sample();
 
         when(repository.backlog(kinds.names())).thenThrow(new QueryTimeoutException("slow"));
-        sampler.sample();
+        gauges.sample();
 
         assertThat(backlog(EmailAdapter.KIND, "ADMITTED")).isEqualTo(4);
         assertThat(oldestDue(EmailAdapter.KIND)).isEqualTo(900);
@@ -53,7 +63,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
         when(repository.backlog(kinds.names()))
                 .thenReturn(List.of(row("EMAIL", "ADMITTED", 1, 0, 200000), row("EMAIL", "EXECUTING", 1, 0, 30)));
 
-        sampler.sample();
+        gauges.sample();
 
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_OPEN_SECONDS)
                         .tag("kind", "EMAIL")
@@ -65,9 +75,9 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     @Test
     void shouldReadAKindWithNoOpenActionAsAnEmptyBacklogAgain() {
         when(repository.backlog(kinds.names())).thenReturn(List.of(row("EMAIL", "EXECUTING", 2, 0)));
-        sampler.sample();
+        gauges.sample();
         when(repository.backlog(kinds.names())).thenReturn(List.of());
-        sampler.sample();
+        gauges.sample();
 
         assertThat(backlog(EmailAdapter.KIND, "EXECUTING")).isZero();
     }
@@ -79,7 +89,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
         when(blocked.getOldestBlockedSeconds()).thenReturn(21601L);
         when(repository.blockedWorkLanes()).thenReturn(Optional.of(blocked));
 
-        sampler.sample();
+        gauges.sample();
 
         assertThat(meters.get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)
                         .gauge()
@@ -89,6 +99,23 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
                         .gauge()
                         .value())
                 .isEqualTo(21601);
+    }
+
+    @Test
+    void shouldAddTheBacklogsOfAllOrganizationsAndKeepTheLongestWait() {
+        meters.clear();
+        var both = GaugeFixtures.stored(meters, TwoOrganizations.FIRST, TwoOrganizations.SECOND);
+        sampled(both);
+        when(repository.backlog(kinds.names()))
+                .thenAnswer(call -> List.of(
+                        OrganizationJobs.requireCurrent().first()
+                                ? row("EMAIL", "ADMITTED", 4, 900)
+                                : row("EMAIL", "ADMITTED", 1, 10)));
+
+        both.sample();
+
+        assertThat(backlog(EmailAdapter.KIND, "ADMITTED")).isEqualTo(5);
+        assertThat(oldestDue(EmailAdapter.KIND)).isEqualTo(900);
     }
 
     private double backlog(ActionKind kind, String state) {

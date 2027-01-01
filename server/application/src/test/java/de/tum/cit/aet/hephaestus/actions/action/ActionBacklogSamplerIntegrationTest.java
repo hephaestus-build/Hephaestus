@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,19 +41,18 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private ActionBacklogSampler sampler;
+    private StoredGauges gauges;
 
     @BeforeEach
     void createSampler() {
-        // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
-        // state, for the meter's lifetime, as the Spring singleton does.
-        sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters);
+        gauges = GaugeFixtures.stored(meters, fixtureSql.first());
+        new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters, gauges);
+        actions = fixtureSql.asCaller(actions);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldCountAnAdmittedActionAndHowLongItHasBeenDue() {
-        sampler.sample();
+        gauges.sample();
         double before = admitted();
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -64,7 +64,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() - interval '10 minutes' WHERE id = ?", id);
 
-        sampler.sample();
+        gauges.sample();
 
         assertThat(admitted()).isEqualTo(before + 1);
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_DUE_SECONDS)
@@ -83,7 +83,6 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 .value();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldCountAnActionWhoseLeaseExpiredAsDueFromTheEndOfItsLease() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -99,7 +98,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                         + " leased_until = now() - interval '20 minutes' WHERE id = ?",
                 id);
 
-        sampler.sample();
+        gauges.sample();
 
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_DUE_SECONDS)
                         .tag("kind", "EMAIL")
@@ -108,7 +107,6 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 .isGreaterThanOrEqualTo(1200);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldMeasureADeferredActionFromItsAdmission() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -127,7 +125,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                     id);
         });
 
-        sampler.sample();
+        gauges.sample();
 
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_OPEN_SECONDS)
                         .tag("kind", "EMAIL")

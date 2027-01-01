@@ -10,10 +10,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
@@ -359,9 +361,12 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
                 jdbc, catalog, itemEventCatalog, tools, personRows, owners, requestRows, transactions, meters, clock);
-        assertThat(age(meters)).isZero();
+        var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
+        counted.registerLastSuccess(gauges, GaugeFixtures.organizations(fixtureSql.first()));
+        gauges.sample();
+        assertThat(age(meters, gauges)).isZero();
         clock.advance(Duration.ofMinutes(20));
-        assertThat(age(meters)).isEqualTo(1200.0);
+        assertThat(age(meters, gauges)).isEqualTo(1200.0);
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         restrict(nativeId, null);
@@ -372,7 +377,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(repaired).isPositive();
         assertThat(meters.get(ScmMetrics.PERSON_DATA_REERASED).counter().count())
                 .isEqualTo(repaired);
-        assertThat(age(meters)).as("a finished pass resets the age").isZero();
+        assertThat(age(meters, gauges)).as("a finished pass resets the age").isZero();
     }
 
     @Test
@@ -381,6 +386,9 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
                 jdbc, catalog, itemEventCatalog, tools, personRows, owners, requestRows, transactions, meters, clock);
+        var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
+        counted.registerLastSuccess(gauges, GaugeFixtures.organizations(fixtureSql.first()));
+        gauges.sample();
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long organization = organization();
@@ -400,15 +408,18 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(tombstoned(userId))
                 .as("the pass still repairs the other stores")
                 .isTrue();
-        assertThat(age(meters)).as("only a finished pass resets the age").isEqualTo(1200.0);
+        assertThat(age(meters, gauges))
+                .as("only a finished pass resets the age")
+                .isEqualTo(1200.0);
 
         counted.repairAll();
 
         assertThat(memberships(organization, userId)).isZero();
-        assertThat(age(meters)).isZero();
+        assertThat(age(meters, gauges)).isZero();
     }
 
-    private static double age(SimpleMeterRegistry meters) {
+    private static double age(SimpleMeterRegistry meters, StoredGauges gauges) {
+        gauges.sample();
         return meters.get(ScmMetrics.PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS)
                 .gauge()
                 .value();

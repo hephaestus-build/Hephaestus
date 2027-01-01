@@ -9,7 +9,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -18,6 +21,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,6 +33,8 @@ class ReviewOccasionPassTest {
     private final ReviewOccasionRepository repository = mock(ReviewOccasionRepository.class);
     private final ItemEventTiming properties = mock(ItemEventTiming.class);
     private final ReviewDue driver = mock(ReviewDue.class);
+    private final ItemEventReviewListener listener = mock(ItemEventReviewListener.class);
+    private final WorkEvents work = mock(WorkEvents.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ReviewOccasionPass pass = new ReviewOccasionPass(
             repository,
@@ -36,8 +43,8 @@ class ReviewOccasionPassTest {
             new ReviewStarts(true),
             driver,
             new ReviewOccasionAttempts(meters),
-            mock(ItemEventReviewListener.class),
-            mock(WorkEvents.class));
+            listener,
+            work);
 
     ReviewOccasionPassTest() {
         when(properties.pendingLapseAfter()).thenReturn(Duration.ofDays(7));
@@ -55,8 +62,8 @@ class ReviewOccasionPassTest {
         when(repository.claimDue(NOW, cutoff, Instant.EPOCH, true, 2, 0)).thenReturn(broken.subList(0, 2));
         when(repository.claimDue(NOW, cutoff, Instant.EPOCH, true, 2, 2)).thenReturn(List.of(broken.getLast(), ready));
 
-        pass.tick();
-        pass.tick();
+        TwoOrganizations.FIRST.bind().run(pass::tick);
+        TwoOrganizations.FIRST.bind().run(pass::tick);
 
         verify(driver).run(1, 2, ready.getId(), NOW, true, Instant.EPOCH);
         assertThat(meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES)
@@ -69,7 +76,7 @@ class ReviewOccasionPassTest {
     void shouldReportAFailedQueueReadWhenTheScheduledPassCannotStart() {
         when(repository.claimDue(any(), any(), any(), anyBoolean(), anyInt(), anyInt()))
                 .thenThrow(new IllegalStateException());
-        pass.tick();
+        TwoOrganizations.FIRST.bind().run(pass::tick);
         assertThat(meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES)
                         .counter()
                         .count())
@@ -84,10 +91,26 @@ class ReviewOccasionPassTest {
         when(repository.claimDue(NOW, cutoff, retained, true, 2, 0))
                 .thenReturn(List.of(event(), event()))
                 .thenReturn(List.of(old));
-        pass.tick();
-        pass.tick();
-        pass.tick();
+        TwoOrganizations.FIRST.bind().run(pass::tick);
+        TwoOrganizations.FIRST.bind().run(pass::tick);
+        TwoOrganizations.FIRST.bind().run(pass::tick);
         verify(driver).run(1, 2, old.getId(), NOW, true, retained);
+    }
+
+    @Test
+    void shouldRecoverTheMissedEventsOfEachOrganizationInOnePass() {
+        var missed =
+                Map.of(TwoOrganizations.FIRST.id(), UUID.randomUUID(), TwoOrganizations.SECOND.id(), UUID.randomUUID());
+        when(work.page(any(), any(), any(), anyInt())).thenAnswer(call -> {
+            long organization = OrganizationJobs.requireCurrent().id();
+            return List.of(new WorkEvents.Key(
+                    Objects.requireNonNull(missed.get(organization)), organization, 3, NOW, true, false));
+        });
+
+        TwoOrganizations.visitedBy(pass).tick();
+
+        missed.forEach(
+                (organization, event) -> verify(listener).recover(new ItemEventRecorded(organization, event, 3)));
     }
 
     private record Key(UUID getId, long getWorkspaceId, long getItemId) implements ReviewOccasionRepository.DueEvent {}

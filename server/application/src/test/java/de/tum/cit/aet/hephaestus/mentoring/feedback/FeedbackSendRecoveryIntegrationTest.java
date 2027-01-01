@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionBacklogSampler;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.LookupPresence;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionCheckErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -690,9 +690,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     /** The work lanes that the operator's alert counts as held, as the backlog sampler publishes them. */
     private double blockedLanes() {
-        // The schedule starts the sampler with no organization, and another thread does not inherit the one of the
+        // The schedule samples with no organization, and another thread does not inherit the one of the
         // test.
-        CompletableFuture.runAsync(context.getBean(ActionBacklogSampler.class)::sample)
+        CompletableFuture.runAsync(context.getBean(StoredGauges.class)::sample)
                 .join();
         return context.getBean(MeterRegistry.class)
                 .get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)

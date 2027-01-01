@@ -1,19 +1,17 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,43 +31,34 @@ class ClosedWorkspaceOwnersMeter {
     private final MembershipRepository memberships;
     private final AccountContactQuery contacts;
 
-    /** NaN until the first measurement, so a start does not read as "every owner can be told". */
-    private final AtomicReference<Double> unreachable = new AtomicReference<>(Double.NaN);
-
     /** What the log named last, so that it names a workspace once and not at each measurement. */
-    private volatile List<Long> logged = List.of();
+    private final PerOrganization<List<Long>> logged = new PerOrganization<>(List::of);
 
     ClosedWorkspaceOwnersMeter(
             WorkspaceRepository workspaces,
             MembershipRepository memberships,
             AccountContactQuery contacts,
-            MeterRegistry meterRegistry) {
+            StoredGauges gauges) {
         this.workspaces = workspaces;
         this.memberships = memberships;
         this.contacts = contacts;
-        Gauge.builder(WorkspaceMetrics.WORKSPACE_CLOSED_OWNERS_UNREACHABLE, unreachable, AtomicReference::get)
-                .description("Closed workspaces without an erasure date that no owner can be told about")
-                .register(meterRegistry);
+        gauges.rows(WorkspaceMetrics.WORKSPACE_CLOSED_OWNERS_UNREACHABLE, this::unreachable)
+                .gauge(
+                        WorkspaceMetrics.WORKSPACE_CLOSED_OWNERS_UNREACHABLE,
+                        "Closed workspaces without an erasure date that no owner can be told about",
+                        Tags.empty(),
+                        List::size);
     }
 
-    @OrganizationJob
-    @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
-    public void measure() {
-        try {
-            var ids = workspaces.findClosedUndecided().stream()
-                    .map(ClosedWorkspaces.Undecided::workspaceId)
-                    .filter(this::noOwnerReachable)
-                    .toList();
-            unreachable.set((double) ids.size());
-            if (!ids.isEmpty() && !ids.equals(logged))
-                log.warn("Closed workspaces have no owner to tell: workspaceIds={}", ids);
-            logged = ids;
-        } catch (RuntimeException e) {
-            // Keep the last value: a database blip must not read as "every owner can be told".
-            log.warn(
-                    "Closed workspace owner measurement failed, keeping last value: errorType={}",
-                    e.getClass().getName());
-        }
+    private List<Long> unreachable() {
+        var ids = workspaces.findClosedUndecided().stream()
+                .map(ClosedWorkspaces.Undecided::workspaceId)
+                .filter(this::noOwnerReachable)
+                .toList();
+        if (!ids.isEmpty() && !ids.equals(logged.current()))
+            log.warn("Closed workspaces have no owner to tell: workspaceIds={}", ids);
+        logged.set(ids);
+        return ids;
     }
 
     private boolean noOwnerReachable(long workspaceId) {

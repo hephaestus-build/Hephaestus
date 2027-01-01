@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
@@ -31,12 +32,17 @@ public class ReviewOccasionPass {
     private final ReviewOccasionAttempts attempts;
     private final ItemEventReviewListener listener;
     private final WorkEvents work;
-    // Success removes a key from the queue. Skip only failed rows, then wrap after the last page.
-    private volatile int dueOffset;
-    private volatile Instant nextRetirement = Instant.MIN;
-    private volatile Instant nextRecovery = Instant.MIN;
-    /** Where the recovery goes on, when a pass had no time for the last page. */
-    private volatile @Nullable Seen recovered;
+    private final PerOrganization<Progress> progress = new PerOrganization<>(Progress::new);
+
+    /** Where the next pass of one organization goes on. */
+    private static final class Progress {
+        // Success removes a key from the queue. Skip only failed rows, then wrap after the last page.
+        private volatile int dueOffset;
+        private volatile Instant nextRetirement = Instant.MIN;
+        private volatile Instant nextRecovery = Instant.MIN;
+        /** Where the recovery goes on, when a pass had no time for the last page. */
+        private volatile @Nullable Seen recovered;
+    }
 
     private record Seen(Instant occurredAt, UUID id) {}
 
@@ -52,26 +58,29 @@ public class ReviewOccasionPass {
     }
 
     public void advance(Instant now) {
+        var own = progress.current();
         boolean enabled = reviewStarts.enabled();
         long stop = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         int limit = properties.sweepBatchSize();
         if (run(now, enabled, false, limit, stop)
-                && !now.isBefore(nextRetirement)
-                && run(now, enabled, true, limit, stop)) nextRetirement = now.plusSeconds(900);
+                && !now.isBefore(own.nextRetirement)
+                && run(now, enabled, true, limit, stop)) own.nextRetirement = now.plusSeconds(900);
         if (enabled) driver.requestPins(now, limit);
-        if (!now.isBefore(nextRecovery)) recover(now, limit, stop);
+        if (!now.isBefore(own.nextRecovery)) recover(now, limit, stop);
     }
 
     /** Offers each event whose publication, or the publication of its version or its stop, never arrived. */
     void recover(Instant now, int limit, long stop) {
-        var from = recovered == null ? new Seen(now.minus(properties.historyFor()), new UUID(0, 0)) : recovered;
+        var own = progress.current();
+        var seen = own.recovered;
+        var from = seen == null ? new Seen(now.minus(properties.historyFor()), new UUID(0, 0)) : seen;
         while (true) {
             var page = work.page(from.occurredAt(), from.id(), now.minusSeconds(60), limit);
             var stored = repository.stored(page.stream().map(WorkEvents.Key::id).toArray(UUID[]::new)).stream()
                     .collect(Collectors.toMap(ReviewOccasionRepository.Stored::getId, Function.identity()));
             for (var key : page) {
                 if (System.nanoTime() - stop >= 0) {
-                    recovered = from;
+                    own.recovered = from;
                     return;
                 }
                 if (missed(key, stored.get(key.id())))
@@ -82,8 +91,8 @@ public class ReviewOccasionPass {
                 from = new Seen(key.occurredAt(), key.id());
             }
             if (page.size() < limit) {
-                recovered = null;
-                nextRecovery = now.plusSeconds(900);
+                own.recovered = null;
+                own.nextRecovery = now.plusSeconds(900);
                 return;
             }
         }
@@ -100,13 +109,14 @@ public class ReviewOccasionPass {
      * @return whether the pass came to the end of the queue
      */
     boolean run(Instant now, boolean enabled, boolean retire, int limit, long stop) {
+        var own = progress.current();
         var expired = now.minus(properties.pendingLapseAfter());
         var retired = now.minus(properties.historyFor());
-        var due = repository.claimDue(now, expired, retire ? retired : Instant.EPOCH, enabled, limit, dueOffset);
-        int skipped = dueOffset;
+        var due = repository.claimDue(now, expired, retire ? retired : Instant.EPOCH, enabled, limit, own.dueOffset);
+        int skipped = own.dueOffset;
         for (var key : due) {
             if (System.nanoTime() - stop >= 0) {
-                dueOffset = skipped;
+                own.dueOffset = skipped;
                 return false;
             }
             if (!attempts.run(
@@ -121,7 +131,7 @@ public class ReviewOccasionPass {
                             retire ? retired : Instant.EPOCH))) skipped++;
         }
         boolean ended = due.size() < limit;
-        dueOffset = ended ? 0 : skipped;
+        own.dueOffset = ended ? 0 : skipped;
         return ended;
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
@@ -76,7 +77,9 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
 
     private double measured() {
         var registry = new SimpleMeterRegistry();
-        new ClosedWorkspaceOwnersMeter(workspaces, memberships, contacts, registry).measure();
+        var gauges = GaugeFixtures.stored(registry, fixtureSql.first());
+        new ClosedWorkspaceOwnersMeter(workspaces, memberships, contacts, gauges);
+        gauges.sample();
         return registry.get(WorkspaceMetrics.WORKSPACE_CLOSED_OWNERS_UNREACHABLE)
                 .gauge()
                 .value();

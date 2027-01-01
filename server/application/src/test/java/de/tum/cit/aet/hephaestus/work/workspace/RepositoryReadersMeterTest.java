@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -89,7 +90,12 @@ class RepositoryReadersMeterTest {
         var sources = mock(ConnectionStatus.class);
         when(sources.activeSourcePaths()).thenReturn(Map.of(11L, "acme", 12L, "acme"));
         new RepositoryReadersMeter(
-                        List.of(tool), accounts, sources, new WorkspaceScopeFilter(properties, List.of()), registry)
+                        GaugeFixtures.organizations(),
+                        List.of(tool),
+                        accounts,
+                        sources,
+                        new WorkspaceScopeFilter(properties, List.of()),
+                        registry)
                 .measure();
     }
 

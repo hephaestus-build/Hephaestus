@@ -10,22 +10,25 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmPersonWriteListener;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +40,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -46,6 +48,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -111,7 +114,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private final Set<Long> pending = ConcurrentHashMap.newKeySet();
     private final ExecutorService wakeups = Executors.newSingleThreadExecutor(
             Thread.ofVirtual().name("scm-restricted-identity-sweep").factory());
-    private final AtomicReference<Instant> lastSuccess;
+    private final PerOrganization<Instant> lastSuccess;
 
     public ScmRestrictedIdentitySweep(
             JdbcTemplate jdbc,
@@ -154,13 +157,23 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                                 + " removed")
                 .register(meters);
         // A replica that just started has not failed a pass; the alert compares the freshest replica.
-        this.lastSuccess = new AtomicReference<>(clock.instant());
-        Gauge.builder(
+        this.lastSuccess = new PerOrganization<>(clock::instant);
+    }
+
+    /** A pass that ends in one organization says nothing about the erased people of another one. */
+    @Autowired
+    public void registerLastSuccess(StoredGauges gauges, OrganizationJobs organizations) {
+        gauges.read(
                         ScmMetrics.PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS,
-                        lastSuccess,
-                        last -> Duration.between(last.get(), clock.instant()).toMillis() / 1000.0)
-                .description("Seconds since the restricted-identity sweep last finished a pass")
-                .register(meters);
+                        () -> organizations.all().stream()
+                                .map(organization -> organization.bind().call(lastSuccess::current))
+                                .min(Comparator.naturalOrder())
+                                .orElseGet(clock::instant))
+                .gauge(
+                        ScmMetrics.PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS,
+                        "Seconds since the restricted-identity sweep last finished a pass in every organization",
+                        Tags.empty(),
+                        last -> Duration.between(last, clock.instant()).toMillis() / 1000.0);
     }
 
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)

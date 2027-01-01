@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,9 +32,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @Tag("integration")
 class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private EmergencyAccessRepository grants;
-
-    @Autowired
     private WebTestClient webTestClient;
 
     @Autowired
@@ -46,7 +42,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceQueryService workspaceQueryService;
 
     @Autowired
-    private OwnerlessWorkspaceMeter meter;
+    private StoredGauges gauges;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -67,9 +63,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Objects.requireNonNull(persistAccount("Successor " + suffix).getId()), WorkspaceRole.MEMBER);
         instanceAdminId = Objects.requireNonNull(
                 persistInstanceAdmin("Instance admin " + suffix).getId());
-        OrganizationJobs.workspace(workspace.getId())
-                .run(() -> grants.saveAndFlush(
-                        new EmergencyAccess(workspace, instanceAdminId, "Recover the owner", Instant.now())));
+        grantEmergencyAccess(workspace, instanceAdminId);
     }
 
     @Test
@@ -108,7 +102,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         eraseOwnerMembership();
         join(instanceAdminId, WorkspaceRole.ADMIN);
 
-        // The filter does not elevate a member, so only the route marks the row.
+        // The emergency address elevates a member too.
         appoint("mock-jwt-admin-" + instanceAdminId, instanceAdminId)
                 .expectStatus()
                 .isNoContent()
@@ -143,7 +137,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         List<String> listed = Objects.requireNonNull(webTestClient
                         .get()
-                        .uri("/workspaces/{slug}/members?active=true&size=50", workspace.getWorkspaceSlug())
+                        .uri("/workspaces/{slug}/members?active=true&size=50", emergencyAddress(workspace))
                         .headers(h -> h.setBearerAuth("mock-jwt-admin-" + instanceAdminId))
                         .exchange()
                         .expectStatus()
@@ -330,7 +324,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         eraseOwnerMembership();
         assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
 
-        meter.measure();
+        gauges.sample();
         assertThat(meterRegistry
                         .get(WorkspaceMetrics.WORKSPACE_OWNERLESS)
                         .gauge()
@@ -406,10 +400,14 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = ?", workspace.getId());
     }
 
+    private String addressFor(String token) {
+        return token.startsWith("mock-jwt-admin-") ? emergencyAddress(workspace) : workspace.getWorkspaceSlug();
+    }
+
     private int memberListStatus(String token) {
         return webTestClient
                 .get()
-                .uri("/workspaces/{slug}/members?active=true", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/members?active=true", addressFor(token))
                 .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectBody(Void.class)
@@ -421,7 +419,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WebTestClient.ResponseSpec appoint(String token, long accountId) {
         return webTestClient
                 .post()
-                .uri("/workspaces/{slug}/members/owner", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/members/owner", addressFor(token))
                 .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new AppointOwnerRequestDTO(Long.toString(accountId)))
@@ -444,7 +442,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return Objects.requireNonNull(webTestClient
                         .get()
                         .uri("/admin/workspaces")
-                        .headers(h -> h.setBearerAuth("mock-jwt-admin-" + instanceAdminId))
+                        .headers(h -> h.setBearerAuth("mock-jwt-organization-admin-" + instanceAdminId))
                         .exchange()
                         .expectStatus()
                         .isOk()
