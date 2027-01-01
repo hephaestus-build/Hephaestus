@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppConnections;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.AppConnectionDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -36,7 +39,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @Transactional(readOnly = true)
-public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+public interface ConnectionRepository extends JpaRepository<Connection, Long>, AppConnections {
+    @Override
+    @WorkspaceAgnostic("An organization administrator sees the connections that use an app in that organization")
+    @NativeQuery("""
+            SELECT c.workspace_id,c.id AS connection_id FROM connection c
+            JOIN workspace w ON w.id=c.workspace_id
+            WHERE c.app_id=:app AND w.organization_id=current_organization() AND c.state='ACTIVE'
+              AND (CAST(:workspace AS bigint) IS NULL OR c.workspace_id=:workspace)
+            ORDER BY c.workspace_id,c.id
+            """)
+    List<AppConnectionDTO> activeForApp(UUID app, @Nullable Long workspace);
+
+    @Override
+    @WorkspaceAgnostic("The first host can count active connections for an instance app without listing them")
+    @NativeQuery("SELECT public.app_connection_count(:app)")
+    long instanceAppCount(UUID app);
+
     static <T> Optional<T> unique(List<T> matches) {
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
