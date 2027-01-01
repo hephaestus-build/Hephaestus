@@ -4,12 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -17,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
@@ -27,11 +20,20 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.HashMap;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,13 +42,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** The comments on one pull request that a workspace's own delivery records name, matched against the mirror. */
 class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private JdbcTemplate jdbc;
+    private ObjectMapper mapper;
 
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
-
-    private long recipientAccountId;
 
     @Autowired
     private DeliveredPullRequestCommentLookup lookup;
@@ -59,12 +59,6 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     @Autowired
     private ItemOrigins origins;
-
-    @Autowired
-    private FeedbackRepository feedback;
-
-    @Autowired
-    private FeedbackCopyRepository copies;
 
     private record Source(long workspaceId, long providerId) {}
 
@@ -80,34 +74,22 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         owner = persistUser("provenance-owner");
         workspace = createWorkspace("provenance", "Provenance", "provenance", AccountType.ORG, owner);
         elsewhere = createWorkspace("provenance-other", "Other", "provenance-other", AccountType.ORG, owner);
-        recipientAccountId = accountId(owner);
     }
 
     @Test
-    void shouldFindOnlySummariesOfTheSameIssueAcrossWorkspacesEvenAfterRetraction() {
+    void shouldFindOnlyReceiptsOfTheSameIssueAcrossWorkspacesEvenAfterRemoval() {
         var project = project(ensureGitLabProvider(), 90_002L);
-        long issueId = StoredWorkFixtures.work(jdbc, project, false, 7, "An issue", null)
-                .id();
+        var issue = StoredWorkFixtures.work(fixtureRows, project, false, 7, "An issue", null);
+        long issueId = issue.id();
         for (var scope : Set.of(workspace, elsewhere)) {
-            var parent = project.select(scope.getId(), source(scope, project));
-            var item = StoredWorkFixtures.selectWork(scope.getId(), parent.itemId(), issueId);
-            var summary =
-                    RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
-            copy(summary, FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/" + scope.getId(), null);
-            fixtureRows.update(
-                    "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND owner_id=?",
-                    scope.getId(),
-                    summary.getId());
-            copy(
-                    RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED),
-                    FeedbackCopyKind.LINE_NOTE,
-                    "gid://gitlab/Note/987654321",
-                    null);
+            receipt(scope, issue, "note:" + scope.getId(), false);
+            receipt(scope, issue, "note:" + scope.getId(), true);
+            receipt(scope, issue, "note:987654321", true);
         }
-        var result = reads.measure(() -> issues.findForIssue(issueId, ScmItemEvents.ISSUE));
+        var result = reads.measure(() -> issues.findForIssue(issueId));
         assertThat(result.value()).containsExactlyInAnyOrder(workspace.getId(), elsewhere.getId());
-        assertThat(result.cost().statements()).isEqualTo(2);
-        assertThat(issues.findForIssue(issueId + 1, ScmItemEvents.ISSUE)).isEmpty();
+        assertThat(result.cost().statements()).isEqualTo(3);
+        assertThat(issues.findForIssue(issueId + 1)).isEmpty();
     }
 
     @Test
@@ -116,7 +98,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         var item = imported(workspace, work);
         fixtureRows.queryForList("SELECT item_end(?,?,now())", workspace.getId(), item.itemId());
         assertThat(origins.origin(workspace.getId(), item.itemId()))
-                .isEqualTo(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
+                .isEqualTo(new ItemOrigins.Origin("gitlab.merge_request", "GITLAB"));
         assertThat(origins.origin(elsewhere.getId(), item.itemId())).isNull();
         assertThat(origins.origin(workspace.getId(), -1L)).isNull();
     }
@@ -131,74 +113,46 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         for (long note : new long[] {201, 202, 209}) inline(work, note);
         general(otherWork, 301, "Another merge request");
 
-        copy(save(workspace, work, FeedbackState.REPLACED), FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/101", null);
-        copy(save(workspace, work, FeedbackState.FAILED), FeedbackCopyKind.FILE_NOTE, "gid://gitlab/Note/102", null);
-        copy(
-                save(workspace, work, FeedbackState.DELIVERED),
-                FeedbackCopyKind.LINE_NOTE,
-                "gid://gitlab/DiffNote/201",
-                null);
-        copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, null, null);
-        copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, "103", null);
-        copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/104", null);
-        copy(
-                save(workspace, work, FeedbackState.DELIVERED),
-                FeedbackCopyKind.LINE_NOTE,
-                "gid://gitlab/DiffNote/202",
-                null);
-        // Identities that exist on this merge request, but were recorded for other work or another workspace.
-        copy(
-                save(workspace, otherWork, FeedbackState.DELIVERED),
-                FeedbackCopyKind.SUMMARY,
-                "gid://gitlab/Note/109",
-                null);
-        copy(save(elsewhere, work, FeedbackState.DELIVERED), FeedbackCopyKind.LINE_NOTE, "gid://gitlab/Note/209", null);
+        for (var note : List.of(101, 102, 104, 201, 202)) receipt(workspace, work, "note:" + note, false);
+        receipt(workspace, work, "103", false);
+        receipt(workspace, otherWork, "note:109", false);
+        receipt(elsewhere, work, "note:209", false);
 
         var recorded = reads.measure(
-                () -> lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST));
+                () -> lookup.findForPullRequest(workspace.getId(), work.id()));
         // The item, the receipts, and the comments and line comments of each source-control tool.
         assertThat(recorded.cost().statements()).isEqualTo(6);
         assertThat(recorded.value())
-                .isEqualTo(new CommentIds(Set.of(101L, 102L, 103L, 104L), Set.of(201L, 202L), Set.of()));
-        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+                .isEqualTo(new CommentIds(Set.of(101L, 102L, 104L), Set.of(201L, 202L), Set.of()));
+        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(209L), Set.of()));
-        assertThat(lookup.findForPullRequest(workspace.getId(), otherWork.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(workspace.getId(), otherWork.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
     }
 
     @Test
-    void shouldMatchGitHubCopiesOnlyByThePermalinkOfTheirOwnCommentKind() {
+    void shouldMatchGitHubReceiptsOnlyByTheirOwnCommentKind() {
         IdentityProvider github = ensureGitHubProvider();
         Work work = pullRequest(github, 92_001L, 7);
-        String url = work.url();
         general(work, 5_001, "Summary");
         general(work, 7_001, "A reviewer's comment");
         inline(work, 5_001);
         inline(work, 6_001);
 
-        copy(
-                save(workspace, work, FeedbackState.REPLACED),
-                FeedbackCopyKind.SUMMARY,
-                "IC_kwDOsummary",
-                url + "#issuecomment-5001");
-        copy(
-                save(workspace, work, FeedbackState.DELIVERED),
-                FeedbackCopyKind.LINE_NOTE,
-                "PRRC_kwDOinline",
-                url + "#discussion_r6001");
-        // Neither a GitLab identity nor an opaque reference without its permalink names a GitHub comment.
-        copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/7001", null);
-        copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, "IC_kwDOunmapped", null);
+        receipt(workspace, work, "issue:5001", false);
+        receipt(workspace, work, "review:6001", false);
+        receipt(workspace, work, "note:7001", false);
+        receipt(workspace, work, "IC_kwDOunmapped", false);
 
-        assertThat(lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(workspace.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(5_001L), Set.of(6_001L), Set.of()));
     }
 
     @Test
-    void shouldIdentifyARecordedGitHubReviewWithoutUsingItsBodyOrAnotherWorkspacesReceipt() {
+    void shouldNotTreatALineCommentAsAGitHubReviewWithTheSameNumber() {
         var work = pullRequest(ensureGitHubProvider(), 93_001L, 7);
         String reviewUrl = work.url() + "#pullrequestreview-8001";
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "github.review",
                         Map.of(
@@ -214,10 +168,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                                 "Edited review without a marker",
                                 "html_url",
                                 reviewUrl));
-        copy(save(workspace, work, FeedbackState.REPLACED), FeedbackCopyKind.SUMMARY, "PRR_recorded", reviewUrl);
-        assertThat(lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
-                .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of(8_001L)));
-        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+        receipt(workspace, work, "review:8001", false);
+        assertThat(lookup.findForPullRequest(workspace.getId(), work.id()))
+                .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
+        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
     }
 
@@ -240,10 +194,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             inline(work, 203, "A reply below the answer");
             general(work, 105, marker(provider, 301));
             var found = reads.measure(
-                    () -> lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST));
+                    () -> lookup.findForPullRequest(workspace.getId(), work.id()));
             assertThat(found.value()).isEqualTo(new CommentIds(Set.of(102L), Set.of(202L), Set.of(), Set.of()));
             assertThat(found.cost().statements()).isEqualTo(6);
-            assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+            assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                     .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
         }
     }
@@ -254,11 +208,11 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     }
 
     private Place project(IdentityProvider provider, long nativeId) {
-        return StoredWorkFixtures.place(jdbc, provider, "team/project-" + nativeId, nativeId, "PRIVATE");
+        return StoredWorkFixtures.place(fixtureRows, provider, "team/project-" + nativeId, nativeId, "PRIVATE");
     }
 
     private Work pullRequest(IdentityProvider provider, long nativeId, int number) {
-        return StoredWorkFixtures.work(jdbc, project(provider, nativeId), true, number, "Provider work", null);
+        return StoredWorkFixtures.work(fixtureRows, project(provider, nativeId), true, number, "Provider work", null);
     }
 
     private void general(Work work, long nativeId, String body) {
@@ -285,7 +239,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         long provider = work.place().providerId();
         String threads = gitHub ? "github.review_thread" : "gitlab.discussion";
         String change = gitHub ? "pull_request_id" : "merge_request_id";
-        var rows = new SchemaRowSeeder(jdbc);
+        var rows = new SchemaRowSeeder(fixtureRows);
         rows.insert(
                 threads,
                 gitHub
@@ -327,7 +281,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     /** Each line comment on GitHub belongs to a review. */
     private long submittedReview(Work work, long nativeId) {
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "github.review",
                         Map.of(
@@ -365,12 +319,26 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         return work.select(scope.getId(), source(scope, project));
     }
 
-    private Feedback save(Workspace scope, Work work, FeedbackState state) {
-        var item = imported(scope, work);
-        return RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, state);
-    }
-
-    private void copy(Feedback parent, FeedbackCopyKind type, @Nullable String ref, @Nullable String url) {
-        copies.saveAndFlush(RetainedFeedbackTestData.posted(parent, type, 0, ref, url));
+    private void receipt(Workspace scope, Work work, String reference, boolean undo) {
+        long workspaceId = scope.getId();
+        long item = imported(scope, work).itemId();
+        long connection = source(scope, work.place());
+        var owner = new Principal(workspaceId, connection, work.place().providerId(),
+                work.place().gitHub() ? "github" : "gitlab", "team", "bot");
+        var cause = new Cause(new Receiver(workspaceId, connection), Optional.empty(), "opened", Instant.now());
+        var id = UUID.randomUUID();
+        var key = id.toString();
+        var state = new Integration.State("v1", "team", "latest", "open");
+        var source = new IntegrationActions.Source(owner, cause, "session", key, Long.toString(item),
+                Optional.empty(), state, "comment", key, undo, List.of(Set.of()));
+        var part = Map.of("location", new Location(reference, "body"), "findings", Set.of());
+        fixtureRows.update("""
+            INSERT INTO agent_action (workspace_id, id, kind, idempotency_key, delivery_key, lane_key,
+                  state, wanted, seen, attempts, max_attempts, stop_reason, created_at, updated_at, next_attempt_at,
+                  write_started_at, ended_at, action_source, readback_ref)
+            VALUES (?, ?, 'INTEGRATION', ?, ?, ?, 'DONE', 'PRESENT', 'PRESENT', 1, 1, 'COMPLETED',
+                  now(), now(), now(), now(), now(), ?::jsonb, ?)
+            """, workspaceId, id, key, key, key, mapper.writeValueAsString(Map.of("source", source)),
+                mapper.writeValueAsString(Map.of("source", source, "parts", List.of(part))));
     }
 }

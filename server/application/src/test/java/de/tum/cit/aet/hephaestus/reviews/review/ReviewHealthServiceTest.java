@@ -237,9 +237,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         queueStage,
                         null,
                         null,
-                        queueStage,
                         0,
-                        0L,
                         0L,
                         0L));
     }

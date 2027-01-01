@@ -8,7 +8,6 @@ import java.util.UUID;
  *
  * @param askedReviews the reviews that {@code asked} holds time of
  * @param finishedAskedReviews the reviews that {@code finishedAsked} holds time of
- * @param feedbackWithheldAsMergedReviews the distinct reviews of the feedback withheld as merged
  */
 public record ReviewTimingFacts(
         double asked,
@@ -16,9 +15,7 @@ public record ReviewTimingFacts(
         double finishedAsked,
         Set<UUID> finishedAskedReviews,
         Set<UUID> finishedAfterMerge,
-        Set<UUID> finishedAfterMergeStartedByMerge,
-        long feedbackWithheldAsMerged,
-        long feedbackWithheldAsMergedReviews) {
+        Set<UUID> finishedAfterMergeStartedByMerge) {
     public ReviewTimingFacts {
         askedReviews = Set.copyOf(askedReviews);
         finishedAskedReviews = Set.copyOf(finishedAskedReviews);

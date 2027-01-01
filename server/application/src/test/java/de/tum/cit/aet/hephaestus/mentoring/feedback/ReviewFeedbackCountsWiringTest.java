@@ -25,7 +25,7 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
     private static final List<Class<?>> PATH = List.of(
             ReviewCheckQueryService.class,
             reviewsClass("check.FeedbackViewsService"),
-            ReviewFeedbackCountsAdapter.class,
+            ReviewFeedbackCounts.class,
             ReviewFeedbackTabCountAdapter.class,
             FeedbackReadService.class,
             FeedbackBasisRead.class,

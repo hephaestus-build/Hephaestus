@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
@@ -91,11 +93,13 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             EvidenceAuthorization.class,
             CheckSourceAuthorization.class,
             WorkItems.class,
+            WorkReads.class,
             ReviewMemberRepository.class,
             RegisteredItemLabels.class,
             ItemDescriptorRegistry.class,
             AccountReferenceService.class,
             CheckCommunicationRepository.class,
+            OwnerScope.class,
             CheckFeedback.class,
             NotReadLines.class,
             ReviewEnded.class,

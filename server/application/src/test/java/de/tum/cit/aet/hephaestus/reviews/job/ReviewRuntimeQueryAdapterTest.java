@@ -90,7 +90,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         review, CREATED, CREATED.plusSeconds(5), CREATED.plusSeconds(20), null, 24500L)));
         var result = timing(
                 List.of(finished(review)),
-                new ReviewTimingFacts(2, Set.of(review), 2, Set.of(review), Set.of(), Set.of(), 0, 0));
+                new ReviewTimingFacts(2, Set.of(review), 2, Set.of(review), Set.of(), Set.of()));
         assertThat(result.stages())
                 .containsEntry("QUEUE", new ReviewTimingStage(1, 1, 0, 5.0, 5.0))
                 .containsEntry("MODEL", new ReviewTimingStage(1, 1, 0, 24.5, 24.5));
@@ -107,7 +107,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         var result = timing(
                 List.of(finished(review)),
                 new ReviewTimingFacts(
-                        2, Set.of(review), 2, Set.of(review), Set.of(review, UUID.randomUUID()), Set.of(review), 3, 1));
+                        2, Set.of(review), 2, Set.of(review), Set.of(review, UUID.randomUUID()), Set.of(review)));
 
         assertThat(result.stages())
                 .doesNotContainKeys("PREPARATION", "MODEL")
@@ -115,26 +115,24 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 .containsEntry("ASKED", new ReviewTimingStage(1, 1, 0, 2.0, 2.0))
                 .containsEntry("FINISHED", new ReviewTimingStage(1, 1, 0, 24.0, 24.0))
                 .containsEntry("TOTAL", new ReviewTimingStage(1, 1, 0, 19.0, 19.0))
-                .containsEntry("POSTED", new ReviewTimingStage(1, 1, 0, 2.0, 2.0))
-                .containsEntry("READ", new ReviewTimingStage(1, 1, 0, 4.0, 4.0));
+                .containsEntry("POSTED", new ReviewTimingStage(1, 1, 0, 2.0, 2.0));
         assertThat(result.total()).isEqualTo(new ReviewTimingSums(2, 5, 0, 0, 10, 2.0, 1));
         assertThat(result.finished()).isEqualTo(new ReviewTimingSums(2, 5, 0, 0, 15, 2.0, 1));
         assertThat(result.finishedAfterMerge()).isEqualTo(2);
         assertThat(result.finishedAfterMergeStartedByMerge()).isOne();
         assertThat(result.smallestMergeRemainder()).isOne();
-        assertThat(result.feedbackWithheldAsMerged()).isEqualTo(3);
     }
 
     @Test
     void shouldCountALongWaitOfARunThatHasNotStarted() {
         var review = UUID.randomUUID();
         var timeline = new ReviewTimingFact(
-                review, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, null, false, false);
+                review, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, false, false);
         when(statistics.runTimes(WORKSPACE, List.of(review)))
                 .thenReturn(List.of(new RunStatistics.Timing(review, CREATED, null, null, CREATED, null)));
 
         var result =
-                timing(List.of(timeline), new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
+                timing(List.of(timeline), new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of()));
 
         assertThat(result.waitingLong()).isOne();
         assertThat(result.stages()).doesNotContainKeys("QUEUE", "PREPARATION", "MODEL", "RUN_UNSPLIT");
@@ -157,7 +155,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
 
         var result = timing(
                 reviews.stream().map(ReviewRuntimeQueryAdapterTest::finished).toList(),
-                new ReviewTimingFacts(12, cohort, 12, cohort, Set.of(), Set.of(), 0, 0));
+                new ReviewTimingFacts(12, cohort, 12, cohort, Set.of(), Set.of()));
 
         var total = result.total();
         var finished = result.finished();
@@ -179,7 +177,6 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         null,
                         null,
                         null,
-                        null,
                         false,
                         false))
                 .toList();
@@ -193,13 +190,12 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         CREATED,
                         CREATED.plusSeconds(2),
                         null,
-                        null,
                         false,
                         false))
                 .toList();
         var timelines = Stream.concat(asked.stream(), posted.stream()).toList();
 
-        var result = timing(timelines, new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
+        var result = timing(timelines, new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of()));
 
         assertThat(result.stages())
                 .containsEntry("ASKED", new ReviewTimingStage(6, 6, 0, 0.0, 0.0))
@@ -220,7 +216,6 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED.plusSeconds(22),
                 CREATED.plusSeconds(15),
                 CREATED.plusSeconds(17),
-                CREATED.plusSeconds(19),
                 null,
                 true,
                 false);

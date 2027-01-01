@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A stand-in for the runtime that keeps what each Mentor said, forgets what the server tells it to, and exports one
+ * A stand-in for the runtime that keeps what each personal session said, forgets what the server tells it to, and exports one
  * entry on each page.
  */
 public final class SessionStores {

@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-/** The profile of a person: their goals, how they want feedback, and their own note. Their Mentor reads it fresh. */
+/** The profile of a person: their goals, how they want feedback, and their own note. Hephaestus reads it each time. */
 @Service
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation

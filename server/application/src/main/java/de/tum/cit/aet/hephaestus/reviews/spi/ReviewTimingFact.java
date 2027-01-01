@@ -12,7 +12,6 @@ public record ReviewTimingFact(
         @Nullable Instant completedAt,
         @Nullable Instant publicCompletedAt,
         @Nullable Instant firstAutomaticPostedAt,
-        @Nullable Instant firstReadAt,
         @Nullable Instant mergedAt,
         boolean finished,
         boolean startedByMerge) {}

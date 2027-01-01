@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWor
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -32,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.Pull
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -96,7 +94,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         provider = new ReviewThreadContentSource(
                 objectMapper, over(pullRequestRepository, threadRepository, reviewRepository), deliveredComments);
         lenient()
-                .when(deliveredComments.findForPullRequest(anyLong(), anyLong(), any()))
+                .when(deliveredComments.findForPullRequest(anyLong(), anyLong()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
         holds(pullRequestRepository, PR_ID, pull);
         lenient().when(threadRepository.findAllWithComments(anyLong())).thenReturn(List.of());
@@ -365,7 +363,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         commandOnly.setComments(Set.of(comment("reviewer", "/hephaestus review"), answer));
         var anotherAnswer = comment(null, "Nothing to post.");
         anotherAnswer.setNativeId(90L);
-        when(deliveredComments.findForPullRequest(1L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredComments.findForPullRequest(1L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(
                         Set.of(), Set.of(89L, 90L), Set.of(), Set.of()));
         var withDiscussion = thread(PullRequestReviewThread.State.UNRESOLVED, "README.md", 2, null);
@@ -405,7 +403,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 review(PullRequestReview.State.COMMENTED, "hephaestus", Instant.parse("2025-06-01T10:00:00Z"));
         posted.setNativeId(87L);
         posted.setBody("Edited feedback without a marker.");
-        when(deliveredComments.findForPullRequest(1L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredComments.findForPullRequest(1L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of(87L)));
         when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(posted));
 
@@ -629,7 +627,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var posted = comment(null, "Edited note without a marker.");
         posted.setNativeId(88L);
         botThread.setComments(Set.of(posted));
-        when(deliveredComments.findForPullRequest(1L, PR_ID, ScmItemEvents.PULL_REQUEST))
+        when(deliveredComments.findForPullRequest(1L, PR_ID))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(88L), Set.of()));
 
         PullRequestReviewThread humanThread =

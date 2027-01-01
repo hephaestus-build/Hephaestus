@@ -336,10 +336,14 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var objection = route("objection");
         assertThat(objection.finding()).contains(FINDING);
         assertThat(objection.effect()).isEqualTo(EventRouter.Effect.RECHECK);
-        confirmed("react");
-        confirmed("reply");
-        confirmed("resolve");
-        confirmed("edit");
+        String reaction = confirmed("react");
+        String reply = confirmed("reply");
+        String resolution = confirmed("resolve");
+        String edit = confirmed("edit");
+        when(rows.receiptsOn(1, List.of("7"))).thenReturn(List.of(comment, reaction, reply, resolution, edit));
+        assertThat(actions.comments(1, List.of(7L))).containsExactly("comment", "reply");
+        assertThat(actions.comments(1, List.of(8L))).isEmpty();
+        assertThat(actions.comments(2, List.of(7L))).isEmpty();
         when(permissions.permits(OWNER, Integration.Operation.REPLY, false)).thenReturn(false);
         assertThat(send(source("reply", false), false)).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Defer.class);

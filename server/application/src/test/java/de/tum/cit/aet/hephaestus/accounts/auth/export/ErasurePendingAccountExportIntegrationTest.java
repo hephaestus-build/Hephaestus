@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
@@ -21,7 +23,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -53,19 +54,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * #5622: while another person's erasure is admitted and not complete, the account export keeps the dates of the
- * feedback that the erasure froze and the account's own responses, and leaves out the feedback's text and pieces. The
- * erasure's admission expires a ready export that holds them, whichever of the two takes the owner's export fence first.
- *
- * <p>The teammate's feedback comes from a review whose evidence copied the erased developer's data, as the erasure
- * selects it. The teammate's other feedback names no one else.
- */
+/** An erasure freezes the Checks that quote another person. A ready account export must reflect that change. */
 class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest
         implements EmptyConversationHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
-    private static final String PIECE = "Posted on the merge request.";
+
     private static final String OWN = "Name each test after the behaviour it checks.";
     private static final String RESPONSE = "I pinned it.";
 
@@ -106,12 +100,17 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private RuntimeClient runtime;
 
     @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private Workspace workspace;
     private long teammate;
     private long administrator;
     private PersonIdentity erased;
+    private ReviewCheck copyingCheck;
     private UUID derived;
     private UUID own;
 
@@ -128,16 +127,14 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5622", null);
 
         var copying = modelFixtures.work(workspace, "export-pending-practice", "github.pull_request", 56_221L);
-        var copyingCheck = modelFixtures.check(copying, teammate, "Derived check");
+        copyingCheck = modelFixtures.checkWithProblem(copying, teammate, "Derived check", DERIVED);
         // Admission records the people that a copying check's receipt names as the check's own copied identities.
         modelFixtures.copied(copyingCheck, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));
-        derived = delivered(copyingCheck, DERIVED, AT);
-        copy(derived, PIECE);
+        derived = data.commentAt(copyingCheck, AT);
         response(derived, RESPONSE, AT.plusSeconds(20));
 
         var unrelated = modelFixtures.work(workspace, "export-pending-own", "github.pull_request", 56_222L);
-        own = delivered(modelFixtures.check(unrelated, teammate, "Own check"), OWN, AT.plusSeconds(1));
-        copy(own, "The teammate's own piece.");
+        own = data.commentAt(modelFixtures.checkWithProblem(unrelated, teammate, "Own check", OWN), AT.plusSeconds(1));
         // A later time, so the export orders the two responses the same way in every run.
         response(own, "Done.", AT.plusSeconds(21));
     }
@@ -147,110 +144,84 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         FAILED
     }
 
-    /** Rows 1, 2 and 4: frozen feedback keeps its dates and responses; the teammate's other feedback is whole. */
+
     @ParameterizedTest
     @EnumSource(Active.class)
     void shouldLeaveOutTheTextOfFrozenFeedbackWhileTheErasureIsActive(Active state) {
         UUID request = admit();
         assertThat(request(request).getSelectionsJson())
-                .as("the erasure froze the feedback through its copied identity")
-                .contains(derived.toString())
-                .doesNotContain(own.toString());
+                .as("the erasure froze the Check through its copied identity")
+                .contains(copyingCheck.getId().toString());
         if (state == Active.FAILED) fail(request);
 
         var received = received();
 
         assertThat(received)
-                .extracting(FeedbackExportAdapter.Received::feedbackId)
+                .extracting(FeedbackExportAdapter.Received::findingId)
                 .containsExactly(derived, own);
         assertThat(received.getFirst()).satisfies(row -> {
             assertThat(row.erasurePending()).isTrue();
-            assertThat(row.body()).isNull();
-            assertThat(row.pieces()).isEmpty();
+
             assertThat(row.deliveredAt()).isEqualTo(AT);
-            assertThat(row.withdrawnAt()).isNull();
+            assertThat(row.withdrawn()).isFalse();
         });
         assertThat(received.getLast()).satisfies(row -> {
             assertThat(row.erasurePending()).isFalse();
-            assertThat(row.body()).isEqualTo(OWN);
-            assertThat(row.pieces())
-                    .extracting(FeedbackExportAdapter.Piece::body)
-                    .containsExactly("The teammate's own piece.");
+            assertThat(row.deliveredAt()).isEqualTo(AT.plusSeconds(1));
         });
         assertThat(feedbackExport.responses(teammate))
-                .extracting(FeedbackExportAdapter.Response::feedbackId, FeedbackExportAdapter.Response::comment)
+                .extracting(FeedbackExportAdapter.Response::findingId, FeedbackExportAdapter.Response::comment)
                 .as("the teammate's responses are the teammate's own words")
                 .containsExactly(tuple(derived, RESPONSE), tuple(own, "Done."));
-        assertThat(mapper.writeValueAsString(received)).doesNotContain(DERIVED, PIECE);
+        assertThat(mapper.writeValueAsString(received)).doesNotContain(DERIVED, OWN);
     }
 
-    /** Row 3: a preview freezes nothing yet. */
     @Test
-    void shouldExportTheTextWhileTheRequestIsAPreview() {
+    void shouldLeaveTheReceiptUnchangedDuringAPreview() {
         personData.preview(administrator, null, List.of(erased));
-
-        assertThat(received())
-                .filteredOn(row -> row.feedbackId().equals(derived))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.erasurePending()).isFalse();
-                    assertThat(row.body()).isEqualTo(DERIVED);
-                    assertThat(row.pieces())
-                            .extracting(FeedbackExportAdapter.Piece::body)
-                            .containsExactly(PIECE);
-                });
+        assertThat(received()).noneMatch(FeedbackExportAdapter.Received::erasurePending);
     }
 
-    /** Row 5: the basis step ran before the stop, so only the frozen feedback selection still names the feedback. */
     @Test
-    void shouldLeaveOutTheTextAfterTheBasisStepDeletedTheBasis() {
-        fail(admit());
-        jdbc.update("DELETE FROM text_source WHERE feedback_id=?", derived);
-
-        assertThat(received())
-                .filteredOn(row -> row.feedbackId().equals(derived))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.erasurePending()).isTrue();
-                    assertThat(row.body()).isNull();
-                });
+    void shouldExpireOnlyTheRecipientsExportOnWithdrawalAndRedaction() {
+        long reader = member(workspace, "receipt-reader");
+        long untouched = readyExport(reader);
+        long first = readyExport(teammate);
+        data.removeComment(copyingCheck, derived);
+        assertExpired(first, teammate);
+        long second = readyExport(teammate);
+        assertThat(payload(second, teammate)).contains(RESPONSE);
+        jdbc.update("UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=? AND feedback_id=?",
+                workspace.getId(), derived);
+        assertExpired(second, teammate);
+        assertThat(read(untouched, reader).getStatus()).isEqualTo(AccountExport.Status.READY);
     }
 
-    /** A withdrawn feedback that the erasure froze keeps its withdrawal date and stays without text. */
     @Test
     void shouldKeepTheWithdrawalOfFrozenFeedback() {
-        jdbc.update(
-                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,reason,decided_at)"
-                        + " VALUES (?,?,?,'WITHDRAW',?,'Wrong wording',?)",
-                UUID.randomUUID(),
-                workspace.getId(),
-                derived,
-                administrator,
-                Timestamp.from(AT.plusSeconds(60)));
+        data.removeComment(copyingCheck, derived);
         fail(admit());
 
         assertThat(received())
-                .filteredOn(row -> row.feedbackId().equals(derived))
+                .filteredOn(row -> row.findingId().equals(derived))
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.erasurePending()).isTrue();
-                    assertThat(row.withdrawnAt()).isEqualTo(AT.plusSeconds(60));
-                    assertThat(row.body()).isNull();
-                    assertThat(row.pieces()).isEmpty();
+                    assertThat(row.withdrawn()).isTrue();
                 });
     }
 
-    /** Row 6: an instance admin's erasure expires the ready export that holds the frozen text. */
+
     @Test
     void shouldExpireTheReadyExportWhenAnAdministratorAdmitsTheErasure() {
         long ready = readyExport(teammate);
-        assertThat(payload(ready, teammate)).contains(DERIVED);
+        assertThat(payload(ready, teammate)).contains(derived.toString()).doesNotContain(DERIVED);
 
         admit();
 
         assertExpired(ready, teammate);
         long fresh = readyExport(teammate);
-        assertThat(payload(fresh, teammate)).contains(OWN).doesNotContain(DERIVED, PIECE);
+        assertFrozen(fresh);
     }
 
     /** Row 7: a self-service deletion inserts its request as erasing, and that insert expires the export too. */
@@ -270,18 +241,12 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         assertExpired(ready, teammate);
     }
 
-    /** Row 8: an erasure that froze none of an account's feedback leaves that account's export ready. */
     @Test
-    void shouldKeepTheReadyExportOfAnAccountWhoseFeedbackTheErasureDidNotFreeze() {
-        jdbc.update("DELETE FROM text_source WHERE feedback_id=?", derived);
-        jdbc.update("DELETE FROM feedback_response WHERE feedback_id=?", derived);
-        jdbc.update("DELETE FROM feedback_copy WHERE feedback_id=?", derived);
-        jdbc.update("DELETE FROM feedback WHERE id=?", derived);
-        long ready = readyExport(teammate);
-
+    void shouldKeepTheReadyExportOfAnUnrelatedAccount() {
+        long reader = member(workspace, "another-reader");
+        long ready = readyExport(reader);
         admit();
-
-        assertThat(read(ready, teammate).getStatus()).isEqualTo(AccountExport.Status.READY);
+        assertThat(read(ready, reader).getStatus()).isEqualTo(AccountExport.Status.READY);
     }
 
     /** Row 9: resuming a stopped erasure expires again what was exported while it was stopped, and fails nothing. */
@@ -290,7 +255,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         UUID request = admit();
         fail(request);
         long whileStopped = readyExport(teammate);
-        assertThat(payload(whileStopped, teammate)).doesNotContain(DERIVED);
+        assertFrozen(whileStopped);
 
         personData.requestErasure(request, administrator, true, false);
 
@@ -347,7 +312,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         generation.get(30, TimeUnit.SECONDS);
 
         assertThat(read(exportId, teammate).getStatus()).isEqualTo(AccountExport.Status.READY);
-        assertThat(payload(exportId, teammate)).contains(OWN).doesNotContain(DERIVED, PIECE);
+        assertFrozen(exportId);
     }
 
     /**
@@ -471,52 +436,11 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         return personData.get(request).request();
     }
 
-    private UUID delivered(ReviewCheck check, String body, Instant deliveredAt) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
-                id,
-                check.getWorkspaceId(),
-                check.getReviewId(),
-                check.getItemId(),
-                check.getItemId(),
-                check.getWorkspaceId(),
-                teammate,
-                body,
-                Timestamp.from(AT),
-                Timestamp.from(deliveredAt));
-        jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES(?,?,?,?,?,0)",
-                UUID.randomUUID(),
-                check.getWorkspaceId(),
-                id,
-                check.getId(),
-                teammate);
-        return id;
-    }
-
-    private void copy(UUID feedback, String body) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        """
-                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,posted_at) AS (
-                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'FILE_NOTE',0,'src/Example.java',?,'POSTED',CAST(? AS timestamptz),CAST(? AS timestamptz))
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
-                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
-                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
-                       state,posted_at FROM sample JOIN stored USING(id)
-                """,
-                        UUID.randomUUID(),
-                        workspace.getId(),
-                        feedback,
-                        body,
-                        Timestamp.from(AT),
-                        Timestamp.from(AT.plusSeconds(10)));
+    private void assertFrozen(long id) {
+        var file = mapper.readTree(payload(id, teammate));
+        assertThat(file.path("feedbackReceived").path(0).path("erasurePending").asBoolean()).isTrue();
+        assertThat(file.path("feedbackReceived").path(1).path("erasurePending").asBoolean()).isFalse();
+        assertThat(file.toString()).contains(RESPONSE).doesNotContain(DERIVED, OWN);
     }
 
     private void response(UUID feedback, String comment, Instant at) {
@@ -563,7 +487,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     /** What the export holds, read in a transaction, as the worker reads it under the owner's fence. */
     private List<FeedbackExportAdapter.Received> received() {
         return Objects.requireNonNull(
-                new TransactionTemplate(transactionManager).execute(status -> feedbackExport.received(teammate)));
+                new TransactionTemplate(transactionManager).execute(status -> {
+                    ownerScope.ofJob(teammate);
+                    return feedbackExport.received(teammate);
+                }));
     }
 
     private long seedExport(long accountId) {

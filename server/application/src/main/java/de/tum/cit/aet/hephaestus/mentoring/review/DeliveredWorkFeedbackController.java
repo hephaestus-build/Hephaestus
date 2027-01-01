@@ -34,13 +34,9 @@ public class DeliveredWorkFeedbackController {
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(
             operationId = "getOwnDeliveredWorkFeedback",
-            summary = "The caller's recorded feedback comments on this work",
-            description = "Read-only metadata for up to 50 in-context pieces of feedback addressed to the caller with"
-                    + " recorded provider comments, newest delivery first. Uses the exact connected-provider work"
-                    + " lookup. Only recorded successful deliveries are included, even when the remaining delivery"
-                    + " failed. Incomplete reviews omit draft practice metadata. No bodies, private conversations or"
-                    + " replaced feedback; admin status does not broaden the recipient. Permalinks are recorded"
-                    + " provider links, not live existence checks.")
+            summary = "Your feedback comments on this work",
+            description = "Up to 50 Findings with confirmed comments that Hephaestus can still read on this work,"
+                    + " newest first. The response omits comment text and personal conversations.")
     public ResponseEntity<DeliveredWorkFeedbackDTO> getOwnDeliveredWorkFeedback(
             WorkspaceContext workspaceContext, @RequestParam @Size(max = 2048) String url) {
         return ResponseEntity.ok(feedback.get(workspaceContext.id(), url));

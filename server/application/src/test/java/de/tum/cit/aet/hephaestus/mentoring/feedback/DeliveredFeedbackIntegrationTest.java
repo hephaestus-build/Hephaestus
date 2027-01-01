@@ -1,5 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -18,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,8 +69,20 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
     @Autowired
     WebTestClient http;
 
+    @Autowired
+    private FeedbackExportAdapter exports;
+
+    @Autowired
+    private ReviewFeedbackRepository records;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
     @Test
-    void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding() {
+    void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding(@Autowired CheckMarkService marks) {
         databaseTestUtils.cleanDatabase();
         var scenario = monitored.of(data.scenario());
         long ws = scenario.workspace().getId();
@@ -117,6 +136,16 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .put("text", words)
                 .put("receipt", receipt.toString());
         together.call(ws, personal, "spoken", "spoken-1", spoken, null);
+        var reviewId = pending.review().getId();
+        var facts = transactions.execute(status -> {
+            owners.ofWorkspaceJob(ws);
+            assertThat(records.deliveredReviews(ws, item, author)).containsExactly(reviewId);
+            assertThat(records.deliveredReviews(ws, item, null)).isEmpty();
+            return records.facts(ws, List.of(reviewId), author);
+        });
+        assertThat(ReviewFeedbackRead.outcome(Objects.requireNonNull(facts), true))
+                .isEqualTo(FeedbackAfterReviewDTO.Outcome.FEEDBACK);
+        assertThat(ReviewFeedbackRead.outcome(facts, false)).isNotEqualTo(FeedbackAfterReviewDTO.Outcome.FEEDBACK);
         var query = json.createObjectNode().put("op", "timeline").put("section", "entries");
         query.putArray("ids").add(receipt.toString());
         var transcript = json.createObjectNode();
@@ -151,7 +180,31 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .expectStatus()
                 .isOk();
         page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
+        var detail = root.replace("/feedback", "/checks/") + check;
+        http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.feedback[0].id").isEqualTo(finding.getId().toString())
+                .jsonPath("$.feedback[0].response.resolution").isEqualTo("DISAGREE")
+                .jsonPath("$.feedback[0].copies").isEmpty();
+        var mark = marks.create(ws, check, CheckMarkKind.INCORRECT, author, "The test is in a different file.");
+        page(root, token).jsonPath("$").isEmpty();
+        card(root, token, finding.getId()).expectStatus().isNotFound();
+        assertThat(plans.picture(ws, item).entries()).filteredOn(row -> row.key().equals(entry))
+                .singleElement().satisfies(row -> assertThat(row.owes()).isTrue());
+        marks.remove(ws, check, mark.getId(), author, "That test runs on a different branch.");
+        page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
         entries.removeAll();
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(author);
+            var received = exports.received(author);
+            assertThat(received).singleElement().satisfies(row -> {
+                assertThat(row.findingId()).isEqualTo(finding.getId());
+                assertThat(row.place()).isEqualTo("PRIVATE");
+            });
+            assertThat(json.writeValueAsString(received)).doesNotContain(words);
+        });
+        http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.feedback").isEmpty();
         page(root, token).jsonPath("$").isEmpty();
         card(root, token, finding.getId()).expectStatus().isNotFound();
         http.get()

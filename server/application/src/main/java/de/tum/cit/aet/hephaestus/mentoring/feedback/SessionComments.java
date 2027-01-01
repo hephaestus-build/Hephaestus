@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
@@ -130,7 +132,8 @@ class SessionComments implements PersonalFeedback.Delivery {
             String receipt, String text, IntegrationActions.Original original, Intent intent, boolean removable) {}
 
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
-    List<Comment> delivered(long workspace, long item) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<Comment> delivered(long workspace, long item) {
         var current = current(workspace, item, Optional.empty()).orElse(null);
         if (current == null) return List.of();
         var client = clients.open(new Receiver(workspace, current.owner().connection()));

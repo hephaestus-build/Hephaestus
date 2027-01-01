@@ -652,9 +652,6 @@ describe("another review of the work from a review's sheet", () => {
 			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${OWN_ID}`, () =>
 				HttpResponse.json(review()),
 			),
-			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${OWN_ID}/feedback-checks`, () =>
-				HttpResponse.json([]),
-			),
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", ({ request }) => {
 				if (new URL(request.url).searchParams.get("itemId") !== base.item.id) {
 					return;
@@ -771,9 +768,6 @@ function serveReviews(byId: Record<string, () => Response>, list?: readonly Revi
 	server.use(
 		...Object.entries(byId).flatMap(([id, reply]) => [
 			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${id}`, () => reply()),
-			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${id}/feedback-checks`, () =>
-				HttpResponse.json([]),
-			),
 		]),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", ({ request }) => {
 			if (!new URL(request.url).searchParams.has("itemId")) {

@@ -216,8 +216,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                     finishedPosted = true;
                 }
             }
-            if (publicAt != null && fact.firstReadAt() != null)
-                samples.add("READ", review, seconds(publicAt, fact.firstReadAt()));
         }
         var facts = measured.facts();
         var afterMerge = facts.finishedAfterMerge();
@@ -252,9 +250,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 longWait,
                 afterMerge.size(),
                 startedByMerge.size(),
-                mergeRemainder,
-                facts.feedbackWithheldAsMerged(),
-                facts.feedbackWithheldAsMergedReviews());
+                mergeRemainder);
     }
 
     /** The measurements of each stage and the reviews they come from. */

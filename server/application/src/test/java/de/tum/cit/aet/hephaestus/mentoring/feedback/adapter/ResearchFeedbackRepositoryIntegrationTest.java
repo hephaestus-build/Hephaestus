@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.adapter;
 
+import org.springframework.transaction.annotation.Transactional;
+import java.util.Set;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -12,39 +14,38 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The candidate pages of the research export lose no key, repeat none, and read the first key of the window. */
 class ResearchFeedbackRepositoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
-    private ResearchFeedbackRepository rows;
-
-    @Autowired
-    private JdbcClient jdbc;
+    private FeedbackFigures feedback;
 
     @Test
-    void shouldReadAtMostTheLimitOfTheFeedbackInTheWindowInKeyOrder() {
+    @Transactional
+    void shouldReadOnlyConfirmedDeliveriesInTheWindowAndRefuseAnOversizedWindow() {
         databaseTestUtils.cleanDatabase();
         var scm = data.scenario();
         long ws = scm.workspace().getId();
-        Long[] accounts = {Objects.requireNonNull(scm.account().getId())};
-        var written = new BoardReviewRows(jdbc);
+        long account = Objects.requireNonNull(scm.account().getId());
+        var accounts = Set.of(account);
+
         var at = Instant.now().minusSeconds(3600);
         var expected = new HashSet<UUID>();
         for (int n = 0; n < 5; n++) {
-            var check = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at);
-            expected.add(written.feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true));
+            var check = data.operationalCheck(data.onOtherWork(scm), CheckOutcome.NOT_MET, at);
+            expected.add(data.commentAt(check, at));
         }
+        data.commentAt(data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at), at);
         var from = at.minusSeconds(600);
         var to = Instant.now().plusSeconds(600);
 
-        var all = rows.idsInWindow(ws, accounts, from, to, 100);
-
-        assertThat(all).containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
-        assertThat(rows.idsInWindow(ws, accounts, from, to, 2)).containsExactlyElementsOf(all.subList(0, 2));
-        assertThat(rows.idsInWindow(ws, accounts, to, to.plusSeconds(600), 100)).isEmpty();
+        var all = feedback.forResearch(ws, accounts, from, to, 100).orElseThrow().feedback();
+        assertThat(all).extracting(FeedbackFigures.FeedbackRow::id)
+                .containsExactlyInAnyOrderElementsOf(expected).doesNotHaveDuplicates();
+        assertThat(feedback.forResearch(ws, accounts, from, to, 2)).isEmpty();
+        assertThat(feedback.forResearch(ws, accounts, to, to.plusSeconds(600), 100).orElseThrow().feedback())
+                .isEmpty();
     }
 }

@@ -82,10 +82,6 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 								feedback:
 									richReviewFixture.feedbackById.get(record.id) ?? feedbackDetail(record.id),
 							}}
-							onRetryRemoval={fn()}
-							isRetryingRemoval={false}
-							onCheckDelivery={fn()}
-							isCheckingDelivery={false}
 						/>
 					);
 				}

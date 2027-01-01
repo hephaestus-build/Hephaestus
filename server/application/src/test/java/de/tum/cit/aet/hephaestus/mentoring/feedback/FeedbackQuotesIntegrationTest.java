@@ -1,10 +1,20 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import java.util.Set;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -13,11 +23,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,7 +55,8 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     ReviewCheck check;
 
     @BeforeEach
-    void aResultOnAPullRequestThatItsPersonMayOpen(@Autowired MonitoredPullRequestData monitored) {
+    void aCheckOnAPullRequestThatItsAuthorMayOpen(@Autowired MonitoredPullRequestData monitored) {
+        databaseTestUtils.cleanDatabase();
         scenario = monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace);
@@ -64,58 +73,28 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         check = data.operationalResultWithCustody(scenario, CheckOutcome.NOT_MET, at, at, "version-1", CAPTURED);
     }
 
-    @Test
-    void shouldHideTheQuotesOnThePracticePageWhenItsPersonLosesAccess() {
-        feedback(FeedbackDestination.PRACTICE_PAGE);
-
-        shouldKeepOnlyTheProseWithoutAccess("/practices/feedback/practice-page");
-    }
+    @MockitoBean
+    SessionComments comments;
 
     @Test
-    void shouldHideTheQuotesOfFeedbackOnTheWorkInEachPageThatShowsItsWords() {
-        var id = feedback(FeedbackDestination.ON_WORK);
-
-        shouldKeepOnlyTheProseWithoutAccess(
-                "/practices/reviews/feedback",
-                "/practices/reviews/feedback/" + id,
-                "/practices/reviews/" + check.getReviewId() + "/trace",
-                "/practices/standings");
-    }
-
-    private void shouldKeepOnlyTheProseWithoutAccess(String... paths) {
-        for (String path : paths)
-            assertThat(read(path)).as(path).contains(PROSE).contains(QUOTE);
+    void shouldHideTheCommentWhenTheReaderLosesTheWork(@Autowired FindingRepository findings) {
+        var finding = findings.findSeen(workspace, List.of(check.getId())).getFirst();
+        data.comment(check, finding);
+        var id = finding.getId();
+        var receipt = "comment:" + id;
+        var entry = new EntryKey(finding.requireProblemId(), Objects.requireNonNull(scenario.account().getId()).toString(), Place.WORK);
+        var intent = mock(Intent.class);
+        when(intent.covers()).thenReturn(List.of(entry));
+        var original = mock(IntegrationActions.Original.class);
+        when(original.findings()).thenReturn(Set.of(new Finding(check.getId().toString(), id.toString(), "version-1")));
+        var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
+        when(comments.delivered(workspace, check.getItemId()))
+                .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));
+        var routes = List.of("/practices/reviews/feedback", "/practices/reviews/feedback/" + id,
+                "/practices/reviews/" + check.getReviewId() + "/trace", "/practices/feedback/practice-page");
+        for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
         closeTheRepository();
-        for (String path : paths)
-            assertThat(read(path)).as(path).contains(PROSE).doesNotContain(QUOTE);
-    }
-
-    private UUID feedback(FeedbackDestination destination) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,:destination,'DELIVERED',:body,:at,:at)
-            """)
-                .param("id", id)
-                .param("ws", workspace)
-                .param("review", check.getReviewId())
-                .param("item", destination == FeedbackDestination.ON_WORK ? check.getItemId() : null)
-                .param("developer", check.getAboutAccountId())
-                .param("destination", destination.name())
-                .param("body", PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.")
-                .param("at", Timestamp.from(check.getRecordedAt()))
-                .update();
-        jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:check,:developer,0)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", workspace)
-                .param("feedback", id)
-                .param("check", check.getId())
-                .param("developer", check.getAboutAccountId())
-                .update();
-        return id;
+        for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
     }
 
     private void closeTheRepository() {

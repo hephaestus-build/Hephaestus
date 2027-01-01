@@ -32,6 +32,14 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             """)
     List<PlanEntry> holdReceipt(long workspaceId, long accountId, Place place, String receipt);
 
+    @Query("""
+            SELECT DISTINCT e.receipt FROM PlanEntry e
+            WHERE e.workspaceId = :workspaceId AND e.id.itemId = :itemId AND e.id.place = :place
+                AND e.receipt IS NOT NULL AND e.tookBack = false
+            ORDER BY e.receipt
+            """)
+    List<String> present(long workspaceId, long itemId, Place place);
+
     @Modifying
     @Query("""
             UPDATE PlanEntry e SET e.findingId = null

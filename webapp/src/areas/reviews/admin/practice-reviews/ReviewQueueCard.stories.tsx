@@ -108,7 +108,6 @@ export const TestWorkspace = meta.story({
 				},
 				finishedAfterMerge: 12,
 				finishedAfterMergeStartedByMerge: 2,
-				feedbackWithheldAsMerged: 3,
 			},
 		},
 		finished: {
