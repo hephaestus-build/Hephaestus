@@ -63,46 +63,38 @@ Colocation does not change the rule.
 
 ## Which admin console a component belongs to
 
-The `admin/` folders of the areas hold two consoles. Six directories in them hold components that both render: `audit`, `integrations`, `llm`, `practices`, `practice-editor`, `usage`.
-Directly in those, the **component name** carries the scope:
+Keep both consoles in the part that owns the task.
+Use `manage/` for new management views. Keep the access guard in the route.
 
-- `Admin*` or `Instance*` — instance-wide. Configures the deployment for every workspace.
-- `Workspace*` — scoped to one workspace.
-- **Unprefixed — shared by both, so it must not assume a scope.**
-  An `Admin*` dialog *and* a `Workspace*` dialog each render `LlmConnectionFields` and `LlmModelFields`.
-  A scope-specific field, permission check or copy string in either one silently breaks the other console.
-  Nothing in the file says it has two callers.
+Where both consoles use a folder, the name gives the scope.
 
-In every other directory, components serve one console, so they stay unprefixed.
-A helper module there may serve both.
-A shared component never lives there.
+- `Admin*` or `Instance*` configures the installation.
+- `Workspace*` configures one workspace.
+- Both consoles can use an unprefixed component such as `LlmConnectionFields`.
+  Keep the component independent of scope. Check both callers before you change a field, permission or label.
 
-Name a new component for its scope.
-Before you edit an unprefixed component, check its callers.
+In a folder for one console, omit the prefix.
 
 ## Container/presentation split
 
-- **Routes** (`src/routes/**`): data fetching, loaders, auth guards, side effects.
-- **Hooks** (`hooks/use-*.ts`): a route's data fetching.
-  Extract it when more than one route needs it, or when the fetching code has outgrown the route.
-- **Components**: presentational, with no exception for a "cohesive section".
-  They take their data as props and never import the query layer.
+Use [Layers](DESIGN.md#layers) to choose a folder. `scripts/check-webapp-areas.ts` checks imports and cycles.
 
-Put area code in `src/areas/<module>/<part>/`. Share views in `src/domain/`.
-Use `ItemReference` for work.
+- Put feature code in `src/areas/<module>/<part>/`. The part owns queries, mutations, cache rules and local state.
+  Put data hooks in its `hooks/` folder. Keep separate reads when access or retry rules differ.
+- A route owns the URL, access, redirects and preloads. It calls part hooks to combine areas.
+  Let it choose one loading or error state for the page. Put no mutation in a route.
+- Views take data and callbacks as props. Use `ItemReference` for work.
+  With one owner and two independent callers, a shared product view can live in `src/domain/<subject>/`.
+  Keep requests and permissions out of that view.
 
-`scripts/check-webapp-areas.ts` checks imports and cycles. See [Layers](DESIGN.md#layers).
+`scripts/check-presentational-components.ts` checks components and stories.
 
-`scripts/check-presentational-components.ts` enforces two rules in `vp run check`:
+- A component cannot import the generated query layer or call a TanStack query hook.
+  Product views can use generated types. Shared controls and patterns have no API types.
+- A story renders from props without a network. Do not install MSW handlers in stories.
+  Docs examples share a worker, so one handler can affect the next example.
 
-- **A component may not import the generated query layer or call a TanStack query hook.**
-  `@/api/types.gen` is pure types and stays allowed. Put `useQuery` in the route and pass plain props down.
-- **A story file may not install MSW handlers.** Docs examples share a worker.
-  A handler for an error can affect the next example even when both pass in isolation.
-
-**A story renders with no network at all.** It proves what the component renders from its props.
-A wire contract, such as which search params a filter produces, belongs in a route test.
-Do not repeat a story in another test.
+Test URL changes and wire contracts in route tests. Do not repeat a story in a test.
 
 ## Seeding a form from props
 

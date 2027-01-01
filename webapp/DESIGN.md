@@ -178,26 +178,41 @@ Set the heading level by the outline, independently of its size.
 
 ### Layers
 
-Each layer uses only the layers above it.
+Start with the task that the person wants to complete.
+Keep its code in the part that owns the task.
+For example, both consoles can show an audit table. It still belongs in `src/areas/platform/audit/`.
 
-| Layer | Where | What it holds |
-| --- | --- | --- |
-| Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
-| Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
-| Shared patterns | `src/components/patterns/` | A repeated decision, such as where focus goes after a filter clears, how to present an error or how to name a review status |
-| Integrations | `src/integrations/` | The source, native label, state and destination of work. Each tool owns its marks, previews and citations. |
-| Product UI | `src/areas/<area>/` | Pages and their parts. A feature owns its terms, permissions, states and actions. |
-| Routes | `src/routes/` | Load data, check access, own the URL and compose features. |
+| Folder under `src/` | What belongs here |
+| --- | --- |
+| `api/`, `lib/`, `runtime/` | The generated client, generic helpers and hooks, the session and the query client |
+| `components/ui/` | One control or surface with UI SDK behavior and our visual style |
+| `components/patterns/`, `components/icons/` | Shared interactions, such as where focus goes after a filter clears, and generic icons |
+| `domain/<subject>/` | A product name, link or view with one owner and at least two independent callers |
+| `integrations/<tool>/` | Native names, marks, previews, citations and connection controls for one tool |
+| `areas/<module>/<part>/` | The views, data hooks, cache rules, permissions and actions for one task |
+| `site/` | Public pages |
+| `app/`, `routes/` | Startup, the shell, URL state, access checks and pages that combine areas |
 
-Keep a rule as close as possible to the code that uses it.
-Use the primitive directly if a wrapper would only rename props, pass a class or hide a single child.
-Move a generic correction to the primitive so that all callers get it.
+Use the [module and part names](../server/application/src/test/resources/architecture/target-modules.tsv) in the `# web` rows.
+[ADR 0208](../docs/decisions/0208-the-web-app-groups-code-by-module-and-part.md) gives the import rules.
+Keep the sidebar, shortcuts and command palette in `app/shell/`.
+Use the shared navigation terms in `domain/navigation/` for the same destination in different places.
 
-A shared pattern can set a product default or coordinate several controls. Name that decision before you add a component.
-For example, `Select` maps options to items. `TimeZoneSelect` adds search terms for IANA names and handles a choice that must save first.
+Use a primitive directly if a wrapper would only rename props or hide a single child.
+Fix a generic problem in the primitive so that all callers get the correction.
+A pattern can coordinate controls. Keep product terms and generated API types out of shared controls and patterns.
+For example, a tab rail can select a tab. Its caller supplies the name of the Review page.
 
-An audit table knows audit events and access states. It stays in Operations even when two consoles render it.
-Shared brand marks live in `src/components/icons/`. Use the item reference from the API to show a specific piece of work.
+A part owns its queries, mutations and local state.
+A route checks access, preloads data and calls the hooks of each part.
+When several parts share a page, the route chooses the page state.
+For example, the route can show one error if two reads fail.
+The page view takes data and callbacks as props. Its story needs no network.
+
+Use the reference on the item to select the tool that displays it.
+Two connections can use the same work number.
+Keep the contract in `domain/integrations/contract/`.
+Use the lookup for the task in `domain/integrations/`. Load artwork and previews on demand.
 
 The folders `github`, `gitlab`, `slack`, `figma` and `outline` in `src/integrations/` each hold a complete library of the tool's parts, in the look and the names of the tool.
 A part there needs a story, not a page that draws it.
@@ -410,10 +425,14 @@ Check: the docgen output lists each story file. An entry with no component is a 
 
 | Start with | What to look for |
 | --- | --- |
-| Design system | [How to build here](src/components/design-system/Start.mdx), Foundations, live examples in Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets, icons and checks across components |
-| Primitives | One interaction or surface, grouped by the same tasks as Library |
-| Patterns | Page structure, navigation, drawers, forms, access, filters, status, content, metrics, conversation and practice feedback |
-| Product | One feature and its pages, panels and dialogs together in the area that owns the task |
+| Foundations | [How to build here](src/components/design-system/Start.mdx), Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets and icons |
+| UI | One control or surface |
+| Patterns | An interaction that several features share |
+| Domain | A shared product concept, such as a person or a Review |
+| Integrations | The controls, marks and views of one tool |
+| Areas | Pages, panels and dialogs by module and part |
+| Site | Public pages |
+| App | The application shell, sidebar and commands |
 
 In Library, search by name, export or review ID. Select **Compare themes** to see a light and dark example together.
 Keep the review ID when you rename or move a component.
@@ -424,7 +443,7 @@ On a component docs page, **Built with** and **Used by** follow direct imports b
 They omit indirect uses, type imports, routes and modules without their own stories.
 
 Put a shared pattern in `src/components/patterns/<task>/`. The directory sets its Storybook group.
-Keep terms and displays that several areas use for practice feedback in `src/domain/learning/`.
+Keep shared practice terms in `src/domain/learning/` and feedback views in `src/domain/feedback/`.
 Add a task name in [story-groups.ts](src/stories/story-groups.ts) only when a new directory needs one.
 Restart Storybook after you move a shared file or change its task.
 
@@ -432,7 +451,7 @@ Keep a page with the parts it uses. Add the `page` tag to a product story that p
 These [Storybook filters](https://storybook.js.org/docs/writing-stories/tags) let a reader inspect one kind across all areas.
 A route can compose a screen without a page component. Test access and URL changes at the route.
 
-Use the [server module map](../docs/contributor/modules/index.mdx) for ownership. In the client, AI models and Operations name the tasks in AI and Instance. Public site has its own area.
+Storybook derives the group from the path. Keep fixtures and stories beside their owner.
 
 ### Review a change to the library
 
