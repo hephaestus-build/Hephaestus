@@ -24,6 +24,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Message
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Node;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reaction;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Arrays;
@@ -40,6 +44,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+@Component
+@ConditionalOnServerRole
 public class FigmaTransport implements ProviderTransport {
     private static final byte[] PNG = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private final WebClient api;
@@ -76,9 +82,9 @@ public class FigmaTransport implements ProviderTransport {
             Optional<CredentialBundle> credential) {
         if (!FigmaApi.ORIGIN.equals(origin)
                 || team.isBlank()
-                || !(credential.orElseThrow() instanceof CredentialBundle.BearerToken bearer)
+                || !(credential.orElseThrow() instanceof CredentialBundle.OAuthToken bearer)
                 || bearer.token().isBlank()
-                || (bearer.expiresAt() != null && !clock.instant().isBefore(bearer.expiresAt())))
+                || !clock.instant().isBefore(bearer.expiresAt()))
             throw new Failure(REFUSED);
         var client = api.mutate()
                 .defaultHeaders(headers -> headers.setBearerAuth(bearer.token()))
@@ -96,6 +102,8 @@ public class FigmaTransport implements ProviderTransport {
             @Override
             @SuppressWarnings("unchecked") // Each result type is fixed by the identity of the registered request.
             public <Q, R> R read(Read<Q, R> operation, Q request) {
+                if (operation == FigmaApi.PAGES && request instanceof FigmaApi.Revision revision)
+                    return (R) readJson(client.get().uri("/v1/files/{key}?depth=2&version={version}",revision.file(),revision.version()),limit);
                 if (operation == FigmaApi.IMAGE && request instanceof Node node) return (R) image(client, limit, node);
                 if (operation == FigmaApi.NODE && request instanceof Node node)
                     return (R) readJson(
@@ -106,9 +114,14 @@ public class FigmaTransport implements ProviderTransport {
                                             node.id(),
                                             node.version()),
                             limit);
+                if (operation == FigmaApi.LIST && request instanceof SyncRun.FullPageRequest page && page.cursor().isEmpty())
+                    return (R) FigmaCatalog.page(page.key().list(), key -> read(FigmaApi.META,key), key -> read(FigmaApi.FILES,key));
+                if (operation == FigmaApi.RECHECK && request instanceof String id)
+                    return (R) FigmaCatalog.recheck(id, key -> read(FigmaApi.META,key), key -> read(FigmaApi.FILES,key));
                 if (!(request instanceof String key)) throw new IllegalArgumentException();
                 String path;
                 if (operation == FigmaApi.FILE) path = "/v1/files/{key}?depth=2";
+                else if (operation == FigmaApi.META) path = "/v1/files/{key}/meta";
                 else if (operation == FigmaApi.FILES) path = "/v2/folders/{key}/files";
                 else if (operation == FigmaApi.COMMENTS) path = "/v1/files/{key}/comments";
                 else if (operation == FigmaApi.VERSIONS) path = "/v1/files/{key}/versions";

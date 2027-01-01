@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Node;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaTransport;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -81,7 +83,7 @@ class FigmaCourseTest {
                 "writer",
                 new ConnectionVersion(1, 1),
                 Set.of(),
-                Optional.of(new BearerToken("test", null)));
+                Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", Instant.MAX)));
         return new ConnectionClient(receiver, transport, FigmaApi.READS);
     }
 

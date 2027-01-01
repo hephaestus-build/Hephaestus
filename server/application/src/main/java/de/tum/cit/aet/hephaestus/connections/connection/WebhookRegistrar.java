@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import java.util.ArrayList;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
@@ -592,7 +593,7 @@ public class WebhookRegistrar {
 
         private boolean adoptWaiting() {
             var created = resourcesOf(waiting);
-            var nextHooks = new java.util.ArrayList<>(waiting.values());
+            var nextHooks = new ArrayList<>(waiting.values());
             if (change.target() == Target.SUBSCRIPTION && change.registration().equals(stored.registration())) {
                 if (!Objects.equals(stored.route(),change.create().getFirst().route()))
                     throw new IllegalArgumentException("A registration cannot change its route");
