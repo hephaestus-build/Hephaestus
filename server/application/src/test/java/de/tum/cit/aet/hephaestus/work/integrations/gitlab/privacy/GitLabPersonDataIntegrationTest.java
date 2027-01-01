@@ -55,6 +55,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     private long providerId;
     private long person;
     private long other;
+    private long reviewer;
     private long authoredChange;
     private long otherChange;
 
@@ -62,13 +63,14 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     void storeTheWorkOfTwoPeople(
             @Autowired WorkspaceRepository workspaces, @Autowired ConnectionRepository connections) {
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("privacy-" + UUID.randomUUID()), SERVER);
+                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("data-" + UUID.randomUUID()), SERVER);
         provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
+        reviewer = user();
         fixtureSql.write(rows -> {
             owners.ofWorkspaceJob(workspace.getId());
             authoredChange = store(person);
@@ -95,7 +97,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace.getId());
             var change = List.of(authoredChange);
-            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other);
+            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other, reviewer);
             assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
             assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
             assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
@@ -215,7 +217,6 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "INSERT INTO gitlab.merge_request_assignee (merge_request_id, user_id) VALUES (?, ?)", change, user);
         // The reviewer whom the person asked is someone else, so that each store has a row of its own.
-        long reviewer = user();
         jdbc.update("INSERT INTO gitlab.reviewer (merge_request_id, user_id) VALUES (?, ?)", change, user);
         jdbc.update("""
                 INSERT INTO gitlab.reviewer (merge_request_id, user_id, requested_by_id, requested_at)

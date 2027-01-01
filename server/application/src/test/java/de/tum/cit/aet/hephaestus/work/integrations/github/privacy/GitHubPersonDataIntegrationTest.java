@@ -47,6 +47,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     private long providerId;
     private long person;
     private long other;
+    private long reviewer;
     private long authoredChange;
     private long otherChange;
 
@@ -58,6 +59,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
+        reviewer = user();
         authoredChange = store(person);
         otherChange = store(other);
     }
@@ -92,7 +94,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(names.names(List.of(other))).contains("Patch Writer");
             assertThat(names.names(List.of(person))).doesNotContain("Patch Writer");
-            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other);
+            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other, reviewer);
             assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
             assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
             assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
@@ -227,7 +229,6 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 """, pull, nativeId(), providerId, repository, words, user, user, user);
         jdbc.update("INSERT INTO github.pull_request_assignee (pull_request_id, user_id) VALUES (?, ?)", pull, user);
         // The reviewer whom the person asked is someone else, so that each store has a row of its own.
-        long reviewer = user();
         jdbc.update("INSERT INTO github.requested_reviewer (pull_request_id, user_id) VALUES (?, ?)", pull, user);
         jdbc.update("""
                 INSERT INTO github.requested_reviewer (pull_request_id, user_id, requested_by_id, requested_at)
