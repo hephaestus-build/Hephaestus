@@ -16,6 +16,13 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @Tag("database")
 class DatabaseRoleGuardTest {
+    @Test
+    void refusesTheApplicationLoginWithoutThePoolSetting() {
+        var database = PostgreSQLTestContainer.application();
+        var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
+        assertRefuses(new DatabaseRoleGuard(new JdbcTemplate(source)));
+    }
+
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',
@@ -60,7 +67,7 @@ class DatabaseRoleGuardTest {
         var dataSource = new DriverManagerDataSource(
                 administrator.jdbcUrl(), administrator.username(), administrator.password());
         var properties = new Properties();
-        properties.setProperty("options", "-c role=hephaestus_app");
+        properties.setProperty("options", "-c role=hephaestus_app -c row_security=off");
         dataSource.setConnectionProperties(properties);
         var jdbc = new JdbcTemplate(dataSource);
 
@@ -107,7 +114,10 @@ class DatabaseRoleGuardTest {
     }
 
     private static JdbcTemplate jdbc(TestDatabase database) {
-        return new JdbcTemplate(
-                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
+        var properties = new Properties();
+        properties.setProperty("options", "-c row_security=off");
+        source.setConnectionProperties(properties);
+        return new JdbcTemplate(source);
     }
 }

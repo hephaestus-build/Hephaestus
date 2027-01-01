@@ -138,6 +138,7 @@ public class AuthEvent {
         // Refusals only. Successful replacements go to config audit, new connections to connection audit.
         WORKSPACE_TOKEN_REPLACEMENT,
         WORKSPACE_TOKEN_CONNECTION,
+        WORKSPACE_REVIEW_PERMISSION,
         WORKSPACE_CREATION_WITH_TOKEN,
         // Instance LLM catalog: GLOBAL, so the workspace-scoped config trail cannot carry it.
         LLM_CONNECTION_CREATED,

@@ -24,7 +24,7 @@ spring:
             data-source-properties:
                 # The shipped bound is 10 s (DatabasePoolTest). Some tests hold a lock until the bound ends, so the
                 # bound is shorter here.
-                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s"
+                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s -c row_security=off"
 
     # Liquibase owns the same native constraints and functions in tests and production.
     jpa:

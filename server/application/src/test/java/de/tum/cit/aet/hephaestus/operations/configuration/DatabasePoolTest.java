@@ -29,7 +29,9 @@ class DatabasePoolTest extends BaseUnitTest {
     @Test
     void shouldBoundLockWaitsAndIdleTransactionsInTheShippedPool() throws IOException {
         assertThat(pool(null).getDataSourceProperties())
-                .containsEntry("options", "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s");
+                .containsEntry(
+                        "options",
+                        "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s -c row_security=off");
     }
 
     private static int poolSize(@Nullable String override) throws IOException {

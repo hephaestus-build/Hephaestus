@@ -19,6 +19,7 @@ class DatabaseRoleGuard {
         Boolean restricted = jdbc.queryForObject("""
             SELECT current_user = 'hephaestus_app'
                 AND session_user = current_user
+                AND current_setting('row_security') = 'off'
                 AND NOT EXISTS (
                     SELECT FROM pg_roles elevated
                     WHERE (elevated.rolsuper OR elevated.rolbypassrls OR elevated.rolcreaterole
@@ -34,7 +35,7 @@ class DatabaseRoleGuard {
             """, Boolean.class);
         if (!Boolean.TRUE.equals(restricted)) {
             throw new IllegalStateException(
-                    "The server database connection must use the restricted hephaestus_app role. "
+                    "The server database connection must use the restricted hephaestus_app role with row_security=off. "
                             + "Check the database login and grants, then apply the database role setup.");
         }
     }
