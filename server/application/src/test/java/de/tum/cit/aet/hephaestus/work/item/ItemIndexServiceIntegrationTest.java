@@ -22,13 +22,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Destination;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -210,6 +211,44 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void resolvesOnlyThePendingMentionsOfThisWorkspaceAndDiscardsAnEditedLink(@Autowired RelationRows rows) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 51);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.of("v1"));
+        var pending = new RelationRows.Pending(
+                new Destination("1".repeat(64), "frame", Optional.of("3:4"), Optional.of("3:4"), Optional.empty()),
+                "body");
+        var query = new Follow(source, "mentions", false, new Page(0, 10));
+        long connection = github.getId();
+        transactions.executeWithoutResult(status -> rows.pending(ws, connection, source, pending));
+        assertThat(rows.links(ws, connection, query)).isEmpty();
+        var elsewhere = root(workspace());
+        transactions.executeWithoutResult(status -> rows.arrived(
+                elsewhere.workspaceId(), elsewhere.itemId(), pending.target().key()));
+        var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "2", repository);
+        transactions.executeWithoutResult(
+                status -> rows.arrived(ws, issue.itemId(), pending.target().key()));
+        assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
+            assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
+            assertThat(edge.target().member()).contains("3:4");
+            assertThat(edge.sourcePlace()).isEqualTo("body");
+        });
+        transactions.executeWithoutResult(status -> {
+            rows.pending(ws, connection, source, pending);
+            rows.replace(ws, connection, source.at("v2"), "mentions", List.of());
+            rows.arrived(ws, issue.itemId(), pending.target().key());
+        });
+        assertThat(rows.links(ws, connection, query)).isEmpty();
+    }
+
+    @Test
     void followsOnlyVisibleRelationsAndReplacesOneCompleteSourceAtATime(
             @Autowired RelationRows rows, @Autowired ItemRelations writer) {
         long ws = workspace();
@@ -219,10 +258,14 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
         var issue = open(gitlab, new ItemKind(ItemKind.GITLAB_WORK_ITEM), "2", project);
-        var source = new Address(change.kind().value(), Long.toString(change.itemId()), "description",
-                Optional.empty(), Optional.of("v1"));
-        var target = new Address(issue.kind().value(), Long.toString(issue.itemId()), "description",
-                Optional.empty(), Optional.empty());
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.of("v1"));
+        var target = new Address(
+                issue.kind().value(), Long.toString(issue.itemId()), "description", Optional.empty(), Optional.empty());
         var mention = new ItemRelations.Target(target, Optional.of("body"), "title");
         var second = new ItemRelations.Target(target, Optional.of("body"), "body");
         long from = github.getId();
@@ -251,21 +294,31 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
         assertThat(relations.follow(right, incoming).items()).isEmpty();
         when(left.covers(source)).thenReturn(true);
-        assertThat(relations.follow(right, incoming).items()).extracting(Located::address)
+        assertThat(relations.follow(right, incoming).items())
+                .extracting(Located::address)
                 .containsExactly(source, source);
 
         var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
         var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
-        var outside = new Address(elsewhere.kind().value(), Long.toString(elsewhere.itemId()), "description",
-                Optional.empty(), Optional.empty());
-        assertThatThrownBy(() -> writer.replace(ws, from, source, "mentions",
-                List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+        var outside = new Address(
+                elsewhere.kind().value(),
+                Long.toString(elsewhere.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        assertThatThrownBy(() -> writer.replace(
+                        ws,
+                        from,
+                        source,
+                        "mentions",
+                        List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(relations.follow(left, outgoing).items()).hasSize(1);
         writer.replace(ws, from, source.at("v2"), "mentions", List.of());
         assertThat(relations.follow(right, incoming).items()).isEmpty();
         writer.replace(ws, from, source, "mentions", List.of(mention));
-        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
+        transactions.executeWithoutResult(status ->
+                assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
         assertThat(relations.follow(right, incoming).items()).isEmpty();
         when(right.visibility(target)).thenReturn(Optional.empty());
         assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);

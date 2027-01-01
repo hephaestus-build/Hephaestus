@@ -14019,7 +14019,8 @@ CREATE TABLE public.item_relation (
     connection_id bigint NOT NULL,
     from_item_id bigint NOT NULL,
     kind varchar(64) NOT NULL,
-    to_item_id bigint NOT NULL,
+    to_item_id bigint,
+    to_link varchar(64),
     from_part text NOT NULL,
     from_member text,
     from_place text NOT NULL,
@@ -14028,13 +14029,16 @@ CREATE TABLE public.item_relation (
     to_member text,
     to_place text,
     to_version text,
-    CONSTRAINT ck_item_relation_endpoints CHECK (from_item_id <> to_item_id),
+    CONSTRAINT ck_item_relation_endpoints CHECK (
+        (to_item_id IS NOT NULL AND from_item_id <> to_item_id AND to_link IS NULL)
+        OR (to_item_id IS NULL AND kind = 'mentions' AND to_link IS NOT NULL AND length(to_link) = 64)),
     FOREIGN KEY (workspace_id, connection_id, from_item_id)
         REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, to_item_id)
         REFERENCES public.item(workspace_id, id) ON DELETE CASCADE
 );
 
+CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
 CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
 
