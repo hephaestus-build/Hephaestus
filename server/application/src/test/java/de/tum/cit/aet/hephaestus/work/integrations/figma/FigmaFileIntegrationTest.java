@@ -483,6 +483,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .first()
                 .bind()
                 .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+                    var other = new ItemRef(workspace, ref.itemId(), ref.kind(), connection.getId() + 1);
+                    var unbound = new ItemRef(workspace, ref.itemId(), ref.kind(), null);
+                    assertThat(authors.selectedSources(workspace, List.of(ref, other, unbound)))
+                            .containsExactlyEntriesOf(Map.of(ref, ref.itemId()));
                     assertThat(authors.identitiesForSource(workspace, FigmaSync.KIND, ref.itemId()))
                             .containsExactly(new PersonIdentity(
                                     Objects.requireNonNull(connection.getServerId()), "reader", null));
