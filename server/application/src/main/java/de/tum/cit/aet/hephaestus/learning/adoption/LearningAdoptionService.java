@@ -5,6 +5,9 @@ import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogRefDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.OfferedLearningDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.ShownPictureDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.ShownTextDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
@@ -76,13 +79,50 @@ public class LearningAdoptionService {
                             content.text().summary(),
                             content.icon(),
                             content.color(),
-                            content.material().stream()
-                                    .map(offered::get)
-                                    .filter(Objects::nonNull)
-                                    .map(material -> ref(material, here.get(material.key())))
-                                    .toList());
+                            material(entry, offered, here));
                 })
                 .toList();
+    }
+
+    /** The whole text of an entry that the workspace can take, because people read it as soon as it is taken. */
+    @Transactional(readOnly = true)
+    public OfferedLearningDTO offered(WorkspaceContext ctx, String key) {
+        owners.ofWorkspaceJob(ctx.id());
+        var offered = catalog.offered();
+        var entry = offered.get(key);
+        if (entry == null) throw new EntityNotFoundException("Catalog entry", key);
+        var here = here(ctx);
+        var ref = ref(entry, here.get(key));
+        var content = entry.content();
+        return new OfferedLearningDTO(
+                key,
+                ref.kind(),
+                ref.taken(),
+                ref.keyInUse(),
+                content.icon(),
+                content.color(),
+                shown(content.text()),
+                material(entry, offered, here));
+    }
+
+    private static List<CatalogRefDTO> material(
+            LearningCatalog.Entry of, Map<String, LearningCatalog.Entry> offered, Map<String, Entry> here) {
+        return of.content().material().stream()
+                .map(offered::get)
+                .filter(Objects::nonNull)
+                .map(material -> ref(material, here.get(material.key())))
+                .toList();
+    }
+
+    private static ShownTextDTO shown(LearningContentDTO text) {
+        return new ShownTextDTO(
+                text.name(),
+                text.summary(),
+                text.page(),
+                text.pictures().stream()
+                        .map(picture -> new ShownPictureDTO(
+                                picture.fileName(), picture.svg(), CanonicalDigest.sha256Hex(picture.svg())))
+                        .toList());
     }
 
     private static CatalogRefDTO ref(LearningCatalog.Entry entry, @Nullable Entry here) {
@@ -175,9 +215,9 @@ public class LearningAdoptionService {
                 .map(waiting -> new LearningReleaseDTO(
                         waiting.entry().key(),
                         waiting.entry().kind(),
-                        waiting.current().content(),
-                        waiting.base(),
-                        waiting.offered(),
+                        shown(waiting.current().content()),
+                        shown(waiting.base()),
+                        shown(waiting.offered()),
                         !Objects.equals(
                                 waiting.entry().currentVersionId(),
                                 waiting.entry().catalogVersionId()),

@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.learning.adoption.LearningAdoptionService;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.OfferedLearningDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.ShownPictureDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogTagRequestDTO;
@@ -48,6 +50,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,6 +66,8 @@ import org.springframework.transaction.support.TransactionOperations;
 class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TESTS = "small-tests";
     private static final String TESTING = "testing";
+    private static final String SVG =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><title>A test</title></svg>";
 
     @Autowired
     WebTestClient client;
@@ -292,7 +297,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
         assertThat(list(at + "/material", LearningMaterialDTO[].class)).isEmpty();
-        for (var hidden : List.of("/entries", "/catalog", "/releases", "/entries/any-entry/versions"))
+        for (var hidden : List.of(
+                "/entries", "/catalog", "/catalog/" + firstMaterial(), "/releases", "/entries/any-entry/versions"))
             get(at + hidden, HttpStatus.FORBIDDEN);
         send(HttpMethod.POST, at + "/entries", material(TESTS, "Mine"), HttpStatus.FORBIDDEN);
         send(HttpMethod.POST, at + "/catalog/testing-discipline", null, HttpStatus.FORBIDDEN);
@@ -353,6 +359,43 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     assertThat(item.taken()).isTrue();
                     assertThat(item.material().getFirst().keyInUse()).isTrue();
                 });
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldShowAnAdminTheWholeTextBeforePeopleReadIt() {
+        var at = learning("learn-look");
+        var entry = catalog.offered().values().stream()
+                .filter(offered -> !offered.content().text().pictures().isEmpty())
+                .findFirst()
+                .orElseThrow();
+        var words = entry.content().text();
+
+        var shown = read(at + "/catalog/" + entry.key(), OfferedLearningDTO.class);
+        assertThat(shown.taken()).isFalse();
+        assertThat(shown.text().page()).isEqualTo(words.page());
+        assertThat(shown.text().pictures())
+                .extracting(ShownPictureDTO::svg)
+                .containsExactlyElementsOf(
+                        words.pictures().stream().map(LearningPictureDTO::svg).toList());
+        get(at + "/entries/" + entry.key(), HttpStatus.NOT_FOUND);
+
+        // A newer text with one other drawing: only the digest of that one is another.
+        send(HttpMethod.POST, at + "/catalog/" + entry.key(), null, HttpStatus.NO_CONTENT);
+        var other = new LearningPictureDTO("another.svg", SVG);
+        changeCatalog(
+                entry.key(),
+                new LearningContentDTO(
+                        words.name(),
+                        words.summary(),
+                        words.page() + "\n\n![Another](another.svg)",
+                        Stream.concat(words.pictures().stream(), Stream.of(other))
+                                .toList()));
+        var release = releases(at).getFirst();
+        assertThat(release.offered().pictures())
+                .filteredOn(picture -> !release.current().pictures().contains(picture))
+                .extracting(ShownPictureDTO::fileName)
+                .containsExactly("another.svg");
     }
 
     @Test
@@ -518,9 +561,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 name,
                 "What it is about.",
                 "## Why it helps\n\n![A test](a-test.svg)",
-                List.of(new LearningPictureDTO(
-                        "a-test.svg",
-                        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><title>A test</title></svg>")));
+                List.of(new LearningPictureDTO("a-test.svg", SVG)));
     }
 
     private static CreateLearningEntryRequestDTO competency(String key) {

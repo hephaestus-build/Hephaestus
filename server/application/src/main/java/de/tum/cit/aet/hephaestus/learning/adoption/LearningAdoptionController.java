@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.OfferedLearningDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -41,6 +42,15 @@ public class LearningAdoptionController {
     @Operation(operationId = "listOfferedLearning", summary = "List what the catalog of the instance offers")
     public List<CatalogItemDTO> offered(WorkspaceContext ctx) {
         return adoption.offered(ctx);
+    }
+
+    @GetMapping("/catalog/{key}")
+    @Operation(
+            operationId = "getOfferedLearning",
+            summary = "Read the text of a catalog entry before you take it",
+            description = "People read an entry as soon as the workspace takes it.")
+    public OfferedLearningDTO offeredEntry(WorkspaceContext ctx, @PathVariable String key) {
+        return adoption.offered(ctx, key);
     }
 
     @PostMapping("/catalog/{key}")
