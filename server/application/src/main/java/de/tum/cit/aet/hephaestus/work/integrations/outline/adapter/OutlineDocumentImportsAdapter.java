@@ -25,7 +25,7 @@ public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImport
                 WHERE i.source_tool='OUTLINE' AND i.kind='outline.document' AND d.id=ANY(:ids)
                 """)
                 .param("ids", new SqlArrayValue("bigint", documentIds.toArray()))
-                .query(Long.class)
+                .query((row, index) -> row.getLong(1))
                 .list();
     }
 }
