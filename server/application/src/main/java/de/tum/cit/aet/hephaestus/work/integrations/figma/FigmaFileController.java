@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkItemPageDTO;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -37,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -56,12 +58,6 @@ public class FigmaFileController {
     private final WorkItems items;
     private final WorkReads reads;
     private final Clock clock;
-
-    @Schema(name = "FigmaFileList")
-    public record FigmaFileListDTO(
-            @NonNull List<AdmittedWorkItemDTO> files,
-            @Nullable Integer nextOffset,
-            boolean incomplete) {}
 
     @Schema(name = "FigmaPart")
     public record FigmaPartDTO(
@@ -89,13 +85,21 @@ public class FigmaFileController {
 
     @GetMapping
     @Operation(operationId = "listFigmaFiles", summary = "Find Figma files and FigJam boards by name")
-    public ResponseEntity<FigmaFileListDTO> list(
+    public ResponseEntity<CursorPageDTO<AdmittedWorkItemDTO>> list(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "") @Size(max = 1024) String name,
-            @RequestParam(defaultValue = "0") @Min(0) @Max(2147483627) int offset) {
+            @RequestParam(required = false) @Pattern(regexp = "0|[1-9][0-9]{0,9}") @Max(2147483547) @Nullable
+                    String cursor,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        int offset = cursor == null ? 0 : Integer.parseInt(cursor);
         long account = CurrentAccount.requireId();
         var matches = reads.find(
-                workspace.id(), "figma", account, Purpose.VIEW, new Find(FigmaSync.KIND, name, new Page(offset, 20)));
+                workspace.id(), "figma", account, Purpose.VIEW, new Find(FigmaSync.KIND, name, new Page(offset, size)));
+        if (matches.gap().isPresent() && matches.next().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
         var result = new ArrayList<AdmittedWorkItemDTO>();
         for (var match : matches.items()) {
             var reader = reads.bind(workspace.id(), match.connectionId(), account, Purpose.VIEW);
@@ -104,10 +108,11 @@ public class FigmaFileController {
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(new FigmaFileListDTO(
+                .body(new CursorPageDTO<>(
                         result,
-                        matches.next().map(Page::offset).orElse(null),
-                        matches.gap().isPresent() && matches.next().isEmpty()));
+                        matches.next()
+                                .map(page -> Integer.toString(page.offset()))
+                                .orElse(null)));
     }
 
     @GetMapping("/{itemId}")

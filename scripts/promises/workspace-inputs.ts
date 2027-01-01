@@ -261,7 +261,13 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
-	"A place inside the item that the request names.": ["part"],
+	"A place inside the item that the request names.": [
+		"part",
+		"GET /work/figma/files/{itemId} member",
+	],
+	"The provider issues the code for one sign-in.": [
+		"POST /connections/{connectionId}/figma/access/return code",
+	],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
 		"directory",
@@ -284,6 +290,13 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
+	"This suite has no Figma file, selection or version.": [
+		"POST /connections/{connectionId}/figma/access/files fileKey",
+		"GET /connections/{connectionId}/figma/check scope",
+		"POST /connections/{connectionId}/figma/selections scope",
+		"DELETE /connections/{connectionId}/figma/selections/{selection} selection",
+		"GET /work/figma/files/{itemId} version",
+	],
 	"The server of this suite runs without Outline.": [
 		"collection",
 		"nativeId",
