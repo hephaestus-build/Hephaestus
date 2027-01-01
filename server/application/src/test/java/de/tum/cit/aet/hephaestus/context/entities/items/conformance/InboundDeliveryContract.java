@@ -60,6 +60,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What every tool that sends events must prove, from its public address to the change that an event makes. An adapter
@@ -158,7 +160,16 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         return delivery(connection, event, id, presentKey());
     }
 
-    abstract String signatureHeader();
+    /** Null when the delivery carries a passcode in its body. */
+    abstract @Nullable String signatureHeader();
+
+    HttpStatus accepted() {
+        return HttpStatus.ACCEPTED;
+    }
+
+    HttpStatus unknownEventStatus() {
+        return accepted();
+    }
 
     /** Stores the record that the events of {@code connection} change. */
     abstract Change change(Connection connection);
@@ -180,9 +191,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var connection = connect(ConnectionState.ACTIVE);
         String id = UUID.randomUUID().toString();
         var first = delivery(connection, handledEvent(), id);
+        assertThat(accepted()).isIn(HttpStatus.OK, HttpStatus.ACCEPTED);
 
-        assertThat(post(first)).isEqualTo(HttpStatus.ACCEPTED);
-        assertThat(post(delivery(connection, handledEvent(), id))).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(first)).isEqualTo(accepted());
+        assertThat(post(delivery(connection, handledEvent(), id))).isEqualTo(accepted());
 
         assertThat(storedPayloads(connection)).containsExactly(kept(first));
     }
@@ -196,7 +208,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(post(forged(signed))).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(storedPayloads(connection)).isEmpty();
 
-        assertThat(post(signed)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(signed)).isEqualTo(accepted());
         assertThat(storedPayloads(connection))
                 .as("a refused copy must not hide the real delivery")
                 .containsExactly(kept(signed));
@@ -212,12 +224,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         String id = UUID.randomUUID().toString();
         var retired = delivery(connection, handledEvent(), id, retiredKey());
         var present = delivery(connection, handledEvent(), id, presentKey());
-        assertThat(retired.body()).isEqualTo(present.body());
+        assertThat(unsigned(retired).body()).isEqualTo(unsigned(present).body());
 
         assertThat(post(retired)).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(storedPayloads(connection)).isEmpty();
 
-        assertThat(post(present)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(present)).isEqualTo(accepted());
         assertThat(storedPayloads(connection)).containsExactly(kept(present));
     }
 
@@ -282,12 +294,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
         assertThat(post(changed))
                 .as("body not signed because: %s", bodyNotSignedBecause())
-                .isEqualTo(bodyNotSignedBecause() == null ? HttpStatus.UNAUTHORIZED : HttpStatus.ACCEPTED);
+                .isEqualTo(bodyNotSignedBecause() == null ? HttpStatus.UNAUTHORIZED : accepted());
         assertThat(storedPayloads(connection)).hasSize(bodyNotSignedBecause() == null ? 0 : 1);
     }
 
     @Test
-    void shouldAcknowledgeAndCountAnUnhandledEventWithoutStoringIt() {
+    void shouldCountAnUnhandledEventWithoutStoringIt() {
         var connection = connect(ConnectionState.ACTIVE);
         assertThat(unhandledEvents()).isNotEmpty();
 
@@ -301,9 +313,17 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             double before = unhandled.count();
             double publishedBefore = published.count();
 
-            assertThat(post(delivery)).as(event).isEqualTo(HttpStatus.ACCEPTED);
+            double refused = rejected("unverified");
+            var status = unknownEventStatus();
+            assertThat(status).isIn(accepted(), HttpStatus.UNAUTHORIZED);
+            assertThat(post(delivery)).as(event).isEqualTo(status);
 
-            assertThat(unhandled.count()).as(event).isEqualTo(before + 1);
+            if (status == HttpStatus.UNAUTHORIZED) {
+                assertThat(rejected("unverified")).as(event).isEqualTo(refused + 1);
+                assertThat(unhandled.count()).as(event).isEqualTo(before);
+            } else {
+                assertThat(unhandled.count()).as(event).isEqualTo(before + 1);
+            }
             assertThat(published.count())
                     .as("%s is not counted as stored", event)
                     .isEqualTo(publishedBefore);
@@ -323,7 +343,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 .as("the state of the connection is checked only after the signature")
                 .isEqualTo(before);
 
-        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(delivery)).isEqualTo(accepted());
 
         assertThat(rejected("connection-not-active")).isEqualTo(before + 1);
         assertThat(storedPayloads(connection)).isEmpty();
@@ -337,7 +357,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             connections.saveAndFlush(resumed);
         });
 
-        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(delivery)).isEqualTo(accepted());
         assertThat(storedPayloads(connection))
                 .as("the tool can send the delivery again after the connection resumes")
                 .containsExactly(kept(delivery));
@@ -351,7 +371,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var change = asCaller(() -> change(connection));
         String before = change.stored();
         var delivery = change.delivery(1, UUID.randomUUID().toString());
-        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(delivery)).isEqualTo(accepted());
         long event = onlyEvent(connection).id();
         String payload = storedPayloads(connection).getFirst();
         handle(event);
@@ -382,7 +402,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var change = asCaller(() -> change(connection));
         String before = change.stored();
         var delivery = change.delivery(1, UUID.randomUUID().toString());
-        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(delivery)).isEqualTo(accepted());
         var event = onlyEvent(connection);
         fail(event.id());
 
@@ -390,7 +410,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
         assertThat(change.stored()).isEqualTo(change.expected(1));
         change.undo();
-        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(delivery)).isEqualTo(accepted());
         assertThat(onlyEvent(connection))
                 .as("the tool's own second delivery is the same event")
                 .isEqualTo(event);
@@ -407,10 +427,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
         var change = asCaller(() -> change(connection));
-        assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(accepted());
         long older = onlyEvent(connection).id();
         fail(older);
-        assertThat(post(change.delivery(2, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(change.delivery(2, UUID.randomUUID().toString()))).isEqualTo(accepted());
         handle(events(connection).getLast().id());
         assertThat(change.stored()).isEqualTo(change.expected(2));
 
@@ -423,7 +443,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     /** Sends {@code delivery} and handles the event that it stored. */
     protected final void apply(Connection connection, Delivery delivery) {
-        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(post(delivery)).isEqualTo(accepted());
         long event = events(connection).getLast().id();
         // The inbox is shared, so an event that another test left can come first.
         do {
@@ -571,19 +591,35 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     private Delivery unsigned(Delivery signed) {
+        var header = signatureHeader();
+        if (header == null) return bodyPasscode(signed, false);
         var headers = new LinkedHashMap<>(signed.headers());
-        assertThat(headers.remove(signatureHeader())).isNotNull();
+        assertThat(headers.remove(header)).isNotNull();
         return new Delivery(signed.path(), headers, signed.body());
     }
 
     /** The delivery with one character of its signature changed. */
     private Delivery forged(Delivery signed) {
-        String signature = Objects.requireNonNull(signed.headers().get(signatureHeader()));
+        var header = signatureHeader();
+        if (header == null) return bodyPasscode(signed, true);
+        String signature = Objects.requireNonNull(signed.headers().get(header));
+        var headers = new LinkedHashMap<>(signed.headers());
+        headers.put(header, corrupted(signature));
+        return new Delivery(signed.path(), headers, signed.body());
+    }
+
+    private static Delivery bodyPasscode(Delivery signed, boolean forge) {
+        var body = JsonMapper.builder().build().readValue(signed.body(), ObjectNode.class);
+        String passcode = body.required("passcode").asString();
+        if (forge) body.put("passcode", corrupted(passcode));
+        else body.remove("passcode");
+        return new Delivery(signed.path(), signed.headers(), body.toString());
+    }
+
+    private static String corrupted(String signature) {
         int position = signature.length() - 10;
         char other = signature.charAt(position) == 'a' ? 'b' : 'a';
-        var headers = new LinkedHashMap<>(signed.headers());
-        headers.put(signatureHeader(), signature.substring(0, position) + other + signature.substring(position + 1));
-        return new Delivery(signed.path(), headers, signed.body());
+        return signature.substring(0, position) + other + signature.substring(position + 1);
     }
 
     /** What GitLab's and Outline's webhook addresses and keys are derived with. */
