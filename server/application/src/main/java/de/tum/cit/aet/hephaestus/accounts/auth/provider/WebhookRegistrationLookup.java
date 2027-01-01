@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 class WebhookRegistrationLookup implements WebhookRegistrations {
     private final JdbcClient jdbc;
