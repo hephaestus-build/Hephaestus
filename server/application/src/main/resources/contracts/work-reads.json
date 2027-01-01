@@ -281,6 +281,18 @@
 							"unresolved"
 						]
 					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					},
 					"completeAt": {
 						"type": "string"
 					}
@@ -306,6 +318,18 @@
 							"incomplete",
 							"unresolved"
 						]
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
 					},
 					"field": {
 						"enum": [
@@ -542,6 +566,18 @@
 							"incomplete",
 							"unresolved"
 						]
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
 					},
 					"field": {
 						"enum": [

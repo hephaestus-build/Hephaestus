@@ -68,9 +68,13 @@ const gap = oneOf([
 	"incomplete",
 	"unresolved",
 ]);
+const notSearched = opt(
+	arr(name("Text the provider could not search."), { minItems: 1, maxItems: 100 }),
+);
 const refused = obj({
 	state: lit("gap"),
 	reason: gap,
+	notSearched,
 	field: opt(oneOf(["kind", "part", "relation"])),
 	valid: opt(arr(str())),
 });
@@ -97,6 +101,7 @@ const candidates = obj({
 	}),
 	cursor: opt(str()),
 	gap: opt(gap),
+	notSearched,
 	completeAt: opt(str()),
 });
 const value = str({ minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
