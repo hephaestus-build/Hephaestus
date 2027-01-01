@@ -5559,14 +5559,14 @@ export const zReviewProgress = z.object({
 export const zReviewStatus = z.string();
 
 export const zChangeReview = z.object({
-	event: z.string().optional(),
+	event: z.string(),
 	explanation: zLabel.optional(),
-	itemId: z.int().optional(),
+	itemId: z.int(),
 	reason: zChangeReviewReason.optional(),
 	reviewId: z.uuid().optional(),
-	seenAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	seenAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	status: zReviewStatus.optional(),
-	title: z.string().optional(),
+	title: z.string(),
 	url: z.string().optional(),
 });
 
@@ -9855,6 +9855,7 @@ export const zSlackInsights = z.object({
 export const zWorkEvent = z.object({
 	key: z.string(),
 	label: z.string(),
+	practiceEvent: z.string().optional(),
 	versionScheme: zItemVersionScheme,
 });
 
@@ -10511,6 +10512,7 @@ export const zWorkType = z.object({
 	onWork: z.array(zCopyCapability),
 	part: zWorkNoun,
 	peopleRoles: z.array(z.string()),
+	practiceKind: z.string().optional(),
 	roles: z.array(zAboutRole),
 	statuses: z.array(zWorkStatus),
 });
