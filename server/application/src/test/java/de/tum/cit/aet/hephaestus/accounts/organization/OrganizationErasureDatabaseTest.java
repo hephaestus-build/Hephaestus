@@ -29,6 +29,14 @@ class OrganizationErasureDatabaseTest {
                 VALUES (1,31,'GITHUB','https://github.com'),(2,32,'GITHUB','https://github.com');
             INSERT INTO silent_mode (organization_id) VALUES (1),(2);
             INSERT INTO public_usage_policy (organization_id) VALUES (1),(2);
+            INSERT INTO config_audit_event(organization_id,workspace_id,actor_kind,entity_type,entity_id,action,changed_keys)
+                VALUES (2,22,'SYSTEM','WORKSPACE_ROLE','member','CREATED','{role}');
+            INSERT INTO auth_event(organization_id,provider_id,event_type,result)
+                VALUES (2,32,'ORGANIZATION_CHANGED','SUCCESS');
+            INSERT INTO passkey_challenge(organization_id,id,expires_at,options_json,purpose,token_id,account_id)
+                VALUES (2,gen_random_uuid(),now(),'{}','REGISTER',gen_random_uuid(),12);
+            INSERT INTO consent_decision(organization_id,purpose,granted,mechanism,notice_version,occurred_at)
+                VALUES (2,'TERMS_ACCEPTANCE',true,'FIRST_LOGIN_INTERSTITIAL','v1',now());
             """);
         var other = snapshot(owner);
         var app = PostgreSQLTestContainer.asApplication(database);
@@ -74,7 +82,16 @@ class OrganizationErasureDatabaseTest {
         assertThat(owner.queryForList("SELECT id FROM organization", Long.class))
                 .containsExactly(1L);
         for (String table : new String[] {
-            "workspace", "account", "integration_server", "silent_mode", "public_usage_policy", "privacy_journal"
+            "workspace",
+            "account",
+            "integration_server",
+            "silent_mode",
+            "public_usage_policy",
+            "privacy_journal",
+            "config_audit_event",
+            "auth_event",
+            "passkey_challenge",
+            "consent_decision"
         }) {
             assertThat(owner.queryForList(
                             "SELECT organization_id FROM " + table + " WHERE organization_id=2", Long.class))

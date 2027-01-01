@@ -13734,13 +13734,13 @@ ALTER TABLE public.person_data_reply_deletion ADD CONSTRAINT fk_person_data_repl
 
 ALTER TABLE public.privacy_journal ADD CONSTRAINT fk_privacy_journal_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.passkey_challenge ADD CONSTRAINT fk_passkey_challenge_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+ALTER TABLE public.passkey_challenge ADD CONSTRAINT fk_passkey_challenge_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.host_pairing ADD CONSTRAINT fk_host_pairing_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.auth_event ADD CONSTRAINT fk_auth_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+ALTER TABLE public.auth_event ADD CONSTRAINT fk_auth_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
-ALTER TABLE public.config_audit_event ADD CONSTRAINT fk_config_audit_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+ALTER TABLE public.config_audit_event ADD CONSTRAINT fk_config_audit_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.operator_statement ADD CONSTRAINT fk_statement_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id);
@@ -14334,6 +14334,10 @@ BEGIN
         RAISE EXCEPTION 'Organization purge is incomplete in account_export' USING ERRCODE='55000', TABLE='account_export';
     END IF;
 
+    -- These records still refer to the server, workspace or account that must go before the organization.
+    DELETE FROM public.auth_event WHERE organization_id=target;
+    DELETE FROM public.config_audit_event WHERE organization_id=target;
+    DELETE FROM public.passkey_challenge WHERE organization_id=target;
     DELETE FROM public.event_publication WHERE organization_id=target;
     DELETE FROM public.provider_event WHERE organization_id=target;
     DELETE FROM public.person_data_reply_deletion WHERE organization_id=target;

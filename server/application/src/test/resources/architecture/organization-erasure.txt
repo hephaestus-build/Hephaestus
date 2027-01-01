@@ -8,7 +8,6 @@ agreed_moment
 artifact_dependency
 artifact_reference
 artifact_trace
-auth_event
 board_feedback
 board_feedback_source
 calibration_capture
@@ -25,7 +24,6 @@ comment_placement
 commit_contributor
 commit_file_change
 commit_identity_resolution
-config_audit_event
 connection_webhook
 connection_webhook_registration
 consent_decision
@@ -123,7 +121,6 @@ outline.group
 outline.group_membership
 outline.revision
 own_note
-passkey_challenge
 person_quiet
 personal_message_delivery
 personal_message_place
