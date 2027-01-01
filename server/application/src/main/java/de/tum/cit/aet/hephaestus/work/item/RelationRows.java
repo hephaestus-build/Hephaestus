@@ -67,6 +67,38 @@ class RelationRows {
         if (written != targets.size()) throw new IllegalStateException("Relation target changed");
     }
 
+    /** A source and its target can be imported in concurrent transactions, in either order. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void lockLinks(long workspace) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('item links',?))")
+                .param(workspace)
+                .query((row, index) -> true)
+                .single();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void identify(long workspace, long connection, long item, List<String> keys) {
+        if (jdbc.sql("""
+            UPDATE item_connection SET link_keys=? WHERE workspace_id=? AND connection_id=? AND item_id=?
+            AND link_keys IS DISTINCT FROM ?
+            """)
+                        .param(new SqlArrayValue("text", keys.toArray()))
+                        .params(workspace, connection, item)
+                        .param(new SqlArrayValue("text", keys.toArray()))
+                        .update()
+                > 0) {
+            for (var key : keys) arrived(workspace, item, key);
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    Optional<Long> lookup(long workspace, String key) {
+        return jdbc.sql("""
+            SELECT min(item_id) FROM item_connection WHERE workspace_id=? AND link_keys @> ARRAY[CAST(? AS text)]
+            HAVING count(DISTINCT item_id)=1
+            """).params(workspace, key).query(Long.class).optional();
+    }
+
     record Pending(Destination target, String sourcePlace) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
