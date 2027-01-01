@@ -6,4 +6,5 @@ A workspace now opens on **Mentoring**, the first entry of the sidebar. A worksp
 **Practices** keeps your standing on each practice.
 
 For workspace admins, **Overview** is its own entry above **Reviews**, and the feedback that Hephaestus sent is the **Feedback** tab of **Reviews**.
+The **Problems** tab of **Reviews** is now **Findings**.
 **Plan setup** opens from the **Plans** tab of **Mentoring**.

@@ -251,7 +251,7 @@ describe("practice review list routes", () => {
 
 		const tabs = screen.getByRole("navigation", { name: "Reviews" });
 		for (const [tab, urls] of [
-			["Problems", problemUrls],
+			["Findings", problemUrls],
 			["All reviews", reviewUrls],
 		] as const) {
 			await userEvent.click(within(tabs).getByRole("link", { name: new RegExp(`^${tab}`, "u") }));

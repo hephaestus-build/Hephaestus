@@ -53,8 +53,9 @@ export function workspaceAdminEntries({
 				},
 				{
 					id: "review-problems",
-					tab: "Problems",
+					tab: "Findings",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
+					keywords: ["problems"],
 				},
 				{
 					id: "sent-feedback",

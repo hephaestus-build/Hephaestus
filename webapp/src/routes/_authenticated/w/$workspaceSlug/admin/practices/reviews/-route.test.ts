@@ -80,7 +80,7 @@ function sectionLink(navigation: HTMLElement, name: string) {
 	});
 }
 
-const LISTS = ["All reviews", "Checks", "Problems", "Feedback"];
+const LISTS = ["All reviews", "Checks", "Findings", "Feedback"];
 
 const COUNTS = "*/workspaces/:workspaceSlug/practices/reviews/tab-counts";
 const tabTotals = { reviews: 1688, checks: 13_308, problems: 2210, feedback: 1951 };
@@ -122,7 +122,7 @@ describe("practice review routes", () => {
 	it.each([
 		["All reviews", REVIEWS],
 		["Checks", `${REVIEWS}/checks`],
-		["Problems", `${REVIEWS}/problems`],
+		["Findings", `${REVIEWS}/problems`],
 		["Feedback", `${REVIEWS}/feedback`],
 		["Settings", "/w/acme/admin/practices/review"],
 		// A level is opened over the tab the reader is on, and never moves them off it.
@@ -227,7 +227,7 @@ describe("practice review page titles", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await within(navigation).findByRole("link", { name: "Checks, 13,308", hidden: true });
-		await within(navigation).findByRole("link", { name: "Problems, 2,210", hidden: true });
+		await within(navigation).findByRole("link", { name: "Findings, 2,210", hidden: true });
 		await within(navigation).findByRole("link", { name: "Feedback, 1,951", hidden: true });
 
 		expect(counted).toHaveLength(1);

@@ -84,7 +84,7 @@ export const Default = meta.story({
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"All reviews",
 			"Checks",
-			"Problems",
+			"Findings",
 			"Feedback",
 			"Settings",
 		]);
@@ -206,7 +206,7 @@ export const CurrentSection = meta.story({
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/problems" } },
 	play: async ({ canvas }) => {
 		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
-		await expect(sections.getByRole("link", { name: "Problems" })).toHaveAttribute(
+		await expect(sections.getByRole("link", { name: "Findings" })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -235,7 +235,7 @@ export const TabCounts = meta.story({
 		await expect(sections.getAllByRole("link").map((link) => link.textContent)).toEqual([
 			"All reviews 1,688",
 			"Checks 13,308",
-			"Problems 4,210",
+			"Findings 4,210",
 			"Feedback",
 			"Settings",
 		]);
@@ -244,7 +244,7 @@ export const TabCounts = meta.story({
 			"page",
 		);
 		sections.getByRole("link", { name: "All reviews, 1,688" });
-		sections.getByRole("link", { name: "Problems, 4,210" });
+		sections.getByRole("link", { name: "Findings, 4,210" });
 		await expect(sections.getByText("13,308")).toHaveClass("tabular-nums");
 	},
 });
@@ -267,7 +267,7 @@ export const TabCountsLoading = meta.story({
 		const sections = within(navigation());
 		sections.getByRole("link", { name: "All reviews" });
 		sections.getByRole("link", { name: "Checks, 0" });
-		sections.getByRole("link", { name: "Problems" });
+		sections.getByRole("link", { name: "Findings" });
 		const loadingBounds = bounds();
 
 		await mount(
@@ -291,7 +291,7 @@ export const FeedbackList = meta.story({
 		await expect(feedback).toHaveAccessibleDescription("1,234,567");
 		await expect(
 			tabs.getAllByRole("link").map((tab) => tab.textContent.split(" ")[0]),
-		).toStrictEqual(["All", "Checks", "Problems", "Feedback", "Settings"]);
+		).toStrictEqual(["All", "Checks", "Findings", "Feedback", "Settings"]);
 	},
 });
 

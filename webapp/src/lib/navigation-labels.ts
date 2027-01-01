@@ -35,7 +35,7 @@ export const PAGE_LABELS = {
 	"practice-reviews": "Overview",
 	"all-reviews": `${reviews}: All reviews`,
 	"review-checks": `${reviews}: Checks`,
-	"review-problems": `${reviews}: Problems`,
+	"review-problems": `${reviews}: Findings`,
 	"sent-feedback": `${reviews}: Feedback`,
 	"review-settings": `${reviews}: ${settings}`,
 	runs: "Runs",
