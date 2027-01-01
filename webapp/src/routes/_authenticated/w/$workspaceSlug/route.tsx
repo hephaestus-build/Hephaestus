@@ -1,8 +1,9 @@
 import { hashKey, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useMatch, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
-import { endEmergencyAccessMutation } from "@/api/@tanstack/react-query.gen";
-import type { Workspace, EmergencyVisit } from "@/api/types.gen";
+import { differenceInMilliseconds } from "date-fns";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+
+import type { Workspace, EmergencyVisit, WorkspaceListItem } from "@/api/types.gen";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import { EmergencyAccessBar } from "@/areas/workspaces/admin/workspaces/EmergencyAccessBar";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
@@ -30,13 +31,13 @@ import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { SlackEarlierMessagesProvider } from "./-SlackEarlierMessages";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
-import type { ReactNode } from "react";
 import {
+	endEmergencyAccessMutation,
 	listToolsOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
+
 import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
 import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -123,8 +124,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 
 		if (
 			params.workspaceSlug.startsWith("~") &&
-			(location.pathname === "/w/" + params.workspaceSlug ||
-				location.pathname === "/w/" + params.workspaceSlug + "/")
+			(location.pathname === `/w/${params.workspaceSlug}` ||
+				location.pathname === `/w/${params.workspaceSlug}/`)
 		) {
 			throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
 		}
@@ -273,14 +274,18 @@ function Visit({ workspace, grant }: { workspace: Workspace; grant: EmergencyVis
 	const client = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const proof = useConfirmAccess(challenge !== undefined);
-	const leave = useCallback(() => {
+	function leave() {
 		forgetWorkspace(client, workspace.workspaceSlug);
 		void navigate({ to: "/admin/settings", replace: true });
-	}, [client, navigate, workspace.workspaceSlug]);
+	}
+	const expire = useEffectEvent(leave);
 	useEffect(() => {
-		const timer = window.setTimeout(leave, Math.max(0, grant.expiresAt.getTime() - Date.now()));
+		const timer = window.setTimeout(
+			() => expire(),
+			Math.max(0, differenceInMilliseconds(grant.expiresAt, new Date())),
+		);
 		return () => window.clearTimeout(timer);
-	}, [leave, grant.expiresAt]);
+	}, [grant.expiresAt]);
 	const end = useMutation({
 		...endEmergencyAccessMutation(),
 		onSuccess: leave,
@@ -311,7 +316,9 @@ function Visit({ workspace, grant }: { workspace: Workspace; grant: EmergencyVis
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
-					if (!open) setChallenge(undefined);
+					if (!open) {
+						setChallenge(undefined);
+					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
 				{...proof}

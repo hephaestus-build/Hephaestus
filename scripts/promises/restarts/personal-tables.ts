@@ -30,8 +30,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"board_feedback",
 		"board_feedback_source",
 		"feedback_copy_location",
-		"feedback_thread_resolution",
-		"thread_message",
 		"review_item_copied_identity",
 		"work_copy_generation",
 	],
@@ -46,7 +44,6 @@ export const WITHOUT_A_ROW: Reasons = {
 			"session_item_read",
 			"session_person",
 		],
-	"Only a server without the runtime writes it.": ["calibration_file"],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
 		"commit_contributor",
 		"commit_file_change",
@@ -109,7 +106,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
-		"card_command",
 		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],

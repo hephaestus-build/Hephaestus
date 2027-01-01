@@ -1069,8 +1069,6 @@ for ((taskName, command) in
                 // Hibernate cannot emit unmapped tables, partitions, or scalar-id foreign keys.
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
-                // card_command keeps the commands that people confirmed on a feedback card, for
-                // their export and erasure. Only an earlier release wrote it.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionDatabaseTest
@@ -1082,19 +1080,17 @@ for ((taskName, command) in
                 // Work uses JDBC for artifact and artifact_dependency. The unique target indexes
                 // cover pending subjects and accepted results. Hibernate cannot describe their
                 // predicates.
-                // workspace_source_provider is the view that Connections offers to the SQL of
+                // active_connection is the view that Connections offers to the SQL of
                 // other modules.
                 // repository_proof and project_proof are the views of Work. They say which proofs
                 // of access count.
                 // Workspaces offers workspace_standing and member_view to the SQL of other modules.
                 // person_view, account_view, integration_server_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
-                // Delivery uses thread_actor_receipt for export and erasure.
                 // tool_row_id_seq gives the ids of new rows of a tool. No entity names it.
                 // GitHub writes pull_request_commit and workspace_team with SQL alone, so they
-                // have no entity. Only an upgrade writes stopped_repository, and native queries
-                // read it.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
+                // have no entity.
+                "--exclude-objects=view:active_connection,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team",
             )
         }
     }

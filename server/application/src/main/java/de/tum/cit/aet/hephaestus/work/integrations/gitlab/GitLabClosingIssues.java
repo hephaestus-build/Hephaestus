@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class GitLabClosingIssues {
     private final MergeRequestRepository mergeRequests;
+    private final GitLabStoredWork work;
     private final GitLabMergeRequestProcessor processor;
     private final GitLabClosingIssueClient client;
     private final GitLabProjectAdmission admission;
@@ -35,15 +36,14 @@ class GitLabClosingIssues {
         Long connection = item.connectionId();
         if (connection == null || !item.kind().isChange()) return false;
         var request = mergeRequests
-                .selected(item.workspaceId(), connection, item.itemId())
-                .flatMap(mergeRequests::findWithClosingIssuesById)
+                .selected(item.workspaceId(), connection, item.itemId(), item.kind())
                 .orElse(null);
         // Nobody read the list for the content of now, or an issue of it was not stored then.
         if (request == null
                 || request.getDeletedAt() != null
                 || Objects.equals(
                         request.currentClosingIssuesListed(),
-                        request.getClosingIssues().size())) return false;
+                        work.closedBy(item).size())) return false;
         var readFor = new StoredVersion(request.getNativeId(), request.getHeadSha(), request.getUpdatedAt());
         var project = request.getProject();
         return WorkReadTarget.withConnection(item.workspaceId(), connection, () -> {
@@ -58,7 +58,7 @@ class GitLabClosingIssues {
             return closing != null
                     && admission.runWrite(
                             read,
-                            () -> processor.replaceClosingIssues(project, request.getIid(), closing, readFor, null));
+                            () -> processor.replaceClosingIssues(item.workspaceId(), project, request.getIid(), closing, readFor, null));
         });
     }
 }

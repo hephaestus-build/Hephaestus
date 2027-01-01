@@ -4,6 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -15,7 +19,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -28,12 +31,12 @@ import tools.jackson.databind.JsonNode;
 
 /** Wakes a session after something was written for it. */
 @Component
-@Slf4j
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class SessionWakes {
+    private static final MentoringLog LOG = MentoringLog.of(SessionWakes.class);
     private final RuntimeClient runtime;
     private final PersonalSessionAbsorption absorption;
     private final Members members;
@@ -119,12 +122,10 @@ public class SessionWakes {
                     || failure instanceof InvalidInputException)) {
                 throw new IllegalStateException("Could not request the review for wake " + wake.id(), failure);
             }
-            log.atInfo()
-                    .addKeyValue("workspace.id", wake.workspaceId())
-                    .addKeyValue("item.id", item)
-                    .addKeyValue("wake.id", wake.id())
-                    .addKeyValue("error.type", failure.getClass().getName())
-                    .log("Stopped the recheck because the item or question is no longer available");
+            LOG.info(
+                    MentoringLogEvent.RECHECK_STOPPED,
+                    failure,
+                    MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, wake.workspaceId()));
         }
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(wake.workspaceId());

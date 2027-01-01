@@ -9,6 +9,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -69,6 +72,9 @@ import tools.jackson.databind.json.JsonMapper;
 /** Exercises the real hierarchy walk and committed parent links through native GraphQL JSON decoding. */
 @Tag("integration")
 class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ScmWorkItemIndex index;
+
     @Autowired
     private GitLabProjectAdmission projectAdmission;
 
@@ -163,7 +169,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                 clients,
                 responseHandler,
                 projectAdmission,
-                mock(ApplicationEventPublisher.class));
+                index, mock(ApplicationEventPublisher.class));
     }
 
     /** GitLab sends no webhook for a link and gives no date for it, so the sync that finds it is the only occasion. */
@@ -173,7 +179,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         parent.setUpdatedAt(Instant.now().minus(Duration.ofDays(30)));
         issues.save(parent);
         service = new GitLabSubIssueSyncService(
-                issues, repositories, clients, responseHandler, projectAdmission, publisher);
+                issues, repositories, clients, responseHandler, projectAdmission, index, publisher);
         answers.add(
                 page(3, false, null, node(1, null, true), node(2, removed ? null : 1), node(3, removed ? null : 1)));
 
@@ -203,8 +209,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var parentRepository =
                 repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 1, null);
-        existingChild.setParentIssue(reportedParent);
-        issues.save(existingChild);
+        StoredWorkFixtures.parent(scopeId, existingChild.getId(), reportedParent.getId());
         assertThat(parentId(existingChild)).contains(reportedParent.getId());
         answers.add(page(3, false, null, node(1, null, true), node(2, 1, parentProjectPath), node(3, 1)));
 
@@ -580,18 +585,13 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         // The schedulers sync with no transaction open, so the GraphQL calls hold no database connection.
         var storedRepository = Objects.requireNonNull(transactions.execute(
                 status -> repositories.findById(repository.getId()).orElseThrow()));
-        var result = service.syncSubIssuesForRepository(scopeId, storedRepository);
+        var result = OrganizationJobs.workspace(scopeId).call(() -> service.syncSubIssuesForRepository(scopeId, storedRepository));
         assertThat(answers).as("every supplied page must be consumed").isEmpty();
         return Objects.requireNonNull(result);
     }
 
     private Optional<Long> parentId(GitLabIssue issue) {
-        var currentEntityManager = Objects.requireNonNull(entityManager);
-        return Objects.requireNonNull(transactions.execute(status -> {
-            currentEntityManager.clear();
-            var stored = issues.findById(issue.getId()).orElseThrow();
-            return Optional.ofNullable(stored.getParentIssue()).map(GitLabIssue::getId);
-        }));
+        return StoredWorkFixtures.parentId(scopeId, issue.getId());
     }
 
     private void assertUnrelatedLink() {
@@ -617,8 +617,10 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setIid(iid);
         created.setTitle("Issue " + iid);
         created.setState(GitLabIssue.State.OPENED);
-        created.setParentIssue(parentIssue);
-        return issues.save(created);
+        created.setUpdatedAt(Instant.now());
+        var saved = issues.saveAndFlush(created);
+        if (parentIssue != null) StoredWorkFixtures.parent(scopeId, saved.getId(), parentIssue.getId());
+        return saved;
     }
 
     private static String node(int iid, @Nullable Integer parentIid) {

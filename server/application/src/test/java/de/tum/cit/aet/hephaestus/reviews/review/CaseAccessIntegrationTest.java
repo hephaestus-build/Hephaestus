@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -39,7 +41,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class CaseAccessIntegrationTest extends BaseIntegrationTest {
+class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return item.workspaceId();
+    }
+
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -76,6 +83,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
 
     private ItemRef item;
     private long pullRequest;
+    private long comment;
     private Capture capture;
 
     @BeforeEach
@@ -83,48 +91,57 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         var scenario = monitored.of(data.scenario());
         long account = Objects.requireNonNull(scenario.account().getId());
         long ws = scenario.workspace().getId();
-        item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
-        pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
-        fixtureRows.update("""
+        var scope = OrganizationJobs.workspace(ws);
+        item = scope.call(
+                () -> items.require(ws, Objects.requireNonNull(scenario.item().getId())));
+        capture = scope.call(() -> {
+            pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
+            comment =
+                    Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
-            SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request WHERE id=?
-            """, pullRequest);
-        var pinned = items.pin(item, null);
-        fixtureRows.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
-                ws);
-        var nativeId = Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT native_id FROM github.pull_request WHERE id=?", Long.class, pullRequest));
-        var repository = Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, pullRequest));
-        var dependencies = new Dependencies(
-                1L,
-                item.kind().value(),
-                CaseAccess.connection(pinned),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                Set.of(new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, nativeId)),
-                Set.of(repository),
-                List.of());
-        var now = clock.instant();
-        capture = new Capture(
-                UUID.randomUUID(),
-                ws,
-                account,
-                item.itemId(),
-                pinned.version().value(),
-                now,
-                now.plusSeconds(600),
-                "1".repeat(64),
-                dependencies);
-        transactions.run(() -> {
-            owners.ofJob(account);
-            cases.insert(capture, "A note");
+            SELECT pr.native_id,pr.provider_id,pr.id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request pr
+            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.provider_id
+                AND i.native_id=CAST(pr.native_id AS text) WHERE pr.id=? AND i.id=?
+            RETURNING id
+            """, Long.class, ws, pullRequest, item.itemId()));
+            var pinned = items.pin(item, null);
+            fixtureRows.update(
+                    "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                    ws);
+            var nativeId = Objects.requireNonNull(fixtureRows.queryForObject(
+                    "SELECT native_id FROM github.pull_request pr WHERE pr.id=?", Long.class, pullRequest));
+            var repository = Objects.requireNonNull(fixtureRows.queryForObject(
+                    "SELECT repository_id FROM github.pull_request pr WHERE pr.id=?", Long.class, pullRequest));
+            var dependencies = new Dependencies(
+                    1L,
+                    item.kind().value(),
+                    CaseAccess.connection(pinned),
+                    List.of(),
+                    Set.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    Set.of(new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, nativeId)),
+                    Set.of(repository),
+                    List.of());
+            var now = clock.instant();
+            var saved = new Capture(
+                    UUID.randomUUID(),
+                    ws,
+                    account,
+                    item.itemId(),
+                    pinned.version().value(),
+                    now,
+                    now.plusSeconds(600),
+                    dependencies);
+            transactions.run(() -> {
+                owners.ofJob(account);
+                cases.insert(saved, "A note");
+            });
+            return saved;
         });
-        assertThat(decision()).isEqualTo(Access.AVAILABLE);
+        assertThat(scope.call(this::decision)).isEqualTo(Access.AVAILABLE);
     }
 
     @Test
@@ -171,6 +188,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 item.kind().value(),
                 connection,
                 List.of(),
+                Set.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -185,7 +203,6 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 "a".repeat(40),
                 capture.capturedAt(),
                 capture.expiresAt(),
-                capture.digest(),
                 dependencies);
         return transactions.read(() -> access.check(saved, false));
     }
@@ -196,17 +213,19 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepACaseThroughACommentEditAndANewComment() {
-        fixtureRows.update("UPDATE github.comment SET body='Edited words' WHERE pull_request_id=?", pullRequest);
+        fixtureRows.update("UPDATE github.comment SET body=? WHERE id=?", "Edited words", comment);
         fixtureRows.update("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
-            SELECT native_id+1,provider_id,id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request WHERE id=?
-            """, pullRequest);
+            SELECT pr.native_id+1,pr.provider_id,pr.id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request pr
+            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.provider_id
+                AND i.native_id=CAST(pr.native_id AS text) WHERE pr.id=? AND i.id=?
+            """, item.workspaceId(), pullRequest, item.itemId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }
 
     @Test
     void shouldTreatACommentWithNoWordsLeftAsRemoved() {
-        fixtureRows.update("UPDATE github.comment SET body='  ' WHERE pull_request_id=?", pullRequest);
+        fixtureRows.update("UPDATE github.comment SET body=? WHERE id=?", "  ", comment);
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
         retention.purge();
@@ -245,7 +264,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                     false);
             assertThat(decision()).isEqualTo(Access.PAUSED);
         }
-        assertThat(fixtureRows.update("DELETE FROM github.comment WHERE pull_request_id=?", pullRequest))
+        assertThat(fixtureRows.update("DELETE FROM github.comment WHERE id=?", comment))
                 .isOne();
         assertThat(items.find(item.workspaceId(), item.itemId())).isPresent();
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);

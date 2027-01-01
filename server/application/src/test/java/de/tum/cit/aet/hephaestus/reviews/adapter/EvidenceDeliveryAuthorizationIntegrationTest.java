@@ -180,7 +180,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                 .admit(
                         pending.review().getWorkspaceId(),
                         pending.review(),
-                        new CheckAdmission.Closed(candidate, null, null, null, null, null, CapturedTextProbe.NONE),
+                        new CheckAdmission.Closed(
+                                candidate, null, null, null, null, null, CapturedTextProbe.NONE, Set.of()),
                         Instant.now())
                 .check();
     }

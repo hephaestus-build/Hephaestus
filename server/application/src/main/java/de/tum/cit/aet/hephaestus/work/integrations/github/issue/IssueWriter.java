@@ -65,8 +65,7 @@ public class IssueWriter {
                 issue.repository().getId(),
                 issue.milestoneId(),
                 issue.issueTypeId(),
-                // Dependency and sub-issue sync own the parent and progress fields.
-                null,
+                // Sub-issue sync owns the progress fields.
                 null,
                 null);
 

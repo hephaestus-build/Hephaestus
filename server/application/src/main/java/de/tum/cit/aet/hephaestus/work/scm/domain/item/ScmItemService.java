@@ -47,7 +47,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,7 +58,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @Slf4j
@@ -69,10 +67,6 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
     private final ScmWorkLookup workLookup;
-    /**
-     * The pinned snapshot of an issue, a pull request or a review, once per read-only snapshot: a fingerprint read pins
-     * the work, and its capture checks the pin again. In one snapshot both read the same rows.
-     */
     private final SnapshotMemo<ItemRef, ItemSnapshot> observed = new SnapshotMemo<>(ItemSnapshot.class);
 
     private final IssueEvidenceVersion issueVersions;
@@ -135,7 +129,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         String title = title(work.title());
         var version = ScmVersion.pullRequest(base, head, title, work.body());
         var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                repositoryId, head, title, work.body(), workLookup.closedBy(sourceId));
+                repositoryId, head, title, work.body(), workLookup.closedBy(item));
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));
@@ -210,7 +204,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
                 add(roles, AboutRole.MERGER, change.mergedBy());
                 String head = objectId(change.head());
                 var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                        change, workLookup.closedBy(work.id()));
+                        change, workLookup.closedBy(item));
                 linkedContext = linkedVersion.map(ItemVersion::value).orElse(null);
                 if (!includeVersion) version = null;
                 else {
@@ -357,6 +351,9 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
      */
     @Override
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
+        if (!request.sourceContractVersion().equals(SourceContractVersion.VERSION) || request.scriptContractVersion() != 3)
+            throw new IllegalArgumentException("Unsupported capture contract");
+        var eventId = request.eventId();
         var item = pinned.item();
         var preparation = new ScmCapturePreparation();
         if (workCapture.readsClone(item.kind(), request)) {
@@ -368,7 +365,17 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         if (workCapture.readsDiscussion(item.kind(), request)) {
             readMissingDiscussion(pinned);
         }
-        return captureEach(pinned, List.of(request), preparation).getFirst();
+        return workCapture.capture(pinned, request, preparation, transactions, () -> {
+            // An event review captures its retained occasion, checked against current access again.
+            var occasion = eventId == null || !ScmWorkCapture.retains(item.kind())
+                    ? null
+                    : occasion(item, pinned.version(), eventId);
+            ScmWorkCapture.requireUnchanged(
+                    pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
+            return occasion == null
+                    ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
+                    : new ScmWorkCapture.VerifiedWork(occasion.work(), occasion.evidence());
+        });
     }
 
     private boolean readMissingDiscussion(ItemSnapshot pinned) {
@@ -444,74 +451,6 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         }
     }
 
-    /**
-     * Hands each commit of the pinned change to {@code consumer}, from the mirror. The caller holds no transaction,
-     * because the changes of a long range take longer to read than one may last.
-     *
-     * @return false if the range could not be read to its end, and then what the consumer got is only a part
-     */
-    public boolean readCommits(ItemSnapshot pinned, Consumer<ObjectNode> consumer) {
-        if (!workCapture.readsCommits(pinned.item().kind())) return false;
-        try {
-            var range = transactions.snapshot(() -> {
-                ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
-                return workCapture.commitRange(pinned);
-            });
-            if (range.isEmpty()) return false;
-            workCapture.readCommits(range.orElseThrow(), consumer);
-            return true;
-        } catch (ItemCaptureException | GitOperationException unavailable) {
-            log.warn(
-                    "Commits are not readable: workspaceId={}, itemId={}",
-                    pinned.item().workspaceId(),
-                    pinned.item().itemId(),
-                    unavailable);
-            return false;
-        }
-    }
-
-    /** Reads only the current pinned diff that this server's mirror already holds. */
-    public CaptureContribution captureChange(ItemSnapshot pinned, CaptureRequest request) {
-        if (!ScmWorkCapture.retains(pinned.item().kind())
-                || request.eventId() != null
-                || !request.sources().equals(Set.of(PullRequestContentSource.DIFF))) throw ScmItemAccess.invisible();
-        return captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror())
-                .getFirst();
-    }
-
-    /**
-     * Each request's capture, in one read-only snapshot that checks the pin, its occasion and the work once for all of
-     * them. {@link ScmWorkCapture#captureEach} says what it prepares before that snapshot.
-     * {@link ScmCapturePreparation#fromMirror} uses the local mirror without a provider fetch.
-     *
-     * @param requests requests that read the same occasion, or none
-     */
-    List<CaptureContribution> captureEach(
-            ItemSnapshot pinned, List<CaptureRequest> requests, ScmCapturePreparation preparation) {
-        if (requests.isEmpty()) return List.of();
-        var eventId = requests.getFirst().eventId();
-        if (requests.stream().anyMatch(request -> !Objects.equals(request.eventId(), eventId)))
-            throw new IllegalArgumentException("One capture reads one occasion");
-        if (requests.stream()
-                .anyMatch(request -> !request.sourceContractVersion().equals(SourceContractVersion.VERSION)
-                        || request.scriptContractVersion() != 3))
-            // Each request is built in this process from this build's contract, and none is stored or sent, so a
-            // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
-            throw new IllegalArgumentException("Unsupported capture contract");
-        var item = pinned.item();
-        return workCapture.captureEach(pinned, requests, preparation, transactions, () -> {
-            // An event review captures its retained occasion, checked against current access again.
-            var occasion = eventId == null || !ScmWorkCapture.retains(item.kind())
-                    ? null
-                    : occasion(item, pinned.version(), eventId);
-            ScmWorkCapture.requireUnchanged(
-                    pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
-            return occasion == null
-                    ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
-                    : new ScmWorkCapture.VerifiedWork(occasion.work(), occasion.evidence());
-        });
-    }
-
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
@@ -565,7 +504,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
                 change.targetBranch(),
                 title(work.title()),
                 work.body(),
-                LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(work.id()))
+                LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(item))
                         .orElse(null)));
     }
 

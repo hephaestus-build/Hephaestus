@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,35 @@ import org.springframework.transaction.annotation.Transactional;
 class SlackThreadMessagesImpl implements SlackThreadMessages {
     private final JdbcClient jdbc;
     private final ItemImports imports;
+    private final ApplicationEventPublisher events;
+
+    @Override
+    @Transactional
+    public void refreshMentions(long workspaceId, String teamId, String channelId, String stamp) {
+        jdbc.sql("""
+            SELECT t.connection_id,t.item_id, c.server_id,t.slack_thread_ts,t.last_ts
+            FROM slack.thread t JOIN slack.message m ON t.workspace_id=m.workspace_id AND t.connection_id=m.connection_id
+               AND t.slack_team_id=m.slack_team_id AND t.slack_channel_id=m.slack_channel_id
+               AND t.slack_thread_ts=coalesce(m.slack_thread_ts,m.slack_ts)
+            JOIN connection c ON c.workspace_id=t.workspace_id AND c.id=t.connection_id AND c.state='ACTIVE'
+            WHERE t.workspace_id=? AND t.slack_team_id=? AND t.slack_channel_id=? AND m.slack_ts=? FOR UPDATE OF t
+            """)
+                .params(workspaceId, teamId, channelId, stamp)
+                .query((row, index) -> new SlackThreadMessages.Changed(
+                        workspaceId,
+                        row.getLong(1),
+                        new SlackAccess.Selection(
+                                row.getLong(2),
+                                row.getLong(3),
+                                teamId,
+                                channelId,
+                                row.getString(4),
+                                row.getString(5),
+                                false,
+                                false)))
+                .optional()
+                .ifPresent(events::publishEvent);
+    }
 
     @Override
     @Transactional
@@ -28,11 +58,11 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
             String slackTs,
             @Nullable Long authorAccountId) {
         var item = jdbc.sql("""
-                SELECT c.id,c.lifecycle_generation,c.credentials_generation
-                FROM slack.channel ch JOIN connection c
-                    ON (c.workspace_id,c.id)=(ch.workspace_id,ch.connection_id)
+                SELECT c.connection_id,c.lifecycle_generation,c.credentials_generation
+                FROM slack.channel ch JOIN active_connection c
+                    ON (c.workspace_id,c.connection_id,c.provider_team_id)=(ch.workspace_id,ch.connection_id,ch.slack_team_id)
                 WHERE ch.workspace_id=? AND ch.slack_team_id=? AND ch.slack_channel_id=?
-                  AND c.state='ACTIVE' AND c.kind='SLACK' FOR SHARE OF c
+                  AND c.kind='SLACK'
                 """)
                 .params(workspaceId, teamId, slackChannelId)
                 .query((row, index) -> imports.supply(
@@ -75,5 +105,6 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
                 .param("slackTs", slackTs)
                 .param("authorAccountId", authorAccountId)
                 .update();
+        refreshMentions(workspaceId, teamId, slackChannelId, slackTs);
     }
 }

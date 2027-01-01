@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -68,7 +69,7 @@ public class ReviewAdmissionData {
 
     @Transactional
     public Pending pending(ReviewIntegrationData.Scenario scenario, Instant orderedAt, @Nullable Long developerId) {
-        return pending(scenario, orderedAt, developerId, "item-version-" + UUID.randomUUID());
+        return pending(scenario, orderedAt, developerId, checkData.revision(scenario));
     }
 
     @Transactional
@@ -132,7 +133,7 @@ public class ReviewAdmissionData {
                 scenario,
                 Instant.now(),
                 developerId,
-                "item-version-" + UUID.randomUUID(),
+                checkData.revision(scenario),
                 ReviewOrigin.SCHEDULE,
                 null,
                 ReviewVersionKind.ITEM_REVISION,
@@ -170,7 +171,6 @@ public class ReviewAdmissionData {
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
                 .status(ReviewPracticeStatus.READY)
-                .captureDecision(checkData.capturedSources(scenario))
                 .method(checkData.method())
                 .build());
         var job = UUID.randomUUID();
@@ -315,7 +315,7 @@ public class ReviewAdmissionData {
             if (practice.getSealedFeedbackMode() == null)
                 practice.setSealedFeedbackMode(modes.effectiveModes(workspace, List.of(answer.practiceId()))
                         .getOrDefault(answer.practiceId(), FeedbackMode.OFF));
-            var closed = new CheckAdmission.Closed(answer, null, null, null, null, null, captured);
+            var closed = new CheckAdmission.Closed(answer, null, null, null, null, null, captured, Set.of());
             admitted.add(admission.admit(workspace, review, closed, at).check().getId());
             if (item.getState() == ReviewItemState.LISTED) item.judge();
         }

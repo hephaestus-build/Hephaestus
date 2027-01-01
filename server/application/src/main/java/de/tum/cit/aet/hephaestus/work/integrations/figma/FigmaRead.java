@@ -89,7 +89,9 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
                                 "threads",
                                 "Threads pinned to this node."),
                         Set.of("comments", "versions"),
-                        Set.of("comments", "versions")));
+                        Set.of("comments", "versions"),
+                        Set.of("frames", "image", "threads"),
+                        List.of("Figma comments", "Text inside Figma frames")));
     }
 
     @Override
@@ -129,6 +131,17 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
         var address =
                 new Address(KIND, snapshot.item(), "pages", Optional.empty(), Optional.of(snapshot.evidenceVersion()));
         return open(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+    }
+
+    @Override
+    public Optional<ItemContent.Destination> destination(URI origin, URI link) {
+        return FigmaFileLink.parse(link)
+                .map(file -> new ItemContent.Destination(
+                        file.key(),
+                        file.node().isPresent() ? "frame" : "pages",
+                        file.node(),
+                        file.node(),
+                        file.version()));
     }
 
     @Override

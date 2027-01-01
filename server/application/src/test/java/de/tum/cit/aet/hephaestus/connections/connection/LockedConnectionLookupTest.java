@@ -107,7 +107,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         assertThat(recipients(kind, sender(kind)))
                 .isEqualTo(new Recipients.Connections(
                         List.of(new Recipient(
-                                WORKSPACE, CONNECTION, serverUrl(kind), connection.getLifecycleGeneration())),
+                                WORKSPACE, CONNECTION, serverUrl(kind), 31L, connection.getLifecycleGeneration())),
                         List.of()));
 
         var ordered = inOrder(connections, entities);
@@ -410,6 +410,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
             long id, IntegrationKind kind, ConnectionConfig config, ConnectionState state) {
         var connection = new Connection(WORKSPACE, kind, config);
         ReflectionTestUtils.setField(connection, "id", id);
+        connection.bindServer(31L);
         ConnectionFixtures.reachState(connection, state);
         return connection;
     }

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
@@ -12,9 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
@@ -34,7 +31,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class IntegrationRouting implements EventRouter.Routing {
-    private final ConnectionClients clients;
     private final ObservedItems items;
     private final AccountIdentityQuery accounts;
     private final WorkspaceMemberships members;
@@ -43,11 +39,6 @@ class IntegrationRouting implements EventRouter.Routing {
     private final SessionMoments moments;
     private final PlanLock plans;
     private final ApplicationEventPublisher events;
-
-    @Override
-    public ConnectionClient client(Receiver receiver) {
-        return clients.open(receiver);
-    }
 
     private final SilentModeQuery silent;
 

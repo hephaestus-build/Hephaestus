@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
@@ -15,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -24,7 +22,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SessionActions implements IntegrationActions.Authority {
-    private final ConnectionClients clients;
     private final ItemSends sends;
     private final PointsOnWork points;
     private final OwnerScope owners;
@@ -38,11 +35,6 @@ class SessionActions implements IntegrationActions.Authority {
     }
 
     @Override
-    public ConnectionClient client(Principal owner) {
-        return clients.open(owner);
-    }
-
-    @Override
     public boolean answering(Source source) {
         long ws = source.owner().workspace();
         return sends.find(ws, source.decision())
@@ -50,6 +42,16 @@ class SessionActions implements IntegrationActions.Authority {
                 .flatMap(saved -> sends.hold(ws, saved.itemId(), source.decision()))
                 .filter(intent -> intent.state() == Intent.State.SAVED || intent.state() == Intent.State.ATTEMPTING)
                 .isPresent();
+    }
+
+    @Override
+    public Optional<ScopedValue.Carrier> prepare(Source source) {
+        long ws = source.owner().workspace();
+        if (source.undo()) return Optional.empty();
+        return sends.find(ws, source.decision())
+                .filter(saved -> saved.kind() == Intent.Kind.TELL)
+                .filter(saved -> source.requireItem().equals(Long.toString(saved.itemId())))
+                .map(saved -> points.prepare(ws, saved.covers()));
     }
 
     @Override

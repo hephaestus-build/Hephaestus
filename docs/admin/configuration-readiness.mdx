@@ -127,6 +127,7 @@ Register the client ID, the client secret and the scopes in the workspace app se
 Select `current_user:read`, `file_metadata:read`, `file_content:read`, `file_versions:read`, `file_comments:read`, `file_comments:write`, `webhooks:read` and `webhooks:write`.
 To include [folders](https://developers.figma.com/docs/rest-api/folders-endpoints/), use a private OAuth app with `folders:read`.
 With a public OAuth app, include individual files instead.
+The search includes Figma file names and folder IDs but excludes comments and text inside frames.
 
 Use an account that can [create webhooks](https://developers.figma.com/docs/rest-api/webhooks/) for the selected files or folders.
 If a file does not appear, use **Check connection** with its link.

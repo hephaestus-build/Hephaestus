@@ -14,17 +14,21 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Scope;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Selection;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadMessages;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion.Message;
 import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,9 +37,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -56,6 +60,27 @@ public class SlackParts implements ItemParts<Scope> {
     private final ChannelReaders readers;
     private final Clock clock;
     private final SlackFiles files;
+    private final ItemText itemText;
+
+    @EventListener
+    public void changed(SlackThreadMessages.Changed change) {
+        var row = change.selection();
+        var item = new ItemRef(change.workspace(), row.item(), ThreadEvents.THREAD, change.connection());
+        var current = view(change.workspace(), change.connection(), row);
+        if (current.isEmpty()) {
+            itemText.clear(item, MESSAGES);
+            return;
+        }
+        var thread = current.get();
+        var urls = new ArrayList<URI>();
+        var places = new LinkedHashMap<String, String>();
+        for (var message : thread.discussion().messages()) {
+            var url = message.url();
+            if (url != null) urls.add(URI.create(url));
+            places.put(message.ts(), message.text());
+        }
+        itemText.stored(item, MESSAGES, thread.version(), urls, places);
+    }
 
     public static Address message(String item, String stamp, String revision) {
         return new Address(KIND, item, MESSAGES, Optional.of(stamp), Optional.of(revision));
@@ -75,7 +100,7 @@ public class SlackParts implements ItemParts<Scope> {
                                 FILES,
                                 "Read a shared file by message timestamp and file ID."),
                         Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
-                        Set.of(FILES)));
+                        Set.of(FILES), Set.of(), Set.of(), List.of("File contents")));
     }
 
     @Override
@@ -270,7 +295,7 @@ public class SlackParts implements ItemParts<Scope> {
         Optional<String> complete = Optional.empty();
         if (query instanceof Find find) {
             if (!KIND.equals(find.kind())) return gap(Gap.UNSUPPORTED);
-            return candidates(access, find.filter(), page, Optional.empty());
+            return candidates(access, find.filter(), page);
         } else {
             var address = query instanceof Search search ? search.root() : ((Follow) query).root();
             if (!(open(access, address) instanceof Content content)) return gap(Gap.REFUSED);
@@ -285,10 +310,6 @@ public class SlackParts implements ItemParts<Scope> {
                                 Optional.of(content.value().version())));
                 if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
                     complete = Optional.of(content.value().version());
-            } else if (query instanceof Follow follow && "links".equals(follow.relation())) {
-                if (follow.incoming()) {
-                    return candidates(access, "/archives/", page, Optional.of(address.item()));
-                } else items.addAll(targets(access, content.value()));
             } else return gap(Gap.UNSUPPORTED);
         }
         var next = items.size() > page.offset() + page.limit()
@@ -302,20 +323,14 @@ public class SlackParts implements ItemParts<Scope> {
     }
 
     /** Page over SQL matches. A live recheck can remove a candidate without moving the next page. */
-    private Candidates candidates(ItemAccess<Scope> access, String filter, Page page, Optional<String> linked) {
+    private Candidates candidates(ItemAccess<Scope> access, String filter, Page page) {
         var rows = selections.find(access, 0, filter, page.offset(), page.limit() + 1);
         var items = new ArrayList<Address>();
         for (var row : rows.stream().limit(page.limit()).toList()) {
             var item = Long.toString(row.item());
             var view = checked(access, item).orElse(null);
             if (view == null) continue;
-            if (linked.isPresent()) {
-                boolean pointsHere = view.discussion().messages().stream()
-                        .flatMap(m -> links(m.text()).stream())
-                        .flatMap(uri -> parse(access, uri).stream())
-                        .anyMatch(target -> target.address().item().equals(linked.orElseThrow()));
-                if (!pointsHere) continue;
-            } else if (view.discussion().messages().stream().noneMatch(m -> matches(m.text(), filter))) continue;
+            if (view.discussion().messages().stream().noneMatch(m -> matches(m.text(), filter))) continue;
             items.add(root(item).at(view.version()));
         }
         var next = rows.size() > page.limit() && page.offset() <= Integer.MAX_VALUE - 2 * page.limit()
@@ -332,12 +347,12 @@ public class SlackParts implements ItemParts<Scope> {
         return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
     }
 
-    private Set<Address> targets(ItemAccess<Scope> access, ItemContent current) {
-        return current.parts().stream()
-                .flatMap(part -> part.links().stream())
-                .flatMap(uri -> parse(access, uri).stream())
-                .map(Target::address)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+    static Optional<ItemContent.Destination> destination(URI link) {
+        var match = PERMALINK.matcher(link.getRawPath());
+        if (!match.matches()) return Optional.empty();
+        var stamp = match.group(2) + "." + match.group(3);
+        return Optional.of(new ItemContent.Destination(
+                match.group(1) + "/" + stamp, MESSAGES, Optional.empty(), Optional.of(stamp), Optional.empty()));
     }
 
     Optional<Target> parse(ItemAccess<Scope> access, URI link) {

@@ -29,7 +29,7 @@ public record Freshness(CheckValidity validity, @Nullable Instant capturedAt) {
         return validity instanceof CheckValidity.Unverifiable missing ? missing.reason() : null;
     }
 
-    /** Only a comparison of the fingerprints of existing work can establish a change here. */
+    /** Only a change to the revision or to a part the check read establishes a change here. */
     static Freshness compared(Currentness work, @Nullable Instant capturedAt) {
         return switch (work) {
             case CURRENT -> current(capturedAt);

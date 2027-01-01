@@ -4,9 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -20,8 +18,6 @@ public final class EventRouter {
 
     @NamedInterface(name = "integrations", propagate = false)
     public interface Routing {
-        ConnectionClient client(Receiver receiver);
-
         EventRouter.Facts facts(Observed event, Principal principal, Optional<State> current);
 
         void capture(Observed event);

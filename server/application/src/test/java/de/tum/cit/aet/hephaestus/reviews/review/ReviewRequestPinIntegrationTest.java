@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -47,15 +46,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -66,7 +61,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -113,7 +107,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldLeaveTheRequestAvailableForRetryWhenAMigrationStartsDuringPinning() throws Exception {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         var request = review.request().toBuilder()
                 .requestKey(UUID.randomUUID())
                 .requestDigest("d".repeat(64))
@@ -143,7 +136,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldLeaveTheWorkspaceUnlockedWhileThePinFetches() throws Exception {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         var pin = blockFirstPin(review.ref(), review.pinned());
         var executor = Executors.newSingleThreadExecutor();
         try {
@@ -182,7 +174,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldRefuseAnExplicitSelectionOutsideASetupThatNamesAPracticeThatNobodyReviews() {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         long stopped = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> practiceVersions
                         .create(new PracticeVersionService.NewPractice(
@@ -222,7 +213,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldPinThePracticeVersionForATrial(@Autowired ReviewSnapshotQuery snapshots) {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         long practice = another(review, List.of("strong"));
 
         var id = service.request(ReviewRequest.builder()
@@ -288,7 +278,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldReplayATrialRecordedWhileTheFirstRequestPinsTheItem() throws Exception {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         var trial = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
@@ -320,7 +309,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldRecordATrialOfOnePracticeForItsRequesterAndQueueASecondWhileItRuns() {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         var builder = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
@@ -353,7 +341,6 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     @Test
     void shouldRecordWhoReadsEachNewReviewAndWhatItPinned() {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         var trial = reviews.findById(service.request(ReviewRequest.builder()
                         .workspaceId(review.workspace())
                         .itemId(review.ref().itemId())
@@ -375,26 +362,16 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     }
 
     @Test
-    void shouldReadTheQueuedSourcesWithNoTransactionWhenAnItemReviewIsRequested() {
+    void aRequestPinsTheRevisionAndLeavesReadingToTheRun() {
         var review = itemReview();
-        var transactionAtRead = recordFingerprintReads(review.ref());
-
-        var before = Instant.now();
         var id = service.request(review.request());
-        var after = Instant.now();
-
-        assertThat(transactionAtRead).containsExactly(false);
-        var decision = Objects.requireNonNull(assignments
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        review.workspace(), id, review.practice().getId())
-                .orElseThrow()
-                .getCaptureDecision());
-        assertThat(decision.path(ReviewCaptureDecision.SOURCE_FINGERPRINTS).properties())
-                .isNotEmpty()
-                .allSatisfy(entry -> assertThat(entry.getValue().asString()).isEqualTo("read"));
-        // A result of this review says when the review read the work, from this same fact.
-        assertThat(Instant.parse(decision.path(ReviewCaptureDecision.DECIDED_AT).asString()))
-                .isBetween(before, after);
+        assertThat(reviews.findById(id).orElseThrow().getItemVersion()).isEqualTo("selected-version");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM artifact_reference WHERE workspace_id=? AND owner_kind='TRACE' AND owner_id=?",
+                        Long.class,
+                        review.workspace(),
+                        id))
+                .isZero();
     }
 
     @Test
@@ -413,49 +390,35 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     }
 
     @Test
-    void shouldAskForTheItemReviewAgainWhenAPracticeReadsAnotherSourceDuringTheUnlockedRead() throws Exception {
+    void aNewPracticeVersionDuringThePinIsSelectedUnderTheLock() throws Exception {
         var review = itemReview();
-        var reading = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        doAnswer(call -> {
-                    reading.countDown();
-                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
-                    Set<SourceKind> kinds = call.getArgument(1);
-                    return new ProductItemQuery.FingerprintRead(
-                            kinds.stream().collect(Collectors.toMap(kind -> kind, kind -> "read")), null);
-                })
-                .when(productItems)
-                .read(eq(review.ref()), any(), isNull(), isNull());
-        var executor = Executors.newSingleThreadExecutor();
-        try {
+        var pin = blockFirstPin(review.ref(), review.pinned());
+        try (var executor = Executors.newSingleThreadExecutor()) {
             var requested = executor.submit(() -> service.request(review.request()));
-            assertThat(reading.await(30, TimeUnit.SECONDS)).isTrue();
-            var reads = review.definition().reads();
-            practiceVersions.append(
-                    review.practice(),
-                    withReads(
-                            review.definition(),
-                            new PracticeReads(Stream.concat(
-                                            reads.sources().stream(),
-                                            Stream.of(new PracticeReadSource(
-                                                    new SourceKind("scm.review-threads"), ReadNeed.REQUIRED)))
-                                    .toList())),
-                    null);
-            release.countDown();
-
-            assertThatThrownBy(() -> requested.get(30, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class)
-                    .cause()
-                    .isInstanceOfSatisfying(
-                            ReviewRequestRejected.class,
-                            refusal -> assertThat(refusal.reason())
-                                    .isEqualTo(ReviewRequestRejected.Reason.PRACTICES_CHANGED));
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
-                            review.workspace(), review.ref().itemId()))
-                    .isEmpty();
-        } finally {
-            release.countDown();
-            executor.shutdownNow();
+            try {
+                assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
+                var reads = review.definition().reads();
+                var version = practiceVersions.append(
+                        review.practice(),
+                        withReads(
+                                review.definition(),
+                                new PracticeReads(Stream.concat(
+                                                reads.sources().stream(),
+                                                Stream.of(new PracticeReadSource(
+                                                        new SourceKind("scm.review-threads"), ReadNeed.REQUIRED)))
+                                        .toList())),
+                        null);
+                pin.release().countDown();
+                var assignment = assignments
+                        .findByWorkspaceIdAndReviewIdAndPracticeId(
+                                review.workspace(),
+                                requested.get(30, TimeUnit.SECONDS),
+                                review.practice().getId())
+                        .orElseThrow();
+                assertThat(assignment.getPracticeVersionId()).isEqualTo(version.getId());
+            } finally {
+                pin.release().countDown();
+            }
         }
     }
 
@@ -623,11 +586,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
             var workspace =
                     workspaceQueries.findByIdForUpdate(request.workspaceId()).orElseThrow();
             var plan = planner.plan(request, workspace, ref, item, Map.of());
-            var reads = DefinitionTestFixtures.definition().reads().sources().stream()
-                    .map(PracticeReadSource::source)
-                    .collect(Collectors.toSet());
-            var id = recorder.record(
-                    request, workspace, item, plan, ReviewSourceReads.UnlockedRead.withoutFingerprints(reads));
+            var id = recorder.record(request, workspace, item, plan);
             reviews.flush();
             return jdbc.query(
                     """
@@ -702,24 +661,9 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 original.guidance());
     }
 
-    /** Answers every fingerprint read and records whether a transaction was active at it. */
-    private List<Boolean> recordFingerprintReads(ItemRef ref) {
-        var transactionAtRead = new CopyOnWriteArrayList<Boolean>();
-        doAnswer(call -> {
-                    transactionAtRead.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    Set<SourceKind> kinds = call.getArgument(1);
-                    return new ProductItemQuery.FingerprintRead(
-                            kinds.stream().collect(Collectors.toMap(kind -> kind, kind -> "read")), null);
-                })
-                .when(productItems)
-                .read(eq(ref), any(), isNull(), isNull());
-        return transactionAtRead;
-    }
-
     @Test
     void shouldReturnAReplayWithoutPinningWhenItsItemIsGone() {
         var review = itemReview();
-        recordFingerprintReads(review.ref());
         var request = review.request().toBuilder()
                 .requestKey(UUID.randomUUID())
                 .requestDigest("d".repeat(64))

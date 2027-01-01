@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
@@ -59,7 +60,8 @@ class GitHubObjectionTest {
         var owner = new Requests.Principal(1, 2, 3, "github", "", "5");
         var receiver = new Requests.Receiver(1, 2);
         var client = mock(Requests.ConnectionClient.class);
-        when(routing.client(receiver)).thenReturn(client);
+        var clients = mock(ConnectionClients.class);
+        when(clients.open(receiver)).thenReturn(client);
         when(client.receiver()).thenReturn(receiver);
         when(client.principal()).thenReturn(owner);
         var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
@@ -85,7 +87,7 @@ class GitHubObjectionTest {
                 Optional.of("review:9"),
                 Optional.of("comment-version"));
         when(discussion.pin(eq(client), any(), eq(conversation), eq(reply))).thenReturn(Optional.of(pin));
-        var deliveries = new GitHubDeliveries(subjects, discussion, integration, routing, transactions);
+        var deliveries = new GitHubDeliveries(subjects, discussion, integration, routing, clients, transactions);
         var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);
         var steps = mock(EventSteps.class);
         when(steps.eventReceipt()).thenReturn(Instant.EPOCH);

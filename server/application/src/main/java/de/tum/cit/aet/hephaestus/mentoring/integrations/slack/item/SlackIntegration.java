@@ -119,6 +119,11 @@ class SlackIntegration implements Integration.Connect, Integration.Read<Void, Vo
     }
 
     @Override
+    public Optional<ItemContent.Destination> destination(URI origin, URI link) {
+        return SlackParts.destination(link);
+    }
+
+    @Override
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
         return threads.parse(access, link);
     }

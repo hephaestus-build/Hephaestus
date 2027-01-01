@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -83,6 +85,11 @@ class GitLabDiscussionReads {
             GitLabSelection.@Nullable Times dates) {
         String author = Long.toString(note.author().id());
         if (removals.isRemoved(server, author, null)) return Optional.empty();
+        CapturedReferences.include(
+                dates != null && dates.onCode()
+                        ? DiscussionEntries.Kind.INLINE_COMMENT
+                        : DiscussionEntries.Kind.ISSUE_COMMENT,
+                note.id());
         var writer = new PersonIdentity(server, author, null);
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "thread", thread);

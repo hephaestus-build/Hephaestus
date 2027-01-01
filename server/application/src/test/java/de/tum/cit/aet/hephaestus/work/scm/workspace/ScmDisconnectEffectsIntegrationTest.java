@@ -159,11 +159,9 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "github.issue",
                         "github.issue_label",
                         "github.issue_assignee",
-                        "github.issue_blocking",
                         "github.pull_request",
                         "github.pull_request_label",
                         "github.pull_request_assignee",
-                        "github.pull_request_closing_issue",
                         "github.pull_request_commit",
                         "github.requested_reviewer",
                         "github.requested_team",
@@ -199,11 +197,9 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "gitlab.issue",
                         "gitlab.issue_label",
                         "gitlab.issue_assignee",
-                        "gitlab.issue_blocking",
                         "gitlab.merge_request",
                         "gitlab.merge_request_label",
                         "gitlab.merge_request_assignee",
-                        "gitlab.merge_request_closing_issue",
                         "gitlab.merge_request_commit",
                         "gitlab.reviewer",
                         "gitlab.approval",
@@ -306,7 +302,6 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         insert("github.pull_request_label", Map.of("pull_request_id", request, "label_id", label));
         insert("github.issue_label", Map.of("issue_id", issue, "label_id", label));
         insert("github.issue_assignee", Map.of("issue_id", issue, "user_id", contributor));
-        insert("github.pull_request_closing_issue", Map.of("pull_request_id", request, "issue_id", issue));
         row("github.comment", provider, "issue_id", issue, "author_id", contributor, "body", WORDS);
         insert("github.pull_request_assignee", Map.of("pull_request_id", request, "user_id", contributor));
         insert("github.deleted_item", Map.of("repository_id", id, "kind", "COMMENT", "native_id", nextId++));

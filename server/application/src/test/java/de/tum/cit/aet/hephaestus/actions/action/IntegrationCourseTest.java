@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
@@ -72,9 +73,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final AgentActions queue = mock(AgentActions.class);
     private final DirectMessagePermission permission = mock(DirectMessagePermission.class);
     private final IntegrationActions.Authority personal = mock(IntegrationActions.Authority.class);
+    private final ConnectionClients clients = mock(ConnectionClients.class);
     private final IntegrationOutbox actions = new IntegrationOutbox(
             queue,
             rows,
+            clients,
             permissions,
             egress,
             mapper,
@@ -85,7 +88,17 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
 
     @BeforeEach
     void personalAuthority() {
+        when(clients.open(OWNER)).thenReturn(client());
         when(personal.name()).thenReturn(IntegrationActions.PERSONAL);
+    }
+
+    private static final ScopedValue<Source> CHECKED = ScopedValue.newInstance();
+    private boolean cannotRead;
+
+    @Override
+    public Optional<ScopedValue.Carrier> prepare(Source source) {
+        if (cannotRead) throw new IllegalStateException("Receipt store unavailable");
+        return Optional.of(ScopedValue.where(CHECKED, source));
     }
 
     private boolean readable = true;
@@ -109,13 +122,13 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         return "session";
     }
 
-    @Override
-    public ConnectionClient client(Principal owner) {
+    private ConnectionClient client() {
         return new ConnectionClient(RECEIVER, this, provider.reads());
     }
 
     @Override
     public boolean hold(Source source) {
+        assertThat(CHECKED.get()).isEqualTo(source);
         return readable && source.authority().equals(name());
     }
 
@@ -300,7 +313,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var receipt = confirmed("comment");
         when(rows.own(1, 2, "7")).thenReturn(List.of(receipt));
         var original = actions.confirmedMessage(OWNER, "7", "edit", "comment").orElseThrow();
-        var client = client(OWNER);
+        var client = client();
         String text = "a".repeat(120) + " last words";
         live.put(COMMENT, text);
         assertThat(actions.own(client, "7", "edit", SEEN).getFirst().text()).isEqualTo("a".repeat(120));
@@ -365,6 +378,23 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     @Test
+    void retriesAnUnavailableReadButNeverSendsAfterWithdrawal() {
+        open();
+        var comment = source("comment", false);
+        cannotRead = true;
+        assertThatThrownBy(() -> send(comment, false)).hasMessage("Receipt store unavailable");
+        assertThat(writes).isZero();
+        cannotRead = false;
+        readable = false;
+        assertThat(send(comment, false)).isInstanceOf(ActionResult.Abandoned.class);
+        assertThat(writes).isZero();
+        readable = true;
+        assertThat(send(comment, false)).isInstanceOf(ActionResult.Done.class);
+        assertThat(writes).isOne();
+        assertThat(CHECKED.isBound()).isFalse();
+    }
+
+    @Test
     void shouldNeverRepeatAnUnconfirmedWrite() {
         open();
         loseAnswer = true;
@@ -400,7 +430,6 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(source.targetAccount()).isEqualTo(4L);
         assertThat(source.item()).isNull();
         assertThat(source.decision()).isEqualTo(id.toString());
-        when(personal.client(OWNER)).thenReturn(client(OWNER));
         when(personal.hold(source)).thenReturn(true);
         when(permission.allows(OWNER, 4, "author")).thenReturn(false);
         var attempt = new ActionAttempt(
@@ -466,11 +495,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldOfferOnlyEnabledDeclaredActionsOfThisConnection() {
         when(permissions.enabled(OWNER))
                 .thenReturn(Set.of(Integration.Operation.COMMENT, Integration.Operation.REOPEN));
-        assertThat(actions.available(client(OWNER)))
+        assertThat(actions.available(client()))
                 .containsExactly(new IntegrationActions.Offered(
                         "comment", Integration.Operation.COMMENT, "Comment on one paragraph.", true));
         when(permissions.enabled(OWNER)).thenReturn(Set.of());
-        assertThat(actions.available(client(OWNER))).isEmpty();
+        assertThat(actions.available(client())).isEmpty();
     }
 
     @Test

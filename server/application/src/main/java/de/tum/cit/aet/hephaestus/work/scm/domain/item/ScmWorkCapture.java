@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Clock;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -39,14 +38,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Prepares the evidence of SCM work: the capture of the current work or of what an occasion retained. The caller has
@@ -128,20 +125,6 @@ public class ScmWorkCapture {
         return linked.mentions(
                 remote.work(), commits ? preparer.inMirror(remote).orElse(null) : null);
     }
-
-    /** The range of {@code pinned}, or empty if the mirror lacks it or one of its people may not be read. */
-    Optional<CommitRange> commitRange(ItemSnapshot pinned) {
-        var remote = reviewedRepository(pinned, null);
-        return preparer.inMirror(remote)
-                .filter(range -> contributors.changeAuthors(range).isPresent())
-                .map(range -> new CommitRange(range, remote.work()));
-    }
-
-    void readCommits(CommitRange commits, Consumer<ObjectNode> consumer) {
-        pullContent.readCommits(commits.range(), commits.work(), consumer);
-    }
-
-    record CommitRange(ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work) {}
 
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
@@ -275,46 +258,21 @@ public class ScmWorkCapture {
                 || !verified.roles().equals(pinned.roles())) throw ScmVersion.versionUnavailable();
     }
 
-    /**
-     * Each request's capture in one snapshot. The tree of a pull request is prepared before it, with no transaction, because
-     * the copy of a large repository takes longer than a transaction may last. {@code verified} checks the pin and the
-     * access in the snapshot, and also before a tree. A failure releases every tree and contribution.
-     */
-    List<CaptureContribution> captureEach(
+    /** Prepare the tree outside the transaction and recheck the pin in the snapshot that receives it. */
+    CaptureContribution capture(
             ItemSnapshot pinned,
-            List<CaptureRequest> requests,
+            CaptureRequest request,
             ScmCapturePreparation preparation,
             ScmItemTransactions transactions,
             Supplier<VerifiedWork> verified) {
-        boolean mayReadTree = retains(pinned.item().kind());
-        var trees = new ArrayDeque<PreparedTree>();
-        var composed = new ArrayList<CaptureContribution>();
+        if (!retains(pinned.item().kind()) || !RepositoryTreeContentSource.readsClone(request.sources()))
+            return transactions.snapshot(() -> capture(context(pinned, request, verified.get(), preparation), null));
+        var stored = transactions.snapshot(() -> context(pinned, request, verified.get(), preparation));
+        var tree = new PreparedTree(stored, repositoryTree.prepare(stored));
         try {
-            var treeRequests = requests.stream()
-                    .filter(request -> mayReadTree && RepositoryTreeContentSource.readsClone(request.sources()))
-                    .toList();
-            if (!treeRequests.isEmpty()) {
-                var contexts = transactions.snapshot(() -> {
-                    var work = verified.get();
-                    return treeRequests.stream()
-                            .map(request -> context(pinned, request, work, preparation))
-                            .toList();
-                });
-                for (var context : contexts) trees.add(new PreparedTree(context, repositoryTree.prepare(context)));
-            }
-            return transactions.snapshot(() -> {
-                var work = verified.get();
-                for (var request : requests) {
-                    var tree = treeRequests.contains(request) ? trees.getFirst() : null;
-                    composed.add(capture(context(pinned, request, work, preparation), tree));
-                    if (tree != null) trees.removeFirst();
-                }
-                return List.copyOf(composed);
-            });
+            return transactions.snapshot(() -> capture(context(pinned, request, verified.get(), preparation), tree));
         } catch (RuntimeException | Error failure) {
-            CaptureContribution.release(composed, failure);
-            CaptureContribution.release(
-                    trees.stream().map(PreparedTree::contribution).toList(), failure);
+            CaptureContribution.release(List.of(tree.contribution()), failure);
             throw failure;
         }
     }

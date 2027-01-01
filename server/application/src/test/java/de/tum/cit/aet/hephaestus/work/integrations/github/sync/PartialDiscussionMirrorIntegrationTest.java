@@ -20,6 +20,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -391,7 +392,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .findByRepositoryIdAndNumber(repositoryId, NUMBER)
                 .orElseThrow()
                 .getId();
-        assertThat(pullRequests.findClosingIssuesById(pullId))
+        assertThat(pullRequests.findClosingIssuesById(workspaceId, null, StoredWorkFixtures.selected(workspaceId, pullId).itemId()))
                 .extracting(Issue::getNumber)
                 .containsExactlyInAnyOrderElementsOf(
                         IntStream.rangeClosed(101, 151).boxed().toList());

@@ -27,7 +27,7 @@ export const readNames = [
 	"follow",
 ] as const satisfies readonly ReadName[];
 export const descriptions = {
-	find: "Find accessible items by kind and filter only when you lack an item reference. Use a supplied reference directly.",
+	find: "Find accessible items by kind and filter only when you lack an item reference. Use a supplied reference directly. If notSearched lists text the provider skipped, name it in your answer.",
 	open: "Open a part or member at its bound version. Cite its evidence and place. Report gaps.",
 	search: "Find candidates in a part. Open each relevant member before quoting it.",
 	follow:

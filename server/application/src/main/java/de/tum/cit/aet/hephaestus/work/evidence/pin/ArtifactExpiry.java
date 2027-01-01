@@ -55,18 +55,31 @@ class ArtifactExpiry {
     @Scheduled(fixedDelay = 60000)
     @SchedulerLock(name = "artifact-expiry", lockAtMostFor = "PT8M", lockAtLeastFor = "PT1S")
     public void sweep() {
+        List<Long> active;
+        try {
+            active = spaces.allIds();
+        } catch (RuntimeException failure) {
+            cleanup.failed(0);
+            throw failure;
+        }
+        expire(active);
+    }
+
+    /** Include tombstones after a workspace has left the directory. */
+    void expire(List<Long> active) {
         long start = System.nanoTime();
         int deleted = 0;
         RuntimeException failure = null;
         try {
             // A capture holds admission through its PUT. Wait for it before listing even an erased address.
-            var workspaces = new TreeSet<>(spaces.allIds());
+            var workspaces = new TreeSet<>(active);
             if (objects != null) workspaces.addAll(objects.captureWorkspaces());
             var waiting = new ArrayDeque<>(workspaces);
             while (!waiting.isEmpty() && System.nanoTime() - start < LIMIT.toNanos()) {
                 long workspace = waiting.remove();
                 List<ArtifactRecords.Address> batch;
                 try (var _ = fence.erase()) {
+                    records.releaseAbandonedCases(workspace, BATCH);
                     records.releaseSupersededChanges(workspace, BATCH);
                     records.releaseEndedTraces(workspace, retention.traceCutoff(clock.instant()), 500);
                     batch = records.due(workspace, BATCH);

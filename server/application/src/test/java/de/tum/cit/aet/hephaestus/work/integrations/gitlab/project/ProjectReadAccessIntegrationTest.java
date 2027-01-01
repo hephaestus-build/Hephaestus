@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -16,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
@@ -39,18 +43,25 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Whom Hephaestus lets read the work of a GitLab project, from the lists that GitLab gave each workspace. */
-class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
     private static final AtomicLong NATIVE_IDS = new AtomicLong(610_000);
     private static final Instant MERGED = Instant.parse("2026-03-04T12:00:00Z");
     /** The last commit of a change that {@link StoredWorkFixtures} stores. */
@@ -61,6 +72,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ItemReaders readers;
+
+    @Autowired
+    private ItemRelations relations;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -104,9 +118,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private User reader = new User();
 
     @BeforeEach
-    void connectGitLab() {
+    void connectGitLab(@Autowired IdentityRepository identities) {
         gitLab = ensureGitLabProvider();
         reader = user("project-reader");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, reader);
         workspace = createWorkspace("project-readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, gitLab);
     }
@@ -116,10 +131,6 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var project = readable();
         var pull = merged(project, user("merger"));
         var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
-        fixtureRows.update(
-                "INSERT INTO gitlab.merge_request_closing_issue(merge_request_id,issue_id) VALUES (?,?)",
-                pull.id(),
-                issue.id());
         long space = Objects.requireNonNull(workspace.getId());
         long source = WorkspaceTestFixtures.sourceId(space);
         var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
@@ -135,12 +146,24 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
         assertThat(view.search(search).items()).containsExactly(description);
+        var target = new ItemParts.Address(
+                linked.kind().value(),
+                Long.toString(linked.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        relations.replace(
+                space,
+                source,
+                description,
+                "closes",
+                List.of(new ItemRelations.Target(target, Optional.empty(), "body")));
         var follow = new ItemParts.Follow(description, "closes", false, page);
-        assertThat(view.follow(follow).items())
-                .extracting(ItemParts.Address::item)
+        assertThat(relations.follow(view, follow).items())
+                .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
-        assertThat(view.follow(follow).items()).isEmpty();
+        assertThat(relations.follow(view, follow).items()).isEmpty();
         assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page))
                         .items())
                 .isEmpty();
@@ -148,7 +171,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
-        assertThat(view.follow(follow).gap()).contains(ItemParts.Gap.REFUSED);
+        assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
     }
 
     /** GitLab names a member of an invited group too, whom no stored member row names. */
@@ -204,7 +227,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(confirmed()).containsExactlyInAnyOrder(old.getId(), stopped.getId(), refused.getId());
 
         fixtureRows.update(
-                "UPDATE gitlab.connected_project SET readers_synced_at = now() - interval '49 hours' WHERE id = ?",
+                "UPDATE gitlab.connected_project SET readers_synced_at = now() - interval '49 hours' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
                 connected(workspace, old).getId());
         record(workspace, stopped, new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
         record(workspace, refused, new ReaderListing.NotListable());
@@ -212,19 +236,25 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(confirmed()).isEmpty();
     }
 
-    /** Each workspace reads with its own token, so the list of another workspace proves nothing here. */
-    @Test
-    void shouldNotUseTheListOfAnotherWorkspace() {
-        var project = project(ProjectVisibility.PRIVATE);
-        connect(workspace, project);
-        var other = createWorkspace("other-project-readers", "Other", "other", AccountType.ORG, reader);
-        connectActivitySource(other, gitLab);
-        connect(other, project);
+    @Nested
+    class SeparateWorkspaces {
+        /** Each workspace reads with its own token, so the list of another workspace proves nothing here. */
+        @Test
+        void shouldNotUseTheListOfAnotherWorkspace() {
+            var project = project(ProjectVisibility.PRIVATE);
+            connect(workspace, project);
+            var other = createWorkspace("other-project-readers", "Other", "other", AccountType.ORG, reader);
+            connectActivitySource(other, gitLab);
+            connect(other, project);
 
-        listed(other, project, reader);
+            OrganizationJobs.workspace(Objects.requireNonNull(other.getId())).run(() -> listed(other, project, reader));
 
-        assertThat(confirmed()).as("the workspace without a list").isEmpty();
-        assertThat(access.confirmedFor(other.getId(), accountId(reader))).containsExactly(project.getId());
+            var here = OrganizationJobs.workspace(serviceWorkspaceId()).call(() -> confirmed());
+            assertThat(here).as("the workspace without a list").isEmpty();
+            var there = OrganizationJobs.workspace(Objects.requireNonNull(other.getId()))
+                    .call(() -> access.confirmedFor(other.getId(), accountId(reader)));
+            assertThat(there).containsExactly(project.getId());
+        }
     }
 
     @Test
@@ -257,7 +287,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(confirmed()).containsExactly(named.getId());
 
         fixtureRows.update(
-                "UPDATE gitlab.connected_project SET proof_access_generation = proof_access_generation + 1 WHERE id = ?",
+                "UPDATE gitlab.connected_project SET proof_access_generation = proof_access_generation + 1 WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
                 connected(workspace, named).getId());
 
         assertThat(confirmed())
@@ -403,7 +434,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(whole.checkRuns()).isNotNull();
         assertThat(whole.discussions().threads()).isNotEmpty();
 
-        fixtureRows.update("UPDATE gitlab.project SET repository_access='DISABLED' WHERE id=?", project.getId());
+        fixtureRows.update("UPDATE gitlab.project SET repository_access=? WHERE id=?", "DISABLED", project.getId());
 
         assertThatThrownBy(() -> read(opened, HEAD))
                 .as("a page that still names the commit")
@@ -562,7 +593,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** Without the time of this read, nobody gets access. A save of the test's own copy takes the time away. */
     private void featuresWereRead(Project project) {
         fixtureRows.update(
-                "UPDATE gitlab.project SET feature_access_read_at = statement_timestamp() WHERE id = ?",
+                "UPDATE gitlab.project SET feature_access_read_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now()),
                 project.getId());
     }
 
@@ -586,9 +618,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         fixtureRows.update(
                 "UPDATE gitlab.connected_project c SET repository_visibility_confirmed_at = statement_timestamp(),"
                         + " public_observation_at = statement_timestamp(), proof_connection_id = s.connection_id,"
-                        + " proof_access_generation = s.repository_access_generation FROM workspace_source_provider s"
+                        + " proof_access_generation = s.repository_access_generation FROM active_connection s"
                         + " WHERE s.workspace_id = c.workspace_id AND s.connection_id = c.connection_id"
-                        + " AND s.provider_id = c.provider_id AND c.id = ?",
+                        + " AND s.provider_id = c.provider_id AND c.workspace_id=? AND c.id = ?",
+                workspace.getId(),
                 connected(workspace, project).getId());
     }
 

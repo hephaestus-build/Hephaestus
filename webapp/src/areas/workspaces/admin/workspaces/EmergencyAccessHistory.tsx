@@ -38,7 +38,7 @@ export function EmergencyAccessHistory({
 					<FieldLabel id={label}>Workspace</FieldLabel>
 					<Select
 						items={teams.map((team) => ({
-							label: team.displayName + " · " + team.workspaceSlug,
+							label: `${team.displayName} · ${team.workspaceSlug}`,
 							value: team.id,
 						}))}
 						value={selected ?? null}
@@ -50,12 +50,13 @@ export function EmergencyAccessHistory({
 						<SelectContent aria-labelledby={label} />
 					</Select>
 				</Field>
+				{selected !== undefined && history.status === "loading" && <Skeleton className="h-16" />}
+				{selected !== undefined && history.status === "error" && (
+					<QueryErrorAlert title="We could not load emergency access" {...history} />
+				)}
 				{selected !== undefined &&
-					(history.status === "loading" ? (
-						<Skeleton className="h-16" />
-					) : history.status === "error" ? (
-						<QueryErrorAlert title="We could not load emergency access" {...history} />
-					) : history.grants.length === 0 ? (
+					history.status === "ready" &&
+					(history.grants.length === 0 ? (
 						<p className="text-sm">No emergency access to this workspace.</p>
 					) : (
 						<ul className="divide-y">
@@ -66,8 +67,8 @@ export function EmergencyAccessHistory({
 									<p className="text-muted-foreground">
 										Started {formatDateTime(grant.startedAt)} ·{" "}
 										{grant.endedAt
-											? "Ended " + formatDateTime(grant.endedAt)
-											: "Until " + formatDateTime(grant.expiresAt)}
+											? `Ended ${formatDateTime(grant.endedAt)}`
+											: `Until ${formatDateTime(grant.expiresAt)}`}
 									</p>
 								</li>
 							))}

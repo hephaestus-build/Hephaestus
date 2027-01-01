@@ -32,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** The saved cases of admins and the captured work in them. */
 @Component
 @PersonDataStores(
-        value = {"calibration_capture", "calibration_session", "calibration_file"},
+        value = {"calibration_capture", "calibration_session"},
         dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "calibration_capture"))
 @ErasesColumns({
     "calibration_session.account_id",
@@ -104,16 +104,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                         if (account != null) calibration.ifAvailable(c -> c.account(account));
                         return super.erase(selection, person);
                     }
-                },
-                new LiveJdbcPersonDataStore(
-                        namedJdbc,
-                        mapper,
-                        "calibration_file",
-                        "calibration_file",
-                        "t.account_id=:account",
-                        "id,workspace_id,capture_id",
-                        "id,workspace_id",
-                        ""));
+                });
     }
 
     void eraseOwnedCases(long account) {
@@ -137,7 +128,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                     "calibration_capture",
                     "calibration_capture",
                     "t.account_id=:account",
-                    "id,workspace_id,item_id,item_version,captured_at,digest,note,note_edited_at",
+                    "id,workspace_id,item_id,item_version,captured_at,note,note_edited_at",
                     "id,workspace_id",
                     "");
         }

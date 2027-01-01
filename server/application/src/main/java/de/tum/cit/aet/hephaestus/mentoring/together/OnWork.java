@@ -47,6 +47,8 @@ public interface OnWork {
     /** An earlier text of Hephaestus that the action can change. */
     record Own(String key, String name, Instant at, Optional<String> thread, Optional<String> text) {}
 
+    Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId);
+
     Optional<Current> current(long workspaceId, long itemId, Optional<String> thread, String text, String call);
 
     /** Bound only while the data read outside the transaction is admitted by the plan. */
@@ -90,12 +92,6 @@ public interface OnWork {
      * plan keeps that it gets no answer. A second decision about the same request changes nothing.
      */
     void answer(long workspaceId, long itemId, String request, boolean say);
-
-    /**
-     * Brings the copy of the sources behind the open points up to date before {@link #say} reads it. It can ask the
-     * tool, so it runs in no transaction.
-     */
-    void refresh(long workspaceId, long itemId);
 
     /**
      * Sends what the session decided, or refuses with the reason. The same key a second time answers what became of the

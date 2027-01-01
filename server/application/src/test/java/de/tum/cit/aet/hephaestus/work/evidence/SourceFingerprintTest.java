@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -197,19 +195,6 @@ class SourceFingerprintTest {
         assertThat(SourceFingerprint.git(diff, "base:head"))
                 .isNotEqualTo(SourceFingerprint.git(diff, "other:head"))
                 .isNotEqualTo(SourceFingerprint.git(diff, "base:other"));
-    }
-
-    @Test
-    void shouldCompareEveryReadableSourceAndKeepUnchangedSourcesCurrent() {
-        var diff = new SourceKind("scm.pull-request.diff");
-        var captured = Map.of(kind, "a".repeat(64), diff, "b".repeat(64));
-        var changed = Map.of(kind, "c".repeat(64), diff, "b".repeat(64));
-        assertThat(CheckFreshness.compare(captured, changed)).isEqualTo(Currentness.STALE);
-        assertThat(CheckFreshness.compare(Map.of(diff, "b".repeat(64)), changed))
-                .isEqualTo(Currentness.CURRENT);
-        assertThat(CheckFreshness.compare(captured, Map.of(diff, "b".repeat(64))))
-                .isEqualTo(Currentness.UNVERIFIABLE);
-        assertThat(CheckFreshness.compare(Map.of(), changed)).isEqualTo(Currentness.UNVERIFIABLE);
     }
 
     @Test

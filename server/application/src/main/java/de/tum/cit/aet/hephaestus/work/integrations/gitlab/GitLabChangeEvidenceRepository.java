@@ -15,8 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> {
     /** This connection of the workspace reads the item {@code i} now. */
     String READ_NOW = """
-            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (SELECT FROM item_connection reads JOIN connection active ON active.workspace_id=reads.workspace_id AND active.id=reads.connection_id
-                WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.connection_id=:connectionId AND active.state='ACTIVE')
+            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (
+                SELECT FROM item_connection reads
+                JOIN active_connection active ON active.workspace_id=reads.workspace_id
+                    AND active.connection_id=reads.connection_id AND active.provider_id=reads.server_id AND active.kind='GITLAB'
+                WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.server_id=i.server_id
+                    AND reads.connection_id=:connectionId)
             """;
 
     /** The note {@code n} is on the changes of the merge request {@code w} that this connection reads now. */
@@ -122,7 +126,7 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
             JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=selected.parent_item_id
                 AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN gitlab.project p ON p.id=w.project_id AND p.provider_id=w.provider_id
-            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=w.provider_id AND parent.native_id=CAST(p.native_id AS text)
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=p.provider_id AND parent.native_id=CAST(p.native_id AS text)
                 AND length(w.title)<=512 AND length(p.path_with_namespace)<=512
                 AND
             """ + READ_NOW)

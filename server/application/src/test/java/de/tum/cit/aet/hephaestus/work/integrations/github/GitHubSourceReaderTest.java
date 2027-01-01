@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource.DIFF;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,32 +10,23 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAdmissions;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +41,6 @@ import tools.jackson.databind.json.JsonMapper;
 class GitHubSourceReaderTest extends BaseUnitTest {
     private static final PersonIdentity ALICE = new PersonIdentity(9, "22", null);
     private static final PersonIdentity BOB = new PersonIdentity(9, "23", null);
-    private static final PersonIdentity CAROL = new PersonIdentity(9, "24", null);
     private final GitHubActivity activity = mock();
     private final PersonIdentityResolver identities = mock();
     private final People people = mock();
@@ -68,7 +57,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             true);
     private final GitHubClosingInventory inventory = mock();
     private final GitHubSourceReader reader = new GitHubSourceReader(
-            activity, identities, people, mapper, items, inventory, new ChangeSections(items, mapper));
+            activity, identities, people, mapper, items, inventory, new ChangeSections(mapper));
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -351,11 +340,6 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 section(reader.sections(current), "record").entries().getFirst().text());
     }
 
-    private static ChangeSections.Place place(GitHubActivity.Snapshot current) {
-        return new ChangeSections.Place(
-                current.connectionEpoch(), current.grant().dependency(), current.version());
-    }
-
     private static SourceOperations.Section section(List<SourceOperations.Section> sections, String scope) {
         return sections.stream()
                 .filter(section -> section.scope().equals(scope))
@@ -395,135 +379,6 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 Set.of(),
                 null,
                 null);
-    }
-
-    @Test
-    void splitsTheCapturedPatchAtFileBoundariesAndKeepsTheMergeBaseAndOriginalBytes() {
-        var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
-        String base = "a".repeat(40);
-        String head = "b".repeat(40);
-        String target = "c".repeat(40);
-        var version = ScmVersion.pullRequest(target, head, "Title", null);
-        var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
-        var ticket =
-                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
-        var pull = new GitHubActivity.Pull(
-                ticket,
-                target,
-                head,
-                null,
-                null,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                ChangeDiscussion.Said.NOTHING,
-                NO_ISSUES);
-        var current = new GitHubActivity.Snapshot(
-                new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
-                version,
-                pull,
-                new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
-                "epoch",
-                Set.of(),
-                List.of(ALICE),
-                Set.of(),
-                List.of(CAROL),
-                null);
-        when(activity.read(item, version, 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .thenReturn(Optional.of(current));
-        String first = "diff --git a/src/A b/src/A\n--- a/src/A\n+++ b/src/A\n@@ -1 +1 @@\n-old\n+  new\n";
-        String last = "diff --git a/B b/B\ndeleted file mode 100644\n--- a/B\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n";
-        byte[] file = "  new\n".getBytes(StandardCharsets.UTF_8);
-        var change = mapper.writeValueAsBytes(Map.of(
-                "base_sha", base, "head_sha", head, "changed_paths", List.of("src/A", "B"), "diff", first + last));
-        var capture = new CaptureContribution(
-                Map.of(PullRequestContentSource.CHANGE_FILE, change, "staged", file),
-                Map.of(DIFF, SourceCompleteness.COMPLETE),
-                Map.of(DIFF, target + ":" + head),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                null,
-                Map.of(),
-                List.of(),
-                List.of(),
-                List.of(new CitableText(
-                        DIFF.value(), "src/A", CitationSide.NEW, head, "staged", ScmVersion.contentHash(file))));
-        when(items.captureChange(pinned, ItemSource.recordRequest(DIFF, null))).thenReturn(capture);
-        var sections = reader.read(access, pinned);
-        var record = sections.getFirst();
-        assertThat(record.scope()).isEqualTo("record");
-        assertThat(record.status()).isEqualTo("complete");
-        assertThat(record.entries()).hasSize(1);
-        assertThat(record.entries().getFirst().text()).contains("Title", target, head, "example/repo");
-        assertThat(sections)
-                .noneMatch(section ->
-                        section.scope().equals("issues") && section.status().equals("complete"));
-        var patches = sections.stream()
-                .filter(s -> s.scope().equals("change"))
-                .findFirst()
-                .orElseThrow();
-        assertThat(patches.status()).isEqualTo("complete");
-        assertThat(patches.entries()).extracting(SourceOperations.Entry::text).containsExactly(first, last);
-        assertThat(patches.entries())
-                .extracting(SourceOperations.Entry::revision)
-                .containsExactly(head, base);
-        assertThat(patches.entries())
-                .extracting(SourceOperations.Entry::side)
-                .containsExactly(CitationSide.NEW, CitationSide.OLD);
-        assertThat(patches.entries()).extracting(SourceOperations.Entry::base).containsOnly(base);
-        assertThat(record.entries().getFirst().writers()).containsExactly(ALICE);
-        assertThat(patches.entries())
-                .extracting(SourceOperations.Entry::writers)
-                .containsOnly(List.of(CAROL));
-        assertThat(sections.getLast().entries().getFirst().writers()).containsExactly(CAROL);
-        var repository = sections.getLast();
-        assertThat(repository.scope()).isEqualTo("repository");
-        assertThat(repository.status()).isEqualTo("partial");
-        assertThat(repository.entries().getFirst().text()).isEqualTo("  new\n");
-        assertThat(repository.entries().getFirst().source())
-                .isNotEqualTo(patches.entries().getFirst().source());
-        var other = ScmVersion.pullRequest(target, "d".repeat(40), "Title", null);
-        var moved = new GitHubActivity.Snapshot(
-                current.origin(),
-                other,
-                pull,
-                current.grant(),
-                "epoch",
-                Set.of(),
-                List.of(),
-                Set.of(),
-                List.of(),
-                null);
-        assertThat(ChangeFiles.sections(place(moved), capture, mapper, List.of()))
-                .extracting(SourceOperations.Section::status)
-                .containsExactly("unavailable");
-        var incomplete = new CaptureContribution(
-                capture.files(),
-                Map.of(DIFF, SourceCompleteness.PARTIAL),
-                capture.immutableIdentities(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                null,
-                Map.of(DIFF, List.of("CHANGED_FILE_NOT_CAPTURED")),
-                List.of(),
-                List.of(),
-                capture.citableTexts());
-        var partial = ChangeFiles.sections(place(current), incomplete, mapper, List.of())
-                .getFirst();
-        assertThat(partial.status()).isEqualTo("partial");
-        assertThat(partial.omissions()).containsExactly("CHANGED_FILE_NOT_CAPTURED");
-        file[0] = 0;
-        assertThat(section(reader.read(access, pinned), "change").status()).isEqualTo("unavailable");
     }
 
     @Test

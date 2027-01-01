@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -89,8 +91,6 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitHubIssueProcessor processor;
 
-    @Autowired
-    private GitHubIssueDependencySyncService dependencyService;
 
     @Autowired
     private SyncSchedulerProperties schedulerProperties;
@@ -208,11 +208,13 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         String sourcePath = owner + "/source";
         String target = owner + "/foreign-blocker";
         String siblingPath = owner + "/known-blocker";
+        monitor(siblingPath, nativeId + 2);
         monitor(sourcePath, nativeId);
         var source = repository(github, nativeId, sourcePath);
         var foreign = repository(gitlab, nativeId + 1, target);
         var sibling = repository(github, nativeId + 2, siblingPath);
         var service = service(Map.of(
+                "known-blocker", page(nativeId + 2, node(siblingPath, nativeId + 12, 9, List.of())),
                 "source",
                 page(
                         nativeId,
@@ -249,11 +251,13 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     void shouldSelectGitHubBlockerWhenAnotherProviderHasTheSamePath() {
         String sourcePath = owner + "/source";
         String target = owner + "/blocker";
+        monitor(target, nativeId + 1);
         monitor(sourcePath, nativeId);
         var source = repository(github, nativeId, sourcePath);
         var foreign = repository(gitlab, nativeId + 1, target);
         var correct = repository(github, nativeId + 1, target);
         var service = service(Map.of(
+                "blocker", page(nativeId + 1, node(target, nativeId + 11, 8, List.of())),
                 "source",
                 page(
                         nativeId,
@@ -296,9 +300,9 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var correctMarker = issue(targetRepository, nativeId + 22, 8);
         var sibling = issue(siblingRepository, nativeId + 23, 7);
         var siblingMarker = issue(siblingRepository, nativeId + 24, 8);
-        dependencyService.processIssueDependencyEvent(foreign.getId(), foreignMarker.getId(), true);
-        dependencyService.processIssueDependencyEvent(correct.getId(), correctMarker.getId(), true);
-        dependencyService.processIssueDependencyEvent(sibling.getId(), siblingMarker.getId(), true);
+        StoredWorkFixtures.blocks(workspace.getId(), foreignMarker.getId(), foreign.getId());
+        StoredWorkFixtures.blocks(workspace.getId(), correctMarker.getId(), correct.getId());
+        StoredWorkFixtures.blocks(workspace.getId(), siblingMarker.getId(), sibling.getId());
         assertThat(blockerIssueIds(foreign)).containsExactly(foreignMarker.getId());
         assertThat(blockerIssueIds(correct)).containsExactly(correctMarker.getId());
         assertThat(blockerIssueIds(sibling)).containsExactly(siblingMarker.getId());
@@ -337,6 +341,8 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         String sourcePath = owner + "/source";
         String blockerPath = owner + "/blocker";
         String siblingPath = owner + "/sibling-blocker";
+        monitor(blockerPath, nativeId + 2);
+        monitor(siblingPath, nativeId + 3);
         monitor(sourcePath, nativeId);
         var sourceRepository = repository(github, nativeId, sourcePath);
         var foreignRepository = repository(
@@ -353,6 +359,8 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
                 .isEmpty();
         var service = service(Map.of(
+                "blocker", page(nativeId + 2, node(blockerPath, incomingNativeId, 8, List.of())),
+                "sibling-blocker", page(nativeId + 3, node(siblingPath, nativeId + 12, 9, List.of())),
                 "source",
                 page(
                         nativeId,
@@ -393,6 +401,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Stored dependency issue");
+        issue.setUpdatedAt(Instant.now());
         issue.setState(GitHubWork.State.OPEN);
         assertThat(issue.getId()).isNull();
         var stored = issues.saveAndFlush(issue);
@@ -401,11 +410,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> blockerIssueIds(Issue issue) {
-        return Objects.requireNonNull(transactions.execute(
-                status -> issues.findByIdWithBlockedBy(issue.getId()).orElseThrow().getBlockedBy().stream()
-                        .map(Issue::getId)
-                        .sorted()
-                        .toList()));
+        return StoredWorkFixtures.blockers(workspace.getId(), issue.getId());
     }
 
     private void monitor(String path, long repositoryNativeId) {
@@ -433,7 +438,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     private List<Long> blockerRepositoryIds(Repository repository, int number) {
         return Objects.requireNonNull(transactions.execute(status -> issues.findByRepositoryIdAndNumber(
                         repository.getId(), number)
-                .map(issue -> issues.findByIdWithBlockedBy(issue.getId()).orElseThrow().getBlockedBy().stream()
+                .map(issue -> issues.findAllById(blockerIssueIds(issue)).stream()
                         .map(blocker ->
                                 Objects.requireNonNull(blocker.getRepository()).getId())
                         .sorted()
@@ -479,6 +484,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 schedulerProperties,
                 processor,
                 writes,
+                context.getBean(ScmWorkItemIndex.class),
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client));
     }
 

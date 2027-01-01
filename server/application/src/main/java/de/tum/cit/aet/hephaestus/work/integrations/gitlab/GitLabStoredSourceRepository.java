@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Reader;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -55,19 +54,12 @@ interface GitLabStoredSourceRepository extends StoredSourceRows {
             "SELECT id FROM gitlab.merge_request WHERE project_id = :repositoryId AND deleted_at IS NULL ORDER BY created_at, id")
     List<Long> findLiveChanges(long repositoryId);
 
-    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
-    @NativeQuery("""
-        SELECT link.merge_request_id AS change_id, link.issue_id FROM gitlab.merge_request_closing_issue link
-        WHERE link.merge_request_id IN (:ids) OR link.issue_id IN (:ids)
-        """)
-    List<Closing> findClosings(Collection<Long> ids);
-
     record MonitoredRow(long monitorId, long connectionId, String path, long repositoryId) {}
 
     @NativeQuery("""
         SELECT m.id AS monitor_id, m.connection_id, m.path_with_namespace AS path, r.id AS repository_id
         FROM gitlab.connected_project m
-        JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+        JOIN active_connection s USING (workspace_id, connection_id, provider_id)
         JOIN gitlab.project r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
         WHERE m.workspace_id = :workspaceId
         """)
@@ -75,7 +67,7 @@ interface GitLabStoredSourceRepository extends StoredSourceRows {
 
     @NativeQuery("""
         SELECT m.workspace_id, m.connection_id FROM gitlab.connected_project m
-        JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+        JOIN active_connection s USING (workspace_id, connection_id, provider_id)
         WHERE m.provider_id = :providerId AND m.native_id = :nativeId AND m.path_with_namespace = :path
           AND s.sync_problem IS NULL AND (CAST(:workspaceId AS bigint) IS NULL OR m.workspace_id = :workspaceId)
         ORDER BY m.workspace_id, m.id FOR KEY SHARE OF m NOWAIT

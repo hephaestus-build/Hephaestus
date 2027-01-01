@@ -1,6 +1,5 @@
 # The order in which a person's erasure runs the stores, with the module that owns each. A step commits before the next one starts.
 # A new store gets its line where its rows must go. Do not move a line without the reason why the later step cannot need the earlier rows.
-REVIEWS calibration_file
 REVIEWS calibration_session
 REVIEWS calibration_capture
 REVIEWS review_target
@@ -8,8 +7,6 @@ WORK artifact
 ACCOUNTS event_publication
 WORK captured_version
 MENTORING feedback_response
-DELIVERY feedback_thread_resolution_actor
-MENTORING feedback_thread_resolution
 MENTORING slack_reply_deletion
 MENTORING work_copy_generation
 MENTORING feedback_copy
@@ -23,7 +20,6 @@ REVIEWS evidence_author
 MENTORING review
 MENTORING review_batch
 MENTORING review_schedule
-MENTORING card_command
 MENTORING feedback_decision
 MENTORING review_feedback
 MENTORING review_item

@@ -557,7 +557,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                         "slack." + TEAM + "." + channelId + ".message",
                         app.id() + ":slack-" + eventId,
                         false,
-                        new ProviderEvent.Details("https://slack.com", null, List.of(), Map.of(), connectionId),
+                        new ProviderEvent.Details(
+                                app.serverId(), "https://slack.com", null, List.of(), Map.of(), connectionId),
                         event),
                 handoff(true));
     }

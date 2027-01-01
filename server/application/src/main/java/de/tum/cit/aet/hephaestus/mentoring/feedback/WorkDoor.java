@@ -99,6 +99,18 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
+    public Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId) {
+        return Optional.of(points.prepare(workspaceId, open(plans.picture(workspaceId, itemId))));
+    }
+
+    @Override
+    public Optional<ScopedValue.Carrier> prepare(long workspaceId, String key) {
+        return sends.find(workspaceId, key)
+                .filter(saved -> saved.kind() == Intent.Kind.TELL)
+                .map(saved -> points.prepare(workspaceId, saved.covers()));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public View view(long workspaceId, long itemId, Picture plan) {
         var read = points.read(workspaceId, open(plan));
@@ -308,11 +320,6 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     public Optional<Intent> receipt(long workspaceId, long itemId, String key) {
         return sends.hold(workspaceId, itemId, key)
                 .filter(intent -> Sessions.shared(itemId).equals(intent.by()));
-    }
-
-    @Override
-    public void refresh(long workspaceId, long itemId) {
-        points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));
     }
 
     @Override

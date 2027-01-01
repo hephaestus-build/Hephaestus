@@ -7,8 +7,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * A freshness read: the currentness of each claim, from the source fingerprints that its capture recorded and the work
- * that this server stores now. The practice review glossary § Currentness defines both terms.
+ * A freshness read: the currentness of each claim, from its pinned revision and the versions of the parts it read. The practice review glossary § Currentness defines both terms.
  */
 interface FreshnessRead {
     Map<UUID, Currentness> currentness(long workspaceId, Collection<CheckFreshness.Claim> claims);

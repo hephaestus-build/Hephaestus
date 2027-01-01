@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -43,6 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * native id) and found by repository and number, never by GitHub's database id as a JPA id.
  */
 class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
+    @Mock
+    private ScmWorkItemIndex index;
+
 
     private static final long REPO_ID = 5L;
     private static final long PARENT_ROW_ID = 7L;
@@ -90,7 +95,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
                 syncSchedulerProperties,
                 issueProcessor,
                 SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
-                mock(ApplicationEventPublisher.class),
+                index, mock(ApplicationEventPublisher.class),
                 GitHubRepositoryPagesFixture.reads(mock(GitHubContent.class)));
         repository = new Repository();
         repository.setId(REPO_ID);
@@ -126,12 +131,15 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         parentNode.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(childNode, parentNode);
 
+        when(index.parent(1L, REPO_ID, CHILD_ROW_ID, null, new Related(PARENT_ROW_ID, REPO_ID), null))
+                .thenReturn(new ScmWorkItemIndex.ParentChange(true, null));
+        when(index.parent(1L, REPO_ID, PARENT_ROW_ID, null, null, null))
+                .thenReturn(new ScmWorkItemIndex.ParentChange(false, null));
         int linked = service.processIssueNodes(page, repository, 1L);
 
         assertThat(linked).isEqualTo(1);
-        assertThat(child.getParentIssue()).isSameAs(parent);
+        verify(index).parent(1L, REPO_ID, CHILD_ROW_ID, null, new Related(PARENT_ROW_ID, REPO_ID), null);
         assertThat(parent.getSubIssuesTotal()).isEqualTo(1);
-        verify(issueRepository).saveAndFlush(child);
         verify(issueRepository, never()).findById(anyLong());
         verify(issueProcessor, never()).processStub(any(), any());
     }
@@ -147,6 +155,8 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         summary.setCompleted(0);
         node.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(node);
+        when(index.parent(1L, REPO_ID, PARENT_ROW_ID, null, null, null))
+                .thenReturn(new ScmWorkItemIndex.ParentChange(false, null));
 
         service.processIssueNodes(page, repository, 1L);
 

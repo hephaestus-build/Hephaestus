@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
@@ -25,14 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
         "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
 @Transactional(readOnly = true)
 public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long> {
-    @Query(value = """
-            SELECT m.id FROM gitlab.merge_request m JOIN item i ON i.server_id=m.provider_id
-              AND i.native_id=CAST(m.native_id AS text) AND i.kind='gitlab.merge_request'
-            JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
-              AND i.removed_at IS NULL AND m.deleted_at IS NULL
-            """, nativeQuery = true)
-    Optional<Long> selected(long workspaceId, long connectionId, long itemId);
+    @Query("""
+            SELECT m FROM MergeRequest m JOIN FETCH m.project
+            JOIN Item i ON i.serverId=m.providerId AND i.nativeId=CAST(m.nativeId AS String)
+            JOIN ItemConnection c ON c.id.workspaceId=i.workspaceId AND c.id.itemId=i.id
+            WHERE i.workspaceId=:workspaceId AND c.id.connectionId=:connectionId AND i.id=:itemId
+              AND i.sourceTool='GITLAB' AND i.kind=:kind AND i.removedAt IS NULL AND m.deletedAt IS NULL
+            """)
+    Optional<MergeRequest> selected(long workspaceId, long connectionId, long itemId, ItemKind kind);
 
     Optional<MergeRequest> findByProviderIdAndNativeId(long providerId, long nativeId);
 
@@ -44,8 +45,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     @EntityGraph(attributePaths = "project")
     Optional<MergeRequest> findWithProjectById(long id);
 
-    @EntityGraph(attributePaths = {"project", "closingIssues"})
-    Optional<MergeRequest> findWithClosingIssuesById(long id);
+
 
     /** The issues or merge requests whose notes a reconciliation checks. */
     @WorkspaceAgnostic(

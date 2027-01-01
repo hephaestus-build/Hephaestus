@@ -85,21 +85,6 @@ public class GitLabActions implements ToolActions {
                         Set.of("note"),
                         "A note in the thread of the command."),
                 new ActionDeclaration(
-                        new ActionName("WORK_THREAD"),
-                        "Resolve thread",
-                        "Resolves the thread of a comment of Hephaestus when the problems it names are repaired.",
-                        new On(Set.of(MERGE_REQUEST), "thread", Whose.OWN),
-                        Set.of(Account.APP),
-                        new Asked.ByServer("the review that finds the named problems repaired"),
-                        List.of(),
-                        Set.of(RESOLVE),
-                        Change.NONE,
-                        new Proof.State(true),
-                        null,
-                        // GitLab sends no comment event when a thread is resolved. Only a read of the thread proves it.
-                        Set.of(),
-                        "The thread is collapsed and shows who resolved it."),
-                new ActionDeclaration(
                         new ActionName("COMMENT"),
                         "Merge request notes",
                         "Posts a comment on the merge request: a text, notes on lines or files, or both, with one notification.",

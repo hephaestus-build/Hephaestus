@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +19,20 @@ import org.springframework.web.bind.annotation.RestController;
 
 class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     @Test
+    void shouldBindTheOwnerBeforeCallingAnIntegration() {
+        noOwnerBinding(BASE_PACKAGE + ".work.integrations..").check(classes);
+    }
+
+    private static ArchRule noOwnerBinding(String packages) {
+        return noClasses()
+                .that()
+                .resideInAPackage(packages)
+                .should()
+                .dependOnClassesThat(belongToAnyOf(OwnerScope.class))
+                .because("the caller binds the workspace before an integration runs");
+    }
+
+    @Test
     void shouldReserveJobBindingForAdmittedOperations() {
         assertThat(unauthorizedBindings(classes)).isEmpty();
     }
@@ -23,6 +41,13 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     void shouldDetectCallsAndMethodReferencesFromAnUnmarkedCaller() {
         var fixture = new ClassFileImporter().importClasses(UnmarkedCaller.class, ControllerCaller.class);
         assertThat(unauthorizedBindings(fixture)).hasSize(4);
+        var violations = noOwnerBinding(getClass().getPackageName())
+                .evaluate(fixture)
+                .getFailureReport()
+                .getDetails();
+        assertThat(violations)
+                .anyMatch(line -> line.contains(OwnerScope.StoredOwnerOperation.class.getName()))
+                .anyMatch(line -> line.contains(OwnerScope.class.getName() + ".ofJob("));
     }
 
     private static List<String> unauthorizedBindings(JavaClasses inspected) {

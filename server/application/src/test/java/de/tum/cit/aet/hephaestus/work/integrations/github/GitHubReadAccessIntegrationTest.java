@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -42,17 +46,24 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Whom Hephaestus lets read the work of a GitHub repository, from the lists that GitHub gave each workspace. */
-class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
     private static final Instant MERGED = Instant.parse("2026-03-04T12:00:00Z");
     /** The last commit of a change that {@link StoredWorkFixtures} stores. */
     private static final String HEAD = "b".repeat(40);
@@ -62,6 +73,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemReaders readers;
+
+    @Autowired
+    private ItemRelations relations;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -106,10 +120,6 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "The route", "The page is missing");
         StoredWorkFixtures.change(fixtureRows, pull, Map.of("node_id", "PR_node"));
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("node_id", "I_node"));
-        fixtureRows.update(
-                "INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
-                pull.id(),
-                issue.id());
         long space = id(workspace);
         long source = WorkspaceTestFixtures.sourceId(space);
         var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
@@ -126,15 +136,27 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
         assertThat(view.search(search).items()).containsExactly(description);
+        var target = new ItemParts.Address(
+                linked.kind().value(),
+                Long.toString(linked.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        relations.replace(
+                space,
+                source,
+                description,
+                "closes",
+                List.of(new ItemRelations.Target(target, Optional.empty(), "body")));
         var follow = new ItemParts.Follow(description, "closes", false, page);
-        assertThat(view.follow(follow).items())
-                .extracting(ItemParts.Address::item)
+        assertThat(relations.follow(view, follow).items())
+                .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
-        assertThat(view.follow(follow).gap()).contains(ItemParts.Gap.REFUSED);
+        assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
     }
 
     @Test
@@ -180,7 +202,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
-        WorkspaceTestFixtures.completeListing(fixtureRows, id(repository), Duration.ZERO, Map.of());
+        collaborators(repository, Map.of());
         listed(workspace, repository, reader);
 
         assertThat(confirmed()).containsExactly(repository.getId());
@@ -192,8 +214,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
-        WorkspaceTestFixtures.completeListing(
-                fixtureRows, id(repository), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
+        collaborators(repository, Map.of(id(reader), GHRepositoryPermission.WRITE));
         listed(workspace, repository);
 
         assertThat(confirmed()).isEmpty();
@@ -228,7 +249,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(confirmed()).containsExactlyInAnyOrder(old.getId(), stopped.getId(), refused.getId());
 
         fixtureRows.update(
-                "UPDATE github.connected_repository SET readers_synced_at = now() - interval '49 hours' WHERE id = ?",
+                "UPDATE github.connected_repository SET readers_synced_at = now() - interval '49 hours' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
                 monitorOfOld.getId());
         record(monitorOfStopped, new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
         record(monitorOfRefused, new ReaderListing.NotListable());
@@ -236,19 +258,27 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(confirmed()).isEmpty();
     }
 
-    /** Each workspace reads with its own credential, so another workspace's listing proves nothing here. */
-    @Test
-    void shouldNotUseTheListingOfAnotherWorkspace() {
-        Repository repository = repository(Repository.Visibility.PRIVATE);
-        monitor(workspace, repository);
-        Workspace other = createWorkspace("other-readers", "Other readers", "other-readers", AccountType.ORG, reader);
-        connectActivitySource(other, provider);
-        monitor(other, repository);
+    @Nested
+    class SeparateWorkspaces {
+        /** Each workspace reads with its own credential, so another workspace's listing proves nothing here. */
+        @Test
+        void shouldNotUseTheListingOfAnotherWorkspace() {
+            Repository repository = repository(Repository.Visibility.PRIVATE);
+            monitor(workspace, repository);
+            Workspace other =
+                    createWorkspace("other-readers", "Other readers", "other-readers", AccountType.ORG, reader);
+            connectActivitySource(other, provider);
+            monitor(other, repository);
 
-        listed(other, repository, reader);
+            OrganizationJobs.workspace(Objects.requireNonNull(other.getId()))
+                    .run(() -> listed(other, repository, reader));
 
-        assertThat(confirmed()).as("the workspace without a listing").isEmpty();
-        assertThat(access.confirmedFor(id(other), accountId(reader))).containsExactly(repository.getId());
+            var here = OrganizationJobs.workspace(serviceWorkspaceId()).call(() -> confirmed());
+            assertThat(here).as("the workspace without a listing").isEmpty();
+            var there = OrganizationJobs.workspace(Objects.requireNonNull(other.getId()))
+                    .call(() -> access.confirmedFor(id(other), accountId(reader)));
+            assertThat(there).containsExactly(repository.getId());
+        }
     }
 
     /** Shared activity shows a repository only when every member reads it. */
@@ -277,11 +307,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         record(monitor(workspace, named), new ReaderListing.NotListable());
         record(monitor(workspace, other), new ReaderListing.NotListable());
         record(monitor(workspace, unread), new ReaderListing.NotListable());
-        WorkspaceTestFixtures.completeListing(
-                fixtureRows, id(named), Duration.ZERO, Map.of(id(reader), GHRepositoryPermission.WRITE));
-        WorkspaceTestFixtures.completeListing(fixtureRows, id(other), Duration.ZERO, Map.of());
-        WorkspaceTestFixtures.completeListing(
-                fixtureRows, id(unread), Duration.ZERO, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
+        collaborators(named, Map.of(id(reader), GHRepositoryPermission.WRITE));
+        collaborators(other, Map.of());
+        collaborators(unread, Map.of(id(reader), UnrecognizedRole.UNKNOWN));
 
         assertThat(confirmed()).containsExactly(named.getId());
 
@@ -422,7 +450,11 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
         assertThat(kinds(opened)).contains("PULL_REQUEST_MERGED").doesNotContain("PULL_REQUEST_CLOSED");
         fixtureRows.update(
-                "UPDATE github.pull_request SET state='CLOSED', merged=false, merged_at=NULL WHERE id=?", work.id());
+                "UPDATE github.pull_request SET state=?, merged=?, merged_at=? WHERE id=?",
+                "CLOSED",
+                false,
+                null,
+                work.id());
         assertThat(kinds(opened)).contains("PULL_REQUEST_CLOSED").doesNotContain("PULL_REQUEST_MERGED");
         // Reopened work shows its present state, also while the row still names the earlier close.
         StoredWorkFixtures.change(fixtureRows, work, Map.of("state", "OPEN"));
@@ -523,15 +555,28 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @BeforeEach
-    void connectGitHub() {
+    void connectGitHub(@Autowired IdentityRepository identities) {
         provider = ensureGitHubProvider();
         reader = user("reader");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, reader);
         workspace = createWorkspace("readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
     }
 
     private User user(String login) {
         return userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
+    }
+
+    private void collaborators(Repository repository, Map<Long, ? extends Enum<?>> roles) {
+        roles.forEach((user, role) -> fixtureRows.update(
+                "INSERT INTO github.repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)",
+                repository.getId(),
+                user,
+                role.name()));
+        fixtureRows.update(
+                "UPDATE github.repository SET readers_listed_at=? WHERE id=?",
+                Timestamp.from(Instant.now()),
+                repository.getId());
     }
 
     private Set<Long> confirmed() {

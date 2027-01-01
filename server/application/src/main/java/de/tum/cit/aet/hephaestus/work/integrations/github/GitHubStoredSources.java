@@ -34,9 +34,4 @@ class GitHubStoredSources implements ToolStoredSources {
                 ? rows.findLiveChanges(repositoryId)
                 : rows.findLiveIssues(repositoryId);
     }
-
-    @Override
-    public List<Closing> closings(Collection<Long> workIds) {
-        return rows.findClosings(workIds);
-    }
 }

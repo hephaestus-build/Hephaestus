@@ -370,8 +370,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var id = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
-                VALUES(?,?,?,?,'version',now(),repeat('a',64),CAST(? AS jsonb),'note',now())
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),CAST(? AS jsonb),'note',now())
                 """,
                 id,
                 workspace.getId(),
@@ -2044,7 +2044,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
      */
     private static final List<String> GONE_WITH_THE_PERSON = List.of(
             "calibration_capture",
-            "calibration_file",
             "calibration_session",
             "feedback_plan",
             "feedback_plan_ended_session",

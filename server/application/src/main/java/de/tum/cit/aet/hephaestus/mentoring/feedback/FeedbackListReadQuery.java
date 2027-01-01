@@ -86,12 +86,12 @@ public class FeedbackListReadQuery {
 
     record Detail(ReviewFeedbackDTO summary, FeedbackBasisRead.Snapshot snapshot) {}
 
-    Message message(long ws, UUID id) {
+    public Message message(long ws, UUID id) {
         owners.keepWorkspaceJob(ws);
         return queries.message(ws, id).orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
-    Detail detail(long ws, UUID id, QuoteAccess access) {
+    public Detail detail(long ws, UUID id, QuoteAccess access) {
         var rows = List.of(message(ws, id));
         var snapshot = Objects.requireNonNull(basis.readAll(ws, rows, access).get(id));
         return new Detail(references(ws, rows).summary(snapshot.message(), snapshot.body()), snapshot);

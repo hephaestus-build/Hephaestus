@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport.StoredKind;
 import de.tum.cit.aet.hephaestus.actions.action.MessageRule.Step;
-import de.tum.cit.aet.hephaestus.actions.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyFixture;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
@@ -553,10 +552,6 @@ class WaitingWorkTest extends BaseUnitTest {
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ThreadMessageAdapter.KIND, "<thread>:<generation>:<RESOLVE or REOPEN>")
-                            .repeats()
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(SlackMessageAdapter.POST, "slack:<team>:<channel>:<question>")
                             .notFound(new ActionResult.Absent(WAIT, true))
                             .lost(1, COMPLETED)

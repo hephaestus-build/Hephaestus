@@ -17,8 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
     /** This connection of the workspace reads the item {@code i} now. */
     String READ_NOW = """
-            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (SELECT FROM item_connection reads JOIN connection active ON active.workspace_id=reads.workspace_id AND active.id=reads.connection_id
-                WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.connection_id=:connectionId AND active.state='ACTIVE')
+            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (
+                SELECT FROM item_connection reads
+                JOIN active_connection active ON active.workspace_id=reads.workspace_id
+                    AND active.connection_id=reads.connection_id AND active.provider_id=reads.server_id AND active.kind='GITHUB'
+                WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.server_id=i.server_id
+                    AND reads.connection_id=:connectionId)
             """;
 
     String ON_CHANGE = " i.kind=:change AND w.id=:changeId AND " + READ_NOW;
@@ -126,7 +130,7 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
             JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.id=held.parent_item_id
                 AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN github.repository r ON r.id=w.repository_id AND r.provider_id=w.provider_id
-            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=w.provider_id AND parent.native_id=CAST(r.native_id AS text) AND length(w.title)<=512 AND length(r.name_with_owner)<=512
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=r.provider_id AND parent.native_id=CAST(r.native_id AS text) AND length(w.title)<=512 AND length(r.name_with_owner)<=512
                 AND (i.kind<>:#{#kinds.review()} OR EXISTS (SELECT 1 FROM github.review v
                     WHERE CAST(v.native_id AS text)=i.native_id AND v.provider_id=w.provider_id AND v.pull_request_id=w.id))
                 AND

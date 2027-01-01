@@ -10,7 +10,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,6 +26,8 @@ import org.springframework.test.context.DynamicPropertySource;
         properties = {
             "spring.config.additional-location=classpath:application-test.yml,classpath:application-e2e.yml",
             "hephaestus.background-work.enabled=true",
+            "hephaestus.git.enabled=true",
+            "recording.git.origin=https://github.com/course/repo.git",
             "hephaestus.auth.login-providers.github.client-id=course",
             "hephaestus.auth.login-providers.github.client-secret=course-client-secret",
             "hephaestus.workspace.creation-policy=ADMIN_ONLY",
@@ -33,15 +37,23 @@ import org.springframework.test.context.DynamicPropertySource;
             "hephaestus.integration.github.app.client-secret=course-client-secret"
         })
 @ActiveProfiles("e2e")
+@Import(RecordedGit.class)
 class GitHubCourseIntegrationTest {
 
     private static final ApplicationCourse COURSE =
             new ApplicationCourse("github", Set.of("github.com", "api.github.com"));
     private static final String SECRET = "course-webhook-credential-for-an-isolated-test";
 
+    @TempDir
+    static Path directory;
+
+    @Autowired
+    private RecordedGit git;
+
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry registry) throws GeneralSecurityException {
         COURSE.configure(registry);
+        registry.add("hephaestus.fabric.root", () -> directory.resolve("fabric").toString());
         var key = KeyPairGenerator.getInstance("RSA").generateKeyPair().getPrivate();
         var pem = "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(key.getEncoded())
                 + "\n-----END PRIVATE KEY-----";
@@ -60,8 +72,8 @@ class GitHubCourseIntegrationTest {
     private int server;
 
     @Test
-    void followsAnObjectionFromInstallationToTheAuthorsPrivatePage(@TempDir Path directory)
+    void followsAnObjectionFromInstallationToTheAuthorsPrivatePage()
             throws IOException, InterruptedException {
-        COURSE.assertCourseCompletes(server, directory, Map.of("GITHUB_RECORDING_SECRET", SECRET));
+        COURSE.assertCourseCompletes(server, directory, Map.of("GITHUB_RECORDING_SECRET", SECRET, "COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
     }
 }

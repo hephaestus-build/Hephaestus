@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -126,6 +127,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
                 mock(GitLabMilestoneProcessor.class),
                 mock(GitLabLabelProcessor.class),
                 mock(GitLabIssueRepository.class),
+                mock(ScmWorkItemIndex.class),
                 events,
                 mock(GitLabItemIdentity.class),
                 mock(GitLabDeletedItems.class));

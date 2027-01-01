@@ -104,6 +104,10 @@ public class ItemIndexService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public ItemRef lock(long workspaceId, long itemId) {
+        return lockItem(workspaceId, itemId);
+    }
+
+    private ItemRef lockItem(long workspaceId, long itemId) {
         return repository
                 .lockByIdAndWorkspaceId(itemId, workspaceId)
                 .map(ItemIndexService::ref)
@@ -119,7 +123,7 @@ public class ItemIndexService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordObservation(ItemDescriptor descriptor, ProviderOccasion event) {
         var item = event.item();
-        if (!descriptor.kind().equals(item.kind()) || !item.equals(lock(item.workspaceId(), item.itemId())))
+        if (!descriptor.kind().equals(item.kind()) || !item.equals(lockItem(item.workspaceId(), item.itemId())))
             throw new SecurityException("The selected connection changed");
         // An issue or change opens once. A late webhook can see a newer version than the initial sync did.
         var opening = (item.kind().isIssue() || item.kind().isChange())

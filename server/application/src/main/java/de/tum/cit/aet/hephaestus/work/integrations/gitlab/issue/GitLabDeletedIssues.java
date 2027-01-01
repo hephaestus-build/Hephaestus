@@ -135,7 +135,6 @@ public class GitLabDeletedIssues {
     private void eraseIssue(long id, EventContext context) {
         if (!issues.existsById(id)) return;
         events.publishEvent(new ScmDomainEvent.IssueDeleted(id, context));
-        issues.releaseChildren(id);
         issues.deleteById(id);
     }
 

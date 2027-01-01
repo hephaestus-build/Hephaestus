@@ -148,9 +148,15 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                     .map(version -> new Stored(context, version, read))
                     .orElse(null);
         });
-        GitLabEventAction action = event.actionType();
         if (stored == null) return;
+        // The webhook supplies the head alone. Commit the matching diff base before routing starts capture.
+        refresh(stored, event, attempt);
         deliveries.merge(delivery, event, stored.version(), attempt);
+    }
+
+    private void refresh(Stored stored, GitLabMergeRequestEventDTO event, EventSteps attempt) {
+        GitLabEventAction action = event.actionType();
+        var attributes = event.objectAttributes();
         if (!READS_READINESS.contains(action)
                 || attributes == null
                 || attributes.iid() == null
@@ -184,7 +190,8 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
             // The number may have changed hands during the network reads. Hold the original until all effects commit.
             if (mergeRequestProcessor.storedVersion(project, iid, nativeId).isEmpty()) return;
             if (closing != null) {
-                mergeRequestProcessor.replaceClosingIssues(project, iid, closing, stored.version(), stored.context());
+                mergeRequestProcessor.replaceClosingIssues(
+                        stored.context().workspaceId(), project, iid, closing, stored.version(), stored.context());
             }
             if (threads != null) discussionSyncService.applyThreadResolutions(project, iid, threads);
             if (merge) {

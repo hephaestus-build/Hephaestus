@@ -15,9 +15,4 @@ public interface ToolStoredSources {
 
     /** The issues or the changes of a repository that the tool did not delete, the oldest first. */
     List<Long> live(long repositoryId, ItemKind kind);
-
-    /** Which change closes which issue, for each change and each issue among these ids. */
-    List<Closing> closings(Collection<Long> workIds);
-
-    record Closing(long changeId, long issueId) {}
 }

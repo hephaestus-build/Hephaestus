@@ -1007,12 +1007,12 @@ describe("organization enrollment", () => {
 			await screen.findByRole("button", { name: "Emergency access · North" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("combobox", { name: "Workspace" }));
-		await user.click(await screen.findByRole("option", { name: /Research/ }));
+		await user.click(await screen.findByRole("option", { name: /Research/u }));
 		await user.type(screen.getByLabelText("Reason for access"), "Restore the team owner");
 		await user.click(screen.getByRole("button", { name: "Start emergency access" }));
 		await dismissConfirmAccess();
 		expect(start.requests).toHaveLength(1);
-		expect(start.requests[0]?.body).toEqual({ reason: "Restore the team owner" });
+		expect(start.requests[0]?.body).toStrictEqual({ reason: "Restore the team owner" });
 	});
 	it("checks the organization version when suspending it", async () => {
 		const user = userEvent.setup();
@@ -1043,7 +1043,7 @@ describe("organization enrollment", () => {
 		);
 		await user.click(screen.getByRole("button", { name: "Suspend" }));
 		await dismissConfirmAccess();
-		expect(change.requests[0]?.body).toEqual({ version: 4, action: "SUSPEND" });
+		expect(change.requests[0]?.body).toStrictEqual({ version: 4, action: "SUSPEND" });
 	});
 	it("confirms the provider subject and sends the secret only when creating the organization", async () => {
 		const user = userEvent.setup();

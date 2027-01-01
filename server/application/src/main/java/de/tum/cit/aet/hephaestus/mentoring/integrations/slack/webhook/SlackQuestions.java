@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
@@ -26,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 public class SlackQuestions {
     private final Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> integration;
     private final EventRouter.Routing routing;
+    private final ConnectionClients clients;
     private final TransactionTemplate transactions;
     private final SlackAccess access;
     private final SlackDirectChanges changes;
@@ -54,7 +56,7 @@ public class SlackQuestions {
                     channel,
                     event.path("message").path("ts").asString(""),
                     SlackDirectChanges.Change.EDIT);
-        var principal = routing.client(new Receiver(workspace, connection)).principal();
+        var principal = clients.open(new Receiver(workspace, connection)).principal();
         if (!principal.team().equals(team)) return;
         IntegrationEvents.deliver(
                 integration,
@@ -80,7 +82,7 @@ public class SlackQuestions {
         String root = source.path("thread_ts").asString(stamp);
         ConnectionClient client;
         try {
-            client = routing.client(new Receiver(workspace, connection));
+            client = clients.open(new Receiver(workspace, connection));
         } catch (SecurityException unavailable) {
             // The local tombstone is durable even when a suspended workspace cannot route a change.
             if (deletion) return;
@@ -111,6 +113,7 @@ public class SlackQuestions {
                 delivery,
                 steps,
                 transactions,
-                routing);
+                routing,
+                clients::open);
     }
 }

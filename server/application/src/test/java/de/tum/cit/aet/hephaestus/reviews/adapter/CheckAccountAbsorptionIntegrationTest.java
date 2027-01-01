@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,16 +58,18 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @ParameterizedTest
     @EnumSource(
             value = Account.Status.class,
             names = {"ACTIVE", "BLOCKED"})
-    void shouldHoldBothAccountsWhenReviewsStartsToMoveResults(Account.Status targetStatus) throws Exception {
+    void shouldHoldBothAccountsWhenReviewsStartsToMoveChecks(Account.Status targetStatus) throws Exception {
         var link = link(Account.Status.UNCLAIMED, targetStatus);
         var claim = verifiedClaim(link.target(), link.source(), link.identity());
         var claiming = new AtomicInteger();
+        var organization = OrganizationContext.current().orElseThrow();
         try (var executor = Executors.newSingleThreadExecutor()) {
             var move = Objects.requireNonNull(transactions.execute(status -> {
                 // Hold just the review. The first statement of the Reviews contributor must wait here.
@@ -74,10 +78,10 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                         Integer.class,
                         link.review(),
                         link.workspace()));
-                var pending = executor.submit(() -> transactions.executeWithoutResult(tx -> {
+                var pending = executor.submit(() -> organization.bind().run(() -> transactions.executeWithoutResult(tx -> {
                     claiming.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     people.absorbUnclaimed(claim);
-                }));
+                })));
                 await().pollInSameThread()
                         .atMost(Duration.ofSeconds(15))
                         .until(() -> claiming.get() != 0
@@ -146,7 +150,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         "UNCLAIMED,DELETING",
         "UNCLAIMED,DELETED"
     })
-    void shouldRefuseOtherAccountStatesBeforeTheResultMoves(Account.Status source, Account.Status target) {
+    void shouldRefuseOtherAccountStatesBeforeTheCheckMoves(Account.Status source, Account.Status target) {
         var link = link(source, target);
         var claim = verifiedClaim(link.target(), link.source(), link.identity());
         assertThatThrownBy(() -> people.absorbUnclaimed(claim))
@@ -167,8 +171,8 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .itemId();
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
-                VALUES(gen_random_uuid(),?,?,?,'1',now(),repeat('a',64),
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                VALUES(gen_random_uuid(),?,?,?,'1',now(),
                 '{"kind":"github.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
                 """, link.workspace(), account, item);
         var trial = UUID.randomUUID();
@@ -208,11 +212,11 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("link-" + UUID.randomUUID()));
         var work = fixtures.work(workspace, "check-links", "slack.thread", 1L);
-        var result = fixtures.check(work, source, "Before the accounts were joined");
+        var check = fixtures.check(work, source, "Before the accounts were joined");
         var roster = accounts.findById(source).orElseThrow();
         AccountFixtures.moveTo(roster, sourceStatus);
         accounts.saveAndFlush(roster);
-        return new Link(workspace.getId(), work.review().getId(), result.getId(), source, target, identity);
+        return new Link(workspace.getId(), work.review().getId(), check.getId(), source, target, identity);
     }
 
     private long owner(Link link) {

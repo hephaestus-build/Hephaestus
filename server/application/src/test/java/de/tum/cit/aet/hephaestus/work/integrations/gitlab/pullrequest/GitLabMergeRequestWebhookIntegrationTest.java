@@ -51,7 +51,6 @@ import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
@@ -763,11 +762,6 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             receive(update(AT.plusSeconds(60), attributes -> {}), reading(this::resolved));
 
             assertThat(resolution()).containsEntry("resolved", true).containsEntry("resolved_by_id", author.getId());
-            assertThat(threadChanges()).singleElement().satisfies(change -> {
-                assertThat(change.threadRef()).isEqualTo(discussionId);
-                assertThat(change.resolved()).isTrue();
-                assertThat(change.actor()).isEqualTo(String.valueOf(author.getNativeId()));
-            });
             assertThat(reported(ScmDomainEvent.PullRequestUpdated.class))
                     .extracting(ScmDomainEvent.PullRequestUpdated::changedFields)
                     .allSatisfy(changed -> assertThat(changed).doesNotContain("title", "body"));
@@ -847,11 +841,6 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
         private void assertUnresolved() {
             assertThat(resolution().get("resolved")).isNotEqualTo(true);
-            assertThat(threadChanges()).isEmpty();
-        }
-
-        private List<ReviewThreadChangedEvent> threadChanges() {
-            return events.of(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::workspaceId, workspaceId);
         }
 
         private GitLabMergeRequestEventHandler reading(Supplier<ClientGraphQlResponse> answer) {

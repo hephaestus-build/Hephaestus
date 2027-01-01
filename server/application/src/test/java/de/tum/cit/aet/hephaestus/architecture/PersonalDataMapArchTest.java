@@ -198,16 +198,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
             "github.connected_repository",
             "github.deleted_item",
-            "github.issue_blocking",
             "github.issue_label",
             "github.issue_type",
             "github.label",
             "github.organization",
-            "github.pull_request_closing_issue",
             "github.pull_request_commit",
             "github.pull_request_label",
             "github.repository",
-            "github.stopped_repository",
             "github.team",
             "github.team_repository",
             "github.workspace_organization",
@@ -216,11 +213,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "gitlab.connected_project",
             "gitlab.deleted_item",
             "gitlab.group",
-            "gitlab.issue_blocking",
             "gitlab.issue_label",
             "gitlab.item_retry",
             "gitlab.label",
-            "gitlab.merge_request_closing_issue",
             "gitlab.merge_request_commit",
             "gitlab.merge_request_label",
             "gitlab.project",
@@ -380,14 +375,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
-        // The resolution store exports the pair. Its erase step also deletes the message.
-        assertThat(required).contains("thread_message", "feedback_thread_resolution");
-        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
-            assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
-            assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
-                    .contains("thread_actor_receipt");
-        });
-        required.remove("thread_message");
         assertThat(declared).doesNotContain("learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))

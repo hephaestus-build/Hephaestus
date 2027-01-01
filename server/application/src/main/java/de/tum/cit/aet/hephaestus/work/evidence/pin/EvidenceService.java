@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
@@ -14,9 +16,13 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -31,7 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnServerRole
-class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
+class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, UnreadEvidence {
     static final JsonMapper JSON = StrictJson.configure(JsonMapper.builder()).build();
     private final @Nullable SourceOperations sources;
     private final ArtifactIndex index;
@@ -83,6 +89,11 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     @Override
+    public void commitCase(long workspaceId, UUID id) {
+        index.commitCase(workspaceId, id);
+    }
+
+    @Override
     public JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision) {
         if (!access.ownerKind().equals("case")
                 || !access.ownerId().equals(id.toString())
@@ -91,13 +102,19 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 || itemId <= 0
                 || revision.isBlank()
                 || revision.length() > 1024) throw new SecurityException();
-        return capture(
+        var pin = capture(
                 access,
                 EvidenceKeys.request(id, itemId),
                 Long.toString(itemId),
                 EvidenceKeys.authority(access, id),
                 revision,
                 true);
+        tools.saveCase(access, id, itemId, new ItemVersion(revision, null));
+        index.addPeopleOf(
+                access.workspaceId(),
+                UUID.fromString(pin.at("/manifest/id").asString()),
+                index.opened(access.workspaceId(), "SAVING", id));
+        return pin;
     }
 
     @Override
@@ -195,7 +212,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     private void retain(PinnedSources.Access access, UUID manifest, String authority) {
-        String kind = access.ownerKind().equals("case") ? "CASE" : "TRACE";
+        String kind = access.ownerKind().equals("case") ? "SAVING" : "TRACE";
         index.retainCapture(access.workspaceId(), manifest, kind, UUID.fromString(access.ownerId()), authority);
     }
 
@@ -284,11 +301,83 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (!runId.toString().equals(closure.path("run").asString(""))
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();
         return use(access, reviewId, runId, closure.path("pin"), work -> {
-            var coverage = new EvidenceCoverage(work, new StoredReceipts(access, work, index, storage(), clock));
+            var receipts = new HashSet<UUID>();
+            var stored = new StoredReceipts(access, work, index, storage(), clock);
+            var coverage = new EvidenceCoverage(work, (query, id) -> stored.get(query, id, receipts));
             return coverage.verifies(closure)
-                    ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings()))
+                    ? Optional.of(
+                            new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings(), receipts))
                     : Optional.empty();
         });
+    }
+
+    @Override
+    public void keepCheck(long workspaceId, UUID review, UUID check, Set<UUID> receipts) {
+        index.keepCheck(workspaceId, review, check, receipts);
+    }
+
+    @Override
+    public Map<UUID, Instant> times(long workspaceId, Collection<UUID> checks) {
+        return index.times(workspaceId, checks);
+    }
+
+    private record Comparison(State state, Set<SourceKind> sources, List<UUID> receipts) {}
+
+    private static final Comparison WITHDRAWN = new Comparison(State.WITHDRAWN, Set.of(), List.of());
+    private static final ScopedValue<Map<Check, Comparison>> PREPARED = ScopedValue.newInstance();
+
+    @Override
+    public ScopedValue.Carrier prepare(Collection<Check> checks) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new EvidenceUnavailable();
+        var prepared = new HashMap<Check, Comparison>();
+        for (var check : checks) prepared.computeIfAbsent(check, key -> compareNow(key, true));
+        return ScopedValue.where(PREPARED, Map.copyOf(prepared));
+    }
+
+    private Comparison compareNow(Check check, boolean delivery) {
+        var access = check.access();
+        if (access.savedCase() != null || access.audience().equals("BOARD"))
+            return new Comparison(State.SAME, Set.of(), List.of());
+        var ids = index.receipts(access.workspaceId(), check.id()).stream()
+                .sorted()
+                .toList();
+        if (delivery && ids.isEmpty()) return WITHDRAWN;
+        var sources = new HashSet<SourceKind>();
+        try {
+            var state = StoredReceipts.current(
+                    access, check.id(), check.item(), check.revision(), tools, index, ids, clock, sources, delivery);
+            return new Comparison(state, Set.copyOf(sources), ids);
+        } catch (SecurityException denied) {
+            return delivery ? WITHDRAWN : new Comparison(State.UNAVAILABLE, Set.of(), ids);
+        }
+    }
+
+    private Comparison comparison(Check check) {
+        var access = check.access();
+        if (access.savedCase() != null || access.audience().equals("BOARD"))
+            return new Comparison(State.SAME, Set.of(), List.of());
+        if (!PREPARED.isBound()) return compareNow(check, false);
+        var prepared = PREPARED.get().get(check);
+        // The newest finding can change between the read and the lock. Retry with that review instead.
+        if (prepared == null) throw new EvidenceUnavailable();
+        long workspace = access.workspaceId();
+        for (var id : prepared.receipts()) {
+            if (!index.hold(workspace, id)) return WITHDRAWN;
+        }
+        if (!prepared.receipts()
+                .equals(index.receipts(workspace, check.id()).stream().sorted().toList())) return WITHDRAWN;
+        return prepared;
+    }
+
+    @Override
+    public State compare(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
+        return comparison(new Check(access, check, item, revision)).state();
+    }
+
+    @Override
+    public Set<SourceKind> currentSources(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
+        var result = comparison(new Check(access, check, item, revision));
+        return result.state() == State.SAME ? result.sources() : Set.of();
     }
 
     @Override

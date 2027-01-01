@@ -3,14 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemFingerprintReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -31,19 +29,15 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @NamedInterface(name = "review", propagate = false)
 public class ProductItemQuery {
-    private static final Logger log = LoggerFactory.getLogger(ProductItemQuery.class);
 
     // A submitted review also embeds mutable parent context; its own events retain currentness authority.
     private static final Set<String> WORK_KINDS = Set.of(
@@ -57,8 +51,7 @@ public class ProductItemQuery {
     private final List<ItemToolPause> pauses;
     private final List<ItemUrlResolver> urlResolvers;
     private final List<ItemChecksSource> checks;
-    private final ObjectMapper mapper;
-    private final List<ItemFingerprintReader> fingerprintReaders;
+    private final ItemDescriptorRegistry descriptors;
     private final ReviewWriters writers;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
@@ -232,102 +225,23 @@ public class ProductItemQuery {
         }
     }
 
-    /**
-     * The current fingerprints of the item's sources, with why none could be read.
-     *
-     * @param unreadReason the capture code of the read that failed, {@code NO_CURRENT_WORK} for work that its source no
-     *     longer shows, {@code NO_UNIQUE_SOURCE} for an item with no unambiguous source; null when the read ran
-     */
-    public record FingerprintRead(
-            Map<SourceKind, String> fingerprints, @Nullable String unreadReason) {}
-
-    /** A change between the pin and the queue must not give an old review the fingerprint of newer work. */
-    Map<SourceKind, String> queued(ItemSnapshot pinned, Set<SourceKind> kinds, @Nullable UUID occasion) {
-        var item = pinned.item();
-        if (item.kind().isCapturedWork())
-            return read(item, kinds, occasion, pinned.version()).fingerprints();
-        if (fingerprintReaders.stream().anyMatch(reader -> reader.supports(item)))
-            return read(item, kinds, occasion, null).fingerprints();
-        return revision(item, pinned.version(), kinds).fingerprints();
-    }
-
-    private static FingerprintRead revision(ItemRef item, ItemVersion version, Set<SourceKind> kinds) {
-        var fingerprints = new HashMap<SourceKind, String>();
-        for (var kind : kinds)
-            fingerprints.put(
-                    kind,
-                    new CanonicalDigest()
-                            .add(item.kind().value())
-                            .add(kind.value())
-                            .add(version.value())
-                            .addNullable(version.baseVersion())
-                            .hex());
-        return new FingerprintRead(Map.copyOf(fingerprints), null);
-    }
-
-    /**
-     * Fingerprints of the currently readable source records, without a sandbox or a provider write. An
-     * {@link ItemFingerprintReader} receives no submitted version, here or in {@link #sync}, so a captured
-     * kind of work must have none.
-     *
-     * @param occasion the occasion that the capture being compared read: {@link ReviewSnapshot#occasion()}
-     * @param submittedVersion the version to read of captured work; null reads the source's current work
-     */
-    public FingerprintRead read(
-            ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {
-        if (kinds.isEmpty()) return new FingerprintRead(Map.of(), null);
-        var matching =
-                sources.stream().filter(candidate -> candidate.supports(item)).toList();
-        var readers = fingerprintReaders.stream()
-                .filter(reader -> reader.supports(item))
-                .toList();
-        if (matching.size() != 1 || readers.size() > 1) return new FingerprintRead(Map.of(), "NO_UNIQUE_SOURCE");
+    /** Independent parts have their own receipts. A submitted board is fixed by its submission. */
+    public Currentness compareRevision(ItemRef item, ItemVersion pinned) {
         try {
-            if (!readers.isEmpty())
-                return new FingerprintRead(readers.getFirst().fingerprints(item, kinds, occasion, mapper), null);
-            var source = matching.getFirst();
-            ItemSnapshot current;
-            try {
-                if (!item.kind().isCapturedWork()) {
-                    var version = source.currentVersion(item)
-                            .orElseGet(() -> source.pin(item, null).version());
-                    return revision(item, version, kinds);
-                }
-                current = source.pin(item, submittedVersion);
-            } catch (ItemCaptureException unavailable) {
-                // Work that its source no longer shows, as current() named it; any other code is the read's failure.
-                if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED
-                        || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE
-                        || unavailable.code() == ItemCaptureCode.CONSENT_WITHHELD)
-                    return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
-                throw unavailable;
-            }
-            // A submitted board can expire between pinning its version and reading its stored selection.
-            return new FingerprintRead(
-                    ItemSource.recordFingerprints(source::capture, current, kinds, occasion, mapper), null);
-        } catch (ItemCaptureException unavailable) {
-            // A submitted version can end between its pin and the source read.
-            if (submittedVersion != null && unavailable.code() == ItemCaptureCode.ITEM_REMOVED)
-                return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
-            // Every source then reads as unverifiable, so the code is the only answer to why. It holds no content.
-            log.info(
-                    "Current source fingerprints unreadable: itemId={}, captureCode={}",
-                    item.itemId(),
-                    unavailable.code());
-            return new FingerprintRead(Map.of(), unavailable.code().name());
+            var reader = source(item);
+            if (item.kind().isCapturedWork())
+                return reader.pin(item, pinned).version().equals(pinned) ? Currentness.CURRENT : Currentness.STALE;
+            var now = reader.currentVersion(item)
+                    .orElseGet(() -> reader.pin(item, null).version());
+            var descriptor = descriptors.require(item.kind());
+            return descriptor.providerVersion(now).equals(descriptor.providerVersion(pinned))
+                    ? Currentness.CURRENT
+                    : Currentness.STALE;
+        } catch (ItemCaptureException failure) {
+            return failure.code() == ItemCaptureCode.ITEM_REMOVED ? Currentness.STALE : Currentness.UNVERIFIABLE;
+        } catch (InvalidInputException | SecurityException unavailable) {
+            return Currentness.UNVERIFIABLE;
         }
-    }
-
-    /**
-     * Brings this server's copy of what {@link #read} reads up to date with the provider. It may call the
-     * provider, so it runs with no transaction; the read after it stays local.
-     */
-    public void sync(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {
-        if (kinds.isEmpty()) return;
-        var readers = fingerprintReaders.stream()
-                .filter(reader -> reader.supports(item))
-                .toList();
-        if (readers.size() == 1) readers.getFirst().sync(item, kinds, occasion);
     }
 
     public sealed interface CurrentWorkVersion

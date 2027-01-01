@@ -431,7 +431,7 @@ it("shows the emergency access history for the selected workspace", async () => 
 	);
 	renderRouteAt("/admin/workspaces");
 	await user.click(await screen.findByRole("combobox", { name: "Workspace" }, ROUTE_RENDER_WAIT));
-	await user.click(await screen.findByRole("option", { name: /Design Lab/ }));
-	expect(await screen.findByText("Restore the team owner")).toBeTruthy();
-	expect(screen.getByText("Instance administrator #7")).toBeTruthy();
+	await user.click(await screen.findByRole("option", { name: /Design Lab/u }));
+	await screen.findByText("Restore the team owner");
+	screen.getByText("Instance administrator #7");
 });

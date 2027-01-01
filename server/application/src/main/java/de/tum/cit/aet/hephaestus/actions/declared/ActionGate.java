@@ -1,10 +1,16 @@
 package de.tum.cit.aet.hephaestus.actions.declared;
 
+import java.util.Optional;
+
 /**
  * Decides, right before a write to a tool starts, whether a proposed action is still wanted. The owner of the sessions
  * implements it, for example because news on the work arrived after the action was proposed.
  */
 public interface ActionGate {
+    default Optional<ScopedValue.Carrier> prepare(long workspaceId, String key) {
+        return Optional.empty();
+    }
+
     /**
      * Hephaestus asks before each start of a write, also before a new try after one that wrote nothing. It does not ask
      * while an earlier write waits for its proof. An action that prepares its texts first is asked for a second time, right

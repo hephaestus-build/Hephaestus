@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.actions.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
@@ -105,8 +104,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAssignableTo(InlineCommentWriter.class)
                 .or()
                 .areAssignableTo(ScmCommentReplySink.class)
-                .or()
-                .areAssignableTo(ThreadResolutionWriter.class)
                 .and()
                 .areNotInterfaces()
                 .should()
@@ -144,9 +141,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .beAssignableTo(InlineCommentWriter.class)
                 .orShould()
                 .beAssignableTo(ScmCommentReplySink.class)
-                .orShould()
-                .beAssignableTo(ThreadResolutionWriter.class)
-                // The REST exchange that GitLab's line note and thread resolution writers share; it holds every write.
                 .orShould()
                 .haveFullyQualifiedName(GITLAB_NOTES_API)
                 // The App transport that files product feedback; it defers a write that the guard refuses.

@@ -420,8 +420,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private void assign(ReviewCheck own, Practice practice) {
         fixtureRows
                 .sql("INSERT INTO"
-                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,capture_decision,method)"
-                        + " SELECT review_id,workspace_id,?,?,status,capture_decision,method"
+                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,method)"
+                        + " SELECT review_id,workspace_id,?,?,status,method"
                         + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?")
                 .params(practice.getId(), version(practice), workspace, own.getReviewId(), own.getPracticeId())
                 .update();

@@ -25,7 +25,7 @@ class InstalledIntegrationsTest {
         var provider = new NotebookProvider(Map.of()).integration();
         var transport = mock(ProviderTransport.class);
         when(transport.provider()).thenReturn("notebook");
-        var tables = new NotebookTables(new IntegrationRows(mock(), mock()));
+        var tables = new NotebookTables(new IntegrationRows(mock(), mock(), mock(), mock()));
         new InstalledIntegrations(List.of(provider), List.of(transport), List.of(tables), jdbc)
                 .afterSingletonsInstantiated();
         assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(), List.of(tables), jdbc)
