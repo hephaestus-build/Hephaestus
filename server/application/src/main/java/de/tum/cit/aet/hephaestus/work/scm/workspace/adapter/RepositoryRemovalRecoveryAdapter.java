@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -37,7 +39,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final RepositoryMonitors monitors;
     private final StoredWorkReader work;
     private final ItemIndexService items;
-    private final de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository places;
+    private final ScmItemQueryRepository places;
     private final UnusedRepositories unusedRepositories;
     private final ActiveGitLabStops stops;
     private final RecordedConnections connections;

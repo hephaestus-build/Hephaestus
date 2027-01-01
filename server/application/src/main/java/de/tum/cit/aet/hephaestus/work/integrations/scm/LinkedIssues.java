@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -41,7 +43,7 @@ public class LinkedIssues {
     private final StoredWorkReader stored;
     private final ChangeDiscussion discussions;
     private final ScmItemService items;
-    private final de.tum.cit.aet.hephaestus.work.api.ItemIndexService index;
+    private final ItemIndexService index;
     private final ScmCaptureConsent consent;
 
     /**

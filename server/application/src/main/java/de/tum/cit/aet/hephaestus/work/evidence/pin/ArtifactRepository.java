@@ -26,9 +26,6 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         @Nullable
         String getMetadata();
 
-        @Nullable
-        UUID getReviewId();
-
         byte @Nullable [] getObjectKey();
 
         String[] getSources();

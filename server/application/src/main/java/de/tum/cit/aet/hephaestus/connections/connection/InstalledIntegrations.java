@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import java.util.Collections;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
@@ -25,9 +27,9 @@ record InstalledIntegrations(
         var names = providers.stream().map(Integration::provider).toList();
         var clients = transports.stream().map(ProviderTransport::provider).toList();
         for (String name : names) {
-            if (java.util.Collections.frequency(names, name) != 1)
+            if (Collections.frequency(names, name) != 1)
                 throw new IllegalStateException("Declare one integration for " + name);
-            if (java.util.Collections.frequency(clients, name) != 1)
+            if (Collections.frequency(clients, name) != 1)
                 throw new IllegalStateException("Declare one transport for " + name);
             if (!tables.contains(name)) throw new IllegalStateException("Declare the personal data tables for " + name);
         }

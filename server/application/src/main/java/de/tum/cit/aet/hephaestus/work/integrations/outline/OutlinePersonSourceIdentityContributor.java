@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline;
 
+import java.util.Optional;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -38,8 +40,8 @@ public class OutlinePersonSourceIdentityContributor implements SourcePeople.Docu
     }
 
     @Override
-    public java.util.Optional<Long> documentId(ItemRef item) {
-        return java.util.Optional.ofNullable(repository.mirrorId(item));
+    public Optional<Long> documentId(ItemRef item) {
+        return Optional.ofNullable(repository.mirrorId(item));
     }
 
     @Override
