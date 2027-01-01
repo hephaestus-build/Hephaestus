@@ -69,7 +69,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 connections,
                 mock(AccountIdentityQuery.class),
                 mock(People.class),
-                mock(GitProviderRegistry.class),
+                providers,
                 mock(SlackParticipantConsentGate.class));
         source = new ThreadItemSource(threads, messages, projector, providers, mapper, connections);
     }
@@ -123,6 +123,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         readyThread();
         allowCapture();
         var pinned = source.pin(item, null);
+        assertThat(source.currentVersion(item)).contains(pinned.version());
         assertThat(pinned.item().itemId()).isEqualTo(41L);
         assertThat(Objects.requireNonNull(pinned.integration()).providerAccountId())
                 .isEqualTo("T1");

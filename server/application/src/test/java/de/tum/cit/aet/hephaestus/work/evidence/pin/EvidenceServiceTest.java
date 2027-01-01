@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -292,6 +293,14 @@ class EvidenceServiceTest {
                 .id();
     }
 
+    private ArtifactIndex.Stored receipt() {
+        return copies.values().stream()
+                .filter(row ->
+                        Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private void openedRecord() {
         var result = JSON.readTree("""
                 {"state":"opened","item":"4","part":"record","version":"a","title":"A private title",
@@ -317,11 +326,7 @@ class EvidenceServiceTest {
         assertThat(response.at("/receipt/status").asString()).isEqualTo("complete");
         if (operation.equals("open")) {
             assertThat(response.at("/result/title").asString()).isEqualTo("A private title");
-            var proof = copies.values().stream()
-                    .filter(row ->
-                            Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
-                    .findFirst()
-                    .orElseThrow();
+            var proof = receipt();
             var identity = Objects.requireNonNull(proof.metadata())
                     .pin()
                     .required("identity")
@@ -341,11 +346,7 @@ class EvidenceServiceTest {
         for (String section : List.of("read", "presented", "omitted")) step.putArray(section);
         step.putArray("receipts").add(response.required("receipt"));
         var verified = evidence.verified(reader, review, run, closure).orElseThrow();
-        var receipt = copies.values().stream()
-                .filter(row ->
-                        Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
-                .findFirst()
-                .orElseThrow();
+        var receipt = receipt();
         assertThat(verified.reads().receipts()).containsExactly(receipt.id());
         assertThat(verified.cited()).isEmpty();
         assertThat(verified.reads().opened())
@@ -374,8 +375,6 @@ class EvidenceServiceTest {
                     .isInstanceOf(EvidenceUnavailable.class);
             delivery.run(() -> {
                 assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
-                assertThat(evidence.currentSources(reader, check, 4, version))
-                        .isEqualTo(verified.reads().opened());
                 assertThatThrownBy(() -> evidence.compare(owner, check, 4, version))
                         .isInstanceOf(EvidenceUnavailable.class);
                 when(index.receipts(7, check)).thenReturn(List.of());
@@ -383,11 +382,15 @@ class EvidenceServiceTest {
                 when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
             });
             assertThatThrownBy(() -> evidence.prepare(checks)).isInstanceOf(EvidenceUnavailable.class);
+            assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
+            assertThat(evidence.evidence(checks.getFirst()).current()).isEmpty();
         } finally {
             TransactionSynchronizationManager.clear();
         }
         verify(tools, times(2)).current(reader, check, 4, version, operation, RECORD);
-        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+        var selected = evidence.evidence(checks.getFirst());
+        assertThat(evidence.confirm(selected, verified.reads().opened()))
+                .isEqualTo(verified.reads().opened());
         if (operation.equals("open")) current.put("version", "b");
         else
             current.withArray("items")
@@ -395,7 +398,8 @@ class EvidenceServiceTest {
                     .put("item", "8")
                     .put("part", "description")
                     .put("version", "b");
-        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.CHANGED);
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
+        assertThat(evidence.confirm(selected, verified.reads().opened())).isEmpty();
         var changed = evidence.prepare(checks);
         assertThat(changed.call(() -> evidence.compare(reader, check, 4, version)))
                 .isEqualTo(ReadVersions.State.CHANGED);
@@ -407,8 +411,76 @@ class EvidenceServiceTest {
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         query.remove("cursor");
         copies.clear();
-        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.WITHDRAWN);
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+    }
+
+    @Test
+    void aStoredFrameIsCurrentOnlyAtItsRecordedFileRevision() {
+        var pin = capture();
+        var version = new ItemVersion("a", null);
+        var check = UUID.randomUUID();
+        var query = JSON.createObjectNode().put("item", "4").put("part", "frame");
+        var result = JSON.createObjectNode()
+                .put("state", "opened")
+                .put("item", "4")
+                .put("part", "frame")
+                .put("version", "native-version");
+        result.putArray("content");
+        var id = part(List.of());
+        var frame = new SourceKind("figma.frame");
+        when(tools.pinned(reader, review, 4, version, "open", query))
+                .thenReturn(new WorkTools.Answer(
+                        result, List.of(), List.of(frame), Optional.of(id), Optional.of("native-version")));
+        evidence.read(reader, review, run, "open", pin, query);
+        var receipt = receipt();
+        when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+        var key = new ReadVersions.Check(reader, check, 4, version);
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+        assertThat(evidence.evidence(key).current()).containsExactly(frame);
+        assertThat(evidence.compare(reader, check, 4, new ItemVersion("b", null)))
+                .isEqualTo(ReadVersions.State.UNAVAILABLE);
+        when(index.receipts(7, check)).thenReturn(List.of());
+        assertThat(evidence.evidence(key).current()).isEmpty();
+        verify(tools, never()).current(any(), any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void listingReviewsNeverReopensFigmaCommentsWhenTheProviderIsDown() {
+        var pin = capture();
+        var query = JSON.createObjectNode().put("item", "4").put("part", "comments");
+        var result = JSON.createObjectNode()
+                .put("state", "opened")
+                .put("item", "4")
+                .put("part", "comments")
+                .put("version", "thread-1");
+        result.putArray("content");
+        var version = new ItemVersion("a", null);
+        var check = UUID.randomUUID();
+        var id = part(List.of());
+        when(tools.pinned(reader, review, 4, version, "open", query))
+                .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("figma.comments"), Optional.of(id)));
+        evidence.read(reader, review, run, "open", pin, query);
+        var receipt = receipt();
+        when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+        when(tools.current(reader, check, 4, version, "open", query)).thenThrow(new EvidenceUnavailable());
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
+            assertThat(evidence.evidence(new ReadVersions.Check(reader, check, 4, version))
+                            .current())
+                    .isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
+        var selected = evidence.evidence(new ReadVersions.Check(reader, check, 4, version));
+        assertThat(evidence.confirm(selected, Set.of(new SourceKind("figma.frame"))))
+                .isEmpty();
+        verify(tools, never()).current(reader, check, 4, version, "open", query);
+        assertThat(evidence.confirm(selected, Set.of(new SourceKind("figma.comments"))))
+                .isEmpty();
+        assertThatThrownBy(() -> evidence.prepare(List.of(new ReadVersions.Check(reader, check, 4, version))))
+                .isInstanceOf(EvidenceUnavailable.class);
     }
 
     @Test

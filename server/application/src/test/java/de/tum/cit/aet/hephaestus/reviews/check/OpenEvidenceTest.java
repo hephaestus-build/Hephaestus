@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
@@ -71,7 +74,7 @@ class OpenEvidenceTest {
         when(developer.currentDeveloperIdElseThrow()).thenReturn(7L);
         when(checks.find(1, id, 7)).thenReturn(Optional.of(check));
         when(check.getId()).thenReturn(id);
-        when(freshness.context(anyLong(), any(), any())).thenReturn(new CheckFreshness.Context(null, Set.of()));
+        when(freshness.context(anyLong(), any(), any())).thenReturn(new CheckFreshness.Context(null, null));
         when(check.getWorkspaceId()).thenReturn(1L);
         when(check.getReviewId()).thenReturn(UUID.randomUUID());
         when(check.getAboutAccountId()).thenReturn(7L);
@@ -166,9 +169,42 @@ class OpenEvidenceTest {
         verifyNoInteractions(body);
         when(body.get()).thenReturn(quote);
         assertThat(guarded.inline(1, id, OpenEvidence.Piece.CITATION, 0, null, shown))
-                .isEqualTo(quote);
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+        verify(checked, times(3)).authorize(any());
+        verifyNoInteractions(body);
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
                 .isEqualTo(quote);
+    }
+
+    @Test
+    void openingOneSourceRechecksTheReaderAndReceiptsBeforeShowingItsText() {
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), null);
+        var source = new SourceKind("test.source");
+        var sources = Set.of(source);
+        var saved = mock(ReadVersions.Evidence.class);
+        var before = new CheckFreshness.Context(null, saved);
+        when(freshness.context(1, id, item)).thenReturn(before);
+        when(authorization.permits(1, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(true);
+        when(items.find(1, 3)).thenReturn(Optional.of(item));
+        when(adapter.supports(item.kind())).thenReturn(true);
+        when(adapter.sources(any())).thenReturn(sources);
+        when(freshness.confirm(saved, sources)).thenReturn(sources);
+        cites(quote("file", "Text", VERIFIED));
+        when(access.isMember(1, 7)).thenReturn(false, true, true);
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+        when(adapter.read(any())).thenAnswer(call -> {
+            EvidenceReader.Request request = call.getArgument(0);
+            assertThat(request.currentSources()).isEqualTo(sources);
+            return Objects.requireNonNull(request.citation()).quoteOnly();
+        });
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isInstanceOf(EvidencePiece.Quote.class);
+        when(freshness.context(1, id, item)).thenReturn(before, new CheckFreshness.Context(null, null));
+        assertThat(evidence.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+        verify(adapter).read(any());
     }
 
     @Test

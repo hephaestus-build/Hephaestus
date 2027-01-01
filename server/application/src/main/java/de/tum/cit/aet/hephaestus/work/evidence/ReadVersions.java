@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -23,7 +24,13 @@ public interface ReadVersions {
 
     State compare(PinnedSources.Access access, UUID check, long item, ItemVersion revision);
 
-    Set<SourceKind> currentSources(PinnedSources.Access access, UUID check, long item, ItemVersion revision);
+    record Evidence(Check check, List<UUID> receipts, Set<SourceKind> current) {}
+
+    /** Only versions known from the saved record. */
+    Evidence evidence(Check check);
+
+    /** Confirm just the requested sources outside the page transaction. Recheck the selection before use. */
+    Set<SourceKind> confirm(Evidence evidence, Set<SourceKind> sources);
 
     Map<UUID, Instant> times(long workspaceId, Collection<UUID> checks);
 }

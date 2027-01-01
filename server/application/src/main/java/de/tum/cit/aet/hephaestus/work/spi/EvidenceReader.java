@@ -17,6 +17,8 @@ public interface EvidenceReader {
     boolean supports(ItemKind kind);
 
     interface Local extends EvidenceReader {
+        Set<SourceKind> sources(Citation citation);
+
         EvidencePiece read(Request request);
     }
 
@@ -32,7 +34,11 @@ public interface EvidenceReader {
             @Nullable Instant observedAt,
             Set<SourceKind> currentSources,
             @Nullable Citation citation,
-            boolean discussion) {}
+            boolean discussion) {
+        public Request withSources(Set<SourceKind> sources) {
+            return new Request(item, reader, version, observedAt, sources, citation, discussion);
+        }
+    }
 
     record Citation(
             SourceKind source,

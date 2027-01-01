@@ -231,10 +231,10 @@ public class ProductItemQuery {
             var reader = source(item);
             if (item.kind().isCapturedWork())
                 return reader.pin(item, pinned).version().equals(pinned) ? Currentness.CURRENT : Currentness.STALE;
-            var now = reader.currentVersion(item)
-                    .orElseGet(() -> reader.pin(item, null).version());
+            var now = reader.currentVersion(item);
+            if (now.isEmpty()) return Currentness.UNVERIFIABLE;
             var descriptor = descriptors.require(item.kind());
-            return descriptor.providerVersion(now).equals(descriptor.providerVersion(pinned))
+            return descriptor.providerVersion(now.orElseThrow()).equals(descriptor.providerVersion(pinned))
                     ? Currentness.CURRENT
                     : Currentness.STALE;
         } catch (ItemCaptureException failure) {

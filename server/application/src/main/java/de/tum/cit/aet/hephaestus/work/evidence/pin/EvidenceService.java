@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.StoredReceipts.Purpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -333,36 +334,41 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
     public ScopedValue.Carrier prepare(Collection<Check> checks) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw new EvidenceUnavailable();
         var prepared = new HashMap<Check, Comparison>();
-        for (var check : checks) prepared.computeIfAbsent(check, key -> compareNow(key, true));
+        for (var check : checks) prepared.computeIfAbsent(check, key -> compareNow(key, Purpose.DELIVERY));
         return ScopedValue.where(PREPARED, Map.copyOf(prepared));
     }
 
     @Override
     public ScopedValue.Carrier prepareAdmission(Check check, Set<UUID> receipts) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw new EvidenceUnavailable();
-        var result = compareNow(check, receipts.stream().sorted().toList(), false);
+        var result = compareNow(check, receipts.stream().sorted().toList(), Purpose.ADMISSION, Set.of());
         return ScopedValue.where(PREPARED, Map.of(check, result));
     }
 
-    private Comparison compareNow(Check check, boolean delivery) {
-        var ids = index.receipts(check.access().workspaceId(), check.id()).stream()
+    private List<UUID> receipts(Check check) {
+        return index.receipts(check.access().workspaceId(), check.id()).stream()
                 .sorted()
                 .toList();
-        return compareNow(check, ids, delivery);
     }
 
-    private Comparison compareNow(Check check, List<UUID> ids, boolean delivery) {
+    private Comparison compareNow(Check check, Purpose purpose) {
+        return compareNow(check, receipts(check), purpose, Set.of());
+    }
+
+    private Comparison compareNow(Check check, List<UUID> ids, Purpose purpose, Set<SourceKind> requested) {
         var access = check.access();
         if (access.savedCase() != null || access.audience().equals("BOARD"))
             return new Comparison(State.SAME, Set.of(), List.of());
-        if (delivery && ids.isEmpty()) return WITHDRAWN;
+        if (purpose != Purpose.ADMISSION && ids.isEmpty()) return WITHDRAWN;
         var sources = new HashSet<SourceKind>();
         try {
-            var state = StoredReceipts.current(
-                    access, check.id(), check.item(), check.revision(), tools, index, ids, clock, sources, delivery);
-            return new Comparison(state, Set.copyOf(sources), ids);
+            var state = StoredReceipts.current(check, tools, index, ids, clock, sources, purpose, requested);
+            return state == State.WITHDRAWN ? WITHDRAWN : new Comparison(state, Set.copyOf(sources), ids);
+        } catch (EvidenceUnavailable unavailable) {
+            if (purpose == Purpose.ADMISSION || purpose == Purpose.DELIVERY) throw unavailable;
+            return new Comparison(State.UNAVAILABLE, Set.of(), List.of());
         } catch (SecurityException denied) {
-            return delivery ? WITHDRAWN : new Comparison(State.UNAVAILABLE, Set.of(), ids);
+            return purpose == Purpose.ADMISSION ? new Comparison(State.UNAVAILABLE, Set.of(), ids) : WITHDRAWN;
         }
     }
 
@@ -370,7 +376,7 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
         var access = check.access();
         if (access.savedCase() != null || access.audience().equals("BOARD"))
             return new Comparison(State.SAME, Set.of(), List.of());
-        if (!PREPARED.isBound()) return compareNow(check, false);
+        if (!PREPARED.isBound()) return compareNow(check, Purpose.DISPLAY);
         var prepared = PREPARED.get().get(check);
         // The newest finding can change between the read and the lock. Retry with that review instead.
         if (prepared == null) throw new EvidenceUnavailable();
@@ -378,8 +384,7 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
         for (var id : prepared.receipts()) {
             if (!index.hold(workspace, id)) return WITHDRAWN;
         }
-        if (!prepared.receipts()
-                .equals(index.receipts(workspace, check.id()).stream().sorted().toList())) return WITHDRAWN;
+        if (!prepared.receipts().equals(receipts(check))) return WITHDRAWN;
         return prepared;
     }
 
@@ -389,8 +394,18 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
     }
 
     @Override
-    public Set<SourceKind> currentSources(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
-        var result = comparison(new Check(access, check, item, revision));
+    public Evidence evidence(Check check) {
+        var result = compareNow(check, Purpose.DISPLAY);
+        return new Evidence(check, result.receipts(), result.state() == State.SAME ? result.sources() : Set.of());
+    }
+
+    @Override
+    public Set<SourceKind> confirm(Evidence evidence, Set<SourceKind> sources) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new EvidenceUnavailable();
+        var check = evidence.check();
+        var ids = receipts(check);
+        if (!ids.equals(evidence.receipts())) return Set.of();
+        var result = compareNow(check, ids, Purpose.OPEN, sources);
         return result.state() == State.SAME ? result.sources() : Set.of();
     }
 

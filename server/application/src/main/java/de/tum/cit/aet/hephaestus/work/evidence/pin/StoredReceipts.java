@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions.Check;
 import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions.State;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +28,12 @@ record StoredReceipts(
     }
 
     private record Proof(
-            JsonNode query, ObjectNode result, List<SourceKind> sources, Optional<UUID> part, List<String> accounts) {}
+            JsonNode query,
+            ObjectNode result,
+            List<SourceKind> sources,
+            Optional<UUID> part,
+            List<String> accounts,
+            Optional<String> fixedAt) {}
 
     /** Labels help people navigate. They are neither evidence nor another stored copy of an author's title. */
     private static ObjectNode evidence(ObjectNode value) {
@@ -67,7 +72,11 @@ record StoredReceipts(
             shape.putNull("content");
             if (shape.has("image")) shape.putNull("image");
         }
-        var proof = new Proof(query, shape, answer.sources(), part, accounts);
+        // Only the authenticated root binding can prove that a page is fixed by the reviewed revision.
+        var fixedAt = answer.fixedVersion()
+                .filter(version -> compare(shape, fixed(shape, version)) == State.SAME)
+                .map(_ -> work.snapshot().revision());
+        var proof = new Proof(query, shape, answer.sources(), part, accounts, fixedAt);
         var store = receipts();
         var text = EvidenceService.JSON.writeValueAsString(proof);
         if (part.isPresent() && !restore(query, proof).result().equals(response)) return unavailable(query);
@@ -152,6 +161,11 @@ record StoredReceipts(
                 proof.part());
     }
 
+    private static ObjectNode fixed(ObjectNode shape, String version) {
+        var state = "opened".equals(shape.path("state").asString("")) ? "opened" : "fixed";
+        return EvidenceService.JSON.createObjectNode().put("state", state).put("version", version);
+    }
+
     static State compare(JsonNode recorded, JsonNode current) {
         if (!(current instanceof ObjectNode now)
                 || !(recorded instanceof ObjectNode then)
@@ -176,43 +190,52 @@ record StoredReceipts(
         return evidence(then).equals(evidence(now)) ? State.SAME : State.CHANGED;
     }
 
+    enum Purpose {
+        DISPLAY,
+        OPEN,
+        ADMISSION,
+        DELIVERY
+    }
+
     static State current(
-            PinnedSources.Access access,
-            UUID check,
-            long item,
-            ItemVersion revision,
+            Check check,
             WorkTools tools,
             ArtifactIndex index,
             List<UUID> receipts,
             Clock clock,
             Set<SourceKind> sources,
-            boolean delivery) {
-        var workspace = access.workspaceId();
+            Purpose purpose,
+            Set<SourceKind> requested) {
+        boolean delivery = purpose == Purpose.DELIVERY;
+        var workspace = check.access().workspaceId();
         var state = State.SAME;
         for (var id : receipts) {
             var stored = index.requestFor(workspace, id)
                     .flatMap(key -> index.find(workspace, key))
-                    .filter(row -> row.retained() && row.id().equals(id));
+                    .filter(row -> row.retained() && row.id().equals(id) && row.metadata() != null);
             if (stored.isEmpty()) {
-                if (delivery) return State.WITHDRAWN;
+                if (purpose != Purpose.ADMISSION) return State.WITHDRAWN;
                 state = State.UNAVAILABLE;
                 continue;
             }
-            var row = stored.orElseThrow();
-            var metadata = row.metadata();
-            if (metadata == null) {
-                if (delivery) return State.WITHDRAWN;
-                state = State.UNAVAILABLE;
-                continue;
-            }
-            var text = SharedParts.inlineReceipt(workspace, row, clock);
+            var text = SharedParts.inlineReceipt(workspace, stored.orElseThrow(), clock);
             var proof = EvidenceService.JSON.readValue(text, Proof.class);
-            var args = (ObjectNode) proof.query().deepCopy();
-            var op = EvidenceQuery.text(args, "op");
-            args.remove("op");
-            var now = tools.current(access, check, item, revision, op, args);
-            if ("unavailable".equals(now.path("reason").asString("")) && delivery) throw new EvidenceUnavailable();
-            var result = compare(proof.result(), now);
+            var op = EvidenceQuery.text(proof.query(), "op");
+            if (purpose == Purpose.OPEN
+                    && (!op.equals("open") || proof.sources().stream().noneMatch(requested::contains))) continue;
+            State result;
+            if (purpose == Purpose.DISPLAY) {
+                result =
+                        proof.fixedAt().filter(check.revision().value()::equals).isPresent()
+                                ? State.SAME
+                                : State.UNAVAILABLE;
+            } else {
+                var args = (ObjectNode) proof.query().deepCopy();
+                args.remove("op");
+                var now = tools.current(check.access(), check.id(), check.item(), check.revision(), op, args);
+                if ("unavailable".equals(now.path("reason").asString("")) && delivery) throw new EvidenceUnavailable();
+                result = compare(proof.result(), now);
+            }
             if (result == State.CHANGED) return result;
             if (result == State.UNAVAILABLE) state = result;
             else if (op.equals("open")) sources.addAll(proof.sources());

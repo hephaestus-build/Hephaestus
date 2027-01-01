@@ -206,7 +206,15 @@ public class CheckFreshness implements FreshnessRead {
         return state;
     }
 
-    record Context(@Nullable Instant at, Set<SourceKind> currentSources) {}
+    record Context(@Nullable Instant at, ReadVersions.@Nullable Evidence evidence) {
+        Set<SourceKind> currentSources() {
+            return evidence == null ? Set.of() : evidence.current();
+        }
+    }
+
+    Set<SourceKind> confirm(ReadVersions.Evidence evidence, Set<SourceKind> sources) {
+        return versions.confirm(evidence, sources);
+    }
 
     Context context(long workspaceId, UUID check, ItemRef item) {
         var ids = List.of(check);
@@ -218,9 +226,11 @@ public class CheckFreshness implements FreshnessRead {
                 var version = new ItemVersion(pin.revision(), pin.baseVersion());
                 if (items.compareRevision(item, version) == Currentness.CURRENT)
                     return new Context(
-                            at, versions.currentSources(pin.access(workspaceId), check, pin.itemId(), version));
+                            at,
+                            versions.evidence(
+                                    new ReadVersions.Check(pin.access(workspaceId), check, pin.itemId(), version)));
             }
         }
-        return new Context(at, Set.of());
+        return new Context(at, null);
     }
 }

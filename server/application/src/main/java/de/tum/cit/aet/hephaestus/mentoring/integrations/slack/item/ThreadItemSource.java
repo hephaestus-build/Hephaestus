@@ -162,9 +162,15 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
      * server once it no longer stores the thread or its words: revoking a channel's consent, retention and erasure
      * delete them, but the thread may still be in Slack.
      */
-    private ItemSnapshot currentSnapshot(ItemRef item) {
-        var stored = connected(item);
-        var thread = stored.thread();
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    public Optional<ItemVersion> currentVersion(ItemRef item) {
+        return Optional.of(revision(item, connected(item).thread()).version());
+    }
+
+    private record Revision(long serverId, ItemVersion version) {}
+
+    private Revision revision(ItemRef item, SlackThreadRepository.SettledCandidateRow thread) {
         switch (projection.threadReadability(
                 item.workspaceId(), thread.getSlackTeamId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
             case NOT_FOUND -> throw removed();
@@ -177,6 +183,13 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         long serverId = providers.findServerId("SLACK", "https://slack.com").orElseThrow(ThreadItemSource::invisible);
         var payload = projection.threadPayload(
                 item.workspaceId(), thread.getSlackTeamId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
+        return new Revision(serverId, ThreadEvents.version(mapper.writeValueAsBytes(payload), thread.getLastTs()));
+    }
+
+    private ItemSnapshot currentSnapshot(ItemRef item) {
+        var stored = connected(item);
+        var thread = stored.thread();
+        var revision = revision(item, thread);
         var roles = messages
                 .findThreadMessages(
                         item.workspaceId(),
@@ -190,14 +203,16 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
                 .map(row -> new RoleHolder(
                         AboutRole.AUTHOR,
                         new PersonIdentity(
-                                serverId, Objects.requireNonNull(row.authorSlackUserId()), row.slackTeamId()),
+                                revision.serverId(),
+                                Objects.requireNonNull(row.authorSlackUserId()),
+                                row.slackTeamId()),
                         true,
                         false))
                 .distinct()
                 .toList();
         return new ItemSnapshot(
                 item,
-                ThreadEvents.version(mapper.writeValueAsBytes(payload), thread.getLastTs()),
+                revision.version(),
                 stored.connection(),
                 Map.of(),
                 roles,

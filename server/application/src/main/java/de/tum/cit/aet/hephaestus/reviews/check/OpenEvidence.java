@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -66,7 +67,11 @@ public class OpenEvidence {
         }
     }
 
-    private record Selection(UUID reviewId, EvidenceReader owner, EvidenceReader.Request request) {}
+    private record Selection(
+            UUID reviewId,
+            EvidenceReader owner,
+            EvidenceReader.Request request,
+            ReadVersions.@Nullable Evidence evidence) {}
 
     @Transactional(propagation = Propagation.NEVER)
     public EvidencePiece own(
@@ -93,27 +98,38 @@ public class OpenEvidence {
             var selected = select.get();
             if (selected == null) return () -> UNAVAILABLE;
             if (selected.owner() instanceof EvidenceReader.Checked checked) {
-                if (selected.request().citation() == null) return () -> UNAVAILABLE;
+                if (position.expected() != null || selected.request().citation() == null) return () -> UNAVAILABLE;
                 return () -> checked.authorize(selected.request())
-                        .map(read -> snapshot.read(() ->
-                                access.isMember(workspaceId, selected.request().reader())
-                                                && selected.equals(select.get())
-                                        ? read.get()
-                                        : UNAVAILABLE))
+                        .map(read -> recheck(workspaceId, selected, select, read))
                         .orElse(UNAVAILABLE);
             }
             if (!(selected.owner() instanceof EvidenceReader.Local local)) return () -> UNAVAILABLE;
-            var opened = local.read(selected.request());
+            var request = selected.request();
+            var evidence = selected.evidence();
+            if (position.expected() == null && evidence != null && request.citation() != null) {
+                var sources = local.sources(request.citation());
+                if (!request.currentSources().containsAll(sources))
+                    return () -> {
+                        var current = freshness.confirm(evidence, sources);
+                        return recheck(workspaceId, selected, select, () -> local.read(request.withSources(current)));
+                    };
+            }
+            var opened = local.read(request);
             if (position.piece() != Piece.COMMENT) return () -> opened;
             return () -> {
                 var answer = comment(id, selected, opened);
-                return snapshot.read(
-                        () -> access.isMember(workspaceId, selected.request().reader()) && selected.equals(select.get())
-                                ? answer
-                                : UNAVAILABLE);
+                return recheck(workspaceId, selected, select, () -> answer);
             };
         });
         return finish.get();
+    }
+
+    private EvidencePiece recheck(
+            long workspaceId, Selection selected, Supplier<@Nullable Selection> select, Supplier<EvidencePiece> read) {
+        return snapshot.read(
+                () -> access.isMember(workspaceId, selected.request().reader()) && selected.equals(select.get())
+                        ? read.get()
+                        : UNAVAILABLE);
     }
 
     private @Nullable Selection select(long workspaceId, UUID id, Position position) {
@@ -151,7 +167,8 @@ public class OpenEvidence {
                 check.getReviewId(),
                 owners.getFirst(),
                 new EvidenceReader.Request(
-                        item, reader, version, context.at(), context.currentSources(), citation, discussion));
+                        item, reader, version, context.at(), context.currentSources(), citation, discussion),
+                context.evidence());
     }
 
     private EvidencePiece comment(UUID id, Selection selected, EvidencePiece opened) {

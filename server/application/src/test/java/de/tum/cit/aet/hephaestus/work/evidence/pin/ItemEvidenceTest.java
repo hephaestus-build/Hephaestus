@@ -868,6 +868,7 @@ class ItemEvidenceTest {
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
         var replay = tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", input);
+        assertThat(replay.fixedVersion()).contains("v1");
         assertThat(replay.writers()).containsExactly(new PersonIdentity(1, "author", null));
         var first = replay.result();
         assertThat(first.toString()).doesNotContain("author", "serverId", "writers");
@@ -925,8 +926,9 @@ class ItemEvidenceTest {
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock());
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
-        var first = tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
-                .result();
+        var answer = tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input);
+        assertThat(answer.fixedVersion()).isEmpty();
+        var first = answer.result();
         assertThat(first.required("version").asString()).isEqualTo("v1");
         provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
         var count = rows.size();

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -62,6 +63,13 @@ class ChangeEvidence implements EvidenceReader.Local {
     @Override
     public boolean supports(ItemKind kind) {
         return ScmItemEvents.CHANGES.contains(kind) || kind.isIssue();
+    }
+
+    @Override
+    public Set<SourceKind> sources(Citation citation) {
+        return PullRequestContentSource.DIFF.equals(citation.source())
+                ? Set.of(citation.source(), PullRequestContentSource.COMMENTS)
+                : Set.of(citation.source());
     }
 
     @Override

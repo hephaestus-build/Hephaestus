@@ -95,7 +95,12 @@ public class WorkTools {
             JsonNode result,
             @JsonIgnore List<PersonIdentity> writers,
             @JsonIgnore List<SourceKind> sources,
-            @JsonIgnore Optional<UUID> object) {
+            @JsonIgnore Optional<UUID> object,
+            @JsonIgnore Optional<String> fixedVersion) {
+        public Answer(JsonNode result, List<PersonIdentity> writers, List<SourceKind> sources, Optional<UUID> object) {
+            this(result, writers, sources, object, Optional.empty());
+        }
+
         public Answer(JsonNode result, List<PersonIdentity> writers) {
             this(result, writers, new SourceKind("work.part"), Optional.empty());
         }
@@ -312,12 +317,23 @@ public class WorkTools {
         var writers = part.map(Opened::writers).orElse(List.of());
         var object = part.map(value -> value.reference().object());
         if (bare && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
-        // Linked work must never inherit the selected item's permission to send feedback.
-        if (rootToken && answer.path("state").asString("").equals("opened")) {
-            var sources = descriptors.openedSources(name, input.required("part").asString());
-            if (!sources.isEmpty()) return new Answer(answer, writers, sources, object);
-        }
-        return new Answer(answer, writers, new SourceKind("work.part"), object);
+        // A linked item or an independent part can change while the reviewed revision stays the same.
+        var fixedVersion = rootToken && (operation.equals("open") || operation.equals("search"))
+                ? fixed.stream()
+                        .filter(address ->
+                                address.part().equals(input.path("part").asString("")))
+                        .findFirst()
+                        .flatMap(Address::version)
+                : Optional.<String>empty();
+        var sources = rootToken && answer.path("state").asString("").equals("opened")
+                ? descriptors.openedSources(name, input.required("part").asString())
+                : List.<SourceKind>of();
+        return new Answer(
+                answer,
+                writers,
+                sources.isEmpty() ? List.of(new SourceKind("work.part")) : sources,
+                object,
+                fixedVersion);
     }
 
     private static JsonNode versionOf(String version) {

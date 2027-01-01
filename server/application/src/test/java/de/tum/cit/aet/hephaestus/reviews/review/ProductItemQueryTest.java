@@ -186,6 +186,15 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @Test
+    void aMissingStoredVersionDoesNotStartANewCapture() {
+        var item = new ItemRef(1, 2, new ItemKind("figma.file"), 3L);
+        when(source.supports(item)).thenReturn(true);
+        when(source.currentVersion(item)).thenReturn(Optional.empty());
+        assertThat(query.compareRevision(item, new ItemVersion("file-1", null))).isEqualTo(Currentness.UNVERIFIABLE);
+        verify(source, never()).pin(any(), any());
+    }
+
+    @Test
     void aSubmittedBoardIsComparedWithTheSubmissionItNames() {
         var item = new ItemRef(1, 2, new ItemKind("design.board"), null);
         var version = new ItemVersion(UUID.randomUUID().toString(), null);
