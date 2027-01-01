@@ -56,9 +56,15 @@ class ReviewOperations {
     private final RunHistory history;
     private final AccountIdentityQuery accounts;
     private final RunSections sections;
+    private final WorkflowMoments moments;
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
+            case "watch", "reach" ->
+                held(binding, locked -> {
+                    locked.active();
+                    return moments.invoke(binding, op, body);
+                });
             case "reserve", "dispatch" -> held(binding, locked -> pay(locked, op, body));
             case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));
             case "record" -> held(binding, locked -> outcomes.record(locked, body));

@@ -164,11 +164,34 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private ActionResult send(Source source, boolean started) {
-        var raw = mapper.valueToTree(new IntegrationActions.Payload(
+        return send(
                 source,
-                mapper.valueToTree(
-                        new Message("comment", COMMENT, source.action().equals("react") ? "👀" : "text")),
-                source.action().equals("react")));
+                started,
+                new Message(
+                        "n",
+                        Optional.empty(),
+                        "comment",
+                        COMMENT,
+                        source.action().equals("react") ? "👀" : "text"));
+    }
+
+    @Test
+    void theDecisionAndTheTargetMustNameTheSameWorkAtEveryBoundary() {
+        var source = source("comment", false);
+        for (var wrong : List.of(
+                new Message("other", Optional.empty(), "comment", COMMENT, "text"),
+                new Message("n", Optional.of("another-thread"), "comment", COMMENT, "text"))) {
+            assertThatThrownBy(() -> actions.enqueue(source, wrong, 4L, null, AT.plusSeconds(60)))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> send(source, false, wrong)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> send(source.withdrawal(), false, wrong)).isInstanceOf(SecurityException.class);
+        }
+        assertThat(writes).isZero();
+    }
+
+    private ActionResult send(Source source, boolean started, Message target) {
+        var raw = mapper.valueToTree(new IntegrationActions.Payload(
+                source, mapper.valueToTree(target), source.action().equals("react")));
         return actions.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
@@ -258,7 +281,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldAdmitBothHalvesOfTheAcknowledgementInOrder() {
         var expires = AT.plusSeconds(60);
         var source = source("react", false);
-        actions.acknowledge(source, new Message("comment", COMMENT, "👀"), 4L, null, expires);
+        actions.acknowledge(source, new Message("n", Optional.empty(), "comment", COMMENT, "👀"), 4L, null, expires);
         var requests = ArgumentCaptor.forClass(ActionRequest.class);
         verify(queue, times(2)).enqueue(requests.capture());
         var first = requests.getAllValues().getFirst();

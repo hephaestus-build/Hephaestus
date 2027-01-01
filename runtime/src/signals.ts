@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Moment } from "./moments.ts";
+
 import { id, pin } from "./schema.ts";
 import { type Host, policy, sha } from "./transport.ts";
 
@@ -8,15 +8,21 @@ export const event = z.strictObject({
 	to: z.strictObject({ kind: z.literal("run"), id }),
 	event: z.strictObject({ kind: z.enum(["reply", "revision", "checks"]), pin }),
 });
+export const reached = event.extend({
+	event: z.strictObject({ kind: z.literal("reached"), step: z.string().regex(/^[0-9a-f]{64}$/u) }),
+});
 export const selector = z.strictObject({
 	author: id,
 	thread: id,
-	withinMs: z
-		.int()
-		.min(1)
-		.max(30 * 24 * 60 * 60 * 1000),
+	withinMs: z.int().min(1),
 });
-export type Subscription = z.infer<typeof selector> & Moment;
+export type Subscription = z.infer<typeof selector> & {
+	workspace: string;
+	run: string;
+	cause: string;
+	step: string;
+	until: number;
+};
 export type Signal = z.infer<typeof event> & { thread?: string; author?: string };
 export function matches(s: Signal, w: Subscription) {
 	if (Date.parse(s.cause.at) > w.until) {
@@ -55,7 +61,7 @@ export async function wait(
 	);
 	if (existing) return existing;
 	await record(new Date(until).toISOString());
-	// Only the registry chooses the winner. Engine timeouts renew the listener after an outage.
+	// Java owns the deadline. Engine timeouts renew the listener after an outage.
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const wake = await host.step.waitForEvent(`wait-${type}-${attempt}`, {

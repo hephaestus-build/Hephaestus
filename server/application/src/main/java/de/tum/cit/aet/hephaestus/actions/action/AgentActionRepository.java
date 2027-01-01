@@ -24,8 +24,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
         SELECT a.readback_ref FROM agent_action a
         WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION' AND a.state='DONE'
-          AND a.action_source->'owner'->>'connection'=cast(:connectionId as text)
-          AND a.action_source->>'item'=:item AND a.action_source->>'undo'='false'
+          AND a.action_source->'source'->'owner'->>'connection'=cast(:connectionId as text)
+          AND a.action_source->'source'->>'item'=:item AND a.action_source->'source'->>'undo'='false'
           AND EXISTS (SELECT FROM jsonb_array_elements(CASE WHEN a.kind='INTEGRATION' THEN CAST(a.readback_ref AS jsonb)->'parts' END) p
                       WHERE p->'location'->>'object'=:message)
         """, nativeQuery = true)
@@ -33,14 +33,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     @Query(value = """
         SELECT a.readback_ref FROM agent_action a WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION'
-          AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->>'undo'='false'
+          AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->'source'->>'undo'='false'
         """, nativeQuery = true)
     Optional<String> confirmed(long workspaceId, String key);
 
     @Modifying
     @Query(value = """
         DELETE FROM agent_action WHERE workspace_id=:workspaceId AND kind='INTEGRATION'
-        AND action_source->'owner'->>'connection'=cast(:connectionId as text)
+        AND action_source->'source'->'owner'->>'connection'=cast(:connectionId as text)
         """, nativeQuery = true)
     int eraseIntegration(long workspaceId, long connectionId);
 
@@ -179,7 +179,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                 subject_account_id, native_recipient, max_attempts, next_attempt_at, expires_at, created_at, updated_at,
                 wanted, seen, restore_barrier_at, restore_outcome, check_after)
               SELECT :id, CAST(:workspaceId AS bigint), :kind, CAST(:operation AS varchar), :laneKey, :key, :deliveryKey, 'ADMITTED', CAST(:payload AS jsonb),
-                CASE WHEN :kind='INTEGRATION' THEN CAST(:payload AS jsonb)->'source' END,
+                CASE WHEN :kind='INTEGRATION' THEN CAST(:payload AS jsonb)-'target' END,
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), :maxAttempts, clock_timestamp() + make_interval(secs => :delay),
                 CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(), :wanted,""" + SEEN_AT_FIRST + """
                 , b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,
@@ -219,6 +219,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               UPDATE agent_action a
                  SET state = 'ADMITTED', wanted = :#{#r.wanted()}, wanted_revision = a.wanted_revision + 1, lane_key = :#{#r.laneKey()},
                      delivery_key = :#{#r.deliveryKey()}, payload = CAST(:#{#r.payload()} AS jsonb),
+                     action_source = CASE WHEN a.kind='INTEGRATION' THEN CAST(:#{#r.payload()} AS jsonb)-'target' END,
                      subject_account_id = CAST(:#{#r.subject()} AS bigint), native_recipient = CAST(:#{#r.nativeRecipient()} AS jsonb),
                      attempts = 0, max_attempts = :#{#r.maxAttempts()},
                      next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
@@ -413,6 +414,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             value = "SELECT payload::text FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
             nativeQuery = true)
     Optional<String> payload(long workspaceId, UUID id);
+
+    @Query(value = """
+        SELECT CAST(action_source->'source' AS text) FROM agent_action
+        WHERE workspace_id=:workspaceId AND id=:id AND kind='INTEGRATION'
+        AND action_source->>'acknowledgement'='false'
+        """, nativeQuery = true)
+    Optional<String> integrationDecision(long workspaceId, UUID id);
 
     interface BlockedWorkLanes {
         long getLanes();

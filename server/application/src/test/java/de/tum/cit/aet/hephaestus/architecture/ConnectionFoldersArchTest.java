@@ -74,6 +74,68 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final Map<String, Set<String>> NAMED = namedInSources();
 
     @Test
+    void connectionsCannotDependOnWorkOrItsProviderQueries() {
+        noClasses()
+                .that()
+                .resideInAPackage(CONNECTIONS + "..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE_PACKAGE + ".work..")
+                .check(classes);
+    }
+
+    @Test
+    void shouldGiveEachComponentOneFolder() {
+        assertThat(connections().stream()
+                        .filter(type -> !type.getSimpleName().equals("package-info"))
+                        .filter(type -> providerFolder(type).isEmpty())
+                        .map(ConnectionFoldersArchTest::folder)
+                        .collect(Collectors.toSet()))
+                .as(
+                        "a type lies in the folder of the component that gives it its meaning, and none in the base package")
+                .isEqualTo(FOLDERS);
+    }
+
+    @Test
+    void shouldMarkExactlyTheTypesThatAnotherModuleImplements() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : connections()) {
+            if (!isPublished(type) || folder(type).equals(CONTRACT)) continue;
+            Set<String> marks = marks(type);
+            if (!Set.of(folder(type), SPI).containsAll(marks)) {
+                found.add(type.getName() + " has the mark " + marks + " and is in " + folder(type));
+            }
+            boolean implemented =
+                    type.getAllSubclasses().stream().anyMatch(implementation -> !inConnections(implementation));
+            boolean marked = marks(type).contains(SPI) || marks(outermost(type)).contains(SPI);
+            if (implemented && !marked) {
+                found.add(type.getName() + " has an implementation outside Connections and no mark spi");
+            } else if (!implemented && marked && type.getEnclosingClass().isEmpty()) {
+                found.add(type.getName() + " has the mark spi and no implementation outside Connections");
+            }
+        }
+        assertThat(found)
+                .as("Another module implements each type with the mark spi, and no other type outside the contract")
+                .isEmpty();
+    }
+
+    /** Leaves out {@code integrations.<name>}: the mark on that package publishes each public type in it. */
+    @Test
+    void shouldPublishATypeOnlyWhileAnotherModuleUsesIt() {
+        var usedOutside = classes.stream()
+                .filter(type -> !inConnections(type))
+                .flatMap(type -> used(type).stream())
+                .map(ConnectionFoldersArchTest::outermost)
+                .collect(Collectors.toSet());
+        assertThat(connections().stream()
+                        .filter(ConnectionFoldersArchTest::isPublished)
+                        .filter(type -> !usedOutside.contains(outermost(type)))
+                        .map(JavaClass::getName))
+                .as("the marked types that only Connections uses. Remove the mark")
+                .isEmpty();
+    }
+
+    @Test
     void shouldShowOnlyPublishedTypesInAPublishedType() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {

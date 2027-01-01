@@ -46,7 +46,12 @@ public final class ActionDispatcher {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Recorded(Principal owner, String kind, String deliveryId, Performed result) {}
+    public record Recorded(
+            Principal owner, String kind, String deliveryId, String item, Optional<String> thread, Performed result) {
+        boolean at(ActionHandler.Target target) {
+            return item.equals(target.item()) && thread.equals(target.thread());
+        }
+    }
 
     private final Map<String, Act<?>> handlers;
     private final Function<String, Optional<Recorded>> recorded;
@@ -71,7 +76,8 @@ public final class ActionDispatcher {
         if (binding instanceof Edit<?> edit) {
             var target = (EditTarget) action.target();
             var original = recorded.apply(target.originalKey()).orElseThrow();
-            if (!original.owner().equals(action.owner())
+            if (!original.at(target)
+                    || !original.owner().equals(action.owner())
                     || !original.deliveryId().equals(target.originalKey())
                     || !Objects.equals(declaration(original.kind()).binding(), edit.coveredBy())
                     || !original.result().locations().contains(target.location()))
@@ -85,7 +91,8 @@ public final class ActionDispatcher {
         return findRegistered(action, client, binding(action, client));
     }
 
-    private <T> Resolution findRegistered(UnconfirmedAction<?> action, ConnectionClient client, Binding<T> binding) {
+    private <T extends ActionHandler.Target> Resolution findRegistered(
+            UnconfirmedAction<?> action, ConnectionClient client, Binding<T> binding) {
         var found = binding.handler().find(request(action, binding, client));
         if (found instanceof Performed performed) return new Resolution.Confirmed(performed);
         if (found == FindResult.Missing.ABSENT && binding.absence() == Absence.PROVES_NO_EFFECT)
@@ -102,7 +109,8 @@ public final class ActionDispatcher {
                 writer -> performRegistered(action, writer, binding));
     }
 
-    private <T> PerformResult performRegistered(UnconfirmedAction<?> action, ActionClient client, Binding<T> binding) {
+    private <T extends ActionHandler.Target> PerformResult performRegistered(
+            UnconfirmedAction<?> action, ActionClient client, Binding<T> binding) {
         return binding.handler().perform(request(action, binding, client));
     }
 
@@ -110,7 +118,8 @@ public final class ActionDispatcher {
         if (!(binding(action, client) instanceof ReversibleAction<?> reversible))
             throw new IllegalArgumentException("This action has no undo");
         var original = recorded.apply(action.deliveryId()).orElseThrow();
-        if (!original.deliveryId().equals(action.deliveryId())
+        if (!original.at(action.target())
+                || !original.deliveryId().equals(action.deliveryId())
                 || !original.owner().equals(action.owner())
                 || !original.kind().equals(action.kind())) throw new SecurityException("Wrong original action");
         return Requests.attempt(
@@ -120,12 +129,13 @@ public final class ActionDispatcher {
                 writer -> undoRegistered(action, writer, reversible, original.result()));
     }
 
-    private <T> UndoResult undoRegistered(
+    private <T extends ActionHandler.Target> UndoResult undoRegistered(
             UnconfirmedAction<?> action, ActionClient client, ReversibleAction<T> binding, Performed result) {
         return binding.handler().undo(new PerformedAction<>(request(action, binding, client), result));
     }
 
-    private static <T, C> Action<T, C> request(UnconfirmedAction<?> action, Binding<T> binding, C client) {
+    private static <T extends ActionHandler.Target, C> Action<T, C> request(
+            UnconfirmedAction<?> action, Binding<T> binding, C client) {
         return new Action<>(action.deliveryId(), binding.input().cast(action.target()), action.marker(), client);
     }
 }

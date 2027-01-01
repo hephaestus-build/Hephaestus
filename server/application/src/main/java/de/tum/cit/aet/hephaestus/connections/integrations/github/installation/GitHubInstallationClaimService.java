@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
@@ -147,8 +146,7 @@ public class GitHubInstallationClaimService {
                 boolean member =
                         memberships.activeRole(ready.id(), callerAccountId).isPresent();
                 return new GitHubInstallationClaimDTO(
-                        GitHubInstallationClaimDTO.Outcome.READY,
-                        member || SecurityUtils.isSuperAdmin() ? ready.slug() : null);
+                        GitHubInstallationClaimDTO.Outcome.READY, member ? ready.slug() : null);
             }
             var decided = gate.status(installationId);
             if (decided.filter(s -> s == GitHubInstallationStatus.ADOPTED).isPresent()) {

@@ -56,11 +56,11 @@ public class ReviewScheduleService {
                 .cadence(input.cadence())
                 .lookbackDays(input.lookbackDays())
                 .enabled(input.enabled())
-                .nextRunAt(now.plus(input.cadence().interval()))
                 .createdByAccountId(SecurityUtils.getCurrentAccountId().orElseThrow())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+        schedule.setNextRunAt(now.plus(input.cadence().interval()));
         schedules.saveAndFlush(schedule);
         audit.record(ConfigAuditEntry.created(
                 ConfigAuditEntityType.REVIEW_SCHEDULE, schedule.getId(), ws.id(), ReviewScheduleSnapshot.of(schedule)));
