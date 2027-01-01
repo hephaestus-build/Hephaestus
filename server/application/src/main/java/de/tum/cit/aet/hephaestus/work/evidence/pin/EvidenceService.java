@@ -341,6 +341,17 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         }
     }
 
+    void checkInputs(PinnedSources.Access access, UUID review, JsonNode pin, long viewer, Set<UUID> inputs) {
+        if (!inputs.isEmpty())
+            tools.requireVisible(
+                    access,
+                    access.evidenceOwner(review),
+                    Long.parseLong(EvidenceQuery.text(pin, "work")),
+                    EvidenceQuery.text(pin, "revision"),
+                    viewer,
+                    inputs);
+    }
+
     /** The metadata of the pin that this run may use now. */
     ArtifactIndex.Stored pinned(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString()))

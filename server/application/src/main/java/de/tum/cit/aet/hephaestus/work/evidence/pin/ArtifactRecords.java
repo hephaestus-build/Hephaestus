@@ -182,6 +182,20 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
+    public List<UUID> opened(long workspaceId, String kind, UUID owner) {
+        bind(workspaceId);
+        return rows.opened(workspaceId, kind, owner);
+    }
+
+    @Override
+    public List<JsonNode> projections(long workspaceId, Collection<UUID> parts) {
+        bind(workspaceId);
+        return rows.projections(workspaceId, parts.toArray(UUID[]::new)).stream()
+                .map(mapper::readTree)
+                .toList();
+    }
+
+    @Override
     public List<JsonNode> referring(long workspaceId, String target) {
         bind(workspaceId);
         return rows.referring(workspaceId, target).stream()

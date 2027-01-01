@@ -329,6 +329,15 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         .satisfies(
                                 row -> assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }
+            assertThat(records.opened(workspace, "TRACE", owner)).containsExactly(object);
+            assertThat(records.opened(workspace, "TRACE", UUID.randomUUID())).isEmpty();
+            assertThat(records.projections(workspace, Set.of(object)))
+                    .singleElement()
+                    .satisfies(input -> {
+                        assertThat(input.path("identity").asString()).isEqualTo("note-v1");
+                        assertThat(input.path("address")).isEqualTo(address.path("address"));
+                        assertThat(input.path("connectionId").asLong()).isEqualTo(2);
+                    });
             var changed = address.deepCopy();
             var revised = changed.putObject("address").put("item", "3").put("version", "v2");
             var second = UUID.randomUUID();
@@ -360,6 +369,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                                     object)))
                     .isTrue();
             records.release(workspace, "CASE", owner);
+            assertThat(records.projections(workspace, Set.of(object))).isEmpty();
             assertThat(records.version(workspace, "note-v1")).isEmpty();
             assertThat(records.due(workspace, 10)).isEmpty();
             records.inWorkspace(

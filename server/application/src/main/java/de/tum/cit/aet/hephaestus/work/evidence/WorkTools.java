@@ -94,48 +94,56 @@ public class WorkTools {
     /** The caller has checked ownership of the pin. Only a selected item can supply its connection. */
     public Answer pinned(
             PinnedSources.Access access, UUID cause, long item, String revision, String operation, JsonNode input) {
-        var selected = selected(access.workspaceId(), item);
-        if (selected.isEmpty()) return new Answer(gap(Gap.REFUSED), List.of());
-        var root = selected.get();
-        boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         try {
-            long connection = Objects.requireNonNull(root.connectionId());
-            var nativeRevision = descriptors.all().stream()
-                    .filter(descriptor -> descriptor.kind().value().equals(root.kind()))
-                    .findFirst()
-                    .map(descriptor -> descriptor.readRevision(revision))
-                    .orElse(revision);
-            if (!saved && access.accountId() == 0) {
-                var bound = readers.review(
-                        access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision);
-                var reader = bound.reader();
-                if (!reader.covers(bound.address())) throw new SecurityException();
-                var answer = atRoot(
-                        new Read(reader, cause, WorkReads.Owner.TRACE),
-                        root.kind(),
-                        Long.toString(item),
-                        nativeRevision,
-                        operation,
-                        input);
-                if (!reader.covers(bound.address())
-                        || !selected(access.workspaceId(), item).equals(selected)) throw new SecurityException();
-                return answer;
-            }
-            var reader = work.bind(
-                    access.workspaceId(),
-                    connection,
-                    access.accountId(),
-                    saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
-            return atRoot(
-                    new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
-                    root.kind(),
-                    Long.toString(item),
-                    nativeRevision,
-                    operation,
-                    input);
+            var root = bind(access, cause, item, revision);
+            var answer = atRoot(root.read(), root.kind(), Long.toString(item), root.revision(), operation, input);
+            root.check().run();
+            return answer;
         } catch (SecurityException denied) {
             return new Answer(gap(Gap.REFUSED), List.of());
         }
+    }
+
+    /** Rebind the original destination. A link can have lost access since the root was admitted. */
+    public void requireVisible(
+            PinnedSources.Access access, UUID cause, long item, String revision, long viewer, Set<UUID> inputs) {
+        var root = bind(access, cause, item, revision);
+        work.requireVisible(root.read(), viewer, inputs);
+        root.check().run();
+    }
+
+    private record Root(Read read, String kind, String revision, Runnable check) {}
+
+    private Root bind(PinnedSources.Access access, UUID cause, long item, String revision) {
+        var selected = selected(access.workspaceId(), item);
+        var root = selected.orElseThrow(SecurityException::new);
+        long connection = Objects.requireNonNull(root.connectionId());
+        var nativeRevision = descriptors.all().stream()
+                .filter(descriptor -> descriptor.kind().value().equals(root.kind()))
+                .findFirst()
+                .map(descriptor -> descriptor.readRevision(revision))
+                .orElse(revision);
+        boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
+        if (!saved && access.accountId() == 0) {
+            var bound =
+                    readers.review(access.workspaceId(), connection, root.kind(), Long.toString(item), nativeRevision);
+            var reader = bound.reader();
+            if (!reader.covers(bound.address())) throw new SecurityException();
+            return new Root(new Read(reader, cause, WorkReads.Owner.TRACE), root.kind(), nativeRevision, () -> {
+                if (!reader.covers(bound.address())
+                        || !selected(access.workspaceId(), item).equals(selected)) throw new SecurityException();
+            });
+        }
+        var reader = work.bind(
+                access.workspaceId(),
+                connection,
+                access.accountId(),
+                saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
+        return new Root(
+                new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
+                root.kind(),
+                nativeRevision,
+                () -> {});
     }
 
     private Optional<WorkItems.Stored> selected(long workspace, long item) {
