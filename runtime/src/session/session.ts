@@ -62,8 +62,6 @@ const model = z.strictObject({
 	operations: z.array(z.string()),
 });
 type Model = z.infer<typeof model>;
-const date = z.iso.datetime();
-const retention = z.strictObject({ messages: date, copies: date, next: date });
 const requested = z.object({
 	messages: z.array(z.custom<object>((one) => typeof one === "object")),
 });
@@ -867,9 +865,6 @@ export class Session extends Erasable<Env> {
 						this.tools(java, sizes).filter((tool) => personal.allowed.has(tool.name)),
 					);
 		kv.put(key, opened.id);
-		if (kv.get("pi:since") === undefined) {
-			kv.put("pi:since", new Date().toISOString());
-		}
 		return opened;
 	}
 	// A new transcript never starts from zero: it opens with the newest messages of its
@@ -1078,19 +1073,6 @@ export class Session extends Erasable<Env> {
 		await run;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
-	// Erases by age, whether the session is open or closed. Nothing else
-	// does it: PostgreSQL holds no copy of these messages.
-	private async expire(java: Java) {
-		const { storage } = this.ctx;
-		if (Date.now() < (storage.kv.get<number>("expires") ?? 0)) {
-			return;
-		}
-		const { next, ...before } = await java.call("retention", {}, retention);
-		storage.transactionSync(() => {
-			this.journal.expire(before);
-			storage.kv.put("expires", Date.parse(next));
-		});
-	}
 	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
 	private async pay(java: Java) {
@@ -1204,7 +1186,6 @@ export class Session extends Erasable<Env> {
 		this.halt();
 		let { sizes } = this;
 		try {
-			await this.expire(java);
 			await this.decideRequests(java);
 			await this.pay(java);
 			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
@@ -1238,9 +1219,7 @@ export class Session extends Erasable<Env> {
 			await this.rest();
 		}
 	}
-	// Java is away. The alarm that is already set tries again, and later when only the retention waits
-	// for it. Java can also refuse, such as while practice review is off. The same call has the same
-	// answer now, so nobody waits for it.
+	// A transient failure leaves the recovery alarm armed. An explicit refusal ends these turns.
 	private async later(error: unknown) {
 		const { storage } = this.ctx;
 		const { journal } = this;
@@ -1275,14 +1254,14 @@ export class Session extends Erasable<Env> {
 		this.sizes = sizes;
 		return sizes;
 	}
-	// Nothing is open. The next alarm is the retention's, or that of a wake that waits for its
-	// next try.
 	private async rest() {
 		const { storage } = this.ctx;
 		const { journal } = this;
 		const closed = storage.kv.get<boolean>("closed") === true;
-		const retry = journal.unread && !closed ? journal.retryAt : Infinity;
-		const expires = storage.kv.get<number>("expires") ?? 0;
-		await storage.setAlarm(Math.max(Math.min(retry, expires), Date.now() + 1));
+		if (journal.unread && !closed) {
+			await storage.setAlarm(Math.max(journal.retryAt, Date.now() + 1));
+		} else {
+			await storage.deleteAlarm();
+		}
 	}
 }

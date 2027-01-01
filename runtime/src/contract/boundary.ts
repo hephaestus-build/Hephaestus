@@ -260,10 +260,6 @@ export interface Java extends WorkCalls {
 		{ owner: Durable },
 		Ref & { context: number; maxOutput: number; operations: string[] }
 	>;
-	// What a session erases now, by age, and when it asks again: `messages` is the retention
-	// of conversations, `copies` the shorter one of what tools read. The setting, its margin
-	// and the weekly date are Java's.
-	retention: Pair<{ owner: Durable }, { messages: string; copies: string; next: string }>;
 	// A personal session's answer in a direct message of a tool. It leaves through Actions.
 	reply: Pair<
 		{

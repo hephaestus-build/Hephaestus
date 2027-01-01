@@ -59,7 +59,7 @@ for (const [name, file] of [
 	["what a session shows and accepts", "session-door"],
 	["a request without a review", "session-requests"],
 	["a conversation that is too long for the model", "session-context"],
-	["retention of a session", "session-retention"],
+	["server erasure of a closed session", "session-retention"],
 	["one personal session from two accounts", "session-absorption"],
 ]) {
 	await test(String(name), () => {

@@ -288,26 +288,7 @@ await test("a turn that never decides ends after three tries and gives back what
 	assert.equal(journal.wake(), undefined, "the next turn waits");
 	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
 });
-await test("an answer that ends by its age loses the sentence of its link", () => {
-	const journal = new Journal(store(), "personal:17/7", standing);
-	journal.post({
-		conversation: "main",
-		surface: { kind: "app" },
-		sender: "hephaestus",
-		nativeId: "reply:1",
-		revision: "1",
-		at: "2020-01-01T00:00:00Z",
-		text: "It hides an error.",
-		attachments: [],
-		links: [{ kind: "CHECK", id: "r1", text: "The retry" }],
-	});
-	assert.equal(journal.messages("main")[0]?.links?.length, 1);
-	journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
-	const [row] = journal.messages("main");
-	assert.equal(row?.deleted, true);
-	assert.equal(row.links, undefined);
-});
-await test("what rests on a message that ended by its age still goes when the message is erased", () => {
+await test("erasing an old message takes the later answers that depend on it", () => {
 	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
 	const now = "2026-01-02T00:00:00Z";
 	const owner = { source: "person", id: "7", at: now } as const;
@@ -330,13 +311,16 @@ await test("what rests on a message that ended by its age still goes when the me
 			return journal.position;
 		};
 		const question = said("ts-1", "7", "2020-01-01T00:00:00Z");
-		// The next answer read only the first one, and that one goes by its age too.
 		const first = said("reply:1", "hephaestus", "2020-01-01T00:00:01Z", [question]);
 		said("reply:2", "hephaestus", "2022-01-01T00:00:00Z", [first]);
 		said("ts-9", "7", "2027-01-01T00:00:00Z");
-		journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
 		const words = () => journal.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
-		assert.deepEqual(words(), ["Words of reply:2", "Words of ts-9"]);
+		assert.deepEqual(words(), [
+			"Words of ts-1",
+			"Words of reply:1",
+			"Words of reply:2",
+			"Words of ts-9",
+		]);
 		journal.apply({ at: now, cause, body }, "erase");
 		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
 	}

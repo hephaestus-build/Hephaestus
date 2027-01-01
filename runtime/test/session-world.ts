@@ -146,12 +146,6 @@ export class World extends AsyncDisposableStack {
 	paused?: "reserve" | "dispatch";
 	// The size of its context, in tokens.
 	context = 200_000;
-	// What Java says about the retention: by default nothing is old, and nothing is asked again.
-	retention = {
-		messages: "2000-01-01T00:00:00Z",
-		copies: "2000-01-01T00:00:00Z",
-		next: "2100-01-01T00:00:00Z",
-	};
 	// Wakes that are held back, to choose the order of a scenario.
 	hold: (session: Address) => boolean = none;
 	// The model answers after this. A script that returns "stop" stops the process instead, and "fail" is
@@ -316,9 +310,6 @@ export class World extends AsyncDisposableStack {
 						},
 					],
 				};
-			}
-			case "retention": {
-				return this.retention;
 			}
 			case "reply": {
 				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);

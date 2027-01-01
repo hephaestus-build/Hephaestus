@@ -327,7 +327,7 @@ export function shared(desk: Desk) {
 						{
 							id: name,
 							text: a.text,
-							// The note ends when the message that it came from is deleted or expires.
+							// The note ends when the message that it came from is deleted.
 							sources: [
 								...a.sources,
 								source(room),

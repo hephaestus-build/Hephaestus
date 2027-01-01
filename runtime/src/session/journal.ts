@@ -20,15 +20,7 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import {
-	Timeline,
-	interruptions,
-	paused,
-	tries,
-	type Link,
-	type Posted,
-	type State,
-} from "./timeline.ts";
+import { Timeline, interruptions, paused, tries, type Link, type Posted } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -867,8 +859,6 @@ export class Journal {
 		const person = actor(cause);
 		requireState(person !== undefined);
 		const previous = this.fromTool(event, person);
-		// The words of a message can have ended by its age before the person deletes it. The
-		// answers that rest on it are younger, and they go now.
 		if (
 			!previous ||
 			(event.text !== null &&
@@ -1074,42 +1064,6 @@ export class Journal {
 		// A session that shows nothing of it keeps its transcripts and its open turns.
 		if (told || named.length > 0) {
 			this.remove(named, true);
-		}
-	}
-	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
-	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
-	// An answer goes at its own age, not with the question that it rests on.
-	expire(before: { messages: string; copies: string }) {
-		const old = (at: string) => Date.parse(at) < Date.parse(before.messages);
-		const gone: Ref[] = [];
-		for (const row of this.rows<Posted>("message:")) {
-			if (row.deleted !== true && old(row.at)) {
-				this.blank(row);
-				this.removed(row);
-				gone.push({ kind: "message", id: row.nativeId });
-			}
-		}
-		let changed = gone.length > 0;
-		for (const turn of this.pending()) {
-			if (gone.some(({ id }) => id === turn.asked?.nativeId)) {
-				this.drop(turn);
-			}
-		}
-		for (const [name, row] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if (old(row.at)) {
-				this.kv.delete(name);
-				changed = true;
-			}
-		}
-		for (const [name, state] of this.kv.list<State>({ prefix: "status:" })) {
-			if (state.finishedAt !== undefined && old(state.finishedAt)) {
-				this.kv.delete(name);
-			}
-		}
-		this.memory.lost(gone);
-		const since = this.kv.get<string>("pi:since");
-		if (changed || (since !== undefined && Date.parse(since) < Date.parse(before.copies))) {
-			this.reset();
 		}
 	}
 	// The rows of the database that name this message as a source go too.
