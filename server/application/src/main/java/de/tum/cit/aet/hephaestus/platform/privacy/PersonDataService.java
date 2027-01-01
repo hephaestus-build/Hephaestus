@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -20,7 +19,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.PostConstruct;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -170,25 +168,13 @@ public class PersonDataService implements AccountErasure {
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, Caller.ADMINISTRATOR);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, null);
     }
 
-    /**
-     * Erasure recovery's {@link #requestErasure(UUID, long, boolean, boolean)}, with the administrator's replayed
-     * resolution. The resolution also covers a copy that the rebuild finds, although no page may have shown it. A
-     * removed copy's record may have ended only in this recovery, so the replay resolves only replies. A removed copy
-     * resolves only by a replayed fact that names it.
-     */
+    /** Replay can use only the decisions that name the same copies. The journal keeps their original outcomes. */
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
-    public void requestErasureInRecovery(
-            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, Caller.RECOVERY);
-    }
-
-    /** Who starts or resumes an erasure. */
-    private enum Caller {
-        ADMINISTRATOR,
-        RECOVERY
+    public void requestErasureInRecovery(UUID id, long administratorId, Set<String> reviewedCopies) {
+        startErasure(id, administratorId, false, false, reviewedCopies);
     }
 
     private void startErasure(
@@ -196,7 +182,7 @@ public class PersonDataService implements AccountErasure {
             long administratorId,
             boolean externalCopiesRemoved,
             boolean externalCopiesUnconfirmed,
-            Caller caller) {
+            @Nullable Set<String> reviewedCopies) {
         if (externalCopiesRemoved && externalCopiesUnconfirmed)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -233,10 +219,20 @@ public class PersonDataService implements AccountErasure {
         if (!scope(r).equals(person))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
+            List<String> proofs;
             try {
-                var found = rebuildStopped(r, true);
-                // A resolution that recovery replays covers a copy that the rebuild found.
-                if (!found.isEmpty() && !(caller == Caller.RECOVERY && resolved)) {
+                var resume = rebuildStopped(r, true);
+                var found = resume.found();
+                var selected = selections(r);
+                var listed = resume.listing().deliveries();
+                proofs = List.copyOf(resume.listing().proofs(mapper, selected).values());
+                if (reviewedCopies != null) {
+                    if (!reviewedCopies.containsAll(proofs)) {
+                        r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
+                        requests.saveAndFlush(r);
+                        return;
+                    }
+                } else if (!found.isEmpty()) {
                     // The request keeps the copies that were found, so a later rebuild does not find them new. The code
                     // leaves them to the administrator, also in a recovery without a replayed resolution.
                     r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -244,7 +240,7 @@ public class PersonDataService implements AccountErasure {
                     throw new ExternalCopiesFoundOnResume(found);
                 }
                 // A resolution covers the copies that the request showed to the administrator.
-                requireExternalRemoval(selections(r), id, resolved);
+                requireExternalRemoval(listed, resolved || reviewedCopies != null);
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -252,18 +248,16 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved) replies.resolve(id);
-            // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
-            if (resolved) {
-                ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id).run(() -> {
-                    Map<String, Object> refs = new HashMap<>();
-                    if (person.accountId() != null) refs.put("accountId", person.accountId());
-                    refs.put("identities", person.identities());
-                    refs.put("externalCopiesRemoved", externalCopiesRemoved);
-                    if (externalCopiesUnconfirmed) refs.put("externalCopiesUnconfirmed", true);
-                    journal.record(PrivacyJournalKind.PERSON_ERASED, refs);
-                });
-            }
+            if (resolved || reviewedCopies != null) replies.resolve(id, Set.copyOf(proofs));
+            if (resolved)
+                ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
+                        .run(() -> IdentityRestrictionService.recordErasure(
+                                journal,
+                                UUID.randomUUID(),
+                                person,
+                                externalCopiesRemoved,
+                                externalCopiesUnconfirmed,
+                                proofs));
             r.startErasure(administratorId);
             registry.admit(selections(r), scopes.forErasure(person));
             shipping.pendingErasureReply(id);
@@ -276,8 +270,13 @@ public class PersonDataService implements AccountErasure {
         if (!runner.addReplies(r, selected, person, true).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
         @Nullable PersonDataCopyUnresolved unresolved = null;
+        List<String> proofs = List.of();
+        boolean needsReview = false;
         try {
-            requireExternalRemoval(selected, null, resolved);
+            var listing = ListedCopies.listed(registry, replies, selected, null);
+            requireExternalRemoval(listing.deliveries(), resolved || reviewedCopies != null);
+            proofs = List.copyOf(listing.proofs(mapper, selected).values());
+            needsReview = reviewedCopies != null && !reviewedCopies.containsAll(proofs);
         } catch (PersonDataCopyUnresolved refusal) {
             // The erasure is admitted with its hold, and waits until an administrator settles the copy and resumes.
             unresolved = refusal;
@@ -294,14 +293,12 @@ public class PersonDataService implements AccountErasure {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
-        hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
+        hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed, resolved ? proofs : List.of());
         if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
         registry.admit(selected, scopes.forErasure(person));
-        if (unresolved != null) {
-            r.fail(WAITING_FOR_ADMINISTRATOR);
-            ListedCopies.stopped(meters, id, unresolved);
-        }
+        if (needsReview || unresolved != null) r.fail(WAITING_FOR_ADMINISTRATOR);
+        if (unresolved != null) ListedCopies.stopped(meters, id, unresolved);
     }
 
     private record ErasureAdmission(String state, @Nullable String scopeJson) {}
@@ -345,12 +342,13 @@ public class PersonDataService implements AccountErasure {
         request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         request.startErasure(null);
         requests.saveAndFlush(request);
-        hold.suppress(person, request.getId(), false, false);
+        hold.suppress(person, request.getId(), false, false, List.of());
         registry.admit(selected, scopes.forErasure(person));
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;
         try {
-            waits = !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null))
+            waits = !ListedCopies.listed(registry, replies, selected, null)
+                    .deliveries()
                     .isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             // The member sees only that the deletion waits for an administrator. The request page names the copy.
@@ -445,29 +443,37 @@ public class PersonDataService implements AccountErasure {
      *     lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
-    private List<ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
+    private Resume rebuildStopped(PersonDataRequest r, boolean confirming) {
         var frozen = selections(r);
         // The frozen rows can name a comment that was still being sent. Only the rebuilt ones tell whether it waits.
         var shown = Snapshot.deliveries(ListedCopies.shown(registry, replies, frozen, r.getId()));
         // A request that selected again, or that an earlier release admitted, has no record.
         var recorded = ListedCopies.recorded(mapper, r);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
-        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId()));
+        var listing = ListedCopies.listed(registry, replies, rebuilt, r.getId());
+        var listed = listing.deliveries();
         var found = recorded == null
                 ? ListedCopies.added(shown, frozen, listed, rebuilt)
                 : listed.stream()
                         .filter(delivery -> !recorded.contains(delivery))
                         .toList();
+        if (!listed.isEmpty()) {
+            var before = listing.proofs(mapper, frozen);
+            var after = listing.proofs(mapper, rebuilt);
+            var added = found;
+            found = listed.stream()
+                    .filter(copy -> added.contains(copy) || !Objects.equals(before.get(copy), after.get(copy)))
+                    .toList();
+        }
         if (r.getSelectedAgainAt() == null && (confirming || !found.isEmpty()))
             r.setListedCopiesJson(mapper.writeValueAsString(listed));
-        return found;
+        return new Resume(listing, found);
     }
 
-    private void requireExternalRemoval(
-            Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
-        if (!resolved
-                && !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, request))
-                        .isEmpty())
+    private record Resume(ListedCopies.Listing listing, List<ExternalDelivery> found) {}
+
+    private static void requireExternalRemoval(List<ExternalDelivery> listed, boolean resolved) {
+        if (!resolved && !listed.isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Use the un-deliver runbook to remove the listed copies. Then say whether you removed them all"
@@ -526,7 +532,7 @@ public class PersonDataService implements AccountErasure {
         if (request.getState() != PersonDataRequest.State.FAILED || stop == null || !resumable.contains(stop)) return;
         boolean found;
         try {
-            found = !rebuildStopped(request, false).isEmpty();
+            found = !rebuildStopped(request, false).found().isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             found = true;
         }

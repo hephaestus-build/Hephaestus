@@ -714,7 +714,8 @@ deletes the record and counts the comment in the audit log. Such a comment can s
 
 The administrator records what happened to the listed copies: all removed (`externalCopiesRemoved`), or at
 least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog and the erasure recovery manifest
-record one of the two, never both. The privacy journal keeps the value. A self-service account deletion stops
+record one of the two, never both. The privacy journal keeps the value and the digests of the copies that the administrator reviewed.
+A new or changed copy needs another decision after a restore. A self-service account deletion stops
 until an administrator resolves the copies.
 
 When a person deletes a question in Slack, Hephaestus uses the recorded answer location to request deletion of its reply.

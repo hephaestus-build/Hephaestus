@@ -45,7 +45,11 @@ public class IdentityRestrictionService {
     }
 
     public void suppress(
-            PersonScope scope, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+            PersonScope scope,
+            UUID requestId,
+            boolean externalCopiesRemoved,
+            boolean externalCopiesUnconfirmed,
+            List<String> copyDigests) {
         for (PersonIdentity i : scope.identities()) {
             String team = Objects.requireNonNullElse(i.teamId(), "");
             long provider = i.serverId();
@@ -75,14 +79,28 @@ public class IdentityRestrictionService {
                     .forEach((provider, addresses) ->
                             addresses.forEach(address -> erasedAddresses.keep(provider, address, requestId)));
         // The permanent restriction is the erasure decision, so its fact commits with it.
-        Long accountId = scope.accountId();
-        if (accountId != null || !scope.identities().isEmpty()) {
+        if (scope.accountId() != null || !scope.identities().isEmpty())
+            recordErasure(journal, requestId, scope, externalCopiesRemoved, externalCopiesUnconfirmed, copyDigests);
+    }
+
+    /** The first fact owns the admission receipt. Each additional batch carries the same decision and scope. */
+    static void recordErasure(
+            PrivacyJournal journal,
+            UUID entryId,
+            PersonScope scope,
+            boolean removed,
+            boolean unconfirmed,
+            List<String> copyDigests) {
+        int batch = PersonDataReplyDeletions.DIGESTS_PER_FACT;
+        for (int from = 0; from == 0 || from < copyDigests.size(); from += batch) {
             Map<String, Object> refs = new HashMap<>();
-            if (accountId != null) refs.put("accountId", accountId);
+            if (scope.accountId() != null) refs.put("accountId", scope.accountId());
             refs.put("identities", scope.identities());
-            if (externalCopiesRemoved) refs.put("externalCopiesRemoved", true);
-            if (externalCopiesUnconfirmed) refs.put("externalCopiesUnconfirmed", true);
-            journal.record(requestId, PrivacyJournalKind.PERSON_ERASED, refs);
+            if (removed) refs.put("externalCopiesRemoved", true);
+            if (unconfirmed) refs.put("externalCopiesUnconfirmed", true);
+            if (!copyDigests.isEmpty())
+                refs.put("copyDigests", copyDigests.subList(from, Math.min(from + batch, copyDigests.size())));
+            journal.record(from == 0 ? entryId : UUID.randomUUID(), PrivacyJournalKind.PERSON_ERASED, refs);
         }
     }
 

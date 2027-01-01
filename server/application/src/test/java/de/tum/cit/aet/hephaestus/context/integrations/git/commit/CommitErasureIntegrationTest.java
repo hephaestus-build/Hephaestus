@@ -603,7 +603,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private UUID suppress(PersonScope person) {
         UUID request = request();
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> restrictions.suppress(person, request, false, false));
+                .executeWithoutResult(status -> restrictions.suppress(person, request, false, false, List.of()));
         return request;
     }
 

@@ -626,7 +626,8 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.runRecovery(
                 request,
                 new PersonDataReplyDeletions.Evidence(
-                        true, Set.of(PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)))));
+                        Set.of(),
+                        Set.of(PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)))));
 
         assertComplete(request);
     }
@@ -645,7 +646,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.runRecovery(
                 request,
                 new PersonDataReplyDeletions.Evidence(
-                        true,
+                        Set.of(),
                         Set.of(PersonDataReplyDeletions.digest(workspace.getId() + 1, postedReply(CHANNEL, asked)))));
 
         var stopped = personData.get(request).request();
@@ -668,7 +669,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.run(request);
         expire(asked, request);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, Set.of()));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(Set.of(), Set.of()));
 
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -696,7 +697,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(Set.of(), Set.of()));
 
         var stopped = personData.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -711,8 +712,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /**
      * #5979 R5, R6 and R8: the restored database shows one delete that failed and one reply with no outcome. A replayed
-     * resolution covers the failed one, because only a Resume after the recovery point can have recorded it. It does not
-     * cover the other, so the request stops either way, and without a resolution both stay unresolved.
+     * decision covers only the failed reply it names. A decision about the pending reply leaves both unresolved.
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -726,7 +726,12 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         answerLane(removalKey(failed));
         replyDeletions.remove(request);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(resolution, Set.of()));
+        personData.runRecovery(
+                request,
+                new PersonDataReplyDeletions.Evidence(
+                        Set.of(PersonDataReplyDeletions.reviewedReply(
+                                workspace.getId(), postedReply(CHANNEL, resolution ? failed : pending))),
+                        Set.of()));
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(resolvedReplies(request))
@@ -744,7 +749,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         answerDeletes(request);
         replyDeletions.remove(request);
 
-        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
+        personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(Set.of(), Set.of()));
 
         assertComplete(request);
     }

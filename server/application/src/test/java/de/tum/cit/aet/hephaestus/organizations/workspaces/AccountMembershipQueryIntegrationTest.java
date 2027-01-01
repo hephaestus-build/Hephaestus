@@ -172,7 +172,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         entityManager.flush();
         var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);
         removals.holdForErasure(List.of(subject));
-        suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
+        suppression.suppress(
+                new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false, List.of());
         assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "erased-key", null))
                 .isTrue();
         List<Long> ids = List.of(

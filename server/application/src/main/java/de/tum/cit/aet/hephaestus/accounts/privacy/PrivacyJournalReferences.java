@@ -120,7 +120,7 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "rowKeys", "replyDigests", "slackUserIds" ->
+            case "rowKeys", "replyDigests", "copyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "joinedIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
@@ -170,8 +170,9 @@ final class PrivacyJournalReferences {
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
                 || (kind == PrivacyJournalKind.PERSON_ERASED
-                        && Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
-                        && refs.containsKey("externalCopiesUnconfirmed"))
+                        && (Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
+                                ? refs.containsKey("externalCopiesUnconfirmed")
+                                : refs.containsKey("copyDigests") && !refs.containsKey("externalCopiesUnconfirmed")))
                 || ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
                         && !refs.containsKey("accountId")
                         && refs.get("identities") instanceof List<?> identities
@@ -237,7 +238,7 @@ final class PrivacyJournalReferences {
 
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
-            case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
+            case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed", "copyDigests");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             case CONVERSATION_DELETED -> Set.of("message");
             // The records that the deleted one took in when two accounts of the person became one.
@@ -341,10 +342,12 @@ final class PrivacyJournalReferences {
             // Empty when only the workspace carried the login.
             case "connectionIds" ->
                 value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);
-            // A settled fact names at least one reply, by digest only.
-            case "replyDigests" ->
+            // Both kinds of proof name the copies by digest only.
+            case "replyDigests", "copyDigests" ->
                 value instanceof List<?> digests
                         && !digests.isEmpty()
+                        && (!name.equals("copyDigests")
+                                || digests.stream().distinct().count() == digests.size())
                         && digests.stream()
                                 .allMatch(digest -> digest instanceof String text
                                         && SHA256.matcher(text).matches());

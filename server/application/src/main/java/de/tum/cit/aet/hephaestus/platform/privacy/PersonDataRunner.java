@@ -218,14 +218,12 @@ final class PersonDataRunner {
                         waitsAgain.set(true);
                         return null;
                     }
-                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r);
-                    // The rows that matched the person after the admission selected them (#6793).
-                    var rebuilt =
-                            PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-                    var found = ListedCopies.unconfirmed(registry, replies, confirmed, rebuilt, r);
-                    // A resolution that recovery replays covers a new copy.
-                    boolean covered = recovery != null && recovery.resolution();
-                    boolean starts = PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
+                    var frozen = selections(r);
+                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, frozen, r);
+                    var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
+                    boolean covered = ListedCopies.confirmedAfterRebuild(
+                            mapper, registry, replies, confirmed, frozen, rebuilt, r, recovery);
+                    boolean starts = PersonDataOpenWrites.selectedAgain(r, covered, jdbc, failures);
                     requests.saveAndFlush(r);
                     if (!starts) return null;
                 }

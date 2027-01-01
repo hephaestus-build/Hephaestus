@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.ErasedAddressHashes;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
 import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
@@ -807,17 +808,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
     }
 
-    /**
-     * A replayed resolution covers a copy that recovery's rebuild found, also in an erasure that waited for an
-     * administrator before the restore. Without a resolution, the erasure waits for one.
-     */
+    /** An older fact gives no evidence that the administrator saw the copy. */
     @ParameterizedTest
     @CsvSource({
         "STORE_ERASURE_FAILED,true",
         "STORE_ERASURE_FAILED,false",
         RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR + ",true"
     })
-    void shouldApplyAReplayedResolutionToACopyThatTheRebuildFound(String failureCode, boolean resolved)
+    void shouldKeepTheHoldWhenALegacyDecisionDoesNotNameTheRebuiltCopy(String failureCode, boolean resolved)
             throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
@@ -830,24 +828,58 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":%b}}]}
                 """.formatted(stopped.administrator(), stopped.person(), resolved)), growing);
 
-        if (resolved) {
-            // A completed request keeps no selection; the erased copy shows that the rebuilt selection listed it.
-            assertThat(store.erased())
-                    .extracting(row -> row.columns().get("key"))
-                    .containsExactlyInAnyOrder("before admission", "delivered after admission");
-            assertStopped(stopped, "COMPLETE", null, false);
-            assertThat(waitingForAdministrator(events)).isEqualTo(0);
-        } else {
-            assertThat(fixtureRows.queryForObject(
-                            "SELECT selections_json FROM person_data_request WHERE id = ?",
-                            String.class,
-                            stopped.request()))
-                    .as("the request lists the copy that the rebuild found")
-                    .contains("https://chat.example.test/copy/2");
-            assertThat(store.erased()).isEmpty();
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT selections_json FROM person_data_request WHERE id = ?",
+                        String.class,
+                        stopped.request()))
+                .as("the request lists the copy that the rebuild found")
+                .contains("https://chat.example.test/copy/2");
+        assertThat(store.erased()).isEmpty();
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+    }
+
+    /** Restore the request after a real Resume. The locator can stay the same when the provider write changes. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReplayOnlyTheReviewedRevisionAndKeepTheUnconfirmedOutcome(boolean changed) throws Exception {
+        var store = new GrowingStore();
+        List<Map<String, Object>> decisions = new ArrayList<>();
+        var growing = advisedService(TestDataOwner.registry(store), (kind, refs) -> {
+            if (refs.containsKey("copyDigests")) decisions.add(refs);
+        });
+        var stopped = stoppedErasure(growing, "FAILED", "STORE_ERASURE_FAILED");
+        String locator = "https://chat.example.test/copy/3";
+        store.add("comment", locator);
+        store.revision = "original";
+        assertThatThrownBy(() -> growing.requestErasure(stopped.request(), stopped.administrator(), false, true))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+        growing.requestErasure(stopped.request(), stopped.administrator(), false, true);
+        assertThat(decisions).singleElement().satisfies(refs -> {
+            assertThat(refs).containsEntry("externalCopiesUnconfirmed", true);
+            assertThat(refs.get("externalCopiesRemoved")).isNotEqualTo(true);
+            assertThat(refs.toString()).doesNotContain(locator);
+        });
+        var digests = mapper.writeValueAsString(decisions.getFirst().get("copyDigests"));
+        fixtureRows.update(
+                "UPDATE person_data_request SET state='FAILED', failure_code=? WHERE id=?",
+                RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR,
+                stopped.request());
+        if (changed) store.revision = "edited";
+        String fact = """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false,
+                  "externalCopiesUnconfirmed":true,"copyDigests":%s}}""".formatted(stopped.person(), digests);
+        var events = recover(factsManifest(stopped.administrator(), fact), growing);
+
+        assertThat(waitingForAdministrator(events)).isEqualTo(changed ? 1 : 0);
+        if (changed) {
             assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
-            assertThat(waitingForAdministrator(events)).isEqualTo(1);
+            assertThat(store.erased()).isEmpty();
+        } else {
+            assertStopped(stopped, "COMPLETE", null, false);
+            assertThat(store.erased()).hasSize(1);
         }
+        assertThat(decisions).hasSize(1);
     }
 
     /**
@@ -2321,6 +2353,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
         private final AtomicBoolean unresolved = new AtomicBoolean();
+        private @Nullable String revision;
 
         void unresolved(boolean unresolved) {
             this.unresolved.set(unresolved);
@@ -2342,7 +2375,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public PersonDataSelection select(PersonScope person) {
-            return new PersonDataSelection(rows);
+            return new PersonDataSelection(rows, revision);
         }
 
         @Override

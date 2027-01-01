@@ -286,7 +286,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
-            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+            suppression.suppress(
+                    new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
         assertThat(jdbc.queryForObject(
@@ -317,7 +318,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
-            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+            suppression.suppress(
+                    new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
         assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
@@ -409,7 +411,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         locked.countDown();
                         waitFor(release);
                         suppression.suppress(
-                                new PersonScope(null, identities, List.of()), request.getId(), false, false);
+                                new PersonScope(null, identities, List.of()), request.getId(), false, false, List.of());
                     })));
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
             var writer = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)

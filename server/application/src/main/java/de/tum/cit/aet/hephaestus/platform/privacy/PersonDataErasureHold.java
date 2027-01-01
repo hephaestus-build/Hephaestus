@@ -45,8 +45,12 @@ public class PersonDataErasureHold {
     }
 
     void suppress(
-            PersonScope person, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        suppression.suppress(person, requestId, externalCopiesRemoved, externalCopiesUnconfirmed);
+            PersonScope person,
+            UUID requestId,
+            boolean externalCopiesRemoved,
+            boolean externalCopiesUnconfirmed,
+            List<String> copyDigests) {
+        suppression.suppress(person, requestId, externalCopiesRemoved, externalCopiesUnconfirmed, copyDigests);
     }
 
     /** Before a step locks the administrator's account ({@link AdministratorWorkspaceHold}). */
