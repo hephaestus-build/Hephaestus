@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
@@ -64,6 +65,7 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
     private LlmUsageEventRepository ledger;
 
     private final ObjectMapper mapper = new ObjectMapper();
+    private final RestoreHold restore = mock(RestoreHold.class);
     private LlmModelProbeGateway gateway;
 
     @BeforeEach
@@ -80,9 +82,29 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
                 pools,
                 ledger,
                 EmergencyStops.off(),
+                restore,
                 WebClient.builder(),
                 mapper,
                 transactions);
+    }
+
+    @Test
+    void shouldKeepTheProbeClosedDuringRecovery() {
+        when(restore.heldForStart()).thenReturn(true);
+        when(resolver.resolveProbeCredential(MODEL))
+                .thenReturn(new LlmModelResolver.ProxyCredential(
+                        "https://model.invalid/v1",
+                        LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                        LlmAuthMode.BEARER,
+                        "model",
+                        null,
+                        3L));
+
+        var answer =
+                gateway.call(UUID.randomUUID(), MODEL, LlmApiProtocol.OPENAI_COMPLETIONS, mapper.createObjectNode());
+
+        assertThat(answer.status()).isEqualTo(503);
+        verifyNoInteractions(admission, recorder);
     }
 
     @Test

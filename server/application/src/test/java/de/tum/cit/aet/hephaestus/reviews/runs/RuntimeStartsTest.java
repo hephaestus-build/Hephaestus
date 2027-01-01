@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -58,6 +59,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 EmergencyStops.off(),
+                mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();
@@ -102,6 +104,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 EmergencyStops.off(),
+                mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         var review = Review.builder()
@@ -151,6 +154,7 @@ class RuntimeStartsTest {
         var client = mock(RuntimeClient.class);
         var outcomes = mock(RunOutcomes.class);
         var stop = mock(EmergencyStop.class);
+        var restore = mock(RestoreHold.class);
         var bodies = mock(RuntimeStartBody.class);
         var json = JsonMapper.builder().build();
         var starts = new RuntimeStarts(
@@ -163,6 +167,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 stop,
+                restore,
                 bodies,
                 Clock.fixed(startsAt.plusSeconds(3600), ZoneOffset.UTC));
         var pin = json.readTree("""
@@ -193,6 +198,13 @@ class RuntimeStartsTest {
         when(outcomes.reconcile(held, "running")).thenReturn(false, true);
         when(evidence.permits(any(), any(), any(), any())).thenReturn(true);
         when(bodies.of(held, pin)).thenReturn(json.createObjectNode());
+        when(restore.heldForStart()).thenReturn(true, false);
+        starts.start(7, run.getRunId());
+        assertThat(review.firstStartedAt())
+                .as("a restore started after dispatch")
+                .isNull();
+        verifyNoInteractions(stop);
+        when(outcomes.reconcile(held, "running")).thenReturn(false, true);
         when(stop.holdOff()).thenReturn(Optional.empty()).thenReturn(Optional.of(startsAt));
 
         starts.start(7, run.getRunId());
@@ -210,6 +222,7 @@ class RuntimeStartsTest {
         var tx = mock(ReviewRequestTransactions.class);
         var outcomes = mock(RunOutcomes.class);
         var stop = mock(EmergencyStop.class);
+        var restore = mock(RestoreHold.class);
         var starts = new RuntimeStarts(
                 runs,
                 reviews,
@@ -220,12 +233,17 @@ class RuntimeStartsTest {
                 mock(RuntimeClient.class),
                 outcomes,
                 stop,
+                restore,
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(stop.isOn()).thenReturn(true, false);
+        when(restore.isUp()).thenReturn(true, false);
+
+        starts.dispatch();
+        verifyNoInteractions(reviews, runs, outcomes);
 
         starts.dispatch();
         verifyNoInteractions(reviews, runs, outcomes);
@@ -252,6 +270,7 @@ class RuntimeStartsTest {
                 mock(RuntimeClient.class),
                 outcomes,
                 EmergencyStops.off(),
+                mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         when(tx.maintenanceBarrierLifted()).thenReturn(true);
@@ -293,6 +312,7 @@ class RuntimeStartsTest {
                 mock(RuntimeClient.class),
                 outcomes,
                 EmergencyStops.off(),
+                mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         when(tx.maintenanceBarrierLifted()).thenReturn(true);

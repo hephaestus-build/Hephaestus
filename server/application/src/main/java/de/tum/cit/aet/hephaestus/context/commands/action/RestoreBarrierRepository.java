@@ -32,6 +32,15 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = "SELECT NOT " + RestoreBarrier.DOWN, nativeQuery = true)
     boolean isUp();
 
+    // Lock even a lifted row. A concurrent re-hold must wait until the start commits.
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("Locks the instance restore hold for a start")
+    @Query(value = """
+            SELECT COALESCE((SELECT held_since IS NOT NULL AND lifted_at IS NULL
+              FROM restore_barrier WHERE id = 1 FOR SHARE), false)
+            """, nativeQuery = true)
+    boolean heldForStart();
+
     /** Locks the barrier row only if it was raised at {@code heldSince} and lifted at {@code liftedAt}. */
     @WorkspaceAgnostic("Locks the instance's one barrier row")
     @Query(value = """

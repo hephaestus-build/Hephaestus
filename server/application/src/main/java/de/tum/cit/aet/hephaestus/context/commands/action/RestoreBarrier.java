@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 import de.tum.cit.aet.hephaestus.context.commands.emergencystop.EmergencyStopService;
 import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -23,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @WorkspaceAgnostic("The barrier holds the sends of the whole instance")
-public class RestoreBarrier implements RestoreBarrierHistory {
+public class RestoreBarrier implements RestoreBarrierHistory, RestoreHold {
 
     /**
      * True while the barrier is down. An uncorrelated subquery of one row, so PostgreSQL tests it once per statement.
@@ -36,8 +38,15 @@ public class RestoreBarrier implements RestoreBarrierHistory {
     private final SilentModeService silentMode;
     private final ActionKinds kinds;
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean heldForStart() {
+        return barrier.heldForStart();
+    }
+
     /** Whether a restore holds every send now. Read uncached, so that a raise stops the next write. */
     @Transactional(readOnly = true)
+    @Override
     public boolean isUp() {
         return barrier.isUp();
     }

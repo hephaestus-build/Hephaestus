@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.LlmConnectionPlatform;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
@@ -538,7 +539,8 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
                 mock(RunModelStarts.class),
                 mock(RunModelBudgets.class),
                 new SimpleMeterRegistry(),
-                EmergencyStops.off());
+                EmergencyStops.off(),
+                mock(RestoreHold.class));
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
     }

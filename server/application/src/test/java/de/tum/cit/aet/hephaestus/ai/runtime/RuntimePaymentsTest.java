@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -98,6 +99,7 @@ class RuntimePaymentsTest {
     private final LlmModelRepository catalog = mock(LlmModelRepository.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ModelCallOutcomes outcomes = new ModelCallOutcomes(connections, catalog, meters);
+    private final RestoreHold restore = mock(RestoreHold.class);
     private final EmergencyStop stop = mock(EmergencyStop.class);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
@@ -110,6 +112,7 @@ class RuntimePaymentsTest {
             mock(LlmAdmissionService.class),
             outcomes,
             stop,
+            restore,
             mapper);
     private final RuntimePayments.Attempt attempt =
             new RuntimePayments.Attempt(4L, UUID.randomUUID(), UUID.randomUUID(), "call", 1, "digest");
@@ -174,6 +177,15 @@ class RuntimePaymentsTest {
         verifyNoMoreInteractions(pools);
         verify(usage, times(3)).complete(any(), eq(4L), eq(LlmUsageRecorder.CallUsage.NONE));
         verifyNoMoreInteractions(usage);
+    }
+
+    @Test
+    void shouldRefuseDispatchDuringRecoveryEvenWithAnExistingGrant() {
+        when(restore.heldForStart()).thenReturn(true);
+        var row = grant();
+        assertThatThrownBy(() -> payments.dispatch(attempt, route, row.getId().toString()))
+                .hasMessage("paused");
+        assertThat(row.getDispatchedAt()).isNull();
     }
 
     @Test

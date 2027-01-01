@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -64,6 +65,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** The model test of an admin against a provider that answers over HTTP, with the real catalog, budget and ledger. */
 class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private RestoreHold restore;
+
     @Autowired
     private SystemSecrets systemSecrets;
 
@@ -142,6 +146,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 callPools,
                 usageEvents,
                 EmergencyStops.off(),
+                restore,
                 // With the model egress guard, so each test also proves the gateway's mark.
                 WebClient.builder().filter(ModelEgressConfig.webClientGuard()),
                 objectMapper,
