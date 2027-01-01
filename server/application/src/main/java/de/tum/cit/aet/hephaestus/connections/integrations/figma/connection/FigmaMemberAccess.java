@@ -280,9 +280,9 @@ record FigmaMemberAccess(
                         .isPresent();
             }
             return jdbc.sql("""
-                    INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,reader_subject,expires_at)
+                    INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,figma_user_id,expires_at)
                     VALUES (?,?,?,?,?,statement_timestamp()+interval '15 minutes')
-                    ON CONFLICT (workspace_id,connection_id,item_id,reader_subject) DO UPDATE SET
+                    ON CONFLICT (workspace_id,connection_id,item_id,figma_user_id) DO UPDATE SET
                       identity_id=excluded.identity_id,expires_at=excluded.expires_at
                     """)
                             .params(

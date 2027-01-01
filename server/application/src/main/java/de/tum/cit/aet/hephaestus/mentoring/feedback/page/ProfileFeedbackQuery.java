@@ -40,8 +40,12 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
                 .filter(card -> !card.at().isBefore(now.minus(OverviewWindow.LOOKBACK)))
                 .toList();
         var ids = recent.stream().map(DeliveredFeedback.Card::id).toList();
-        var shown = recent.stream().collect(Collectors.toMap(
-                DeliveredFeedback.Card::id, card -> List.of(card.check()), (first, ignored) -> first, LinkedHashMap::new));
+        var shown = recent.stream()
+                .collect(Collectors.toMap(
+                        DeliveredFeedback.Card::id,
+                        card -> List.of(card.check()),
+                        (first, ignored) -> first,
+                        LinkedHashMap::new));
         var changed = feedbackEvidence.practiceChangedAt(shown);
         var viewById = new HashMap<UUID, CheckView>();
         // The changes name the evidence's work and practice; none asks whether its sources are current.

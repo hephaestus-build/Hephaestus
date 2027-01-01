@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ModelLinkHostsContext } from "./model-links";
+import { MarkdownWorkLink, ModelLinkHostsContext } from "./model-links";
 import { UntrustedMarkdown } from "./UntrustedMarkdown";
 import { UntrustedMarkdownRenderer } from "./UntrustedMarkdownRenderer";
 
@@ -24,6 +24,30 @@ function fading(container: HTMLElement): Element[] {
 }
 
 describe("UntrustedMarkdownRenderer", () => {
+	it("offers only approved links to Work and keeps the original label", () => {
+		const links: string[] = [];
+		render(
+			<ModelLinkHostsContext value={["www.figma.com"]}>
+				<MarkdownWorkLink
+					value={(href, label) => {
+						links.push(href);
+						return <a href="#frame:6:7">{label}</a>;
+					}}
+				>
+					<UntrustedMarkdownRenderer>
+						See [the frame](https://www.figma.com/design/abc123?node-id=6-7) and [the
+						copy](https://www.figma.com.example/design/abc123).
+					</UntrustedMarkdownRenderer>
+				</MarkdownWorkLink>
+			</ModelLinkHostsContext>,
+		);
+		expect(screen.getByRole("link", { name: "the frame" }).getAttribute("href")).toBe("#frame:6:7");
+		expect(screen.queryByRole("link", { name: "the copy" })).toBeNull();
+		expect(new Set(links)).toStrictEqual(
+			new Set(["https://www.figma.com/design/abc123?node-id=6-7"]),
+		);
+	});
+
 	it("leaves the words of a link the model wrote alone, so no link lands inside another", () => {
 		render(
 			<ModelLinkHostsContext value={["example.com"]}>

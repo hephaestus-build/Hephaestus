@@ -5,11 +5,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest.ReviewContribution;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -17,8 +18,9 @@ import java.util.Set;
 public final class SourceAdmissions {
 
     /** What a review gets of {@code sections} of a change, or empty if the whole copy is refused. */
-    public static Optional<List<Section>> ofChange(IntegrationKind tool, List<Section> sections) {
-        var descriptor = new PullRequestItemDescriptor();
+    public static Optional<List<Section>> ofChange(ItemKind kind, List<Section> sections) {
+        var descriptor = ReviewDescriptors.all().require(kind);
+        var tool = IntegrationKind.fromName(Objects.requireNonNull(kind.sourceTool()));
         var manifest = mock(SourceOperationManifest.class);
         when(manifest.kind()).thenReturn(tool);
         when(manifest.reviewContribution())

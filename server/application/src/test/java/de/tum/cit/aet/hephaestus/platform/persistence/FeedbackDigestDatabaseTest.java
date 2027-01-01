@@ -9,7 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
-class PracticeV1FeedbackDigestDatabaseTest {
+class FeedbackDigestDatabaseTest {
     private static final String WORK = "00000000-0000-0000-0000-000000978041";
 
     @ParameterizedTest

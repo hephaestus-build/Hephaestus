@@ -95,7 +95,7 @@ public class SessionMoments {
 
     @OrganizationJob
     @Scheduled(fixedDelay = 10000)
-    @SchedulerLock(name = "session-moments", lockAtMostFor = "PT2M")
+    @SchedulerLock(name = "session-moments", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Only overdue workspaces are discovered globally. Each agreement belongs to one workspace")
     public void dispatch() {
         advance(clock.instant());

@@ -1,10 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeItemTypeOptionDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionOptionsService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -23,19 +18,24 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SetFeedbackModeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionOptionsService;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
+import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeItemTypeOptionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -108,8 +108,11 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 null,
                 false,
                 new PracticeGuidance(null, null, null, null, null));
-        var reviewable = descriptors.all().stream().filter(ItemDescriptor::reviewable).toList();
-        var kinds = options.options(ws).itemTypes().stream().map(PracticeItemTypeOptionDTO::kind).toList();
+        var reviewable =
+                descriptors.all().stream().filter(ItemDescriptor::reviewable).toList();
+        var kinds = options.options(ws).itemTypes().stream()
+                .map(PracticeItemTypeOptionDTO::kind)
+                .toList();
         assertThat(kinds)
                 .contains("change")
                 .doesNotHaveDuplicates()

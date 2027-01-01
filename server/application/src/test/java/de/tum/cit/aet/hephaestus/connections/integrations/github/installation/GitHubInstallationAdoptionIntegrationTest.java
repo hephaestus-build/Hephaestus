@@ -919,7 +919,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     private void someoneStartsToConnect() {
         String name = "elsewhere-" + accountId;
         User owner = persistUser(name);
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, owner);
         Workspace elsewhere = createWorkspace(name, name, name, AccountType.ORG, owner);
         states.issue(elsewhere.getId(), IntegrationKind.GITHUB, ownerOf(elsewhere));
     }

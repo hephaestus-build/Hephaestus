@@ -28,8 +28,7 @@ export function exampleChanges(
 	const origin = { sourceKey: "example-shop", provider, name };
 	const optionName = (kind: string) =>
 		options.find((option) => option.provider === provider && option.kind === kind)?.name;
-	const change = provider === "GITLAB" ? ITEM_KIND.mergeRequest : ITEM_KIND.pullRequest;
-	const scope = provider === "GITLAB" ? ITEM_KIND.project : ITEM_KIND.repository;
+	const { changeKind: change, scopeKind: scope } = example;
 	const place = {
 		availability: "AVAILABLE",
 		id: "example-repository",

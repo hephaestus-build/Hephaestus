@@ -73,5 +73,4 @@ public record PracticePageFeedbackDTO(
         evidence = List.copyOf(evidence);
         cleanWork = List.copyOf(cleanWork);
     }
-
 }

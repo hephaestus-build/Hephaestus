@@ -29,10 +29,10 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,13 +51,9 @@ class FeedbackResponseServiceTest {
     final Removals removals = mock(Removals.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    final FeedbackResponseService service = new FeedbackResponseService(
-            responses,
-            feedback,
+    final FeedbackResponseService service =
+            new FeedbackResponseService(responses, feedback, current, removals, new FeedbackResponseMeters(meters));
 
-            current,
-            removals,
-            new FeedbackResponseMeters(meters));
     final UUID id = UUID.randomUUID();
 
     @BeforeEach

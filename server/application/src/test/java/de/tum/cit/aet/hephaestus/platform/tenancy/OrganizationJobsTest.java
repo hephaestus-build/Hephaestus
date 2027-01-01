@@ -48,6 +48,17 @@ class OrganizationJobsTest {
         assertThat(calls).containsExactly(11L, 22L);
     }
 
+    @Test
+    void workspaceJobDoesNotSwitchOrLeaveItsWorkspaceOnTheWorker() {
+        FIRST.bind().run(() -> {
+            OrganizationJobs.workspace(21L).run(() -> {
+                assertThat(OrganizationJobs.currentWorkspace()).contains(21L);
+                assertThatThrownBy(() -> OrganizationJobs.workspace(22L)).isInstanceOf(IllegalStateException.class);
+            });
+            assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+        });
+    }
+
     private static Worker worker(List<Long> calls) {
         var jobs = mock(OrganizationJobs.class);
         when(jobs.active()).thenReturn(List.of(FIRST, SECOND));

@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -358,10 +359,26 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      */
     private static final List<String> CROSS_ROLE_AUTH_SPI_IMPLS = List.of(
             "de.tum.cit.aet.hephaestus.accounts.auth.AccountIdentityQueryService",
+            "de.tum.cit.aet.hephaestus.accounts.auth.AccountRoleHoldService",
             // Capture reads account choices and status through this neutral data-access port.
             "de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService",
             "de.tum.cit.aet.hephaestus.accounts.auth.AccountSummaryQueryService",
             "de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission");
+
+    @Test
+    void operatorStatementRequiresAccountRoleHoldOnEveryRole() {
+        var statement = classes.get("de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementService");
+        assertThat(statement.getConstructors())
+                .singleElement()
+                .satisfies(constructor ->
+                        assertThat(constructor.getRawParameterTypes()).contains(classes.get(AccountRoleHold.class)));
+        var provider = classes.get("de.tum.cit.aet.hephaestus.accounts.auth.AccountRoleHoldService");
+        assertThat(provider.isAssignableTo(AccountRoleHold.class)).isTrue();
+        for (var bean : List.of(statement, provider)) {
+            assertThat(conditionalOnPropertyAnnotations(bean).findAny()).isEmpty();
+            assertThat(hasInlineRoleGate(bean)).isFalse();
+        }
+    }
 
     @Test
     void workspaceLifecycleRequiresPurgeAdmissionOnEveryRole() {

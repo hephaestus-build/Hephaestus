@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -77,6 +78,7 @@ class OwnerFunctionsDatabaseTest {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_owner_functions");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_owner_functions");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        NativeOrganization.seed(database);
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             RowSweepAdmissionDatabaseFixture.installKey(connection);
             jdbc(connection).execute(SEED);
@@ -779,7 +781,8 @@ class OwnerFunctionsDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 
     private static JdbcTemplate jdbc(Connection connection) {

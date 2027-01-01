@@ -103,16 +103,23 @@ public class PracticePageFeedbackBasis {
             Instant now) {
         var oldest = cards.stream().map(DeliveredFeedback.Card::at).min(Comparator.naturalOrder());
         if (oldest.isEmpty()) return Map.of();
-        var developers = cards.stream().map(card -> Objects.requireNonNull(card.check().about().accountId()))
+        var developers = cards.stream()
+                .map(card -> Objects.requireNonNull(card.check().about().accountId()))
                 .collect(Collectors.toSet());
         var practiceIds = cards.stream().map(card -> card.check().practiceId()).collect(Collectors.toSet());
         var later = pageChecks.later(workspaceId, developers, practiceIds, oldest.get(), now);
         var allowed = visibility.permitsAll(workspaceId, later, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var requests = cards.stream().filter(card -> !practiceChangedAt.containsKey(card.id()))
-                .map(card -> new OpportunityRequest(card.id(), card.check().practiceId(),
-                        Objects.requireNonNull(card.check().about().accountId()), card.at()))
+        var requests = cards.stream()
+                .filter(card -> !practiceChangedAt.containsKey(card.id()))
+                .map(card -> new OpportunityRequest(
+                        card.id(),
+                        card.check().practiceId(),
+                        Objects.requireNonNull(card.check().about().accountId()),
+                        card.at()))
                 .toList();
-        return views.opportunities(workspaceId,
-                later.stream().filter(row -> allowed.contains(row.id())).toList(), requests);
+        return views.opportunities(
+                workspaceId,
+                later.stream().filter(row -> allowed.contains(row.id())).toList(),
+                requests);
     }
 }

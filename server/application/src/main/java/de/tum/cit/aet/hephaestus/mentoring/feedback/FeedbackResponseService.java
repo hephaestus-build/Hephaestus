@@ -36,7 +36,6 @@ public class FeedbackResponseService {
     private final Removals removals;
     private final FeedbackResponseMeters trust;
 
-
     public FeedbackResponseDTO replaceResponse(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();

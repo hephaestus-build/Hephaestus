@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.platform.metrics;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -31,11 +33,13 @@ public class StoredGauges {
 
     private final MeterRegistry meters;
     private final Clock clock;
+    private final OrganizationJobs organizations;
     private final List<Read<?>> reads = new CopyOnWriteArrayList<>();
 
-    public StoredGauges(MeterRegistry meters, Clock clock) {
+    public StoredGauges(MeterRegistry meters, Clock clock, OrganizationJobs organizations) {
         this.meters = meters;
         this.clock = clock;
+        this.organizations = organizations;
     }
 
     /** Adds a query. {@code metric} names it in the time of its last good read: the first gauge that it feeds. */
@@ -45,7 +49,26 @@ public class StoredGauges {
         return read;
     }
 
-    @OrganizationJob
+    /** Publish only after every organization has answered. A partial count can end an alert. */
+    public <T> Read<List<T>> rows(String metric, Supplier<List<T>> query) {
+        return read(
+                metric,
+                () -> organizations.active().stream()
+                        .map(organization -> organization.bind().call(query::get))
+                        .flatMap(Collection::stream)
+                        .toList());
+    }
+
+    public Read<Long> oldest(String metric, Supplier<Long> seconds) {
+        return read(
+                metric,
+                () -> organizations.active().stream()
+                        .mapToLong(organization -> organization.bind().call(seconds::get))
+                        .max()
+                        .orElse(0));
+    }
+
+    @InstallationJob("Only the aggregate is installation-wide. Each query binds its own organization or inbox.")
     @Scheduled(fixedDelay = 30, initialDelay = 10, timeUnit = TimeUnit.SECONDS)
     @WorkspaceAgnostic("The gauges count over all workspaces and name none")
     public void sample() {

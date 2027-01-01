@@ -10,7 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
@@ -48,7 +49,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Corrects commit links from the provider's own answer. Each run skips paused credentials and processes one batch that the
@@ -95,6 +95,7 @@ public class CommitIdentityResolutionJob {
     private final ActiveConnections connections;
     private final ConnectionStatus connectionStatus;
     private final StoredWorkReader stored;
+    private final OrganizationJobs organizations;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
     private final AtomicLong waitingForConnection;
@@ -111,7 +112,9 @@ public class CommitIdentityResolutionJob {
             ActiveConnections connections,
             ConnectionStatus connectionStatus,
             StoredWorkReader stored,
+            OrganizationJobs organizations,
             MeterRegistry meterRegistry) {
+        this.organizations = organizations;
         this.resolutions = resolutions;
         this.pauses = pauses;
         this.service = service;
@@ -134,24 +137,49 @@ public class CommitIdentityResolutionJob {
 
     /** Measure before the first scrape, after the organization directory is available. */
     @EventListener(ApplicationReadyEvent.class)
-    @OrganizationJob
-    @Transactional(readOnly = true)
+    @InstallationJob("Only the sum of the separately bound queue counts is installation-wide.")
     public void measureAtStartup() {
-        var queue = resolutions.findPendingRepositories();
-        measure(withoutConnection(queue, monitoringScopes(queue)));
+        visitOrganizations(false);
     }
 
-    @OrganizationJob
+    @InstallationJob("One scheduler lock covers all organizations, each with a separate queue and credential set.")
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT2M")
     @SchedulerLock(name = "commit-identity-resolution", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void run() {
-        Map<CredentialGeneration, Instant> pausedThisRun = new HashMap<>();
-        Set<Long> lostThisRun = new HashSet<>();
-        int remaining = MAX_READS_PER_RUN;
-        queueUnlinkedPeople();
+        visitOrganizations(true);
+    }
+
+    private record Counts(long pending, long waiting) {}
+
+    private void visitOrganizations(boolean resolve) {
+        long askable = 0;
+        long waiting = 0;
+        RuntimeException failure = null;
+        for (var organization : organizations.active()) {
+            try {
+                var counts = organization.bind().call(() -> visit(resolve));
+                askable += counts.pending();
+                waiting += counts.waiting();
+            } catch (RuntimeException error) {
+                if (failure == null) failure = error;
+                else if (!failure.equals(error)) failure.addSuppressed(error);
+            }
+        }
+        // Never publish the subtotal of a failed pass as a shrinking queue.
+        if (failure != null) throw failure;
+        pending.set(askable);
+        waitingForConnection.set(waiting);
+    }
+
+    private Counts visit(boolean resolve) {
+        if (resolve) queueUnlinkedPeople();
         var queue = resolutions.findPendingRepositories();
         var monitoring = monitoringScopes(queue);
         var withoutConnection = withoutConnection(queue, monitoring);
+        if (!resolve) return measure(queue, withoutConnection);
+        Map<CredentialGeneration, Instant> pausedThisRun = new HashMap<>();
+        Set<Long> lostThisRun = new HashSet<>();
+        int remaining = MAX_READS_PER_RUN;
         for (var repository : queue) {
             if (withoutConnection.contains(repository.getRepositoryId())) continue;
             var scopeIds = monitoring.getOrDefault(repository.getRepositoryId(), List.of());
@@ -160,7 +188,7 @@ public class CommitIdentityResolutionJob {
             remaining -= turn.reads();
             if (turn.complete() || remaining == 0) break;
         }
-        measure(withoutConnection);
+        return measure(resolutions.findPendingRepositories(), withoutConnection);
     }
 
     /** Before the queue is read, so that this run already sees the new questions. They go behind the older ones. */
@@ -219,15 +247,14 @@ public class CommitIdentityResolutionJob {
                 .collect(Collectors.toSet());
     }
 
-    private void measure(Set<Long> withoutConnection) {
+    private static Counts measure(List<PendingRepository> queue, Set<Long> withoutConnection) {
         long waiting = 0;
         long askable = 0;
-        for (var repository : resolutions.findPendingRepositories()) {
+        for (var repository : queue) {
             if (withoutConnection.contains(repository.getRepositoryId())) waiting += repository.getEmails();
             else askable += repository.getEmails();
         }
-        pending.set(askable);
-        waitingForConnection.set(waiting);
+        return new Counts(askable, waiting);
     }
 
     private static IdentityProviderLookup.Provider originOf(

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
@@ -79,7 +78,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private final IssueEvidenceVersion issueVersions;
     private final ObjectMapper mapper;
     private final ScmWorkCapture workCapture;
-    private final ScmGitTree tree;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmItemTransactions transactions;
     private final Clock clock;
@@ -469,19 +467,6 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                     unavailable);
             return false;
         }
-    }
-
-    /**
-     * The files at the reviewed commit of a pull request, from the mirror. It fetches only if the mirror lost the
-     * commit, so the caller holds no transaction.
-     */
-    public SourceOperations.Files reviewedFiles(ItemSnapshot pinned) {
-        var reviewed = transactions.read(() -> {
-            ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
-            return workCapture.reviewedRepository(pinned, null);
-        });
-        workCapture.fetchMissing(reviewed);
-        return tree.files(reviewed.key(), ScmVersion.reviewedHead(pinned.version()));
     }
 
     /** Reads only the current pinned diff that this server's mirror already holds. */

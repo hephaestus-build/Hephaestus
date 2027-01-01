@@ -1,5 +1,4 @@
 BEGIN;
-SET LOCAL hephaestus.organization_id = '978000';
 INSERT INTO account(id,display_name,status) VALUES(978007,'Other developer','ACTIVE');
 INSERT INTO membership(workspace_id,account_id,role) VALUES(978001,978007,'MEMBER');
 INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,facts,recorded_at)

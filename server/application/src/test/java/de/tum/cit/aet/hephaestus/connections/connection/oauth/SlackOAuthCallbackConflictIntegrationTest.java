@@ -698,7 +698,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
     private User accountHolder(String prefix) {
         User user = persistUser(prefix + "-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, identityLinks, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identityLinks, user);
         return user;
     }
 

@@ -227,7 +227,7 @@ public final class PostgreSQLTestContainer {
         return cloneDatabase(name, templateName);
     }
 
-    static void dropDatabase(String name) throws SQLException {
+    public static void dropDatabase(String name) throws SQLException {
         validateDatabaseName(name);
         TestDatabase admin = administrator();
         try (Connection connection = DriverManager.getConnection(admin.jdbcUrl(), admin.username(), admin.password());

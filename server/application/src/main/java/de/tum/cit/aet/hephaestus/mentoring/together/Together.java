@@ -311,8 +311,7 @@ class Together implements TogetherCalls {
      */
     private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
         Picture plan = plans.picture(workspaceId, itemId);
-        var taken = entries.of(workspaceId, itemId).stream()
-                .collect(Collectors.toMap(PlanEntry::key, entry -> entry));
+        var taken = entries.of(workspaceId, itemId).stream().collect(Collectors.toMap(PlanEntry::key, entry -> entry));
         for (EntryKey key : keys) {
             Problem problem = plan.problems().stream()
                     .filter(one -> one.id().equals(key.problem()))
@@ -344,8 +343,14 @@ class Together implements TogetherCalls {
         };
         long itemId = PlanJson.item(request.required("item"));
         long n = plans.spoken(
-                workspaceId, itemId, personal, request.required("token").asString(), text,
-                request.hasNonNull("receipt") ? UUID.fromString(request.required("receipt").asString()) : null);
+                workspaceId,
+                itemId,
+                personal,
+                request.required("token").asString(),
+                text,
+                request.hasNonNull("receipt")
+                        ? UUID.fromString(request.required("receipt").asString())
+                        : null);
         events.publishEvent(
                 new SessionDecided(workspaceId, itemId, personal, Sessions.personOf(workspaceId, personal)));
         return json.createObjectNode().put("n", n);

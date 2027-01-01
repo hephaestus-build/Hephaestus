@@ -5,9 +5,11 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Resolves a subject on exactly one connection. It grants no permission to read or post. */
 @Component
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class GitHubSubjects {
     private final JdbcClient jdbc;
@@ -17,6 +19,7 @@ public class GitHubSubjects {
     static final String SUBJECTS = """
             SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,
                    w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
+                   w.state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
                    a.native_id AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
@@ -28,10 +31,12 @@ public class GitHubSubjects {
                 AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
                 AND selected.native_id=r.native_id AND selected.name_with_owner=r.name_with_owner
             JOIN (
-                SELECT 'github.pull_request' AS kind,repository_id,native_id,node_id,number,id,head_sha,updated_at,title,body,author_id,provider_id
+                SELECT 'github.pull_request' AS kind,repository_id,native_id,node_id,number,id,head_sha,updated_at,title,body,author_id,provider_id,
+                       state,created_at,closed_at,merged_at,author_id=merged_by_id AS merged_by_author,base_sha
                 FROM github.pull_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
-                SELECT 'github.issue',repository_id,native_id,node_id,number,id,NULL,updated_at,title,body,author_id,provider_id
+                SELECT 'github.issue',repository_id,native_id,node_id,number,id,NULL,updated_at,title,body,author_id,provider_id,
+                       state,created_at,closed_at,NULL,NULL,NULL
                 FROM github.issue WHERE deleted_at IS NULL AND NOT authored_text_erased
             ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.repository_id=r.id AND CAST(w.native_id AS text)=i.native_id
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id

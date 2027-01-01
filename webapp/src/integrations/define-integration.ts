@@ -107,6 +107,7 @@ export interface OwnItem extends WorkItemPage {
 export type OwnItemRead = (
 	path: { workspaceSlug: string; itemId: string },
 	signal: AbortSignal,
+	type?: string,
 ) => Promise<OwnItem>;
 
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
@@ -117,6 +118,15 @@ export type WorkFilter = "repository" | "team" | "project" | "group";
 
 export interface LibraryAdapter extends Tool {
 	workPage?: WorkPage;
+	workLink?: (workspaceSlug: string, href: string, label: ReactNode) => ReactElement | undefined;
+	memberAccess?: {
+		Panel: ComponentType<{
+			workspaceSlug: string;
+			connectionId: number;
+			onChange: () => Promise<unknown>;
+		}>;
+		finish: (params: URLSearchParams) => Promise<string | undefined>;
+	};
 	/** The filters that Work offers while this is its one tool, in their order. */
 	workFilters?: readonly WorkFilter[];
 	item?: OwnItemRead;

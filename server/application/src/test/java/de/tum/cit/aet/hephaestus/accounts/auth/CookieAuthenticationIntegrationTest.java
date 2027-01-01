@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.net.URI;
@@ -150,7 +150,7 @@ class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private long readyExport(IssuedAccount owner, String payload) {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+        return Objects.requireNonNull(RealAuthDatasource.ownerJdbc()
                 .queryForObject(
                         ReadyExportFence.CTE + """
                         INSERT INTO account_export(account_id, status, expires_at, payload)

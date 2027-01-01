@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
@@ -19,6 +20,7 @@ class SourceControlConnectionUniquenessDatabaseTest {
     @BeforeAll
     static void migrate() throws Exception {
         PostgreSQLTestContainer.migrateDatabase(DATABASE, "prod");
+        NativeOrganization.seed(DATABASE);
     }
 
     @Test
@@ -44,8 +46,8 @@ class SourceControlConnectionUniquenessDatabaseTest {
     }
 
     private static void inRolledBackTransaction(String connections) throws SQLException {
-        try (var connection =
-                DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password())) {
+        try (var connection = DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password())) {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute("INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)"

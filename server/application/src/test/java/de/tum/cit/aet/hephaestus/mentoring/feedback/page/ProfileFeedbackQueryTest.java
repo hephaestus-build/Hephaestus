@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.page;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,7 +7,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
@@ -41,8 +41,7 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
     private final CheckViewQuery views = mock(CheckViewQuery.class);
     private final FeedbackResponseRepository responses = mock(FeedbackResponseRepository.class);
     private final PracticePageFeedbackService page = mock(PracticePageFeedbackService.class);
-    private final ProfileFeedbackFacts facts =
-            new ProfileFeedbackQuery(feedback, basis, views, responses, page);
+    private final ProfileFeedbackFacts facts = new ProfileFeedbackQuery(feedback, basis, views, responses, page);
 
     @Test
     void shouldKeepTheReadOrderAndDropFeedbackOlderThanTheLookBack() {
@@ -57,7 +56,8 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
 
         assertThat(found.recent()).containsExactly(recent(atTheStart), recent(atTheEnd), recent(beforeTheWindow));
         // The window is (since, until]: only the review whose feedback was created at its end counts as new.
-        assertThat(found.reviewedAtByRun()).containsExactlyEntriesOf(Map.of(atTheEnd.check().reviewId(), WINDOW.until()));
+        assertThat(found.reviewedAtByRun())
+                .containsExactlyEntriesOf(Map.of(atTheEnd.check().reviewId(), WINDOW.until()));
     }
 
     @Test
@@ -70,8 +70,8 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         var open = piece(t.plusSeconds(5));
         var recent = List.of(byWork, byDeveloper, byPractice, tie, open);
         show(recent);
-        var shown = recent.stream().collect(Collectors.toMap(
-                DeliveredFeedback.Card::id, card -> List.of(card.check())));
+        var shown =
+                recent.stream().collect(Collectors.toMap(DeliveredFeedback.Card::id, card -> List.of(card.check())));
         // The developer answered before the practice changed; a changed practice has no work resolution.
         var changed = Map.of(byDeveloper.id(), t.plusSeconds(300), byPractice.id(), t.plusSeconds(400));
         when(basis.practiceChangedAt(shown)).thenReturn(changed);
@@ -87,7 +87,8 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
                 addressed(byDeveloper, t.plusSeconds(200)),
                 addressed(tie, t.plusSeconds(500)),
                 addressed(byWork, t.plusSeconds(600)));
-        when(responses.addressed(WS, recent.stream().map(DeliveredFeedback.Card::id).toList(), WINDOW.until()))
+        when(responses.addressed(
+                        WS, recent.stream().map(DeliveredFeedback.Card::id).toList(), WINDOW.until()))
                 .thenReturn(answers);
 
         var found = facts.find(WS, ACCOUNT, NOW, WINDOW);
@@ -128,12 +129,14 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
 
     private void show(List<DeliveredFeedback.Card> cards) {
         when(feedback.read(WS, ACCOUNT)).thenReturn(cards);
-        var visible = cards.stream().map(card -> {
-            var view = mock(CheckView.class);
-            var check = card.check();
-            when(view.check()).thenReturn(check);
-            return view;
-        }).toList();
+        var visible = cards.stream()
+                .map(card -> {
+                    var view = mock(CheckView.class);
+                    var check = card.check();
+                    when(view.check()).thenReturn(check);
+                    return view;
+                })
+                .toList();
         when(views.viewsOnDemand(eq(WS), anyCollection())).thenReturn(visible);
     }
 

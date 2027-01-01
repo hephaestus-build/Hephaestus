@@ -49,7 +49,7 @@ public class ReviewDue {
 
     @PostConstruct
     void register() {
-        gauges.read(PracticeMetrics.REVIEW_WAKE_AGE, this::oldestSeconds)
+        gauges.oldest(PracticeMetrics.REVIEW_WAKE_AGE, this::oldestSeconds)
                 .gauge(
                         PracticeMetrics.REVIEW_WAKE_AGE,
                         "Seconds that the oldest unfinished request or overdue check has waited, or zero",

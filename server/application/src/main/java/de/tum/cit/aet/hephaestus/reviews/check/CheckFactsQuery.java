@@ -45,7 +45,8 @@ public class CheckFactsQuery implements StoredChecks {
         if (ids.isEmpty()) return Map.of();
         return findings.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
                 .filter(row -> row.getProblemId() != null)
-                .collect(Collectors.toMap(Finding::getId, row -> new Support(row.getCheckId(), row.requireProblemId())));
+                .collect(
+                        Collectors.toMap(Finding::getId, row -> new Support(row.getCheckId(), row.requireProblemId())));
     }
 
     @Override
