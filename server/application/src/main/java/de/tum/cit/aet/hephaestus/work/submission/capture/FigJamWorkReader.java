@@ -110,8 +110,8 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return boards.values().stream()
                 .map(versions -> {
                     var row = versions.getFirst();
-                    var item = ItemRef.submission(
-                            query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId());
+                    var item = new ItemRef(
+                            query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, null);
                     var events = versions.stream()
                             .map(v -> submitted(v.capturedAt(), actor.get()))
                             .toList();
@@ -156,8 +156,8 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return new Found(
                 captures.activity(workspaceId, accountId, CAPTURED_BOARD, window).stream()
                         .map(row -> new Event(
-                                ItemRef.submission(
-                                        workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId()),
+                                new ItemRef(
+                                        workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, null),
                                 ORIGIN,
                                 person,
                                 SUBMITTED,
@@ -169,19 +169,16 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
     @Override
     public Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
-        var boardId = item.submissionId();
-        if (boardId == null
-                || revision == null
+        if (revision == null
                 || !item.kind().isCapturedWork()
                 || item.connectionId() != null
-                || item.parentId() != null
                 || !reference.availability().equals("AVAILABLE")
                 || !reference.origin().equals(ORIGIN)
                 || !reference.kind().equals(CAPTURED_BOARD)
                 || !reference.id().equals(Long.toString(item.itemId()))) return Optional.empty();
         var actor = sender(item.workspaceId(), accountId);
         if (actor.isEmpty()) return Optional.empty();
-        var history = captures.history(item.workspaceId(), accountId, CAPTURED_BOARD, item.itemId(), boardId);
+        var history = captures.history(item.workspaceId(), accountId, CAPTURED_BOARD, item.itemId());
         var selected = history.stream()
                 .filter(row -> row.version().toString().equals(revision))
                 .findFirst();

@@ -38,7 +38,7 @@ class FigmaReviewReaderTest {
     private final UUID id = UUID.randomUUID();
     private final String revision = id.toString();
     private final ItemKind kind = new ItemKind(ItemKind.CAPTURED_BOARD);
-    private final ItemRef item = ItemRef.submission(1, 2, kind, 3L);
+    private final ItemRef item = new ItemRef(1, 2, kind, null);
     private final Access review = new Access(1, 4, "review", "r", 1, "BOARD");
     private final CapturedVersionFacts.Fact fact = new CapturedVersionFacts.Fact(3, kind.value(), 4, id, 1, true);
     private final ItemSnapshot pinned = new ItemSnapshot(
@@ -59,7 +59,7 @@ class FigmaReviewReaderTest {
             assertThat(reader.authorize(access, item, revision)).isEmpty();
             assertThat(reader.read(access, pinned)).isEmpty();
         }
-        var imported = new ItemRef(1, 2, new ItemKind("figma.file"), "FIGMA", null, 7L, 8L, null);
+        var imported = new ItemRef(1, 2, new ItemKind("figma.file"), 7L);
         assertThat(reader.authorize(review, imported, revision)).isEmpty();
         assertThat(reader.authorize(review, item, "1-1-1-1-1")).isEmpty();
         assertThat(reader.authorize(review, item, "missing")).isEmpty();
@@ -68,6 +68,7 @@ class FigmaReviewReaderTest {
 
     @Test
     void shouldWithholdAnotherSendersVersionAndExpiredWork() {
+        when(versions.boardId(item)).thenReturn(Optional.of(3L));
         when(versions.ofVersions(1, List.of(id), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(new CapturedVersionFacts.Fact(3, kind.value(), 5, id, 1, true)))
                 .thenReturn(List.of(new CapturedVersionFacts.Fact(6, kind.value(), 4, id, 1, true)))
@@ -81,6 +82,7 @@ class FigmaReviewReaderTest {
 
     @Test
     void shouldWithholdAfterWithdrawalAndRecoverOnANewGrant() {
+        when(versions.boardId(item)).thenReturn(Optional.of(3L));
         when(versions.ofVersions(1, List.of(id), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(fact));
         doThrow(new CaptureRefusedException(CaptureRefusedException.Reason.OWN_AI_CHOICE))
@@ -96,6 +98,7 @@ class FigmaReviewReaderTest {
 
     @Test
     void shouldBindTheProofToItsReviewGenerationAndRecheckExpiry() {
+        when(versions.boardId(item)).thenReturn(Optional.of(3L));
         when(versions.ofVersions(1, List.of(id), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(fact));
         var expiry = Instant.parse("2030-01-01T00:00:00Z");
@@ -122,6 +125,7 @@ class FigmaReviewReaderTest {
                 CapturedExtent.PART_OF_PAGE,
                 Optional.empty(),
                 Instant.EPOCH);
+        when(versions.boardId(item)).thenReturn(Optional.of(3L));
         when(versions.ofVersions(1, List.of(id), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(fact));
         when(contents.read(1, fact)).thenReturn(Optional.of(content)).thenReturn(Optional.empty());

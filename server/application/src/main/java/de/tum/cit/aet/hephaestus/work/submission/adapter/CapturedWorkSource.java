@@ -79,7 +79,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
         var refusal = READS.boardRefusal(item, purpose);
         if (refusal.isPresent()) return false;
-        Long sourceId = item.submissionId();
+        Long sourceId = facts.boardId(item).orElse(null);
         if (sourceId == null) return false;
         var standing = facts.ofWorks(item.workspaceId(), List.of(sourceId)).stream()
                 .map(CapturedVersionFacts.Fact::kind)
@@ -150,7 +150,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         var item = pinned.item();
-        Long sourceId = item.submissionId();
+        Long sourceId = facts.boardId(item).orElse(null);
         String sequence = pinned.state().get("sequence");
         if (!supports(item) || sourceId == null || pinned.integration() != null || sequence == null)
             throw new ItemCaptureException(
@@ -165,7 +165,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     }
 
     private CapturedVersionFacts.Fact available(ItemRef item, UUID versionId) {
-        Long sourceId = item.submissionId();
+        Long sourceId = facts.boardId(item).orElse(null);
         if (!supports(item) || sourceId == null) throw removed();
         return facts.ofVersions(item.workspaceId(), List.of(versionId), CapturedVersionFacts.Lock.NONE).stream()
                 .filter(fact -> fact.available()
