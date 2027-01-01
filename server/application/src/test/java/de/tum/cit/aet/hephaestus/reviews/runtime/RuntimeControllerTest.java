@@ -26,6 +26,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -180,7 +181,7 @@ class RuntimeControllerTest {
                 {"op":"model","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"personal:7/4"}}}
                 """.getBytes(StandardCharsets.UTF_8));
         assertThat(controller.invoke("model", request).at("/value/id").asString()).isEqualTo("bound");
-        var registered = org.mockito.ArgumentCaptor.forClass(UUID.class);
+        var registered = ArgumentCaptor.forClass(UUID.class);
         verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture());
         verify(waits).clear(7, "personal:7/4", registered.getValue());
     }
