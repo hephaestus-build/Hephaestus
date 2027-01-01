@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.Productfeedb
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog.StudyStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -16,16 +15,11 @@ import org.springframework.stereotype.Component;
 final class InstanceDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ReportDeletion feedback;
-    private final StudyStores research;
 
     InstanceDataOwner(
-            PersonDataRows operations,
-            ProductfeedbackPersonDataCatalog productfeedback,
-            ReportDeletion feedback,
-            StudyStores research) {
-        local = OwnedStores.of(operations, productfeedback, research);
+            PersonDataRows operations, ProductfeedbackPersonDataCatalog productfeedback, ReportDeletion feedback) {
+        local = OwnedStores.of(operations, productfeedback);
         this.feedback = feedback;
-        this.research = research;
     }
 
     @Override
@@ -42,7 +36,6 @@ final class InstanceDataOwner implements DataOwner {
     public Result erase(Removal removal) {
         if (!(removal instanceof EraseReferences account)) return local.erase(removal);
         feedback.eraseAccount(account.accountId());
-        research.eraseAccount(account.accountId());
         return new Done(0);
     }
 
@@ -54,7 +47,7 @@ final class InstanceDataOwner implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (request instanceof Frozen frozen) return local.records(frozen);
-        // Product reports and research disclosures belong to access requests.
+        // Product reports belong to access requests.
         return List.of();
     }
 }

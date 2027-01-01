@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @PersonDataStores({"research_disclosure_subject", "research_disclosure"})
-public class ResearchDisclosurePersonDataCatalog implements PersonDataCatalog.StudyStores, ResearchRecoverySubjects {
+public class ResearchDisclosurePersonDataCatalog implements PersonDataCatalog, ResearchRecoverySubjects {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -40,11 +40,6 @@ public class ResearchDisclosurePersonDataCatalog implements PersonDataCatalog.St
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.subjectErasure = subjectErasure;
-    }
-
-    @Override
-    public void eraseAccount(long accountId) {
-        subjectErasure.eraseAccount(accountId);
     }
 
     @Override

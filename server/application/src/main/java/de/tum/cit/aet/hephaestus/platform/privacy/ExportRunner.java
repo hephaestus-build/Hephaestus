@@ -36,6 +36,7 @@ public class ExportRunner {
             Owner.CONNECTIONS,
             Owner.WORKSPACES,
             Owner.INSTANCE,
+            Owner.EVALUATION,
             Owner.ACCOUNTS);
 
     // File order is independent of the order in which the modules read the data.

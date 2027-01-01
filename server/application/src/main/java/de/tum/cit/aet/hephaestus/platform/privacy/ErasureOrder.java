@@ -30,7 +30,7 @@ final class ErasureOrder {
      * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
      */
     static final List<Owner> REFERENCES =
-            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.INSTANCE, WORKSPACES);
+            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, MENTORING, Owner.INSTANCE, Owner.EVALUATION, WORKSPACES);
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
@@ -82,8 +82,8 @@ final class ErasureOrder {
             // After every step that deletes the person's feedback.
             new Step(MENTORING, "feedback_copy_location"),
             new Step(WORKSPACES, "host_pairing"),
-            new Step(Owner.INSTANCE, "research_disclosure"),
-            new Step(Owner.INSTANCE, "research_disclosure_subject"),
+            new Step(Owner.EVALUATION, "research_disclosure"),
+            new Step(Owner.EVALUATION, "research_disclosure_subject"),
             new Step(AI, "llm_usage_event"),
             new Step(WORK, "activity_automation"),
             new Step(MENTORING, "slack_message"),

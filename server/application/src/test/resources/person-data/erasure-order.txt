@@ -34,8 +34,8 @@ MENTORING problem
 MENTORING check_mark
 MENTORING feedback_copy_location
 WORKSPACES host_pairing
-INSTANCE research_disclosure
-INSTANCE research_disclosure_subject
+EVALUATION research_disclosure
+EVALUATION research_disclosure_subject
 AI llm_usage_event
 WORK activity_automation
 MENTORING slack_message
