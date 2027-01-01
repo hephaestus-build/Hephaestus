@@ -1,12 +1,5 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
-import { useState } from "react";
 import { z } from "zod";
-import {
-	adminGetLlmUsageReportOptions,
-	getLlmUsageReportOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
 import { useInstanceBudgets } from "@/areas/ai/budgets/hooks/use-instance-budgets";
 import { AdminInstanceLlmUsageTable } from "@/areas/ai/usage/admin/AdminInstanceLlmUsageTable";
 import { AdminSetBudgetDialog } from "@/areas/ai/usage/admin/AdminSetBudgetDialog";
@@ -21,12 +14,12 @@ import {
 	usageSearchSchema,
 } from "@/areas/ai/usage/admin/usage-search";
 import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
+import { useInstanceUsage } from "@/areas/ai/usage/hooks/use-instance-usage";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { useNow } from "@/lib/hooks/use-now";
-import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 
 const instanceUsageSearchSchema = usageSearchSchema.extend({
@@ -59,21 +52,7 @@ function AdminInstanceUsagePage() {
 		page: search.page ?? DEFAULT_VIEW.page,
 	};
 	const { editBudgetFor, workspaceBudget, installationBudget } = useInstanceBudgets();
-	const [expanded, setExpanded] = useState<AdminWorkspaceLlmUsage | null>(null);
-
-	const listQuery = useQuery({
-		...adminGetLlmUsageReportOptions({ query: { month } }),
-		placeholderData: keepPreviousData,
-	});
-	const fx = listQuery.data?.fx;
-	const detailQuery = useQuery({
-		...getLlmUsageReportOptions({
-			path: { workspaceSlug: expanded?.workspaceSlug ?? "" },
-			query: { month },
-		}),
-		enabled: expanded != null,
-	});
-
+	const { fx, currentReport, table } = useInstanceUsage(month);
 	const canGoNext = canStepForwardFrom(month);
 	const isCurrentMonth = isCurrentMonthUtc(month);
 	const now = new Date(useNow());
@@ -100,20 +79,17 @@ function AdminInstanceUsagePage() {
 				}
 			/>
 
-			{listQuery.data && !listQuery.isPlaceholderData && !listQuery.isError && (
+			{currentReport && (
 				<InstallationBudget
-					installation={listQuery.data.installation}
-					organizations={listQuery.data.organizations}
+					installation={currentReport.installation}
+					organizations={currentReport.organizations}
 					fx={fx}
 					current={isCurrentMonth}
 					{...installationBudget}
 				/>
 			)}
 			<AdminInstanceLlmUsageTable
-				usage={panelState(listQuery, (data) => ({
-					status: "ready" as const,
-					rows: data.workspaces,
-				}))}
+				{...table}
 				month={month}
 				now={now}
 				fx={fx}
@@ -134,13 +110,6 @@ function AdminInstanceUsagePage() {
 						{ replace: true },
 					);
 				}}
-				expandedWorkspaceSlug={expanded?.workspaceSlug ?? null}
-				detail={panelState(detailQuery, (report) => ({ status: "ready" as const, report }))}
-				onToggleDetails={(workspace) =>
-					setExpanded((current) =>
-						current?.workspaceSlug === workspace.workspaceSlug ? null : workspace,
-					)
-				}
 				onEditSharedModelBudget={editBudgetFor}
 			/>
 
