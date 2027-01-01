@@ -239,7 +239,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input) {
         var query = PartReceipt.query(operation, input);
         return use(access, reviewId, runId, pin, work -> {
-            var receipts = new StoredReceipts(access.workspaceId(), work, index, storage(), clock);
+            var receipts = new StoredReceipts(access, work, index, storage(), clock);
             try {
                 var answer = read(access, access.evidenceOwner(reviewId), work, query);
                 return receipts.keep(reviewId, query, answer);
@@ -284,8 +284,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (!runId.toString().equals(closure.path("run").asString(""))
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();
         return use(access, reviewId, runId, closure.path("pin"), work -> {
-            var coverage =
-                    new EvidenceCoverage(work, new StoredReceipts(access.workspaceId(), work, index, storage(), clock));
+            var coverage = new EvidenceCoverage(work, new StoredReceipts(access, work, index, storage(), clock));
             return coverage.verifies(closure)
                     ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings()))
                     : Optional.empty();
