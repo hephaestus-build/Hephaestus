@@ -15,6 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Instance-admin rights requests intentionally span workspaces")
 @Transactional(readOnly = true)
 interface PersonDataRequestRepository extends JpaRepository<PersonDataRequest, UUID> {
+    /** A waiting request rests until its next check, so ten waits never hold the others back. */
+    @Query(value = """
+            SELECT id FROM person_data_request
+            WHERE state = 'ERASING' AND (next_check_at IS NULL OR next_check_at <= clock_timestamp())
+            ORDER BY created_at LIMIT 10
+            """, nativeQuery = true)
+    List<UUID> dueForErasure();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from PersonDataRequest r where r.id = :id")
     Optional<PersonDataRequest> lock(UUID id);
