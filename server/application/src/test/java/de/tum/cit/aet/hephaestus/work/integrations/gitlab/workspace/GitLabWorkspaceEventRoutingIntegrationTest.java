@@ -1907,7 +1907,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         identityProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
         long nativeId = 2_216_100L + Objects.requireNonNull(account.getId());
-        TestUserFactory.ensureUser(userRepository, login, nativeId, gitlab);
+        TestUserFactory.ensureUser(fixtureSql, userRepository, login, nativeId, gitlab);
         Identity link = new Identity();
         link.setAccount(account);
         link.setProviderId(Objects.requireNonNull(gitlab.getId()));

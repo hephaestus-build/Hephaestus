@@ -500,7 +500,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private void allowReader(Workspace workspace, Place repository) {
         var provider = gitProviderRepository.findById(repository.providerId()).orElseThrow();
         var user = userRepository.saveAndFlush(TestUserFactory.createUser(89107L, "directory-reader", provider));
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         ensureMembership(workspace, user, Membership.WorkspaceRole.ADMIN);
         readerId = accountId(user);
         var permission = provider.getType() == IdentityProviderType.GITLAB

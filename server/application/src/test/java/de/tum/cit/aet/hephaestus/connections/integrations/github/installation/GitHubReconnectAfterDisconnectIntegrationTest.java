@@ -842,7 +842,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private User admin() {
         User admin = persistUser("reconnect-" + newId());
         // An OAuth state is valid only for an active account.
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, admin);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, admin);
         return admin;
     }
 

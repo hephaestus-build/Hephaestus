@@ -318,7 +318,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private long account(User user) {
-        TestUserFactory.ensureAccountForUser(accounts, identities, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, user);
         long account = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ?",
                 Long.class,

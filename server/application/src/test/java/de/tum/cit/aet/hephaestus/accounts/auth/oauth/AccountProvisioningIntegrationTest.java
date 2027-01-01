@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -480,7 +480,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .getId());
         String place = "https://slack.example/" + UUID.randomUUID();
         // Row security hides the table from a connection without its workspace.
-        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var owner = RealAuthDatasource.ownerJdbc();
         owner.update("""
                 INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
                 VALUES (?, gen_random_uuid(), ?, now(), ?)
