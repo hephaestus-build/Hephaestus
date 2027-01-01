@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackIte
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;

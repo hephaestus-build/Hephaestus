@@ -174,7 +174,11 @@ public class ScmReferences {
             var label = source.manifest().nativeNumber(kind, number);
             var place = repository instanceof Visible visible
                             && visible.origin().equals(source.origin())
-                            && visible.kind().equals(source.kind().name().equals("GITLAB") ? ScmItemEvents.PROJECT.value() : ScmItemEvents.REPOSITORY.value())
+                            && visible.kind()
+                                    .equals(
+                                            source.kind().name().equals("GITLAB")
+                                                    ? ScmItemEvents.PROJECT.value()
+                                                    : ScmItemEvents.REPOSITORY.value())
                     ? visible.asPlace()
                     : ProviderReference.UNAVAILABLE;
             boolean review = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);

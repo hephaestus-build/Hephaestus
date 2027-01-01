@@ -4,10 +4,10 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubChanges;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
@@ -42,9 +42,10 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
             GitHubPullRequestProcessor prProcessor,
             GitHubPullRequestSyncService syncService,
             TransactionTemplate transactionTemplate,
-            GitHubTimelineRecorder timelines,GitHubDeliveries deliveries) {
+            GitHubTimelineRecorder timelines,
+            GitHubDeliveries deliveries) {
         this.contextFactory = contextFactory;
-        this.deliveries=deliveries;
+        this.deliveries = deliveries;
         this.prProcessor = prProcessor;
         this.syncService = syncService;
         this.transactionTemplate = transactionTemplate;

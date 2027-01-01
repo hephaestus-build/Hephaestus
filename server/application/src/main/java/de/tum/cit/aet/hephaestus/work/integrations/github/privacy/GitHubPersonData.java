@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
@@ -184,63 +184,214 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
     private static IntegrationTable.Part nativeRole(
             Map<String, PersonDataCatalog.Store> stores, String name, String... columns) {
         var step = Objects.requireNonNull(stores.get(name));
-        return IntegrationTable.custom("The native user key is checked against the frozen erasure selection.",
-                List.of(step), columns);
+        return IntegrationTable.custom(
+                "The native user key is checked against the frozen erasure selection.", List.of(step), columns);
     }
 
     @Override
     public List<IntegrationTable> tables() {
         var byName = rows.stream().collect(Collectors.toMap(PersonDataContributor::store, Function.identity()));
         return List.of(
-                IntegrationTable.child("github.organization_member",
+                IntegrationTable.child(
+                        "github.organization_member",
                         nativeRole(byName, "github.organization_member", "user_id"),
                         IntegrationTable.internal("organization_id", "role")),
-                IntegrationTable.child("github.team_member",
+                IntegrationTable.child(
+                        "github.team_member",
                         nativeRole(byName, "github.team_member", "user_id"),
                         IntegrationTable.internal("role", "team_id")),
-                IntegrationTable.child("github.repository_collaborator",
+                IntegrationTable.child(
+                        "github.repository_collaborator",
                         nativeRole(byName, "github.repository_collaborator", "user_id"),
                         IntegrationTable.internal("permission", "repository_id")),
-                IntegrationTable.child("github.issue_assignee",
+                IntegrationTable.child(
+                        "github.issue_assignee",
                         nativeRole(byName, "github.issue_assignee", "user_id"),
                         IntegrationTable.internal("issue_id")),
-                IntegrationTable.child("github.pull_request_assignee",
+                IntegrationTable.child(
+                        "github.pull_request_assignee",
                         nativeRole(byName, "github.pull_request_assignee", "user_id"),
                         IntegrationTable.internal("pull_request_id")),
-                IntegrationTable.child("github.requested_reviewer",
+                IntegrationTable.child(
+                        "github.requested_reviewer",
                         nativeRole(byName, "github.requested_reviewer", "user_id"),
                         nativeRole(byName, "github.reviewer_requester", "requested_by_id"),
                         IntegrationTable.internal("pull_request_id", "requested_at")),
-                IntegrationTable.child("github.requested_team",
+                IntegrationTable.child(
+                        "github.requested_team",
                         nativeRole(byName, "github.team_requester", "requested_by_id"),
                         IntegrationTable.internal("pull_request_id", "requested_at", "team_id")),
-                IntegrationTable.item("github.issue",
+                IntegrationTable.item(
+                        "github.issue",
                         nativeRole(byName, "github.issue_closer", "closed_by_id"),
                         nativeRole(byName, "github.issue", "author_id", "title", "html_url", "body"),
-                        IntegrationTable.internal("authored_text_erased", "closed_at", "comments_count", "created_at", "deleted_at", "discussions_observed_at", "id", "is_locked", "issue_type_id", "last_sync_at", "milestone_id", "native_id", "node_id", "number", "parent_issue_id", "provider_id", "repository_id", "state", "state_reason", "sub_issues_completed", "sub_issues_total", "updated_at")),
-                IntegrationTable.item("github.pull_request",
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "closed_at",
+                                "comments_count",
+                                "created_at",
+                                "deleted_at",
+                                "discussions_observed_at",
+                                "id",
+                                "is_locked",
+                                "issue_type_id",
+                                "last_sync_at",
+                                "milestone_id",
+                                "native_id",
+                                "node_id",
+                                "number",
+                                "parent_issue_id",
+                                "provider_id",
+                                "repository_id",
+                                "state",
+                                "state_reason",
+                                "sub_issues_completed",
+                                "sub_issues_total",
+                                "updated_at")),
+                IntegrationTable.item(
+                        "github.pull_request",
                         nativeRole(byName, "github.pull_request_closer", "closed_by_id"),
                         nativeRole(byName, "github.pull_request_merger", "merged_by_id"),
                         nativeRole(byName, "github.pull_request", "author_id", "title", "html_url", "body"),
-                        IntegrationTable.internal("additions", "authored_text_erased", "base_ref_name", "base_sha", "changed_files", "checks_observed_at", "checks_sha", "checks_state", "closed_at", "comments_count", "commits", "commits_read_head", "commits_unlisted_head", "created_at", "deleted_at", "deletions", "discussions_observed_at", "draft", "head_ref_name", "head_sha", "id", "is_locked", "last_sync_at", "merge_commit_sha", "merge_state_status", "mergeable", "merged", "merged_at", "milestone_id", "native_id", "node_id", "number", "provider_id", "read_whole_at", "repository_id", "review_decision", "reviewers_observed_at", "state", "updated_at")),
-                IntegrationTable.child("github.review_thread",
+                        IntegrationTable.internal(
+                                "additions",
+                                "authored_text_erased",
+                                "base_ref_name",
+                                "base_sha",
+                                "changed_files",
+                                "checks_observed_at",
+                                "checks_sha",
+                                "checks_state",
+                                "closed_at",
+                                "comments_count",
+                                "commits",
+                                "commits_read_head",
+                                "commits_unlisted_head",
+                                "created_at",
+                                "deleted_at",
+                                "deletions",
+                                "discussions_observed_at",
+                                "draft",
+                                "head_ref_name",
+                                "head_sha",
+                                "id",
+                                "is_locked",
+                                "last_sync_at",
+                                "merge_commit_sha",
+                                "merge_state_status",
+                                "mergeable",
+                                "merged",
+                                "merged_at",
+                                "milestone_id",
+                                "native_id",
+                                "node_id",
+                                "number",
+                                "provider_id",
+                                "read_whole_at",
+                                "repository_id",
+                                "review_decision",
+                                "reviewers_observed_at",
+                                "state",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "github.review_thread",
                         nativeRole(byName, "github.review_thread", "resolved_by_id"),
-                        IntegrationTable.internal("commit_sha", "created_at", "id", "line", "native_id", "node_id", "outdated", "path", "provider_id", "pull_request_id", "resolution_changed_at", "resolved_at", "root_comment_id", "side", "start_line", "start_side", "state", "updated_at")),
-                IntegrationTable.child("github.comment",
+                        IntegrationTable.internal(
+                                "commit_sha",
+                                "created_at",
+                                "id",
+                                "line",
+                                "native_id",
+                                "node_id",
+                                "outdated",
+                                "path",
+                                "provider_id",
+                                "pull_request_id",
+                                "resolution_changed_at",
+                                "resolved_at",
+                                "root_comment_id",
+                                "side",
+                                "start_line",
+                                "start_side",
+                                "state",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "github.comment",
                         nativeRole(byName, "github.comment", "author_id", "body"),
-                        IntegrationTable.internal("authored_text_erased", "created_at", "html_url", "id", "issue_id", "native_id", "provider_id", "pull_request_id", "updated_at")),
-                IntegrationTable.item("github.review",
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "created_at",
+                                "html_url",
+                                "id",
+                                "issue_id",
+                                "native_id",
+                                "provider_id",
+                                "pull_request_id",
+                                "updated_at")),
+                IntegrationTable.item(
+                        "github.review",
                         nativeRole(byName, "github.review", "author_id", "body"),
-                        IntegrationTable.internal("authored_text_erased", "commit_id", "created_at", "html_url", "id", "is_dismissed", "native_id", "provider_id", "pull_request_id", "state", "submitted_at", "updated_at")),
-                IntegrationTable.child("github.review_comment",
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "commit_id",
+                                "created_at",
+                                "html_url",
+                                "id",
+                                "is_dismissed",
+                                "native_id",
+                                "provider_id",
+                                "pull_request_id",
+                                "state",
+                                "submitted_at",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "github.review_comment",
                         nativeRole(byName, "github.review_comment", "author_id", "body"),
-                        IntegrationTable.internal("authored_text_erased", "commit_id", "created_at", "diff_hunk", "html_url", "id", "in_reply_to_id", "line", "native_id", "original_commit_id", "original_line", "original_start_line", "outdated", "path", "provider_id", "pull_request_id", "review_id", "side", "start_line", "start_side", "thread_id", "updated_at")),
-                IntegrationTable.child("github.milestone",
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "commit_id",
+                                "created_at",
+                                "diff_hunk",
+                                "html_url",
+                                "id",
+                                "in_reply_to_id",
+                                "line",
+                                "native_id",
+                                "original_commit_id",
+                                "original_line",
+                                "original_start_line",
+                                "outdated",
+                                "path",
+                                "provider_id",
+                                "pull_request_id",
+                                "review_id",
+                                "side",
+                                "start_line",
+                                "start_side",
+                                "thread_id",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "github.milestone",
                         nativeRole(byName, "github.milestone", "creator_id", "title", "html_url", "description"),
-                        IntegrationTable.internal("authored_text_erased", "closed_at", "created_at", "due_on", "id", "last_sync_at", "native_id", "number", "provider_id", "repository_id", "state", "updated_at")),
-                IntegrationTable.child("github.repository_access",
-                        IntegrationTable.custom("The provider keys are rechecked against the frozen identities.",
-                                List.of(new RepositoryAccessPersonDataStore(jdbc, mapper)), "reader_native_id"),
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "closed_at",
+                                "created_at",
+                                "due_on",
+                                "id",
+                                "last_sync_at",
+                                "native_id",
+                                "number",
+                                "provider_id",
+                                "repository_id",
+                                "state",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "github.repository_access",
+                        IntegrationTable.custom(
+                                "The provider keys are rechecked against the frozen identities.",
+                                List.of(new RepositoryAccessPersonDataStore(jdbc, mapper)),
+                                "reader_native_id"),
                         IntegrationTable.internal("connected_repository_id", "provider_id", "workspace_id")));
     }
 

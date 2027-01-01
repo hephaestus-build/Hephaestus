@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;

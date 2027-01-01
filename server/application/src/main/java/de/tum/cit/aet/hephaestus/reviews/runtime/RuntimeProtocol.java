@@ -330,10 +330,11 @@ final class RuntimeProtocol {
                 var expected = text(claim, "expected");
                 boolean matches = switch (text(query, "op")) {
                     case "search" -> expected.equals(text(query, "text"));
-                    case "follow" -> scope.equals("record")
-                            && expected.equals("issue reference")
-                            && text(query, "relation").equals("issues")
-                            && !query.path("incoming").asBoolean(false);
+                    case "follow" ->
+                        scope.equals("record")
+                                && expected.equals("issue reference")
+                                && text(query, "relation").equals("issues")
+                                && !query.path("incoming").asBoolean(false);
                     default -> false;
                 };
                 require(

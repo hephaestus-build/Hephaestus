@@ -65,21 +65,38 @@ class ReviewGateTest {
     @ParameterizedTest
     @ValueSource(strings = {"github.pull_request", "gitlab.merge_request"})
     void selectsTheSamePracticeWhenAChangeBecomesReadyAndAgainOnAPush(String kind) {
-        var definition = DefinitionTestFixtures.withReviewOn(DefinitionTestFixtures.definition(),
+        var definition = DefinitionTestFixtures.withReviewOn(
+                DefinitionTestFixtures.definition(),
                 new ReviewOn(List.of("opened", "ready_for_review", "new_version"), Map.of()));
         var candidate = new ReviewGate.Candidate(practice(1, definition), definition);
         var ws = WorkspacePortFixtures.reviewWorkspace(workspace);
-        assertThat(ReviewGate.select(ws, Map.of("draftStatus", "DRAFT"), ReviewOrigin.EVENT,
-                Set.of(new ItemEventName(kind + ".opened")), Set.of(), List.of(candidate)))
+        assertThat(ReviewGate.select(
+                        ws,
+                        Map.of("draftStatus", "DRAFT"),
+                        ReviewOrigin.EVENT,
+                        Set.of(new ItemEventName(kind + ".opened")),
+                        Set.of(),
+                        List.of(candidate)))
                 .isInstanceOf(GateDecision.Skip.class);
         for (String event : List.of("ready", "synchronized")) {
-            assertThat(ReviewGate.select(ws, Map.of("draftStatus", "NOT_DRAFT"), ReviewOrigin.EVENT,
-                    Set.of(new ItemEventName(kind + "." + event)), Set.of(), List.of(candidate)))
-                    .isInstanceOfSatisfying(GateDecision.Run.class,
+            assertThat(ReviewGate.select(
+                            ws,
+                            Map.of("draftStatus", "NOT_DRAFT"),
+                            ReviewOrigin.EVENT,
+                            Set.of(new ItemEventName(kind + "." + event)),
+                            Set.of(),
+                            List.of(candidate)))
+                    .isInstanceOfSatisfying(
+                            GateDecision.Run.class,
                             run -> assertThat(run.matchedPractices()).containsExactly(candidate.practice()));
         }
-        assertThat(ReviewGate.select(ws, Map.of(), ReviewOrigin.EVENT,
-                Set.of(new ItemEventName("github.issue.opened")), Set.of(), List.of(candidate)))
+        assertThat(ReviewGate.select(
+                        ws,
+                        Map.of(),
+                        ReviewOrigin.EVENT,
+                        Set.of(new ItemEventName("github.issue.opened")),
+                        Set.of(),
+                        List.of(candidate)))
                 .isInstanceOf(GateDecision.Skip.class);
     }
 
@@ -131,7 +148,8 @@ class ReviewGateTest {
                 original.script(),
                 original.lineNotes(),
                 original.guidance());
-        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(practice(1, unreadable)));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request")))
+                .thenReturn(List.of(practice(1, unreadable)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -256,9 +274,11 @@ class ReviewGateTest {
             when(practices.inUseForKind(1L, kind)).thenReturn(List.of(practice));
             // The practice's own event and an unfiltered state: only who reviews it keeps it from running.
             assertThat(definition.reviewOn().state()).as(entry.getKey()).isEmpty();
-            var event = descriptor.events().stream().map(option -> option.name())
+            var event = descriptor.events().stream()
+                    .map(option -> option.name())
                     .filter(name -> definition.reviewOn().events().contains(name.common()))
-                    .findFirst().orElseThrow();
+                    .findFirst()
+                    .orElseThrow();
             assertThat(gate.evaluate(
                             WorkspacePortFixtures.reviewWorkspace(workspace),
                             snapshot(kind, Map.of()),
@@ -377,8 +397,7 @@ class ReviewGateTest {
         var unrunnable = practice(
                 1,
                 DefinitionTestFixtures.withReviewOn(
-                        DefinitionTestFixtures.definition(),
-                        new ReviewOn(List.of("submitted"), Map.of())));
+                        DefinitionTestFixtures.definition(), new ReviewOn(List.of("submitted"), Map.of())));
         var runnable = practice(2, DefinitionTestFixtures.definition());
         when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(unrunnable, runnable));
 

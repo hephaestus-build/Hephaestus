@@ -39,7 +39,8 @@ public class MemberReviewReadinessService {
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         var reviewing = reviewingPractices(workspaceId);
-        var events = reviewing.stream().flatMap(List::stream).distinct().sorted().toList();
+        var events =
+                reviewing.stream().flatMap(List::stream).distinct().sorted().toList();
         return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events);
     }
 

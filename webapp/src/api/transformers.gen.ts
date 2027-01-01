@@ -5592,9 +5592,7 @@ const changeReviewSchemaResponseTransformer = (data: any) => {
 	if (data.explanation) {
 		data.explanation = labelSchemaResponseTransformer(data.explanation);
 	}
-	if (data.seenAt) {
-		data.seenAt = new Date(data.seenAt);
-	}
+	data.seenAt = new Date(data.seenAt);
 	return data;
 };
 

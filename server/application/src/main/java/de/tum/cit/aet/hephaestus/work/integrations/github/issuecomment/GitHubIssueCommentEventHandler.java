@@ -5,8 +5,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
@@ -59,9 +59,10 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
             GitHubIssueCommentProcessor commentProcessor,
             PullRequestRepository pullRequests,
             ApplicationEventPublisher events,
-            GitHubWaitingEvents waitingEvents,GitHubDeliveries deliveries) {
+            GitHubWaitingEvents waitingEvents,
+            GitHubDeliveries deliveries) {
         this.contextFactory = contextFactory;
-        this.deliveries=deliveries;
+        this.deliveries = deliveries;
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
         this.pullRequests = pullRequests;
@@ -88,7 +89,7 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
     protected void handlePayload(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
         event.deletedItem().ifPresent(item -> waitingEvents.end(delivery, item, attempt));
         refresh(attempt, () -> handleEvent(delivery, event, attempt));
-        deliveries.issue(delivery,event,attempt);
+        deliveries.issue(delivery, event, attempt);
     }
 
     private void handleEvent(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {

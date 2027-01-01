@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import java.util.HashMap;

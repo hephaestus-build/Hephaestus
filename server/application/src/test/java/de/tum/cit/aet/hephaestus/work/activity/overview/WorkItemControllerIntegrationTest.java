@@ -1674,7 +1674,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long space = Objects.requireNonNull(workspace.getId());
         long parent = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT parent_item_id FROM item_connection WHERE workspace_id=? AND item_id=? AND connection_id=?",
-                Long.class, space, Long.parseLong(change), WorkspaceTestFixtures.sourceId(space)));
+                Long.class,
+                space,
+                Long.parseLong(change),
+                WorkspaceTestFixtures.sourceId(space)));
         StoredWorkFixtures.selectWork(space, parent, stored);
         jdbc.update("""
                 INSERT INTO github.comment(provider_id,native_id,issue_id,author_id,body,created_at,updated_at)

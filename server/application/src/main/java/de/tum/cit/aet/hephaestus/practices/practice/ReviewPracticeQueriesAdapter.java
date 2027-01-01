@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +33,8 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
 
     @Override
     public List<PracticeFacts> inUseForKind(long workspaceId, ItemKind kind) {
-        return inUse(practices.findByWorkspaceIdAndKind(workspaceId, PracticeKind.of(kind))).toList();
+        return inUse(practices.findByWorkspaceIdAndKind(workspaceId, PracticeKind.of(kind)))
+                .toList();
     }
 
     @Override

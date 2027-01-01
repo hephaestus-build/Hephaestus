@@ -29,10 +29,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -96,8 +96,7 @@ class SessionWakesTest {
             assertThat(look.key()).isEqualTo(wake.id().toString());
             assertThat(look.revision()).isEqualTo("head");
             assertThat(look.question()).contains("reply", "f1", "c1", "before");
-            assertThat(call.getArgument(1, BooleanSupplier.class)
-                            .getAsBoolean())
+            assertThat(call.getArgument(1, BooleanSupplier.class).getAsBoolean())
                     .isTrue();
             return new AnotherLook.Answer.Asked(UUID.randomUUID());
         });

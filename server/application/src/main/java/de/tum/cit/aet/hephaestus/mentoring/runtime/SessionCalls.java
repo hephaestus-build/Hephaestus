@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
-import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -133,8 +133,12 @@ class SessionCalls {
         held(caller, Function.identity());
         var answer = caller.account() > 0
                 ? tools.personal(caller.workspace(), caller.account(), cause, op, input)
-                : tools.shared(caller.workspace(), Long.parseLong(caller.session().substring("shared:".length())),
-                        cause, op, input);
+                : tools.shared(
+                        caller.workspace(),
+                        Long.parseLong(caller.session().substring("shared:".length())),
+                        cause,
+                        op,
+                        input);
         return held(caller, go -> answer);
     }
 

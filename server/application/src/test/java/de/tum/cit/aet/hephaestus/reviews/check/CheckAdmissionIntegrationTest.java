@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -361,8 +361,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long bob = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(thread, Instant.now(), alice);
         var review = pending.review().getId();
-        var other = practiceVersions.create(
-                new PracticeVersionService.NewPractice(ws, "keep-context", PracticeKind.of(kind), definition, null, 0, alice));
+        var other = practiceVersions.create(new PracticeVersionService.NewPractice(
+                ws, "keep-context", PracticeKind.of(kind), definition, null, 0, alice));
         var second = practices.findById(other.getId()).orElseThrow();
         admissions.assigned(pending, second);
         data.freeze(pending.review(), bob, thread.practice());
