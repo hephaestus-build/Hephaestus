@@ -155,18 +155,23 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                   AND cg.collection_id=place.id AND gm.identity_id=u.identity_id)))))
         """;
 
-    /** Whether the published document is in a collection that the workspace selected. It asks for no reader. */
+    @NativeQuery("""
+            SELECT d.document_id FROM outline.document d
+            JOIN item_connection i ON i.workspace_id=d.workspace_id AND i.connection_id=d.connection_id AND i.item_id=d.item_id
+            JOIN outline.collection c ON c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+                AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation AND c.collection_id=d.collection_id
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND i.server_id=:serverId
+              AND i.source_tool='OUTLINE' AND d.item_id=:itemId AND d.deleted_at IS NULL AND d.published_at IS NOT NULL
+              AND c.state='ENABLED' AND c.archived_at IS NULL
+            """)
+    Optional<String> selectedDocument(long workspaceId, long connectionId, long serverId, long itemId);
+
     @NativeQuery("""
             SELECT EXISTS (SELECT 1 FROM outline.document d
-                JOIN outline.collection c ON c.workspace_id = d.workspace_id AND c.connection_id = d.connection_id
-                 AND c.collection_id = d.collection_id
-                WHERE d.workspace_id = :workspaceId AND d.connection_id = :connectionId AND d.document_id = :documentId
-                  AND d.deleted_at IS NULL AND d.published_at IS NOT NULL AND c.state = 'ENABLED')
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.document_id=:id
+              AND d.collection_id=:collectionId AND d.outline_revision=:revision AND d.deleted_at IS NULL)
             """)
-    boolean isFollowed(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("documentId") String documentId);
+    boolean matchesCurrent(long workspaceId, long connectionId, String id, String collectionId, long revision);
 
     @NativeQuery("SELECT d.id FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) " + SELECTED)
     List<Long> readableIds(
