@@ -7,6 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
@@ -165,24 +168,31 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .put("workspace", issue.workspaceId())
                 .put("connection", source.getId().longValue());
         String key = "integration:" + UUID.randomUUID();
+        var options = new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()));
         UUID pending = actions.enqueue(ActionRequest.keyedByIdempotency(
-                providerActions.kind(),
-                issue.workspaceId(),
-                key,
-                key,
-                payload,
-                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
-        assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isPresent();
-
-        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(source.toRef(), repository.itemId()))
-                .isTrue());
+                providerActions.kind(), issue.workspaceId(), key, key, payload, options));
+        String started = key + ":started";
+        UUID sending = actions.enqueue(ActionRequest.keyedByIdempotency(
+                providerActions.kind(), issue.workspaceId(), started, started, payload, options));
+        var send = ActionTestSupport.claim(context, executor, sending).orElseThrow();
+        var result = send.apply(ActionTestSupport.adapter(providerActions.kind(), attempt -> {
+            assertThat(attempt.fence().beginWrite()).isTrue();
+            transactions.executeWithoutResult(
+                    status -> assertThat(imports.withdraw(source.toRef(), repository.itemId()))
+                            .isTrue());
+            return new ActionResult.Done("comment-17");
+        }));
+        assertThat(result).isInstanceOf(ActionResult.Done.class);
         assertThat(writer.find(issue.workspaceId(), issue.itemId())
                         .orElseThrow()
                         .removed())
                 .isTrue();
         var reopened = open(source, repository.kind(), "root", null);
         assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
-        assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isEmpty();
+        var outcomes = actions.byKeys(issue.workspaceId(), List.of(key, started));
+        assertThat(outcomes.get(key).state()).isEqualTo(ActionState.CANCELLED);
+        assertThat(outcomes.get(key).stopReason()).isEqualTo(ActionStopReason.WITHDRAWN);
+        assertThat(outcomes.get(started).receipt()).isEqualTo("comment-17");
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
     }
 
