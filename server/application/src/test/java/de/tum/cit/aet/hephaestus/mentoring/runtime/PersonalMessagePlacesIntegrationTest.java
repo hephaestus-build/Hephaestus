@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -142,9 +143,10 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
                 .thenReturn(new MessageUse(new MessageTeam(ws, "T1", "UBOT", token, Instant.EPOCH), false));
         when(members.isActiveMember(ws, owner)).thenReturn(true);
         var events = new SlackMessageEvents(teams, identities, members, workspaceId -> Set.of());
-        Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> provider = mock();
-        when(provider.provider()).thenReturn("slack");
-        when(provider.listen()).thenReturn(events);
+        Integration.Connect connect = mock();
+        when(connect.provider()).thenReturn("slack");
+        Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> provider =
+                new Integration<>(connect, mock(), SlackAccess.Scope::new, events, List.of());
         ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
         when(providers.stream()).thenAnswer(call -> Stream.of(provider));
         ConnectionClients clients = mock();

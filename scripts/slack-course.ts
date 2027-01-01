@@ -36,7 +36,7 @@ export class SlackCourseModel {
 	}
 
 	answer(raw: unknown) {
-		return recordedSession(raw, (prompt) => {
+		return recordedSession(raw, (prompt, lastTool) => {
 			if (this.stage === "direct") {
 				assert.ok(prompt.includes(direct));
 				this.stage = "find";
@@ -49,11 +49,13 @@ export class SlackCourseModel {
 					assert.ok(prompt.includes(this.stage === "question" ? question : correction));
 					this.stage = this.stage === "question" ? "decision" : "correct";
 				}
-				const item = /item:[0-9]+/u.exec(prompt)?.[0];
+				const item = /item:[0-9]+/u.exec(
+					this.stage === "personal" ? (lastTool ?? "") : prompt,
+				)?.[0];
 				assert.ok(item !== undefined);
 				return { name: "open", args: { item, part: "messages" } };
 			}
-			const opened = asRecord(parseJson(prompt.trimEnd().split("\n").at(-1) ?? ""), "open result");
+			const opened = asRecord(parseJson(lastTool ?? ""), "open result");
 			assert.equal(opened.state, "opened");
 			const entries = asArray(opened.content, "messages").map((entry) =>
 				asRecord(entry, "message"),
