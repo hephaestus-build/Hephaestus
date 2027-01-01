@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.actions.action;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
@@ -41,6 +43,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -60,15 +63,9 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final AgentActionRepository rows = mock(AgentActionRepository.class);
     private final ConnectionActions permissions = mock(ConnectionActions.class);
     private final OutboundEgressGuard egress = mock(OutboundEgressGuard.class);
+    private final AgentActions queue = mock(AgentActions.class);
     private final IntegrationActions actions = new IntegrationActions(
-            mock(AgentActions.class),
-            rows,
-            permissions,
-            egress,
-            mapper,
-            events::add,
-            List.of(provider.integration()),
-            List.of(this));
+            queue, rows, permissions, egress, mapper, events::add, List.of(provider.integration()), List.of(this));
     private boolean readable = true;
     private boolean answering = true;
 
@@ -255,6 +252,37 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         remote.clear();
         assertThat(send(source, true)).isInstanceOf(ActionResult.Uncertain.class);
         assertThat(writes).isOne();
+    }
+
+    @Test
+    void shouldAdmitBothHalvesOfTheAcknowledgementInOrder() {
+        var expires = AT.plusSeconds(60);
+        var source = source("react", false);
+        actions.acknowledge(source, new Message("comment", COMMENT, "👀"), 4L, null, expires);
+        var requests = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(queue, times(2)).enqueue(requests.capture());
+        var first = requests.getAllValues().getFirst();
+        var last = requests.getAllValues().getLast();
+        assertThat(first.laneKey()).isEqualTo(last.laneKey());
+        assertThat(first.idempotencyKey()).isNotEqualTo(last.idempotencyKey());
+        assertThat(first.wanted()).isEqualTo(Wanted.PRESENT);
+        assertThat(first.expiresAt()).isEqualTo(expires);
+        assertThat(last.wanted()).isEqualTo(Wanted.GONE);
+        assertThat(last.expiresAt()).isNull();
+    }
+
+    @Test
+    void shouldExplainAMissingAccessRule() {
+        var integration = provider.integration();
+        var constructor = Integration.class.getConstructors()[0];
+        assertThatThrownBy(() -> constructor.newInstance(
+                        integration.connect(),
+                        integration.read(),
+                        null,
+                        integration.listen(),
+                        integration.actions(),
+                        integration.personalData()))
+                .hasRootCauseMessage("An integration must supply its access rule");
     }
 
     @Test
