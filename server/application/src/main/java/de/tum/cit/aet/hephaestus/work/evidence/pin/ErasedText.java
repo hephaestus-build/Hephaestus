@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 /** Only verified authors supply sentences. Names find mentions in a copy, never the identity of its author. */
 final class ErasedText implements UnaryOperator<String> {
-    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}\\p{N}_]++|[^\\s\\p{Z}]");
+    private static final Pattern WORD = Pattern.compile("\\[erased\\]|[\\p{L}\\p{M}\\p{N}_]++|[^\\s\\p{Z}]");
     private static final String ERASED = "[erased]";
     private final Map<String, List<List<String>>> phrases = new HashMap<>();
 

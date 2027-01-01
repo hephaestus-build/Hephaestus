@@ -305,4 +305,35 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             WHERE workspace_id=:workspaceId AND id=:id AND metadata IS NULL
             """)
     int removed(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    @NativeQuery("""
+            SELECT id,request_key AS requestKey,review_id AS reviewId FROM artifact
+            WHERE workspace_id=:workspaceId AND id>CAST(:after AS uuid) AND state='ready'
+              AND (expires_at IS NULL OR expires_at>clock_timestamp())
+              AND (metadata->>'authority' IN ('part','run-detail') OR
+                   metadata->'pin'->'manifest'->>'id'=CAST(id AS text))
+            ORDER BY id LIMIT 100
+            """)
+    List<CandidateRow> page(@Param("workspaceId") long workspaceId, @Param("after") UUID after);
+
+    @NativeQuery("""
+            SELECT id,request_key AS requestKey,review_id AS reviewId FROM artifact
+            WHERE workspace_id=:workspaceId AND (id=:id OR metadata->'pin'->'manifest'->>'id'=CAST(:id AS text))
+            """)
+    List<CandidateRow> family(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    @NativeQuery("""
+            SELECT owner_id FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND artifact_id=:id AND owner_kind=:kind
+            """)
+    List<UUID> owners(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("kind") String kind);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
+            SELECT workspace_id,:replacement,owner_kind,owner_id,authority,read_at,address FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND artifact_id=:id AND owner_kind IN ('WORK','CASE')
+            ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id) DO NOTHING
+            """)
+    int move(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("replacement") UUID replacement);
 }
