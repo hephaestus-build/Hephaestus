@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -171,7 +172,10 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         var pull = pullRequest(7, true);
         long id = Objects.requireNonNull(pull.getId());
         var deleted = pullRequest(11, true);
-        jdbc.update("UPDATE github.pull_request SET deleted_at = now() WHERE id = ?", deleted.getId());
+        jdbc.update(
+                "UPDATE github.pull_request SET deleted_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now()),
+                deleted.getId());
         long named = repository.getId();
         repository = repositories.saveAndFlush(repository("elsewhere-" + UUID.randomUUID() + "/source"));
         var elsewhere = issue(10, 0);
@@ -195,7 +199,6 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         comment(null, pull, "Please look at the names.");
         lineComment(pull, PullRequestReview.State.COMMENTED, "This name says nothing.");
         lineComment(pull, PullRequestReview.State.PENDING, "A draft that nobody sent.");
-        jdbc.update("UPDATE github.review_thread SET node_id = 'thread-of-' || id WHERE pull_request_id = ?", id);
 
         var shown = rows.work(ScmItemEvents.PULL_REQUEST, id).orElseThrow();
 
@@ -251,8 +254,9 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
 
         jdbc.update(
                 erased
-                        ? "UPDATE github.issue SET authored_text_erased = true WHERE id = ?"
-                        : "UPDATE github.issue SET deleted_at = now() WHERE id = ?",
+                        ? "UPDATE github.issue SET authored_text_erased = ? WHERE id = ?"
+                        : "UPDATE github.issue SET deleted_at = ? WHERE id = ?",
+                erased ? Boolean.TRUE : Timestamp.from(Instant.now()),
                 id);
 
         assertThat(rows.work(ScmItemEvents.ISSUE, id)).isEmpty();
@@ -352,6 +356,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         var thread = new PullRequestReviewThread();
         thread.setProviderId(providerId);
         thread.setNativeId(nativeId());
+        thread.setNodeId("thread-of-" + thread.getNativeId());
         thread.setPullRequest(pull);
         thread.setPath("Files.java");
         thread.setLine(3);

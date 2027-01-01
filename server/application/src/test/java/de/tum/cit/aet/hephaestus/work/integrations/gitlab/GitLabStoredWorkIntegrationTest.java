@@ -62,7 +62,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest implem
         closes(change, issue);
         var pinned = sources.pin(item(ScmItemEvents.WORK_ITEM, issue), null);
 
-        jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", issue.getId());
+        jdbc.update("UPDATE gitlab.issue SET confidential = ? WHERE id = ?", true, issue.getId());
 
         assertRefused(pinned, ItemCaptureCode.ITEM_REMOVED);
         assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, change.getId())))
@@ -130,7 +130,11 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest implem
         });
         assertThat(stored.present(workspaceId, change.getId(), decision)).isEqualTo(decision);
 
-        jdbc.update("UPDATE gitlab.reviewer SET state = 'REVIEWED' WHERE merge_request_id = ?", change.getId());
+        jdbc.update(
+                "UPDATE gitlab.reviewer SET state = ? WHERE merge_request_id = ? AND user_id = ?",
+                "REVIEWED",
+                change.getId(),
+                reviewer.getId());
 
         assertThat(stored.reviewsOf(change.getId())).isEmpty();
         assertThat(stored.present(workspaceId, change.getId(), decision)).isEmpty();
