@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -263,7 +262,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var unconfirmed = section(reader.read(access, pinned), "issues");
         assertThat(unconfirmed.status()).isEqualTo("partial");
         assertThat(unconfirmed.omissions()).isEqualTo(NO_ISSUES.gaps());
-        assertThat(SourceAdmissions.ofChange(IntegrationKind.GITHUB, List.of(unconfirmed)))
+        assertThat(SourceAdmissions.ofChange(ScmItemEvents.PULL_REQUEST, List.of(unconfirmed)))
                 .contains(List.of(unconfirmed));
 
         when(inventory.confirms(current.origin(), (GitHubActivity.Pull) current.detail(), check))
@@ -273,7 +272,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(section -> {
                     assertThat(section.status()).isEqualTo("complete");
-                    assertThat(SourceAdmissions.ofChange(IntegrationKind.GITHUB, List.of(section)))
+                    assertThat(SourceAdmissions.ofChange(ScmItemEvents.PULL_REQUEST, List.of(section)))
                             .contains(List.of(section));
                     // A workflow reads the empty list. Without an entry it could not tell none from unknown.
                     assertThat(section.entries())

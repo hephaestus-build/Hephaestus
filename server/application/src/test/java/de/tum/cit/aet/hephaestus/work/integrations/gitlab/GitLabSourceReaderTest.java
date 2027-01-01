@@ -400,15 +400,14 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         .asInt())
                 .isEqualTo(404);
         assertThat(issues.status()).isEqualTo("partial");
-        assertThat(SourceAdmissions.ofChange(IntegrationKind.GITLAB, List.of(issues)))
-                .contains(List.of(issues));
+        assertThat(SourceAdmissions.ofChange(ITEM.kind(), List.of(issues))).contains(List.of(issues));
         when(inventory.confirms(eq(1L), any(), any())).thenReturn(true);
         assertThat(reader.read(review, pinned))
                 .filteredOn(section -> section.scope().equals("issues"))
                 .singleElement()
                 .satisfies(section -> {
                     assertThat(section.status()).isEqualTo("complete");
-                    assertThat(SourceAdmissions.ofChange(IntegrationKind.GITLAB, List.of(section)))
+                    assertThat(SourceAdmissions.ofChange(ITEM.kind(), List.of(section)))
                             .contains(List.of(section));
                 });
         var repository = sections.apply("repository");
