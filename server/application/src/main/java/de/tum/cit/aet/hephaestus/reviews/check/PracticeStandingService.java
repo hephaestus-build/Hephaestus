@@ -827,8 +827,6 @@ public class PracticeStandingService {
         }
     }
 
-
-
     private static final int UNRANKED = Integer.MAX_VALUE;
 
     private static int worstSeverityRank(PracticeStandingDTO practiceStanding) {

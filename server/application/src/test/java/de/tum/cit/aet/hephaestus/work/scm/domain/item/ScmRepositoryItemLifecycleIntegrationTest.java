@@ -879,7 +879,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         second.get(20, TimeUnit.SECONDS);
         reconcile(monitor(owner.workspace(), owner.repository()), owner.repository());
 
-        assertThat(named(fixture, memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(fixture))))
+        assertThat(named(
+                        fixture,
+                        memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(fixture))))
                 .isNull();
         assertThat(named(owner, memberId(owner.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(owner))))
                 .isEqualTo("#1 Mirrored issue");
@@ -1013,7 +1015,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Monitor monitor(Workspace workspace, long connectionId, Place repository) {
-        return new Monitor(connect(fixtureRows, workspace.getId(), connectionId, repository), workspace.getId(), connectionId);
+        return new Monitor(
+                connect(fixtureRows, workspace.getId(), connectionId, repository), workspace.getId(), connectionId);
     }
 
     private Monitor monitorOf(Workspace workspace, Place repository) {
@@ -1088,7 +1091,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
             """;
 
     private @Nullable String named(Fixture fixture, long itemId) {
-        return fixtureRows.queryForList(
+        return fixtureRows
+                .queryForList(
                         "SELECT DISTINCT w.reference || ' ' || w.title " + LISTED_WORK
                                 + " WHERE i.workspace_id=? AND i.id=? AND i.removed_at IS NULL AND w.title IS NOT NULL",
                         String.class,

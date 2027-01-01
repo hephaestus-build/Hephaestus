@@ -48,8 +48,9 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
         UUID getModelWait();
     }
 
-    @Query("SELECT s.address AS address, s.modelWait AS modelWait FROM SessionRecord s WHERE s.workspaceId = :workspaceId"
-            + " AND s.modelWait IS NOT NULL AND s.state = OPEN ORDER BY s.address")
+    @Query(
+            "SELECT s.address AS address, s.modelWait AS modelWait FROM SessionRecord s WHERE s.workspaceId = :workspaceId"
+                    + " AND s.modelWait IS NOT NULL AND s.state = OPEN ORDER BY s.address")
     List<Waiting> waiting(@Param("workspaceId") long workspaceId);
 
     @Transactional(propagation = Propagation.MANDATORY)

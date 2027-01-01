@@ -137,7 +137,8 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .hasEntrySatisfying(
                         "source_id",
                         source -> assertThat(source)
-                                .isNotEqualTo(attempt(personalSessionOf(person), CALL).run()));
+                                .isNotEqualTo(
+                                        attempt(personalSessionOf(person), CALL).run()));
         // The runtime sends a bill again when it missed the answer.
         assertThat(bill(call)).isTrue();
     }

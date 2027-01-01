@@ -199,15 +199,16 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadOneStateOfTheDatabaseFromAllOwners() {
         participates(course.account());
-        var check = data.operationalCheck(course, CheckOutcome.NOT_MET, Instant.now().minusSeconds(3600));
+        var check = data.operationalCheck(
+                course, CheckOutcome.NOT_MET, Instant.now().minusSeconds(3600));
         var before = data.commentAt(check, check.getRecordedAt());
         var another = new TransactionTemplate(transactions);
         another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // Change the receipt after the export reads the checks and before it reads the comments.
         ResearchChecks changing = (workspaceId, accounts, from, to, limit) -> {
             var found = checks.read(workspaceId, accounts, from, to, limit);
-            another.executeWithoutResult(status ->
-                    data.dateComment(workspace, before, Instant.parse("2001-01-01T00:00:00Z")));
+            another.executeWithoutResult(
+                    status -> data.dateComment(workspace, before, Instant.parse("2001-01-01T00:00:00Z")));
             return found;
         };
 

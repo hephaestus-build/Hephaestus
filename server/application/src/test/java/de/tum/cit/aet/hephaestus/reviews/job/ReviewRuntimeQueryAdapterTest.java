@@ -126,13 +126,12 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     @Test
     void shouldCountALongWaitOfARunThatHasNotStarted() {
         var review = UUID.randomUUID();
-        var timeline = new ReviewTimingFact(
-                review, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, false, false);
+        var timeline =
+                new ReviewTimingFact(review, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, false, false);
         when(statistics.runTimes(WORKSPACE, List.of(review)))
                 .thenReturn(List.of(new RunStatistics.Timing(review, CREATED, null, null, CREATED, null)));
 
-        var result =
-                timing(List.of(timeline), new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of()));
+        var result = timing(List.of(timeline), new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of()));
 
         assertThat(result.waitingLong()).isOne();
         assertThat(result.stages()).doesNotContainKeys("QUEUE", "PREPARATION", "MODEL", "RUN_UNSPLIT");
@@ -169,16 +168,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     void shouldIgnoreTheCountDifferenceBetweenStagesWhenTheCohortsAreDisjoint() {
         var asked = IntStream.range(0, 6)
                 .mapToObj(i -> new ReviewTimingFact(
-                        UUID.randomUUID(),
-                        ReviewOrigin.REQUEST,
-                        CREATED,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        false,
-                        false))
+                        UUID.randomUUID(), ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, false, false))
                 .toList();
         var posted = IntStream.range(0, 5)
                 .mapToObj(i -> new ReviewTimingFact(

@@ -67,8 +67,7 @@ class ScmReferencesTest extends BaseUnitTest {
         var url = SERVER + "/" + path;
         var repository = (Visible) page.repository(7L, 9L, path, url);
         assertThat(repository.url()).isEqualTo(url);
-        var item =
-                (Visible) page.work(7L, 11L, change, 7, "Cursor", url + suffix, true, repository);
+        var item = (Visible) page.work(7L, 11L, change, 7, "Cursor", url + suffix, true, repository);
         assertThat(item.nativeLabel()).isEqualTo(label);
         assertThat(item.url()).isEqualTo(url + suffix);
         var base = url + (kind.equals(IntegrationKind.GITHUB) ? "/" : "/-/");
@@ -102,12 +101,11 @@ class ScmReferencesTest extends BaseUnitTest {
                 url + suffix + "?query",
                 url + suffix + "#comment",
                 "https://wrong.example/" + path + suffix)) {
-            assertThat(((Visible) page.work(7L, 11L, change, 7, null, bad, false, repository))
-                            .url())
+            assertThat(((Visible) page.work(7L, 11L, change, 7, null, bad, false, repository)).url())
                     .isNull();
         }
-        var withheld = (Visible) page.work(
-                7L, 11L, change, 7, null, url + suffix, false, ProviderReference.UNAVAILABLE);
+        var withheld =
+                (Visible) page.work(7L, 11L, change, 7, null, url + suffix, false, ProviderReference.UNAVAILABLE);
         assertThat(withheld.place()).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(withheld.url()).isNull();
     }

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
@@ -12,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,8 +92,11 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         assertThat(reviewed).hasSize(2);
         for (var item : reviewed) {
-            assertThat(WorkFixtures.withdraw(workspaceId,
-                    Objects.requireNonNull(item.item().getActingConnectionId()), item.item().getId())).isTrue();
+            assertThat(WorkFixtures.withdraw(
+                            workspaceId,
+                            Objects.requireNonNull(item.item().getActingConnectionId()),
+                            item.item().getId()))
+                    .isTrue();
         }
         var filter = new FeedbackQueryFilter(
                 null,
@@ -113,23 +116,20 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1));
         assertThat(first.getTotalElements()).isEqualTo(2);
         assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(ids.getLast());
-        assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 1))
-                        .getContent())
+        assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 1)).getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactly(ids.getFirst());
     }
 
     @Test
     void shouldKeepOperatorFeedbackListReadsBoundedAsThePageGrows() {
-        var small = reads.measure(
-                () -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+        var small = reads.measure(() -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
         assertThat(small.value().getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactlyInAnyOrderElementsOf(ids);
         growPage();
 
-        var larger = reads.measure(
-                () -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+        var larger = reads.measure(() -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
 
         assertThat(larger.value().getContent())
                 .extracting(ReviewFeedbackDTO::id)
@@ -206,8 +206,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
             var first = feedback.list(workspaceId, filter, PageRequest.of(0, 2));
             assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(newest, middle);
             assertThat(first.getTotalElements()).isEqualTo(3);
-            assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 2))
-                            .getContent())
+            assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 2)).getContent())
                     .extracting(ReviewFeedbackDTO::id)
                     .containsExactly(oldest);
             assertThat(feedback.count(workspaceId, filter)).isEqualTo(3);
@@ -215,18 +214,14 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                     .extracting(ReasonCountDTO::count)
                     .containsExactly(3);
         }
-        assertThat(feedback.list(
-                                workspaceId,
-                                filter("filtered", null, ReviewFeedbackSort.OLDEST),
-                                PageRequest.of(0, 2))
+        assertThat(feedback.list(workspaceId, filter("filtered", null, ReviewFeedbackSort.OLDEST), PageRequest.of(0, 2))
                         .getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactly(oldest, middle);
         for (var none : List.of(
                 filter("unknown", null, ReviewFeedbackSort.NEWEST),
                 filter(scenario.practice().getSlug(), "filtered-group", ReviewFeedbackSort.NEWEST))) {
-            assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2))
-                            .getTotalElements())
+            assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2)).getTotalElements())
                     .isZero();
             assertThat(feedback.locations(workspaceId, none)).isEmpty();
         }
@@ -295,6 +290,8 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         if (owner.workspace().getId().equals(scenario.workspace().getId())) reviewed.add(work);
         var check = data.operationalCheck(work, CheckOutcome.NOT_MET, at);
         data.commentAt(check, at);
-        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst().getId();
+        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
+                .getFirst()
+                .getId();
     }
 }

@@ -38,7 +38,11 @@ class GitCommitAuthorsTest extends BaseUnitTest {
         var sql = ArgumentCaptor.forClass(String.class);
         verify(connection).prepareStatement(sql.capture());
         assertThat(sql.getValue())
-                .contains("JOIN item_connection", "root.workspace_id=?", "root.removed_at IS NULL", "place.id=gc.repository_id");
+                .contains(
+                        "JOIN item_connection",
+                        "root.workspace_id=?",
+                        "root.removed_at IS NULL",
+                        "place.id=gc.repository_id");
         verify(statement).setObject(1, 91L);
         verify(statement).setObject(3, 17L);
     }

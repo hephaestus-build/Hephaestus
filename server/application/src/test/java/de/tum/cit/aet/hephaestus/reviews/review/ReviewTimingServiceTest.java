@@ -99,14 +99,7 @@ class ReviewTimingServiceTest extends BaseUnitTest {
     void shouldGiveTheRetryReasonWhenMeasuredReviewsLostTheirBreakdown() {
         when(runtime.timing(1, range.from(), range.to(), now.minusSeconds(600)))
                 .thenReturn(new ReviewTimingSnapshot(
-                        Map.of("FINISHED", new ReviewTimingStage(5, 5, 0, 200.0, 300.0)),
-                        null,
-                        null,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0));
+                        Map.of("FINISHED", new ReviewTimingStage(5, 5, 0, 200.0, 300.0)), null, null, 0, 0, 0, 0, 0));
 
         var result = service.timing(1, range);
 

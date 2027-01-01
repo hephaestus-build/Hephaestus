@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** The feedback rows of one research export. */
 @Transactional(readOnly = true)
 interface ResearchFeedbackRepository extends Repository<FeedbackResponse, UUID> {
-    record Shared(UUID id, UUID reviewId, long itemId, long developerId,
-            UUID checkId, UUID problemId, Instant deliveredAt) {}
+    record Shared(
+            UUID id, UUID reviewId, long itemId, long developerId, UUID checkId, UUID problemId, Instant deliveredAt) {}
 
     @Query(value = """
         SELECT DISTINCT ON (f.id) f.id, r.review_id, r.item_id, r.about_account_id, f.check_id, f.problem_id, p.delivered_at

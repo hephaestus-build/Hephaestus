@@ -293,8 +293,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
     Map<String, Times> times(Work work) {
-        var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind())
-                ? jdbc.sql("""
+        var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind()) ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
                 FROM github.comment c
                 JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
@@ -307,8 +306,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
-                """)
-                : jdbc.sql("""
+                """) : jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
                 FROM github.comment c
                 JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace

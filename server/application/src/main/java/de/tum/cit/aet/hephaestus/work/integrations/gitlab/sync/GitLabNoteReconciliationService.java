@@ -164,7 +164,10 @@ public class GitLabNoteReconciliationService {
             // Offset pages can shift after a deletion plus an insertion without changing X-Total.
             // A direct 404 proves each candidate is absent, rather than just missed by pagination.
             // Another workspace may have removed the shared row before this sync started.
-            var missingReceipts = receipts.stream().filter(id -> !upstream.contains(id)).sorted().toList();
+            var missingReceipts = receipts.stream()
+                    .filter(id -> !upstream.contains(id))
+                    .sorted()
+                    .toList();
             var missingNativeIds = Stream.concat(
                             stale.stream().map(NoteRepository.Listed::getNativeId), missingReceipts.stream())
                     .distinct()

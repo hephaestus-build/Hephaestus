@@ -27,7 +27,7 @@ export const ChooseTeam = meta.story({
 	args: { selected: undefined },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Workspace" }));
-		await userEvent.click(await screen.findByRole("option", { name: /Research/ }));
+		await userEvent.click(await screen.findByRole("option", { name: /Research/u }));
 		await expect(args.onSelect).toHaveBeenCalledWith(52);
 	},
 });

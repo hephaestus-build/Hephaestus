@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.WorkspaceSplits.Verdict
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceSplitPartDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckView;

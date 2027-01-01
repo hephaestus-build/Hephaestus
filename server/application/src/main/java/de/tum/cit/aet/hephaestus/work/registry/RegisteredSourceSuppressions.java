@@ -82,8 +82,9 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
     }
 
     private boolean hasDocumentHolder(ItemKind kind) {
-        return holders.stream().anyMatch(holder ->
-                holder instanceof SourcePeople.Documents && holder.itemKinds().contains(kind.value()));
+        return holders.stream()
+                .anyMatch(holder -> holder instanceof SourcePeople.Documents
+                        && holder.itemKinds().contains(kind.value()));
     }
 
     private SourceSuppression document(ItemRef item) {

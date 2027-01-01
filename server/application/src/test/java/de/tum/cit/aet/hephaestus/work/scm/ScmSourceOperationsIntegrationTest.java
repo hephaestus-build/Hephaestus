@@ -275,8 +275,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.text()).contains("This comment goes away."));
 
-        transactions.executeWithoutResult(
-                _ -> erasure.erase(fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
+        transactions.executeWithoutResult(_ -> erasure.erase(
+                fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
 
         assertThat(published.of(
                         SourceErased.class,
