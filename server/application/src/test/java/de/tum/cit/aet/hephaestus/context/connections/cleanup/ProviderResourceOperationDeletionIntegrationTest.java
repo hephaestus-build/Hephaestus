@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -364,6 +365,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
 
         another.fromFirstHost().run(() -> {
+            ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
             dispatcher.reconcile();
             assertThat(rows.findById(id).orElseThrow().getAttemptEpoch())
                     .as("the pass of another organization cannot authorize the removal, so it takes no attempt")
