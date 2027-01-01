@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies.Place;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.DirectMessage;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -70,7 +71,7 @@ public class PersonalMessagePlaces {
         var fact = source.event();
         owners.keepWorkspaceJob(receiver.workspaceId());
         if (fact.kind() == Kind.MESSAGE_EDITED) {
-            var revision = fact.version().orElseThrow();
+            var revision = fact.version().orElseThrow().value();
             return jdbc.sql("""
                     UPDATE personal_message_place SET revision=?
                     WHERE organization_id=current_organization() AND workspace_id=? AND connection_id=?
@@ -84,8 +85,8 @@ public class PersonalMessagePlaces {
                     .param(input.accountId())
                     .param(fact.thread().orElseThrow())
                     .param(fact.subject().orElseThrow())
-                    .param(fact.message().orElseThrow())
-                    .param(fact.parent().orElse(null))
+                    .param(fact.message().orElseThrow().value())
+                    .param(fact.parent().map(MessageId::value).orElse(null))
                     .param(revision)
                     .query(PersonalMessagePlaces::place)
                     .optional();
@@ -105,15 +106,15 @@ public class PersonalMessagePlaces {
                         receiver.workspaceId(),
                         input.team(),
                         fact.thread().orElseThrow(),
-                        fact.message().orElseThrow()))
+                        fact.message().orElseThrow().value()))
                 .param(receiver.workspaceId())
                 .param(input.accountId())
                 .param(receiver.connectionId())
                 .param(fact.thread().orElseThrow())
                 .param(fact.subject().orElseThrow())
-                .param(fact.message().orElseThrow())
-                .param(fact.parent().orElse(null))
-                .param(fact.version().orElseThrow())
+                .param(fact.message().orElseThrow().value())
+                .param(fact.parent().map(MessageId::value).orElse(null))
+                .param(fact.version().orElseThrow().value())
                 .param(fact.kind() == Kind.MESSAGE_REMOVED)
                 .query(PersonalMessagePlaces::place)
                 .optional();

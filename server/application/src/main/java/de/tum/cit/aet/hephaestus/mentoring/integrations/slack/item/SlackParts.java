@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Part;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Scope;
@@ -129,7 +130,7 @@ public class SlackParts implements ItemParts<Scope> {
                 .addressed(principal, item, "", root)
                 .flatMap(row -> view(principal.workspace(), principal.connection(), row))
                 .map(v -> new State(
-                        v.version(),
+                        new ProviderVersion(v.version()),
                         selections
                                 .audience(principal.workspace(), principal.connection(), v.row(), principal.account())
                                 .version(),

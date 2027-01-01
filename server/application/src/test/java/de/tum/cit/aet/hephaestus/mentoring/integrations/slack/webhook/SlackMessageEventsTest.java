@@ -12,11 +12,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Destination;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.Channel;
@@ -54,7 +57,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
     private static Observation.Observed observed(Observation message) {
         return new Observation.Observed(
                 new Observation.Cause(new Receiver(3, 5), Optional.empty(), "inbox:11:0", Instant.EPOCH),
-                Optional.of("11"),
+                Optional.of(new DeliveryId("11")),
                 message);
     }
 
@@ -72,9 +75,9 @@ class SlackMessageEventsTest extends BaseUnitTest {
         assertThat(target.part()).isEqualTo("messages");
         assertThat(target.member()).contains(MESSAGE);
         assertThat(target.version()).contains("version");
-        assertThat(message.version()).contains("version");
+        assertThat(message.version()).contains(new ProviderVersion("version"));
         assertThat(message.thread()).contains(ROOT);
-        assertThat(message.message()).contains(MESSAGE);
+        assertThat(message.message()).contains(new MessageId(MESSAGE));
         assertThat(message.subject()).contains("ULEE");
         var source = observed(message);
         assertThat(EventRouter.decide(source, facts(true, true)))
@@ -112,8 +115,8 @@ class SlackMessageEventsTest extends BaseUnitTest {
         assertThat(input.text()).isEqualTo("What did I ask earlier?");
         assertThat(input.toString()).doesNotContain(input.text());
         assertThat(message.thread()).contains("D1");
-        assertThat(message.version()).contains(MESSAGE);
-        assertThat(message.message()).contains(MESSAGE);
+        assertThat(message.version()).contains(new ProviderVersion(MESSAGE));
+        assertThat(message.message()).contains(new MessageId(MESSAGE));
         assertThat(EventRouter.decide(observed(message), facts(true, true)))
                 .singleElement()
                 .satisfies(route -> {
@@ -190,7 +193,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
         edited.putObject("edited").put("ts", "1790000002.000003");
         var edit = events.translate(channel()).getFirst();
         assertThat(edit.kind()).isEqualTo(Observation.Kind.MESSAGE_EDITED);
-        assertThat(edit.message()).contains(MESSAGE);
+        assertThat(edit.message()).contains(new MessageId(MESSAGE));
         assertThat(edit.occurredAt()).contains(Instant.ofEpochSecond(1790000002, 3000));
         event.remove("message");
         event.put("subtype", "message_deleted")
@@ -200,7 +203,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
         var deletion = events.translate(channel()).getFirst();
         assertThat(deletion.kind()).isEqualTo(Observation.Kind.MESSAGE_REMOVED);
         assertThat(deletion.thread()).contains(ROOT);
-        assertThat(deletion.message()).contains(MESSAGE);
+        assertThat(deletion.message()).contains(new MessageId(MESSAGE));
         assertThat(deletion.address()).isEqualTo(Observation.Address.SHARED);
     }
 }

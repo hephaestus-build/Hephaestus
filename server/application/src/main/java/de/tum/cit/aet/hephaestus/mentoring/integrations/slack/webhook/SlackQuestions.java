@@ -94,7 +94,11 @@ public class SlackQuestions {
                         SlackTs.toInstant(source.path("edited").path("ts").asString("")))) return;
         IntegrationEvents.deliver(
                 integration,
-                new SlackMessageEvents.Channel(event, principal.account(), selected.item(), state.version()),
+                new SlackMessageEvents.Channel(
+                        event,
+                        principal.account(),
+                        selected.item(),
+                        state.version().value()),
                 delivery,
                 steps,
                 transactions,

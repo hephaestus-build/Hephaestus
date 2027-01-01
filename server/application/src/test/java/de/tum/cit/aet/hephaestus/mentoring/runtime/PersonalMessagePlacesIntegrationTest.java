@@ -18,9 +18,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
@@ -201,9 +204,9 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
                 kind,
                 null,
                 "posted",
-                Optional.of(revision),
+                Optional.of(new ProviderVersion(revision)),
                 Optional.of(channel),
-                Optional.of("1790000000.000001"),
+                Optional.of(new MessageId("1790000000.000001")),
                 Optional.empty(),
                 Observation.Actor.PERSON,
                 Optional.of(user),
@@ -212,7 +215,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         var cause = new Observation.Cause(receiver, Optional.empty(), "inbox:1", Instant.EPOCH);
         return new Observation.DirectMessage(
                 account,
-                new Observation.Observed(cause, Optional.of("1"), fact),
+                new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact),
                 "T1",
                 new Observation.DirectInput("Body stays in the inbox", false));
     }

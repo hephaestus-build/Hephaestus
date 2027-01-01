@@ -376,7 +376,7 @@ class SessionCommentsTest {
                 Map.of());
         var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false);
         var inputs = Map.of("message", "m", "thread", "t", "text", answer.text());
-        when(deliveries.question(1, 4, 2, event, "m", "t", "head"))
+        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "t", new ProviderVersion("head")))
                 .thenReturn(Optional.of(new SessionDeliveries.Question("asked", Optional.empty())));
         when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
                 .thenAnswer(call -> new Answer.Refused<>(
