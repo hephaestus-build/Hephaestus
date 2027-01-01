@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -37,7 +38,7 @@ class GitLabPendingItemVersion {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventVersionRequested request) {
         try {
-            resolve(request);
+            OrganizationJobs.workspace(request.workspaceId()).run(() -> resolve(request));
         } catch (ConnectionEndedException ended) {
             // A later pin request can use a renewed credential. This read cannot move to another import.
             log.debug(
