@@ -186,7 +186,7 @@ class ProductItemQueryTest extends BaseUnitTest {
                 .isEqualTo(new ProductItemQuery.FingerprintRead(Map.of(), "NO_CURRENT_WORK"));
     }
 
-    /** Item 2 of workspace 1, stored with {@code kind}; the source supports it when it is read. */
+    // The source first reports support when the caller reads the stored item.
     private ItemRef stored(String kind, @Nullable Instant removedAt) {
         var row = new WorkItems.Stored(2, kind, removedAt, null, null, null);
         when(rows.items(1, Set.of(2L))).thenReturn(List.of(row));
