@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.GitHubInstallationRepositoriesEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.GitHubInstallationTargetEventHandler;
@@ -73,6 +74,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService workspaceLifecycleService;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

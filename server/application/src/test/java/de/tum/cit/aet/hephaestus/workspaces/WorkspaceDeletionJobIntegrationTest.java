@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -26,6 +27,7 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WorkspaceRepository workspaces;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test

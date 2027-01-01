@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -78,6 +79,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -583,7 +588,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(kept(administered, root)).isFalse();
         assertThat(kept(other, otherRoot)).isTrue();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT refs->>'repositoryId' FROM privacy_journal WHERE kind='REPOSITORY_REMOVED'"
                                 + " AND refs->>'workspaceId'=? AND entry_id=?",
                         String.class,
@@ -690,7 +695,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), name)
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
-        long root = Objects.requireNonNull(jdbc.queryForObject(
+        long root = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 SELECT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
                 WHERE i.workspace_id=? AND c.connection_id=? AND i.kind='gitlab.project'
@@ -707,7 +712,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private long projectRow(long workspaceId, long root) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
                 SELECT p.id FROM item i JOIN gitlab.project p
                     ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
                 WHERE i.workspace_id=? AND i.id=? AND i.kind='gitlab.project'

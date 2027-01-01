@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFe
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -96,6 +97,10 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ObjectMapper mapper;
 
     @Autowired
@@ -146,12 +151,12 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     @AfterEach
     void resetInstance() {
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,
                        check_leased_until = NULL, check_token = NULL
                  WHERE ended_at IS NULL AND restore_barrier_at = (SELECT held_since FROM restore_barrier WHERE id = 1)
                 """);
-        jdbc.update("DELETE FROM restore_barrier");
+        fixtureRows.update("DELETE FROM restore_barrier");
         rows.delete(created);
         transactions.executeWithoutResult(status -> erasure.selected(List.copyOf(created)));
         previousDestination.ifPresentOrElse(
@@ -301,7 +306,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         var report = report();
         UUID filing = file(report, PRIVATE);
         if (!firstAttemptKnown)
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE product_feedback_filing SET first_attempt_at = NULL WHERE feedback_id = ?", report.getId());
         privateIssueOnGitHub(report);
 
@@ -349,7 +354,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     /** The barrier covers the whole instance. Set aside earlier tests' live rows as RestoreReconcileTest does. */
     private Instant hold(UUID id) {
         Instant heldSince = ActionTestSupport.raiseBarrier(context);
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL
                  WHERE restore_outcome = 'PENDING' AND id <> ?
                 """, id);
@@ -375,7 +380,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     }
 
     private Map<String, @Nullable Object> action(UUID id) {
-        return jdbc.queryForMap("""
+        return fixtureRows.queryForMap("""
                 SELECT state, restore_outcome, stop_reason, restore_reason, attempts FROM agent_action WHERE id = ?
                 """, id);
     }
@@ -432,7 +437,8 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         reports.saveAndFlush(report);
         created.add(report.getId());
         // Follow-up queues a fresh command using the creation time from the restored report.
-        jdbc.update("UPDATE product_feedback SET created_at = ? WHERE id = ?", Timestamp.from(since), report.getId());
+        fixtureRows.update(
+                "UPDATE product_feedback SET created_at = ? WHERE id = ?", Timestamp.from(since), report.getId());
         var consent = consents.save(new ProductFeedbackConsent(report.getAccountId(), true, false, 1, since));
         var filing = new ProductFeedbackFiling(report.getId(), state, true, since);
         filing.setConsentId(consent.getId());

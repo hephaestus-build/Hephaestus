@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -79,6 +80,10 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Test
@@ -130,7 +135,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         receiving.get(10, TimeUnit.SECONDS);
 
         assertThat(mismatch.count()).isEqualTo(mismatches + 1);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, workspaceId))
                 .isZero();
     }
@@ -154,7 +159,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 id,
                 ConnectionWebhookFixtures.subscription(subscription, route.route()));
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
 
         for (String event :
                 List.of("documents.update", "documents.delete", "collections.update", "collections.delete")) {
@@ -174,14 +179,14 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                     .isAccepted();
         }
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT subject FROM provider_event WHERE workspace_id = ? ORDER BY id",
                         String.class,
                         workspaceId))
                 .containsExactly(
                         "outline." + subscription + ".documents~delete",
                         "outline." + subscription + ".collections~delete");
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT convert_from(payload, 'UTF8') FROM provider_event WHERE workspace_id = ?",
                         String.class,
                         workspaceId))

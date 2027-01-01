@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountWebController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -58,6 +59,7 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     private HostSessions hostSessions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -199,7 +201,7 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
         var host = new HostSessionClient(client, cookieName);
         Workspace course = WorkspaceTestFixtures.saveWithSettings(
                 workspaces,
-                jdbc,
+                fixtureSql,
                 WorkspaceTestFixtures.activeWorkspace(
                         "host-" + UUID.randomUUID().toString().substring(0, 8)));
         jdbc.update("UPDATE workspace SET board_reviews_enabled = TRUE WHERE id = ?", course.getId());

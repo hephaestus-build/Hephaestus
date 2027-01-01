@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -38,6 +39,10 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private IdentityProvider provider;
     private String email;
@@ -81,7 +86,8 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable Long linkedUser(long contributor) {
-        return jdbc.queryForObject("SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
+        return fixtureRows.queryForObject(
+                "SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
     }
 
     private User user() {
@@ -129,7 +135,7 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
         long commitId = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO commit_contributor (commit_id, role, name, email, ordinal)"
                         + " VALUES (?, 'AUTHOR', 'A', ?, 0) RETURNING id",
                 Long.class,

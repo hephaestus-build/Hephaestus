@@ -12,11 +12,11 @@ import type {
 
 export const meta = {
 	name: "Resolve review threads before merging",
-	inputs: ["record", "decisions", "discussion", "targets"],
+	inputs: ["description", "reviews", "discussion", "targets"],
 	roles: { judge: { kind: "decision", required: true } },
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["record", "decisions", "discussion"] as const;
+	const scopes = ["description", "reviews", "discussion"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -51,11 +51,18 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const record = evidence[0]?.pages[0];
-		const change = parse(record?.text ?? "");
-		if (!record || !change || typeof change.state !== "string") {
+		const description = evidence
+			.filter((r) => r.receipt.scope === "description")
+			.flatMap((r) => r.pages);
+		const record = description.find((p) => p.path === "state");
+		if (!record || !["OPEN", "OPENED", "CLOSED", "MERGED", "LOCKED"].includes(record.text)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
+		const change = {
+			state: record.text,
+			mergedAt: description.find((p) => p.path === "mergedAt")?.text,
+			mergedByAuthor: description.find((p) => p.path === "mergedByAuthor")?.text === "true",
+		};
 		if (change.state !== "MERGED") {
 			const summary = "The change has not merged.";
 			return {
@@ -67,30 +74,35 @@ export default (async (kit) => {
 				},
 			};
 		}
-		const pages = evidence.filter((r) => r.receipt.scope === "decisions").flatMap((r) => r.pages);
-		const history = reviewHistory(pages);
-		if (!history) {
+		const pages = evidence.filter((r) => r.receipt.scope === "reviews").flatMap((r) => r.pages);
+		const rows: unknown[] = members(pages);
+		if (!rows.every(validDecision)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
-		const quotes = [cite(record), ...pages.map(cite)] as const;
-
+		const quotes = [
+			cite(record),
+			...description.filter((p) => p.path === "mergedAt" || p.path === "mergedByAuthor").map(cite),
+			...pages.map(cite),
+		] as const;
 		const merge = timeOf(change.mergedAt);
 		if (!Number.isFinite(merge)) {
 			return undecided(quotes);
 		}
-		const comments = evidence
-			.filter((r) => r.receipt.scope === "discussion")
-			.flatMap((r) => r.pages)
-			.map((p) => parse(p.text));
-		if (!comments.every(object)) {
-			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-		}
-		const { gates, decisions, notes } = atReview(
-			merge,
-			history.threads,
-			history.decisions,
-			comments,
+		const comments = members(
+			evidence.filter((r) => r.receipt.scope === "discussion").flatMap((r) => r.pages),
 		);
+		const threads = [
+			...Map.groupBy(
+				comments.filter((c) => c.thread !== undefined),
+				(c) => c.thread,
+			),
+		].map(([thread, notes]) => ({
+			thread,
+			comments: notes,
+			resolution: notes.find((c) => c.resolution !== undefined)?.resolution,
+			resolvedAt: notes.find((c) => c.resolvedAt !== undefined)?.resolvedAt,
+		}));
+		const { gates, decisions, notes } = atReview(merge, threads, rows, comments);
 		const results = await kit.parallel(
 			"gates",
 			gates.map((gate, index) => ({ id: String(index), gate })),
@@ -127,13 +139,21 @@ function cite({ source, revision, from, to, text }: Page): Quote {
 function object(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function parse(text: string) {
-	try {
-		const value: unknown = JSON.parse(text);
-		return object(value) ? value : undefined;
-	} catch {
-		return null;
-	}
+function members(pages: Page[]) {
+	const groups = Map.groupBy(pages, (p) => p.path.slice(0, p.path.lastIndexOf(":")));
+	return [...groups.values()].map((group) =>
+		Object.fromEntries<string | boolean | undefined>(
+			group.map((page) => {
+				const key = page.path.slice(page.path.lastIndexOf(":") + 1);
+				if (!["bot", "byAuthor", "dismissed"].includes(key)) {
+					return [key, page.text] as const;
+				}
+				const value =
+					page.text === "true" || page.text === "false" ? page.text === "true" : undefined;
+				return [key, value] as const;
+			}),
+		),
+	);
 }
 
 interface Decision {
@@ -320,19 +340,4 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 				judgment: { outcome: "MET", summary: met, evidence: [claim, ...others] },
 			}
 		: fallback;
-}
-function reviewHistory(pages: Page[]) {
-	const decisions: Decision[] = [];
-	const threads: Record<string, unknown>[] = [];
-	for (const page of pages) {
-		const data = parse(page.text);
-		if (page.path.startsWith("item/threads/") && data && typeof data.thread === "string") {
-			threads.push(data);
-		} else if (data && Array.isArray(data.decisions) && data.decisions.every(validDecision)) {
-			decisions.push(...data.decisions);
-		} else {
-			return;
-		}
-	}
-	return pages.length === 0 ? undefined : { decisions, threads };
 }

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +43,7 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
     private ReviewRequestTransactions transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private Scenario scenario;

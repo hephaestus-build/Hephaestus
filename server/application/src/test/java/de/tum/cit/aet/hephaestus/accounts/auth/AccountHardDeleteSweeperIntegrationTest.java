@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -60,6 +61,7 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
     private IssuedJwtRepository issuedJwtRepository;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbcTemplate;
 
     @Autowired

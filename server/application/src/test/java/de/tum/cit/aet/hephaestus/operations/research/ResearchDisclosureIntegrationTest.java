@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
@@ -108,6 +109,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     ResearchDatasetRepository datasetRows;
@@ -258,7 +263,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long decide(long accountId, boolean granted, Instant occurredAt) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO"
                         + " consent_decision(account_id,purpose,granted,mechanism,notice_version,research_organization,occurred_at)"
                         + " VALUES (?,'RESEARCH_PARTICIPATION',?,'ACCOUNT_SETTINGS',?,'AET',?)",
@@ -266,13 +271,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 granted,
                 ResearchConsentTestSupport.wordingVersion(),
                 Timestamp.from(occurredAt));
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT max(id) FROM consent_decision WHERE account_id = ?", Long.class, accountId));
     }
 
     private UUID feedback(ReviewCheck check, String body) {
         UUID id = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,created_at)"
                         + " VALUES (?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
                 id,
@@ -281,7 +286,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 check.getAboutAccountId(),
                 body,
                 Timestamp.from(at));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
@@ -298,7 +303,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             @Nullable String resolution,
             @Nullable String usefulness,
             Instant answeredAt) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,usefulness,comment,created_at)"
                         + " VALUES (?,?,?,?,?,'SENTINEL_RESPONSE_COMMENT',?)",
                 UUID.randomUUID(),
@@ -324,11 +329,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         respond(workspace, piece, "ADDRESSED", null, at.plusSeconds(5));
         // No code writes this reason now, but stored rows keep it.
         UUID held = feedback(current, "SENTINEL_FEEDBACK_BODY held back");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE feedback SET state='WITHHELD', stop_reason='REACTED_DISAGREE' WHERE workspace_id=? AND id=?",
                 workspace,
                 held);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)"
                         + " VALUES (?,?,?,'WITHDRAW',?,'SENTINEL_DECISION_NOTE')",
                 UUID.randomUUID(),
@@ -336,7 +341,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 piece,
                 participant);
         data.mark(current, CheckMarkKind.INCORRECT, participant);
-        jdbc.update("UPDATE check_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
+        fixtureRows.update("UPDATE check_mark SET reason='SENTINEL_MARK_REASON' WHERE workspace_id=?", workspace);
         // A member who never agreed, in the same workspace and review.
         var outsider = data.member(workspace);
         data.check(
@@ -360,12 +365,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
         var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
-        long owned = Objects.requireNonNull(jdbc.queryForObject(
+        long owned = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM review_check WHERE workspace_id=? AND about_account_id=?",
                 Long.class,
                 workspace,
                 participant));
-        long ownedProblems = Objects.requireNonNull(jdbc.queryForObject(
+        long ownedProblems = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM finding s JOIN review_check r ON r.id=s.check_id AND r.workspace_id=s.workspace_id"
                         + " WHERE r.workspace_id=? AND r.about_account_id=?",
                 Long.class,
@@ -405,7 +410,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                     assertThat(s.getGrantDecisionId()).isNotNull();
                 });
         assertThat(releaseAuditCount(header.getId())).isOne();
-        String details = jdbc.queryForObject(
+        String details = fixtureRows.queryForObject(
                 "SELECT details FROM auth_event WHERE event_type='RESEARCH_DATASET_RELEASED'"
                         + " AND CAST(details AS jsonb)->>'disclosureId'=?",
                 String.class,
@@ -424,11 +429,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // The first practice's check puts this review in the export. Only the second practice had a refusal.
         data.withheldAtCreation(course, check);
         var review = check.getReviewId();
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                         UPDATE review_practice SET status = 'DONE'
                         WHERE workspace_id = ? AND review_id = ? AND status = 'QUEUED'
                         """, workspace, review)).isOne();
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                         UPDATE review_item SET reason = 'met_on_incomplete_capture'
                         WHERE workspace_id = ? AND review_id = ? AND state = 'WITHHELD'
                         """, workspace, review)).isOne();
@@ -545,7 +550,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(second::join)
                 .hasCauseInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
                 .isOne();
     }
@@ -570,7 +575,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(release::join)
                 .hasCauseInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -653,7 +658,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long releaseAuditCount(UUID datasetId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM auth_event WHERE event_type='RESEARCH_DATASET_RELEASED'"
                         + " AND CAST(details AS jsonb)->>'disclosureId'=?",
                 Long.class,
@@ -737,10 +742,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(() -> release(workspace, Instant.now().plus(30, ChronoUnit.DAYS)))
                 .isInstanceOf(ResearchTooFewParticipantsException.class);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -770,10 +775,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .isNotInstanceOf(ResearchTooFewParticipantsException.class)
                 .hasMessageContaining("Nothing was released");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -819,10 +824,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Nothing was released");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM research_disclosure_subject WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -862,7 +867,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .doesNotContain(dataset.toString());
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT jsonb_array_length(refs->'subjectLinks') FROM privacy_journal WHERE entry_id=?",
                         Integer.class,
                         dataset))
@@ -884,7 +889,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 at);
         Released released = release(workspace, Instant.now().plus(365, ChronoUnit.DAYS));
         UUID dataset = released.disclosure().getId();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT jsonb_array_length(refs->'subjectLinks') FROM privacy_journal WHERE entry_id=?",
                         Integer.class,
                         dataset))
@@ -892,8 +897,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         decide(withdrawing, false, Instant.now());
         decide(withdrawing, true, Instant.now().plusSeconds(1));
-        jdbc.update("UPDATE consent_decision SET account_id=NULL WHERE account_id=?", erased);
-        jdbc.update("UPDATE account SET status='DELETED' WHERE id=?", erased);
+        fixtureRows.update("UPDATE consent_decision SET account_id=NULL WHERE account_id=?", erased);
+        fixtureRows.update("UPDATE account SET status='DELETED' WHERE id=?", erased);
         write(() -> {
             accountErasure.eraseAccount(erased);
             return true;
@@ -919,7 +924,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         });
 
         String withdrawnKey = Objects.requireNonNull(released.keys().get(withdrawing));
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
             SELECT refs->>'rowKey'
             FROM privacy_journal
             WHERE kind='RESEARCH_REMOVAL_OWED' AND refs->>'datasetId'=?
@@ -931,9 +936,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             recorder.recordRemoved(dataset, List.of(withdrawnKey), withdrawing, removedAt);
             status.setRollbackOnly();
         });
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
             SELECT entry_id FROM privacy_journal WHERE kind='RESEARCH_REMOVAL_RECORDED' AND refs->>'datasetId'=?
-            """, UUID.class, dataset.toString())).isEmpty();
+            """, UUID.class, dataset.toString()))
+                .isEmpty();
         assertThat(subjects.findForDisclosure(workspace, dataset))
                 .filteredOn(subject -> subject.getParticipantKey().equals(withdrawnKey))
                 .singleElement()
@@ -943,7 +949,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 });
 
         write(() -> recorder.recordRemoved(dataset, List.of(withdrawnKey), withdrawing, removedAt));
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
             SELECT refs::text FROM privacy_journal WHERE kind='RESEARCH_REMOVAL_RECORDED' AND refs->>'datasetId'=?
             """, String.class, dataset.toString()))
                 .singleElement()
@@ -972,7 +978,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, withdrawing, closedAt);
             return true;
         });
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
             SELECT refs::text FROM privacy_journal WHERE kind='RESEARCH_MAPPING_ERASED' AND refs->>'datasetId'=?
             """, String.class, dataset.toString()))
                 .singleElement()
@@ -1000,13 +1006,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         UUID secondDataset = newest.disclosure().getId();
         var first = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
         var second = UUID.fromString("00000000-0000-4000-8000-000000000002");
-        jdbc.update("UPDATE research_disclosure SET created_at=? WHERE id=?", Timestamp.from(at), firstDataset);
-        jdbc.update(
+        fixtureRows.update("UPDATE research_disclosure SET created_at=? WHERE id=?", Timestamp.from(at), firstDataset);
+        fixtureRows.update(
                 "UPDATE research_disclosure SET created_at=? WHERE id=?",
                 Timestamp.from(at.plusSeconds(1)),
                 secondDataset);
-        jdbc.update("UPDATE research_disclosure_subject SET id=? WHERE disclosure_id=?", first, firstDataset);
-        jdbc.update("UPDATE research_disclosure_subject SET id=? WHERE disclosure_id=?", second, secondDataset);
+        fixtureRows.update("UPDATE research_disclosure_subject SET id=? WHERE disclosure_id=?", first, firstDataset);
+        fixtureRows.update("UPDATE research_disclosure_subject SET id=? WHERE disclosure_id=?", second, secondDataset);
         var subject = subjects.findForDisclosure(workspace, firstDataset).getFirst();
         long grant = Objects.requireNonNull(subject.getGrantDecisionId());
 
@@ -1029,7 +1035,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         check.commitAfter(
                 erasure,
-                () -> assertThat(write(() -> Objects.requireNonNull(jdbc.queryForObject(
+                () -> assertThat(write(() -> Objects.requireNonNull(fixtureRows.queryForObject(
                                 "SELECT id FROM research_disclosure_subject WHERE id=? FOR UPDATE NOWAIT",
                                 UUID.class,
                                 second))))
@@ -1037,10 +1043,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(second));
         erasure.get(20, TimeUnit.SECONDS);
 
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
             SELECT entry_id FROM privacy_journal WHERE kind='RESEARCH_REMOVAL_OWED' AND entry_id IN (?,?)
             """, UUID.class, first, second)).containsExactlyInAnyOrder(first, second);
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
             SELECT id FROM research_disclosure_subject WHERE id IN (?,?) AND account_id IS NULL
             """, UUID.class, first, second)).containsExactlyInAnyOrder(first, second);
     }
@@ -1136,8 +1142,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
     /** One account erasure, as the existing erasure path leaves the ledger, the account and the mapping. */
     private void erase(long accountId) {
-        jdbc.update("UPDATE consent_decision SET account_id=NULL WHERE account_id=?", accountId);
-        jdbc.update("UPDATE account SET status='DELETED' WHERE id=?", accountId);
+        fixtureRows.update("UPDATE consent_decision SET account_id=NULL WHERE account_id=?", accountId);
+        fixtureRows.update("UPDATE account SET status='DELETED' WHERE id=?", accountId);
         accountErasure.eraseAccount(accountId);
     }
 
@@ -1149,7 +1155,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     private String subjectRow(UUID dataset) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT to_jsonb(s)::text FROM research_disclosure_subject s WHERE s.disclosure_id=?",
                 String.class,
                 dataset));
@@ -1311,7 +1317,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .getId();
         long otherWorkspace = Objects.requireNonNull(data.scenario().workspace().getId());
 
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "INSERT INTO"
                                 + " research_disclosure_subject(id,disclosure_id,workspace_id,account_id,participant_key,grant_decision_id)"
                                 + " VALUES (?,?,?,?,?,?)",

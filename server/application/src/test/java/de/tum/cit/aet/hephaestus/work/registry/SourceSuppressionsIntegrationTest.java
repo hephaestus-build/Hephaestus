@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -55,6 +56,10 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private SchemaRowSeeder seed;
     private long provider;
     private long workspace;
@@ -92,7 +97,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithholdEachKindOfWorkWhoseAuthorAnErasureTookOff() {
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT (SELECT count(*) FROM github.issue WHERE author_id IS NULL AND id = ?)"
                                 + " + (SELECT count(*) FROM github.pull_request WHERE author_id IS NULL AND id = ?)",
                         Integer.class,

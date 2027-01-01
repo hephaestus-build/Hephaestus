@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
@@ -42,6 +43,10 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -77,22 +82,22 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID owner = feedback(other, check(other));
         UUID id = copy(other, owner, "PLANNED", null);
         String read = "SELECT count(*) FROM public.comment_receipts(?,ARRAY[?]::uuid[])";
-        assertThat(jdbc.queryForObject(read, Long.class, foreign, id)).isOne();
+        assertThat(fixtureRows.queryForObject(read, Long.class, foreign, id)).isOne();
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
                     owners.ofWorkspaceJob(local);
-                    assertThat(jdbc.queryForObject("SELECT current_user", String.class))
+                    assertThat(fixtureRows.queryForObject("SELECT current_user", String.class))
                             .isEqualTo("hephaestus_app");
-                    assertThat(jdbc.queryForObject(read, Long.class, foreign, id))
+                    assertThat(fixtureRows.queryForObject(read, Long.class, foreign, id))
                             .isZero();
-                    assertThat(jdbc.update(
+                    assertThat(fixtureRows.update(
                                     "UPDATE comment_placement SET wanted='GONE' WHERE workspace_id=? AND copy_id=?",
                                     foreign,
                                     id))
                             .isZero();
-                    assertThat(jdbc.update(
+                    assertThat(fixtureRows.update(
                                     "DELETE FROM comment_placement WHERE workspace_id=? AND copy_id=?", foreign, id))
                             .isZero();
-                    jdbc.update(
+                    fixtureRows.update(
                             "INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state) VALUES(gen_random_uuid(),?,?,'PRESENT','NOTHING','PLANNED')",
                             foreign,
                             owner);
@@ -173,7 +178,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> plans.hold(workspace, told.itemId()),
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE feedback_plan_problem SET names = '{people-jonas}' WHERE item_id = ?", told.itemId()));
         var late = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> erasure.forgetWords(
                 workspace, new FeedbackErasure.Sighted(List.of(told.itemId()), List.of(told.problemId())))));
@@ -295,9 +300,9 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedback(Scenario in, UUID checkId) {
         UUID id = UUID.randomUUID();
-        var check =
-                jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
-        jdbc.update(
+        var check = fixtureRows.queryForMap(
+                "SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
+        fixtureRows.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY','erasure-canary',?)",
                 id,
@@ -308,7 +313,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 in.workspace().getId(),
                 check.get("about_account_id"),
                 Timestamp.from(Instant.now()));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
@@ -343,6 +348,6 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String sql, Object... arguments) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
+        return Objects.requireNonNull(fixtureRows.queryForObject(sql, Long.class, arguments));
     }
 }

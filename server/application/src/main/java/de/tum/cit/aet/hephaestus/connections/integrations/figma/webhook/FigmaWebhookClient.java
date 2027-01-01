@@ -107,7 +107,7 @@ final class FigmaWebhookClient {
                     .orElseThrow(() -> new Failure(Reason.UNAVAILABLE));
         } catch (Failure failed) {
             throw failed;
-        } catch (RuntimeException unavailable) {
+        } catch (RuntimeException _) {
             throw new Failure(Reason.UNAVAILABLE);
         }
     }

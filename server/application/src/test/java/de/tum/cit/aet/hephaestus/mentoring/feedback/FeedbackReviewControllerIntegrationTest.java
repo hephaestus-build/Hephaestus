@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -60,6 +61,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Autowired
     JdbcClient jdbcClient;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     String route() {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/feedback";
@@ -173,7 +178,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false));
         parent.setChecks(Map.of(FeedbackCheckStage.COMPOSITION, new FeedbackChecks(List.of(composed), AT)));
         feedback.saveAndFlush(parent);
-        jdbcClient
+        fixtureRows
                 .sql("UPDATE feedback SET checks = checks ||"
                         + " '{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}'::jsonb"
                         + " WHERE id = ?")

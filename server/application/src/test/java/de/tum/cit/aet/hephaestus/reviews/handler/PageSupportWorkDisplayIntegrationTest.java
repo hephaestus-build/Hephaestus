@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
@@ -40,6 +41,10 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     SqlReadMeasurement reads;
 
     @BeforeEach
@@ -58,7 +63,7 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         var current = lookup.register(workspace, stored);
         String connected =
                 provider == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",

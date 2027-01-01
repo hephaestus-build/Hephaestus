@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -48,6 +49,10 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private BoardStorageData boards;
@@ -201,10 +206,12 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
         var trial = admissions.pending(work.scenario(), Instant.now(), null, version.toString(), ReviewOrigin.TRIAL);
         UUID review = trial.review().getId();
         submitted(review);
-        jdbc.sql("UPDATE review_item SET state = 'TRIED' WHERE review_id = :review")
+        fixtureRows
+                .sql("UPDATE review_item SET state = 'TRIED' WHERE review_id = :review")
                 .param("review", review)
                 .update();
-        jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(:report AS jsonb)"
+        fixtureRows
+                .sql("UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(:report AS jsonb)"
                         + " WHERE id = :review")
                 .param("report", "{\"schemaVersion\":1,\"candidates\":[{\"summary\":\"a quote\"}]}")
                 .param("review", review)
@@ -221,7 +228,8 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
     }
 
     private long rows(String table, String column, UUID id) {
-        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE " + column + " = :id")
+        return fixtureRows
+                .sql("SELECT count(*) FROM " + table + " WHERE " + column + " = :id")
                 .param("id", id)
                 .query(Long.class)
                 .single();

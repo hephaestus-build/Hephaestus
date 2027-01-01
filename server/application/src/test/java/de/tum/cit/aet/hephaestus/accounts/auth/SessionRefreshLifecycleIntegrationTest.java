@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtPrincipalFactory;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -67,6 +68,7 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
     private AuthSessionService sessions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -90,6 +91,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     PracticeTrialService trials;
@@ -224,10 +229,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         retention.purge();
 
         assertThat(getTrial(expired).outcomeRemoved()).isTrue();
-        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, expired))
+        assertThat(fixtureRows.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, expired))
                 .isTrue();
         assertThat(getTrial(recent).outcomeRemoved()).isFalse();
-        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, recent))
+        assertThat(fixtureRows.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, recent))
                 .isFalse();
     }
 
@@ -239,7 +244,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
 
-        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
+        assertThat(fixtureRows.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
                 .isTrue();
         assertThat(tried(version)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
@@ -291,8 +296,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     void shouldShowARunningTrialAndCountNoRequestedReview() {
         var requested =
                 admissions.pending(scenario, Instant.now(), null).review().getId();
-        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", requested);
-        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", requested);
+        fixtureRows.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", requested);
+        fixtureRows.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", requested);
         assertThat(tried(currentVersion())).isEqualTo(new Tried(PracticeTrialState.NOT_TRIED, null));
 
         var running = admissions
@@ -317,7 +322,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     /** A version saved beside the current one that differs from it in one field. */
     private long versionWith(String path, String value) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO practice_version(workspace_id,practice_id,number,definition,tried)
                 SELECT workspace_id,practice_id,(SELECT max(number)+1 FROM practice_version n WHERE n.practice_id=v.practice_id),
@@ -328,7 +333,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     private UUID trialEnded(String status, String practiceStatus, Instant at) {
         var trial = endedTrial(status, at, pending -> "{\"schemaVersion\":1,\"candidates\":[]}");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review_practice SET status=?,reason=? WHERE review_id=?",
                 practiceStatus,
                 practiceStatus.equals("DONE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
@@ -348,8 +353,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var trial = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         UUID id = trial.review().getId();
-        jdbc.update("UPDATE review_item SET state='TRIED' WHERE review_id=?", id);
-        jdbc.update(
+        fixtureRows.update("UPDATE review_item SET state='TRIED' WHERE review_id=?", id);
+        fixtureRows.update(
                 "UPDATE review SET status=?,stop_reason=?,completed_at=?,report=CAST(? AS jsonb) WHERE id=?",
                 status,
                 status.equals("COMPLETE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
@@ -416,7 +421,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         if (type == IdentityProviderType.GITLAB)
             WorkspaceTestFixtures.enabledGitLabFeatures(
                     jdbc,
-                    Objects.requireNonNull(jdbc.queryForObject(
+                    Objects.requireNonNull(fixtureRows.queryForObject(
                             "SELECT project_id FROM gitlab.merge_request WHERE id=?",
                             Long.class,
                             StoredWorkFixtures.mirrorId(
@@ -425,14 +430,14 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                                     scenario.item().getId()))));
         String connected =
                 type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=?",
                 workspace);
         var trial = trialWithAnAnswer();
         assertThat(Objects.requireNonNull(getTrial(trial).outcome()).summary()).isNotEmpty();
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + connected + " SET repository_visibility_confirmed_at=NULL, public_check_at=NULL"
                         + " WHERE workspace_id=?",
                 workspace);
@@ -549,7 +554,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(catchThrowable(() -> trials.get(workspaceId, request.review().getId(), admin)))
                 .isInstanceOf(EntityNotFoundException.class);
         // The report stays after its source no longer shows the work.
-        jdbc.queryForList("SELECT item_end(workspace_id, id, now()) FROM item WHERE workspace_id = ?", workspaceId);
+        fixtureRows.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE workspace_id = ?", workspaceId);
         var loaded = trials.get(workspaceId, ofAnother, admin);
         assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isTrue();
         assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
@@ -804,6 +810,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void choose(long accountId, AiChoice choice) {
-        jdbc.update("UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", choice.name(), accountId);
+        fixtureRows.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", choice.name(), accountId);
     }
 }

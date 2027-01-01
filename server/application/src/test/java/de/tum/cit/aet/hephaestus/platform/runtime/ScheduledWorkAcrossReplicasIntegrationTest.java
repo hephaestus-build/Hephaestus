@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceSto
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -65,6 +66,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
     private ExtendedLockConfigurationExtractor extractor;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

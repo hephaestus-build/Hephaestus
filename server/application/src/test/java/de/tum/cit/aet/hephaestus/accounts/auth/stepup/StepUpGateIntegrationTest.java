@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -165,6 +166,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test
@@ -776,7 +778,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName(slug);
         workspace.setAccountLogin(slug);
         workspace.setAccountType(AccountType.ORG);
-        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
+        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, workspace);
     }
 
     private void join(Workspace workspace, Account account, Membership.WorkspaceRole role) {

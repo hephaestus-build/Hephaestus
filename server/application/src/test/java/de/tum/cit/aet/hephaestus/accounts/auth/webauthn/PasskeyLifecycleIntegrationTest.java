@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeAdminController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -92,6 +93,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     private String cookie;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @BeforeEach
@@ -177,7 +179,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         var account = accounts.saveAndFlush(new Account(slug));
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
         workspace.setAdminPasskeyRequired(true);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
         membership.setWorkspace(workspace);
@@ -340,7 +342,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String earlier = token(admin, Instant.now().minus(Duration.ofHours(5)));
         String recent = token(admin, Instant.now());
         // Without a row, silent mode counts as on.
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         assertPasskeyRequired(token(admin, null), csrf, true, null);
         assertPasskeyRequired(token(admin, Instant.now().minus(Duration.ofHours(7))), csrf, true, null);
         assertThat(silentModeEngaged()).isFalse();
@@ -376,12 +378,13 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private boolean silentModeEngaged() {
-        return SilentModeRows.isOn(jdbc);
+        return SilentModeRows.isOn(fixtureSql);
     }
 
     private Account account() {
         var account = new Account("Passkey administrator");
         account.setAppRole(Account.AppRole.APP_ADMIN);
+        account.setOrganizationAdmin(true);
         return accounts.save(account);
     }
 
@@ -461,7 +464,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 PasskeyTestAuthenticator key, String handle, boolean verified) throws GeneralSecurityException {
             return new PasskeyController.VerifyPasskeyRequestDTO(
                     options.challengeId(),
-                    key.assertCredential(options.optionsJson(), handle, verified, "http://localhost:4200", 0));
+                    key.assertCredential(options.optionsJson(), handle, verified, "https://hephaestus.build", 0));
         }
     }
 
@@ -913,7 +916,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         oldChallenge.challengeId(),
                         original.assertCredential(
-                                oldChallenge.optionsJson(), userHandle, true, "http://localhost:4200", 1)))
+                                oldChallenge.optionsJson(), userHandle, true, "https://hephaestus.build", 1)))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -923,7 +926,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         challenge.challengeId(),
                         replacement.assertCredential(
-                                challenge.optionsJson(), userHandle, true, "http://localhost:4200", 1)))
+                                challenge.optionsJson(), userHandle, true, "https://hephaestus.build", 1)))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1028,7 +1031,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .getPasskeyUserHandle());
         for (boolean verified : new boolean[] {false, true}) {
             var options = verificationOptions(token, csrf);
-            String origin = verified ? "https://attacker.example" : "http://localhost:4200";
+            String origin = verified ? "https://attacker.example" : "https://hephaestus.build";
             post("/user/passkeys/verification", token, csrf)
                     .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                             options.challengeId(),
@@ -1044,7 +1047,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         forged.challengeId(),
                         authenticator.assertCredential(
-                                forged.optionsJson(), userHandle, true, "http://localhost:4200", 1, false)))
+                                forged.optionsJson(), userHandle, true, "https://hephaestus.build", 1, false)))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -1055,7 +1058,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         options.challengeId(),
                         authenticator.assertCredential(
-                                options.optionsJson(), userHandle, true, "http://localhost:4200", 1)))
+                                options.optionsJson(), userHandle, true, "https://hephaestus.build", 1)))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1102,7 +1105,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String slug = "mcp-passkey-change-" + UUID.randomUUID().toString().substring(0, 8);
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
         workspace.setAdminPasskeyRequired(true);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         var membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -1351,7 +1354,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .bodyValue(new PasskeyController.VerifyPasskeyRequestDTO(
                         options.challengeId(),
                         authenticator.assertCredential(
-                                options.optionsJson(), userHandle, true, "http://localhost:4200", counter)))
+                                options.optionsJson(), userHandle, true, "https://hephaestus.build", counter)))
                 .exchange()
                 .expectStatus()
                 .isOk()

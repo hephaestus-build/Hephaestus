@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.actions.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -48,6 +49,10 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private AccountRepository accounts;
@@ -158,7 +163,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private boolean exists(UUID id) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM agent_action WHERE workspace_id=? AND id=?)",
                 Boolean.class,
                 workspace.getId(),
@@ -180,7 +185,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(executor(writes).runNow(id)).isEmpty();
         assertThat(writes).hasValue(0);
         assertThat(exists(id)).isFalse();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM agent_action WHERE workspace_id=? AND id=?)",
                         Boolean.class,
                         otherWorkspace.getId(),
@@ -194,7 +199,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         var otherTeam = new PersonIdentity(recipient.providerId(), recipient.subject(), "T_OTHER");
         UUID other = enqueue(workspace.getId(), otherTeam);
         assertThat(executor(new AtomicInteger()).runNow(id)).containsInstanceOf(ActionResult.Done.class);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT payload IS NULL FROM agent_action WHERE workspace_id=? AND id=?",
                         Boolean.class,
                         workspace.getId(),
@@ -228,7 +233,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID colleagues = enqueue(workspace.getId(), colleague);
         link(ownerAccountId, recipient);
         link(newAccount("Colleague"), colleague);
-        if (removed) jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", ownerAccountId);
+        if (removed) fixtureRows.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", ownerAccountId);
 
         transactions.executeWithoutResult(status -> catalog.eraseAccount(ownerAccountId));
 
@@ -240,7 +245,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldKeepNativeRecipientsImmutableWhileAnActionIsLive() {
         UUID id = enqueue(workspace.getId(), recipient);
 
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE agent_action SET native_recipient=NULL WHERE workspace_id=? AND id=?",
                         workspace.getId(),
                         id))
@@ -260,7 +265,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void link(long accountId, PersonIdentity identity) {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
                 VALUES (?,?,?,?,now(),'MANUAL')
                 """, accountId, identity.providerId(), identity.subject(), identity.teamId());
@@ -294,12 +299,12 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private boolean present(UUID id) {
         return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM agent_action WHERE id=?)", Boolean.class, id));
+                fixtureRows.queryForObject("SELECT EXISTS(SELECT 1 FROM agent_action WHERE id=?)", Boolean.class, id));
     }
 
     private String payloadText(UUID id) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT payload::text FROM agent_action WHERE id=?", String.class, id));
+                fixtureRows.queryForObject("SELECT payload::text FROM agent_action WHERE id=?", String.class, id));
     }
 
     @Test
@@ -422,17 +427,19 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID reference = roleNotice(accountB, "actorAccountId", accountA);
         UUID natives = enqueue(workspace.getId(), recipient);
 
-        int redacted = jdbc.update("""
+        int redacted = fixtureRows.update("""
                 UPDATE agent_action SET payload = jsonb_set(payload, '{event,change}',
                     redact_role_change(payload #> '{event,change}', ?)) WHERE id = ?
                 """, accountA, reference);
 
         assertThat(redacted).isEqualTo(1);
-        assertThatThrownBy(() -> jdbc.update("UPDATE agent_action SET native_recipient = NULL WHERE id = ?", natives))
+        assertThatThrownBy(() ->
+                        fixtureRows.update("UPDATE agent_action SET native_recipient = NULL WHERE id = ?", natives))
                 .hasStackTraceContaining("an action identity is immutable");
-        assertThatThrownBy(() -> jdbc.update("UPDATE agent_action SET payload = '{\"n\":2}' WHERE id = ?", natives))
+        assertThatThrownBy(
+                        () -> fixtureRows.update("UPDATE agent_action SET payload = '{\"n\":2}' WHERE id = ?", natives))
                 .hasStackTraceContaining("an action payload changes only to erase role-notice identities");
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,role}', '\"OWNER\"'::jsonb) WHERE id = ?",
                         reference))
                 .hasStackTraceContaining("an action payload changes only to erase role-notice identities");

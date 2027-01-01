@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.Gr
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +39,7 @@ class ConsentResearchGrantsIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

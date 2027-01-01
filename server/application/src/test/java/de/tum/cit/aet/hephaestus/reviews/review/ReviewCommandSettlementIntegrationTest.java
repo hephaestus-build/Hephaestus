@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
@@ -103,6 +104,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ActionExecutor executor;
 
     @Autowired
@@ -110,12 +115,12 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
 
     @BeforeEach
     void allowReplies() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @AfterEach
     void restoreSilentMode() {
-        SilentModeRows.turnOn(jdbc);
+        SilentModeRows.turnOn(fixtureSql);
     }
 
     @ParameterizedTest
@@ -179,7 +184,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var target = command(kind);
         var check = commandedReview(target, CheckOutcome.NOT_MET);
         PracticeSettingsFixtures.workCopyOff(check.getWorkspaceId());
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review SET feedback_producer = 'LEGACY' WHERE workspace_id = ? AND id = ?",
                 check.getWorkspaceId(),
                 check.getReviewId());
@@ -238,7 +243,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     private ReviewCheck commandedReview(ReplyTarget target, CheckOutcome outcome) {
         var check = data.check(target.scenario(), outcome, Instant.now(), ReviewStatus.RUNNING);
         var event = target.event();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('commentAnswer', jsonb_build_object("
                         + "'kind', ?::text, 'commentId', ?::bigint, 'address', ?::text)) WHERE workspace_id = ? AND id = ?",
                 event.kind().name(),
@@ -301,7 +306,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
 
         var scenario = work.pullRequest(seed, provider, null, connectionId);
         String connected = isGitHub ? "github.connected_repository" : "gitlab.connected_project";
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",
@@ -325,7 +330,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     private UUID publish(BotCommandReceivedEvent event) {
         return Objects.requireNonNull(transactions.execute(transaction -> {
             events.publishEvent(event);
-            return Objects.requireNonNull(jdbc.queryForObject(
+            return Objects.requireNonNull(fixtureRows.queryForObject(
                     """
                     SELECT id FROM event_publication
                     WHERE event_type=? AND serialized_event::jsonb->>'commentId'=?
@@ -334,7 +339,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
     }
 
     private List<@Nullable String> publicationStatus(UUID id) {
-        return jdbc.queryForList("SELECT status FROM event_publication WHERE id=?", String.class, id);
+        return fixtureRows.queryForList("SELECT status FROM event_publication WHERE id=?", String.class, id);
     }
 
     private record ReplyTarget(

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks.State;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.sql.Timestamp;
@@ -65,6 +66,7 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
     private FeedbackCopyRepository copies;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @BeforeEach

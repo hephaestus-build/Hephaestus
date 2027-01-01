@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import java.time.Instant;
@@ -33,6 +34,10 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldDistinguishCapturedEmptyCommitsFromUnenrichedStubsWithinEachRepository() {
@@ -128,8 +133,8 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         assertThat(fileNames(sameRepository)).containsExactly("README.md");
         assertThat(fileNames(sameSha)).containsExactly("README.md");
         assertThat(deletes).hasSize(1);
-        String plan =
-                String.join("\n", jdbc.queryForList("EXPLAIN " + deletes.getFirst(), String.class, first.id(), sha));
+        String plan = String.join(
+                "\n", fixtureRows.queryForList("EXPLAIN " + deletes.getFirst(), String.class, first.id(), sha));
         assertThat(plan).contains("InitPlan").doesNotContain("SubPlan");
     }
 
@@ -140,7 +145,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
     }
 
     private void addFileChange(long commitId, String filename) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO commit_file_change (filename, change_type, additions, deletions, changes, commit_id) "
                         + "VALUES (?, 'MODIFIED', 1, 0, 1, ?)",
                 filename,
@@ -148,7 +153,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> fileNames(long commitId) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT filename FROM commit_file_change WHERE commit_id = ? ORDER BY id",
                         String.class,
