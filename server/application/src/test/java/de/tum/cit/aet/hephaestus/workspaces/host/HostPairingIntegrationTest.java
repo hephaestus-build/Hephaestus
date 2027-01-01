@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostPairingDTO;
@@ -826,12 +827,14 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         var holder = new AtomicInteger();
         var executor = Executors.newFixedThreadPool(2);
         try {
-            Future<?> held = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                change.run();
-                changed.countDown();
-                await(commit);
-            }));
+            Future<?> held =
+                    executor.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                        holder.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        change.run();
+                        changed.countDown();
+                        await(commit);
+                    })));
             await(changed);
             Future<T> answer = executor.submit(request);
             if (!waits) {

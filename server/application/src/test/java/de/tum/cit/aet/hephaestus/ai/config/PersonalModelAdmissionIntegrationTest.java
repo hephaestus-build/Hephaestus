@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -47,6 +48,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -136,11 +138,14 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     private final AtomicBoolean leaseHeld = new AtomicBoolean(true);
 
     /** One thread for each transaction: the common pool can have fewer workers than the transactions that wait. */
-    private final ExecutorService threads = Executors.newCachedThreadPool();
+    private final ExecutorService pool = Executors.newCachedThreadPool();
+
+    /** Each task keeps the organization of the test, as the pools of the application do. */
+    private final Executor threads = task -> pool.execute(OrganizationJobs.capture(task));
 
     @AfterEach
     void stopTheThreads() {
-        threads.shutdownNow();
+        pool.shutdownNow();
     }
 
     private LlmModel cloud;
