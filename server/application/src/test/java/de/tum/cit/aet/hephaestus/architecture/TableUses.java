@@ -129,6 +129,7 @@ final class TableUses {
             "mentoring_plan",
             "mentoring_plan_person",
             "own_note",
+            "personal_message_place",
             "review_feedback");
 
     /**
