@@ -104,7 +104,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         .containsOnlyOnce("can now read this channel’s threads even if they never posted in them")
                         .containsOnlyOnce("in reviews for people who wrote in the thread")
                         .containsOnlyOnce("To opt out, ")
-                        .containsOnlyOnce("stores which channel members use Hephaestus and linked their Slack account")
+                        .containsOnlyOnce("stores Slack member IDs and guest status to check access")
                         .containsOnlyOnce("answers can still quote your messages")
                         .containsOnlyOnce("While you are opted out, you cannot read Slack threads in Hephaestus"));
     }

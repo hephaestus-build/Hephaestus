@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -74,6 +75,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private long workspace;
+    private long source;
     private String team;
     private long ada;
     private long adaLink;
@@ -87,8 +89,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
                 + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase(Locale.ROOT);
         var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        long source =
-                Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        source = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         for (String id : List.of(CHANNEL, TWIN)) {
             var channel = new SlackMonitoredChannel();
             channel.setWorkspaceId(workspace);
@@ -125,7 +126,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
         Instant before = Instant.now();
         read(CHANNEL, before, "UADA", "UBOB");
 
-        members.onLeft(team, event("UADA", null));
+        members.onLeft(new Receiver(workspace, source), team, event("UADA", null));
         assertThat(stored(CHANNEL)).containsExactly("UBOB");
 
         // A page that Slack gave before she left, and the event of her earlier join, both arrive now.

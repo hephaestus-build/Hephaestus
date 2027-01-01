@@ -110,7 +110,8 @@ class SlackChannelEventsConfiguration {
     @Bean
     SlackEventHandler slackMemberLeft(SlackChannelMemberService members) {
         return new SlackEventHandler(
-                "member_left_channel", (team, root, attempt) -> members.onLeft(team, root.path("event")));
+                "member_left_channel",
+                (receiver, team, root, attempt) -> members.onLeft(receiver, team, root.path("event")));
     }
 
     /** Corrects the stored name, so the admin pages and the audit trail show the present one. No consent changes. */
@@ -126,23 +127,27 @@ class SlackChannelEventsConfiguration {
 
     private static SlackEventHandler left(String eventType, SlackChannelLifecycleService channels) {
         return new SlackEventHandler(
-                eventType, (team, root, attempt) -> channels.onBotRemoved(team, root.path("event"), attempt));
+                eventType,
+                (receiver, team, root, attempt) -> channels.onBotRemoved(receiver, team, root.path("event"), attempt));
     }
 
     private static SlackEventHandler archived(String eventType, SlackChannelLifecycleService channels) {
         return new SlackEventHandler(
-                eventType, (team, root, attempt) -> channels.onArchived(team, root.path("event"), attempt));
+                eventType,
+                (receiver, team, root, attempt) -> channels.onArchived(receiver, team, root.path("event"), attempt));
     }
 
     private static SlackEventHandler deleted(String eventType, SlackChannelLifecycleService channels) {
         return new SlackEventHandler(
                 eventType,
-                (team, root, attempt) -> channels.onDeleted(team, root.path("event"), deletedAt(root), attempt));
+                (receiver, team, root, attempt) ->
+                        channels.onDeleted(receiver, team, root.path("event"), deletedAt(root), attempt));
     }
 
     private static SlackEventHandler renamed(String eventType, SlackChannelLifecycleService channels) {
         return new SlackEventHandler(
-                eventType, (team, root, attempt) -> channels.onRenamed(team, root.path("event"), attempt));
+                eventType,
+                (receiver, team, root, attempt) -> channels.onRenamed(receiver, team, root.path("event"), attempt));
     }
 
     private static Instant deletedAt(JsonNode root) {

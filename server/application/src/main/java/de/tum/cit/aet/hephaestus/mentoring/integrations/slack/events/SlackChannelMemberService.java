@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -69,11 +70,13 @@ public class SlackChannelMemberService implements SlackMemberLists {
     }
 
     @Transactional
-    public void onLeft(String teamId, JsonNode event) {
+    public void onLeft(Receiver receiver, String teamId, JsonNode event) {
         String user = event.path("user").asString("");
         if (user.isBlank()) return;
-        teams.findWorkspaceId(teamId)
-                .flatMap(workspaceId -> hold(workspaceId, teamId, event))
+        teams.findActive(receiver.workspaceId())
+                .filter(team ->
+                        team.teamId().equals(teamId) && team.connection().connectionId() == receiver.connectionId())
+                .flatMap(team -> hold(receiver.workspaceId(), teamId, event))
                 .ifPresent(channel -> {
                     members.remove(channel, user);
                     channel.setMemberLeftAt(channels.databaseNow());
