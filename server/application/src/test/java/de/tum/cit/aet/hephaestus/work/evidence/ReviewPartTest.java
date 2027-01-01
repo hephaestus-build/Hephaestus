@@ -26,6 +26,9 @@ class ReviewPartTest {
                     .isFalse();
         }
         assertThat(descriptors.openedSource("github.pull_request", "change")).contains(diff);
+        assertThat(descriptors.openedSource("github.pull_request", "commits"))
+                .contains(new SourceKind("scm.pull-request.core"));
+        assertThat(descriptors.openedSource("github.pull_request", "mentions")).isEmpty();
         assertThat(descriptors.openedSource("github.pull_request", "discussion"))
                 .isEmpty();
         assertThat(descriptors.openedSource("github.issue", "change")).isEmpty();

@@ -65,7 +65,7 @@ public final class ReviewWithholdings {
      */
     public static final String MODEL_PURPOSE_UNKNOWN = "MODEL_PURPOSE_UNKNOWN";
 
-    /** A pinned practice whose reads the current source catalog cannot capture for the reviewed item. */
+    /** The item descriptor does not declare a source that the pinned practice needs. */
     public static final String SOURCE_CONTRACT_UNSUPPORTED = "source_contract_unsupported";
 
     /** A pinned item practice that declares a review event or About role that its item kind does not offer. */
