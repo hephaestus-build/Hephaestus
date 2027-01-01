@@ -1,16 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -354,10 +353,8 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void index(long target, long connection, long repository, long... work) {
-        var root =
-                StoredWorkFixtures.selectPlace(target, connection, repository);
-        for (long change : work)
-            StoredWorkFixtures.selectWork(target, root.itemId(), change);
+        var root = StoredWorkFixtures.selectPlace(target, connection, repository);
+        for (long change : work) StoredWorkFixtures.selectWork(target, root.itemId(), change);
     }
 
     private User member(String login, WorkspaceRole role) {

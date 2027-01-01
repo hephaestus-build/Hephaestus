@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -512,7 +513,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                         "root.1",
                         "1700000000.000000",
                         1,
-                        java.util.Arrays.toString(members).replace('[', '{').replace(']', '}'));
+                        Arrays.toString(members).replace('[', '{').replace(']', '}'));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM slack.thread WHERE workspace_id=? AND connection_id=? AND item_id=?",
                 Long.class,

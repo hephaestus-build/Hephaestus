@@ -27,8 +27,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestCacheConfiguration;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -102,8 +102,8 @@ class ProductionSchemaContractIntegrationTest {
         var database = PostgreSQLTestContainer.createDatabase("hephaestus_liquibase_validation");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_liquibase_validation");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
-        PostgreSQLTestContainer.ownerJdbc(database).execute(
-                "INSERT INTO organization(id,name,host) VALUES (978000,'Schema','schema.example.test')");
+        PostgreSQLTestContainer.ownerJdbc(database)
+                .execute("INSERT INTO organization(id,name,host) VALUES (978000,'Schema','schema.example.test')");
         return database;
     }
 
@@ -368,7 +368,8 @@ class ProductionSchemaContractIntegrationTest {
 
     /** A repository as an item of the workspace, which is what a review scope names. */
     private long insertRepository(long workspaceId) {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject("""
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
                 INSERT INTO item(workspace_id, kind, source_tool, server_id, native_id)
                 VALUES (?, 'github.repository', 'GITHUB', ?, '12345') RETURNING id
                 """, Long.class, workspaceId, provider("https://repository-" + workspaceId + ".example")));

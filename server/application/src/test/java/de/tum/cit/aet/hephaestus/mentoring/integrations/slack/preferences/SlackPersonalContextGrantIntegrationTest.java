@@ -84,7 +84,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /** The owner's grant of ADR 0161, through the app's routes and the port that the personal holds it with. */
-class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest implements EmptyConversationHistory {
+class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements EmptyConversationHistory {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
     @Autowired

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -10,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
@@ -20,8 +20,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmiss
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -78,14 +76,14 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         var kept = new ArrayList<Long>();
         var erased = new ArrayList<Long>();
         for (long workspace : List.of(workspaceId, otherWorkspace())) {
-            long projectItem = StoredWorkFixtures.selectPlace(workspace, WorkspaceTestFixtures.sourceId(workspace), project.getId())
+            long projectItem = StoredWorkFixtures.selectPlace(
+                            workspace, WorkspaceTestFixtures.sourceId(workspace), project.getId())
                     .itemId();
             kept.add(projectItem);
-            kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), projectItem));
-            long mergeRequestItem = item(workspace, ScmItemEvents.PULL_REQUEST, mergeRequest.getId(), projectItem);
+            kept.add(item(workspace, issue.getId(), projectItem));
+            long mergeRequestItem = item(workspace, mergeRequest.getId(), projectItem);
             erased.add(mergeRequestItem);
-            for (long review : reviews)
-                erased.add(item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem));
+            for (long review : reviews) erased.add(item(workspace, review, mergeRequestItem));
         }
 
         assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
@@ -122,9 +120,8 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                 .getId());
     }
 
-    private long item(long workspace, ItemKind kind, long source, long parent) {
-        return StoredWorkFixtures.selectWork(workspace, parent, source)
-                .itemId();
+    private long item(long workspace, long source, long parent) {
+        return StoredWorkFixtures.selectWork(workspace, parent, source).itemId();
     }
 
     private boolean isShown(long item) {

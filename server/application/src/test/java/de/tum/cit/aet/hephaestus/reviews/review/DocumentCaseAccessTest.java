@@ -29,13 +29,7 @@ class DocumentCaseAccessTest {
         var admins = mock(StandingWorkspaceAccess.class);
         when(admins.mayAdminister(7L, 9L)).thenReturn(true);
         var access = new CaseAccess(
-                mock(),
-                source,
-                mock(),
-                items,
-                admins,
-                mock(),
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+                mock(), source, mock(), items, admins, mock(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         var deps = new CaseAccess.Dependencies(
                 1L,
                 DocumentEvents.DOCUMENT.value(),

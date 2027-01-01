@@ -51,7 +51,7 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
                     && documents.tool().equals(item.sourceTool())
                     && documents.itemKinds().contains(item.kind().value())) {
                 var id = documents.documentId(item).orElse(null);
-                if(id == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
+                if (id == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
                 return restricted(documents, item.workspaceId(), item.kind().value(), List.of(id))
                                 .isEmpty()
                         ? SourceSuppression.NONE

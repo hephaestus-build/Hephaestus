@@ -58,7 +58,14 @@ interface ArtifactIndex {
     /** After publication, retain every part of this manifest in one transaction. */
     void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority);
 
-    void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId);
+    void recordRead(
+            long workspaceId,
+            UUID object,
+            String kind,
+            UUID owner,
+            String authority,
+            JsonNode address,
+            @Nullable Long connectionId);
 
     void release(long workspaceId, String kind, UUID owner);
 

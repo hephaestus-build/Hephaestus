@@ -353,7 +353,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 monitor.getConnectionId(),
                 new ItemKind(ItemKind.GITHUB_PULL_REQUEST),
-                Long.toString(pull.getNativeId()),
+                Long.toString(Objects.requireNonNull(pull.getNativeId())),
                 parent.itemId());
         var written = new Written(scenario, item.itemId(), writer);
         arrange(given, written);

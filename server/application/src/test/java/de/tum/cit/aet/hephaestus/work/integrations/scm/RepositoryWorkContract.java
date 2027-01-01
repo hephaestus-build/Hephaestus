@@ -57,8 +57,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         syncTargets.recordRepositoryReaders(
                 syncTargets.beginReadersProof(space, connected, place.nativeId(), place.providerId()),
                 new ReaderListing.Listed(Set.of(reader.getNativeId())));
-        long root = StoredWorkFixtures.selectPlace(space, source, place.id())
-                .itemId();
+        long root = StoredWorkFixtures.selectPlace(space, source, place.id()).itemId();
         return new Work(
                 slug,
                 accountId(reader),
@@ -90,7 +89,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
                         Timestamp.from(opened),
                         "updated_at",
                         Timestamp.from(opened.plus(1, ChronoUnit.DAYS))));
-        return Long.toString(StoredWorkFixtures.selectWork(workspace, root, work.id())
-                .itemId());
+        return Long.toString(
+                StoredWorkFixtures.selectWork(workspace, root, work.id()).itemId());
     }
 }

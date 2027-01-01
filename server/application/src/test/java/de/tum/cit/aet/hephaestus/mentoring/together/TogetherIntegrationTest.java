@@ -109,7 +109,12 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldTakeTheRemovalOfAnAnswerAndOfAMessageOfATool() {
         for (String message :
                 List.of("reply:12", "1700000002.000001", UUID.randomUUID().toString()))
-            assertThat(call(personal, "removed", "{'session':'%s','conversation':'main','message':'%s'}", personal, message)
+            assertThat(call(
+                                    personal,
+                                    "removed",
+                                    "{'session':'%s','conversation':'main','message':'%s'}",
+                                    personal,
+                                    message)
                             .path("ok")
                             .asBoolean())
                     .isTrue();
@@ -204,7 +209,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "{'item':'%d','personal':'%s','token':'m1','entries':['%s']}",
                                 item,
                                 personal,
-                                inPrivate), "feedback_plan"),
+                                inPrivate),
+                        "feedback_plan"),
                 Tx.running(() -> sends.send(ws, item, telling)));
 
         assertThat(met.second()).isInstanceOf(Answer.Done.class);
@@ -239,7 +245,11 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Long.valueOf(personal.split("/", -1)[1]));
 
         assertThatThrownBy(() -> call(
-                        personal, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", personal, item))
+                        personal,
+                        "read",
+                        "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}",
+                        personal,
+                        item))
                 .isInstanceOf(SecurityException.class);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, personal))

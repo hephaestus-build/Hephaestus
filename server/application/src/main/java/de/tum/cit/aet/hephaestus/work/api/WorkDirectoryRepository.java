@@ -37,7 +37,8 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
             return Optional.empty();
         }
 
-        @Nullable Long parent(ItemRef selected) {
+        @Nullable
+        Long parent(ItemRef selected) {
             for (int i = 0; i < connections.length; i++) {
                 if (connections[i].equals(selected.connectionId())) return parents[i];
             }

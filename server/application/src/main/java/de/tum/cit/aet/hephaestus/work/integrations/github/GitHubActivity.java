@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -28,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -178,8 +176,8 @@ public class GitHubActivity {
         List<PersonIdentity> changeAuthors = null;
         ClosingCheck closingCheck = null;
         Detail detail;
-        var id = captures.storedId(item,active.connectionId()).orElse(null);
-        if(id==null) return Optional.empty();
+        var id = captures.storedId(item, active.connectionId()).orElse(null);
+        if (id == null) return Optional.empty();
         var provider = providers.findById(repo.getProviderId()).orElse(null);
         if (provider == null) return Optional.empty();
         if (item.kind().isIssue()) {

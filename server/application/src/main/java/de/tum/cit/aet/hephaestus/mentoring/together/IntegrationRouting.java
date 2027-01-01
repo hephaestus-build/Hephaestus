@@ -101,13 +101,13 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         long ws = receiver.workspaceId();
         switch (route.to()) {
             case DIRECT -> {
-            var session = new Observation.DirectSession(
-                    ws,
-                    receiver.connectionId(),
-                    route.account().orElseThrow(),
-                    source.event().thread().orElseThrow());
-            events.publishEvent(new Observation.DirectMessage(
-                    session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
+                var session = new Observation.DirectSession(
+                        ws,
+                        receiver.connectionId(),
+                        route.account().orElseThrow(),
+                        source.event().thread().orElseThrow());
+                events.publishEvent(new Observation.DirectMessage(
+                        session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
             }
             case PERSONAL -> {
                 if (route.effect() == Effect.TURN)
@@ -120,7 +120,9 @@ class IntegrationRouting implements IntegrationEvents.Routing {
             }
             case AUTOMATION ->
                 moments.observed(
-                        source, itemId(route), UUID.fromString(route.automation().orElseThrow()));
+                        source,
+                        itemId(route),
+                        UUID.fromString(route.automation().orElseThrow()));
             case SHARED -> {
                 long item = itemId(route);
                 var event = source.event();

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -18,9 +18,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -68,7 +65,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
 
     @Autowired
     private ObjectMapper objectMapper;
-
 
     @Autowired
     private ScmMirroredThreadStateQuery states;
@@ -378,7 +374,8 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
                 VALUES (?,?,?,?,1,1)
                 """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
-        var root = StoredWorkFixtures.selectPlace(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), testRepository.getId());
+        var root = StoredWorkFixtures.selectPlace(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), testRepository.getId());
         var item = StoredWorkFixtures.selectWork(workspace.getId(), root.itemId(), testPullRequest.getId());
 
         handleIn(workspace.getId(), handler, event);

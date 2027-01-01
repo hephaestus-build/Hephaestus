@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.Submission;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.time.Clock;
 import java.time.Instant;
@@ -110,8 +110,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return boards.values().stream()
                 .map(versions -> {
                     var row = versions.getFirst();
-                    var item = new ItemRef(
-                            query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, null);
+                    var item = new ItemRef(query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, null);
                     var events = versions.stream()
                             .map(v -> submitted(v.capturedAt(), actor.get()))
                             .toList();
@@ -156,8 +155,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return new Found(
                 captures.activity(workspaceId, accountId, CAPTURED_BOARD, window).stream()
                         .map(row -> new Event(
-                                new ItemRef(
-                                        workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, null),
+                                new ItemRef(workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, null),
                                 ORIGIN,
                                 person,
                                 SUBMITTED,

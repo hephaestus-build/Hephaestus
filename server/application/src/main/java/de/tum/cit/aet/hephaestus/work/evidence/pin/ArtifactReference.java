@@ -15,10 +15,12 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 @Entity
-@Table(name = "artifact_reference", indexes = {
-    @Index(name = "idx_artifact_reference_owner", columnList = "workspace_id,owner_kind,owner_id"),
-    @Index(name = "idx_artifact_reference_reader", columnList = "workspace_id,authority")
-})
+@Table(
+        name = "artifact_reference",
+        indexes = {
+            @Index(name = "idx_artifact_reference_owner", columnList = "workspace_id,owner_kind,owner_id"),
+            @Index(name = "idx_artifact_reference_reader", columnList = "workspace_id,authority")
+        })
 @IdClass(ArtifactReference.Key.class)
 class ArtifactReference {
     public record Key(long workspaceId, UUID artifactId, String ownerKind, UUID ownerId) implements Serializable {}

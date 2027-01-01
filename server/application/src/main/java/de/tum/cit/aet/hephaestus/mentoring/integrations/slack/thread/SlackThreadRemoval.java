@@ -35,14 +35,16 @@ public class SlackThreadRemoval {
     public List<Long> agedItemsOf(long workspaceId, String teamId, String channelId, String threadTs) {
         return providers
                 .findProviderId(IntegrationKind.SLACK.name(), SlackConversationIdentityResolver.SLACK_SERVER_URL)
-                .flatMap(server -> items.findNative(workspaceId, server, ThreadEvents.THREAD,
-                        place(teamId, channelId, threadTs)))
-                .stream().toList();
+                .flatMap(server ->
+                        items.findNative(workspaceId, server, ThreadEvents.THREAD, place(teamId, channelId, threadTs)))
+                .stream()
+                .toList();
     }
 
-    public List<Long> itemIds(long workspaceId,List<Long> threadIds) {
-        return threads.findPlaces(workspaceId,threadIds.toArray(Long[]::new)).stream()
-                .map(SlackThreadRepository.Place::getItemId).toList();
+    public List<Long> itemIds(long workspaceId, List<Long> threadIds) {
+        return threads.findPlaces(workspaceId, threadIds.toArray(Long[]::new)).stream()
+                .map(SlackThreadRepository.Place::getItemId)
+                .toList();
     }
 
     public void remove(long workspaceId, List<Long> threadIds) {

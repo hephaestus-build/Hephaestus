@@ -116,12 +116,12 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
         assertNotProcessed();
     }
 
-
     @Test
     void shouldRefuseConversationOverAnotherContributorsNoAiChoice() {
         var check = admit(CheckOutcome.MET, itemVersion);
         assertThat(processingSnapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        var pull = pulls.findById(StoredWorkFixtures.mirrorId(jdbc, scenario.workspace().getId(), scenario.item().getId()))
+        var pull = pulls.findById(StoredWorkFixtures.mirrorId(
+                        jdbc, scenario.workspace().getId(), scenario.item().getId()))
                 .orElseThrow();
         var contributor = data.member(scenario.workspace().getId());
         var provider = providers.findById(pull.getProviderId()).orElseThrow();
@@ -165,7 +165,8 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
         var before = snapshot();
         assertThat(before.liveRuns()).extracting(view -> view.check().id()).containsExactly(live.getId());
 
-        var pull = pulls.findById(StoredWorkFixtures.mirrorId(jdbc, scenario.workspace().getId(), scenario.item().getId()))
+        var pull = pulls.findById(StoredWorkFixtures.mirrorId(
+                        jdbc, scenario.workspace().getId(), scenario.item().getId()))
                 .orElseThrow();
         pull.setBody("Another change.");
         pulls.saveAndFlush(pull);

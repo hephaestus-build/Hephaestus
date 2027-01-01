@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.util.List;
@@ -92,6 +91,6 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         var work =
                 StoredWorkFixtures.work(jdbc, place, true, 900, "Earlier work with the same concern", "Earlier work.");
-        return work.select(current.workspaceId(), current.connectionId());
+        return work.select(current.workspaceId(), Objects.requireNonNull(current.connectionId()));
     }
 }

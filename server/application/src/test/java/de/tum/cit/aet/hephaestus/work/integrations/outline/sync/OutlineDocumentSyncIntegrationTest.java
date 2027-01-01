@@ -345,7 +345,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         return new OutlineDeliveryFixture(outlineConnections, workspaceId);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private OutlineWebhookEventHandler applicationHandler;
 
     /** The scheduled job of this connection, which runs on this thread. */
