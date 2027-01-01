@@ -52,8 +52,8 @@ public class OutlineActions {
     private final OutlineConversation conversation;
 
     public List<Act<?>> declarations() {
-        var reply = new ReversibleAction<>("outline.reply", Post.class, Absence.INCONCLUSIVE, new Comments(true));
-        var comment = new ReversibleAction<>("outline.comment", Post.class, Absence.INCONCLUSIVE, new Comments(false));
+        var reply = new ReversibleAction<>("reply", Post.class, Absence.INCONCLUSIVE, new Comments(true));
+        var comment = new ReversibleAction<>("comment", Post.class, Absence.INCONCLUSIVE, new Comments(false));
         return List.of(
                 new Act<>(
                         Operation.REPLY,
@@ -74,7 +74,7 @@ public class OutlineActions {
                 new Act<>(
                         Operation.EDIT,
                         new Edit<>(
-                                "outline.edit",
+                                "edit",
                                 Correction.class,
                                 Absence.INCONCLUSIVE,
                                 new Corrections(),
@@ -86,7 +86,7 @@ public class OutlineActions {
                                 (input, state) -> new Correction((ActionInput.Edit) input))),
                 new Act<>(
                         Operation.REACT,
-                        new ReversibleAction<>("outline.react", Mark.class, Absence.INCONCLUSIVE, new Reactions()),
+                        new ReversibleAction<>("react", Mark.class, Absence.INCONCLUSIVE, new Reactions()),
                         Set.of(REACT),
                         Set.of(UNREACT),
                         new Usage<>(
@@ -100,7 +100,7 @@ public class OutlineActions {
         return new Act<>(
                 resolve ? Operation.RESOLVE : Operation.REOPEN,
                 new Irreversible<>(
-                        resolve ? "outline.resolve" : "outline.reopen",
+                        resolve ? "resolve" : "reopen",
                         ActionInput.Address.class,
                         Absence.INCONCLUSIVE,
                         new Resolution(resolve)),

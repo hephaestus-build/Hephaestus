@@ -117,7 +117,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
     }
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
-        var act = dispatcher.declaration("outline." + name);
+        var act = dispatcher.declaration(name);
         var target = act.target(input, new State(new ProviderVersion("1"), "team", "question", "open"));
         return new UnconfirmedAction<>(client.principal(), act.binding().name(), key, key, target);
     }
