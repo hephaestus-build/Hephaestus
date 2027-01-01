@@ -1,0 +1,253 @@
+package de.tum.cit.aet.hephaestus.actions.action;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.connections.contract.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.contract.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.contract.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.contract.Events.Receiver;
+import de.tum.cit.aet.hephaestus.connections.contract.Integration;
+import de.tum.cit.aet.hephaestus.connections.contract.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.contract.ItemLinks;
+import de.tum.cit.aet.hephaestus.connections.contract.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.contract.Observation;
+import de.tum.cit.aet.hephaestus.connections.contract.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.contract.notebook.Note;
+import de.tum.cit.aet.hephaestus.connections.contract.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.connections.contract.notebook.NotebookProvider.Message;
+import de.tum.cit.aet.hephaestus.connections.contract.notebook.NotebookProvider.Write;
+import de.tum.cit.aet.hephaestus.connections.contract.notebook.NotebookTables;
+import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+@Tag("unit")
+class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Authority, ItemReads.Grants {
+    private static final Receiver RECEIVER = new Receiver(1, 2);
+    private static final Principal OWNER = new Principal(1, 2, 3, "notebook", "book", "bot");
+    private static final Finding FINDING = new Finding("check1", "finding1", "v1");
+    private static final Integration.State SEEN = new Integration.State("v1", "team", "latest", "open");
+    private static final Location COMMENT = new Location("comment", "paragraph");
+    private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final NotebookProvider provider = new NotebookProvider(
+            new HashMap<>(), new NotebookTables(new IntegrationRows(mock(NamedParameterJdbcTemplate.class), mapper)));
+    private final Map<String, Location> remote = new HashMap<>();
+    private final List<Object> events = new ArrayList<>();
+    private final AgentActionRepository rows = mock(AgentActionRepository.class);
+    private final ConnectionActions permissions = mock(ConnectionActions.class);
+    private final OutboundEgressGuard egress = mock(OutboundEgressGuard.class);
+    private final IntegrationActions actions = new IntegrationActions(
+            mock(AgentActions.class),
+            rows,
+            permissions,
+            egress,
+            mapper,
+            events::add,
+            List.of(provider.integration()),
+            List.of(this));
+    private boolean readable = true;
+    private boolean loseAnswer;
+    private int writes;
+
+    @Override
+    public Principal principal() {
+        return OWNER;
+    }
+
+    @Override
+    public String name() {
+        return "session";
+    }
+
+    @Override
+    public ConnectionClient client(Principal owner) {
+        return new ConnectionClient(RECEIVER, this, provider.reads());
+    }
+
+    @Override
+    public boolean hold(Source source) {
+        return readable && source.authority().equals(name());
+    }
+
+    @Override
+    public AccessRule.Reader check(AccessRule.Request request) {
+        return new AccessRule.Reader(
+                1,
+                2,
+                4,
+                NotebookProvider.ORIGIN.toString(),
+                new ConnectionVersion(1, 1),
+                readable ? Set.of("author") : Set.of());
+    }
+
+    @Override
+    public Optional<Set<String>> liveRestriction(AccessRule.Reader reader, AccessRule.Request request) {
+        return Optional.empty();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <Q, R> R read(Requests.Read<Q, R> operation, Q request) {
+        if (operation != NotebookProvider.FIND) throw new AssertionError();
+        return (R) Optional.ofNullable(remote.get(request));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <Q, R> R change(Requests.Change<Q, R> operation, Q request) {
+        writes++;
+        if (operation == NotebookProvider.REMOVE)
+            return (R) Boolean.valueOf(remote.values().remove(request));
+        var write = (Write) request;
+        var location = operation == NotebookProvider.EDIT ? COMMENT : new Location(operation.operation(), "paragraph");
+        remote.put(write.key(), location);
+        if (loseAnswer) throw new IllegalStateException("Response lost");
+        return (R) location;
+    }
+
+    private EventRouter.Route route(String event) {
+        var observation = provider.translate(event).getFirst();
+        var observed = new Observation.Observed(
+                new Cause(RECEIVER, Optional.empty(), event, AT), Optional.of(event), observation);
+        var findings = observation
+                .parent()
+                .map(parent -> actions.findings(1, 2, "n", parent))
+                .orElse(Set.of());
+        return EventRouter.decide(
+                        observed,
+                        new EventRouter.Facts(
+                                true, readable, false, true, false, false, true, Optional.of(4L), findings, Set.of()))
+                .getFirst();
+    }
+
+    private Source source(String action, boolean undo) {
+        return new Source(
+                OWNER,
+                new Cause(RECEIVER, Optional.empty(), action.equals("comment") ? "opened" : "objection", AT),
+                name(),
+                "turn1",
+                "n",
+                Optional.empty(),
+                SEEN,
+                action,
+                action,
+                undo,
+                List.of(Set.of(FINDING)));
+    }
+
+    private ActionResult send(Source source, boolean started) {
+        var raw = mapper.valueToTree(
+                new IntegrationActions.Payload(source, mapper.valueToTree(new Message("comment", COMMENT, "text"))));
+        return actions.execute(new ActionAttempt(
+                UUID.randomUUID(),
+                1L,
+                actions.kind(),
+                source.id(source.undo()),
+                "marker",
+                raw,
+                1,
+                1,
+                started,
+                false,
+                null,
+                proof -> actions.sourceIsCurrent(1L, raw, started) && proof.getAsBoolean(),
+                null));
+    }
+
+    private void open() {
+        provider.stored().put("n", new Note("n", "book", "author", "words", AT, "v1", true));
+        when(egress.deliveryAllowed("integration")).thenReturn(true);
+        for (var act : provider.integration().actions()) {
+            when(permissions.permits(OWNER, act.operation(), false)).thenReturn(true);
+            when(egress.deliveryAllowed(act.binding().name())).thenReturn(true);
+        }
+    }
+
+    private String confirmed(String action) {
+        var source = source(action, false);
+        var done = (ActionResult.Done) send(source, false);
+        String result = Objects.requireNonNull(done.readbackRef());
+        when(rows.confirmed(1, source.id(false))).thenReturn(Optional.of(result));
+        return result;
+    }
+
+    @Test
+    void shouldFollowTheCommentThroughObjectionCorrectionAndLossOfAccess() {
+        open();
+        var request = new AccessRule.Request("read", Set.of("body"));
+        var reads = new ItemReads<>(this, provider, provider);
+        var links = new ItemLinks(NotebookProvider.ORIGIN, provider, reads);
+        var target = new ItemContent.Target("n", Optional.of("v1"), Optional.of("paragraph"));
+        var url = links.link(request, target).orElseThrow();
+        assertThat(links.resolve(request, url)).contains(target);
+        assertThat(links.resolve(request, URI.create("https://elsewhere.example/n?v1#paragraph")))
+                .isEmpty();
+        assertThat(links.resolve(request, URI.create("https://notes.example/n?v1#gone")))
+                .isEmpty();
+        assertThat(route("opened").effect()).isEqualTo(EventRouter.Effect.REVIEW);
+        String comment = confirmed("comment");
+        when(rows.placements(1, 2, "n", "comment")).thenReturn(List.of(comment));
+        var objection = route("objection");
+        assertThat(objection.finding()).contains(FINDING);
+        assertThat(objection.effect()).isEqualTo(EventRouter.Effect.RECHECK);
+        confirmed("react");
+        confirmed("reply");
+        confirmed("resolve");
+        confirmed("edit");
+        when(permissions.permits(OWNER, Integration.Operation.REPLY, false)).thenReturn(false);
+        assertThat(send(source("reply", false), false)).isInstanceOf(ActionResult.Abandoned.class);
+        when(permissions.permits(OWNER, Integration.Operation.REACT, true)).thenReturn(true);
+        when(egress.deliveryAllowed("remove")).thenReturn(true);
+        assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Done.class);
+        assertThat(remote).doesNotContainKey("react");
+        readable = false;
+        assertThat(links.resolve(request, url)).isEmpty();
+        assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Abandoned.class);
+        assertThat(writes).isEqualTo(6);
+        provider.stored().clear();
+        assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Cancelled.class);
+        assertThat(events).containsExactly(new IntegrationActions.Changed(source("comment", false), Optional.empty()));
+    }
+
+    @Test
+    void shouldNeverRepeatAnUnconfirmedWrite() {
+        open();
+        loseAnswer = true;
+        var source = source("comment", false);
+        assertThatThrownBy(() -> send(source, false)).hasMessage("Response lost");
+        assertThat(send(source, true)).isInstanceOf(ActionResult.Done.class);
+        remote.clear();
+        assertThat(send(source, true)).isInstanceOf(ActionResult.Uncertain.class);
+        assertThat(writes).isOne();
+    }
+
+    @Test
+    void shouldExplainAnUndeclaredAction() {
+        assertThatThrownBy(() -> send(source("publish", false), false))
+                .hasMessage("The integration did not declare action publish");
+    }
+}
