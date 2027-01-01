@@ -336,7 +336,19 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldResolveThenReopen() {
+    void shouldNotResolveOrReopenAnotherAuthorsThread() {
+        wiki.comment(QUESTION, DOCUMENT, null, PERSON, "Is this safe?");
+        assertThat(dispatcher.perform(action("resolve", KEY, new ActionInput.Resolve(THREAD)), client, op -> {}))
+                .isEqualTo(ActionHandler.Failure.REFUSED);
+        wiki.row(QUESTION).put("resolvedAt", "2027-01-01T00:00:00Z");
+        assertThat(dispatcher.perform(action("reopen", LATER_KEY, new ActionInput.Reopen(THREAD)), client, op -> {}))
+                .isEqualTo(ActionHandler.Failure.REFUSED);
+        assertThat(wiki.writes).isEmpty();
+    }
+
+    @Test
+    void shouldResolveThenReopenItsOwnThread() {
+        wiki.comment(QUESTION, DOCUMENT, null, BOT, "Is this safe?");
         send(action("resolve", KEY, new ActionInput.Resolve(THREAD)));
         send(action("reopen", LATER_KEY, new ActionInput.Reopen(THREAD)));
         assertThat(wiki.writes).containsExactly("comments.resolve", "comments.unresolve");

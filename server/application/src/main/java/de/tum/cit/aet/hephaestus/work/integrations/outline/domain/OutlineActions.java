@@ -108,8 +108,8 @@ public class OutlineActions {
                 Set.of(),
                 new Usage<>(
                         resolve
-                                ? "Resolve the thread when the question has been answered."
-                                : "Reopen the thread when a question remains.",
+                                ? "Resolve a thread that Hephaestus started when the question has been answered."
+                                : "Reopen a thread that Hephaestus started when a question remains.",
                         (input, state) -> input.address()));
     }
 
@@ -324,7 +324,8 @@ public class OutlineActions {
         private Optional<Comment> root(ReadClient client, ActionInput.Address target) {
             return target.thread()
                     .flatMap(id -> read(client, target, UUID.fromString(id)))
-                    .filter(c -> c.parentCommentId() == null);
+                    .filter(c -> c.parentCommentId() == null
+                            && client.principal().account().equals(c.createdById()));
         }
 
         @Override
