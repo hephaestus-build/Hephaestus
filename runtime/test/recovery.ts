@@ -89,7 +89,10 @@ const wake = {
 		item: "42",
 		seen: 3,
 		effect: "TURN",
-		version: "v1",
+		version: "head",
+		messagePart: "discussion",
+		messageMember: "review:11",
+		messageVersion: "v1",
 		message: "review:11",
 		thread: "9",
 		findings: [],
@@ -101,6 +104,14 @@ assert.equal(
 	await request(JSON.stringify({ ...wake, body: { ...wake.body, thread: undefined } })),
 	"invalid",
 );
+for (const field of ["messagePart", "messageMember", "messageVersion"]) {
+	for (const value of [undefined, "", "x".repeat(513)]) {
+		assert.equal(
+			await request(JSON.stringify({ ...wake, body: { ...wake.body, [field]: value } })),
+			"invalid",
+		);
+	}
+}
 const [first, second] = await Promise.all([request(question), request(question)]);
 assert.equal(typeof first, "number");
 assert.equal(first, second);
@@ -166,18 +177,43 @@ assert.equal(
 	"invalid",
 );
 const followUps = [
-	{ id: crypto.randomUUID(), message: "review:12", thread: "10", text: "CI." },
-	{ id: crypto.randomUUID(), message: "review:13", thread: "11", text: "No." },
+	{
+		id: crypto.randomUUID(),
+		message: "1712345678.012345",
+		thread: "10",
+		text: "CI.",
+		messagePart: "messages",
+		messageMember: "1712345678.012345",
+		messageVersion: "thread-v3",
+	},
+	{
+		id: crypto.randomUUID(),
+		message: "13",
+		thread: "11",
+		text: "No.",
+		messagePart: "comments",
+		messageMember: "11",
+		messageVersion: "comment-v5",
+	},
 ];
 const accepted = await Promise.all(
-	followUps.map(async ({ id: event, message, thread }) =>
-		request(
-			JSON.stringify({
-				...wake,
-				cause: { ...cause, id: event },
-				body: { ...wake.body, message, thread, effect: "CLARIFY" },
-			}),
-		),
+	followUps.map(
+		async ({ id: event, message, thread, messagePart, messageMember, messageVersion }) =>
+			request(
+				JSON.stringify({
+					...wake,
+					cause: { ...cause, id: event },
+					body: {
+						...wake.body,
+						message,
+						thread,
+						messagePart,
+						messageMember,
+						messageVersion,
+						effect: "CLARIFY",
+					},
+				}),
+			),
 	),
 );
 assert.equal(new Set(accepted).size, followUps.length);
@@ -186,10 +222,25 @@ assert.equal(settled.reply.length, final.reply.length + followUps.length);
 assert.equal(settled.open.length, final.open.length + followUps.length);
 const read = z.object({ turn: z.uuid(), cause: z.object({ id: z.uuid() }) });
 const details = ({ details: raw }: { details: string }) => read.parse(JSON.parse(raw));
-for (const { id: event, message, thread, text } of followUps) {
-	const assigned = settled.question.map(details).find((row) => row.cause.id === event);
-	assert.ok(assigned);
+for (const {
+	id: event,
+	message,
+	thread,
+	text,
+	messagePart,
+	messageMember,
+	messageVersion,
+} of followUps) {
+	const opened = settled.question.find((entry) => details(entry).cause.id === event);
+	assert.ok(opened);
+	const assigned = details(opened);
 	assert.notEqual(assigned.turn, turn);
+	assert.deepEqual(z.object({ input: z.unknown() }).parse(JSON.parse(opened.details)).input, {
+		item: "item:42",
+		part: messagePart,
+		member: messageMember,
+		version: messageVersion,
+	});
 	assert.deepEqual(
 		settled.open.map(details).find((row) => row.cause.id === event),
 		assigned,
@@ -226,7 +277,7 @@ for (const version of [
 		JSON.stringify({
 			...wake,
 			cause: { ...cause, id: next },
-			body: { ...wake.body, version, effect: "CLARIFY" },
+			body: { ...wake.body, messageVersion: version, effect: "CLARIFY" },
 		}),
 	);
 	if (version === "stopping" || version === "stop-send") {
@@ -245,7 +296,7 @@ for (const version of [
 			JSON.stringify({
 				...wake,
 				cause: { ...cause, id: queued },
-				body: { ...wake.body, version: "silent", effect: "CLARIFY" },
+				body: { ...wake.body, messageVersion: "silent", effect: "CLARIFY" },
 			}),
 		);
 		await wait("queued", 1);

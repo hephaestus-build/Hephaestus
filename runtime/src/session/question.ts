@@ -37,6 +37,7 @@ interface Question {
 	cause: Envelope["cause"];
 	item: string;
 	message: string;
+	address: { part: string; member: string; version: string };
 	thread: string;
 	version: string;
 	seen: number;
@@ -75,15 +76,16 @@ const receipt = z.strictObject({
 	nativeId: z.string().optional(),
 });
 
-async function question(java: Java, { item, message, version, cause, turn }: Question) {
-	const input = { item: `item:${item}`, part: "discussion", member: message, version };
+async function question(java: Java, { item, address, cause, turn }: Question) {
+	// A comment can have a version and a member independent of the item and reply destination.
+	const input = { item: `item:${item}`, ...address };
 	const result = await java.call("open", { input, cause, turn }, results.open);
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||
 		result.part !== input.part ||
-		result.member !== message ||
-		result.version !== version ||
+		result.member !== input.member ||
+		result.version !== input.version ||
 		result.cursor !== undefined ||
 		result.gap !== undefined ||
 		result.content.length === 0
@@ -340,6 +342,9 @@ export function questions(java: Java) {
 				body.item === undefined ||
 				to !== `shared:${body.item}` ||
 				body.message === undefined ||
+				body.messagePart === undefined ||
+				body.messageMember === undefined ||
+				body.messageVersion === undefined ||
 				body.thread === undefined ||
 				body.version === undefined ||
 				body.seen === undefined ||
@@ -348,7 +353,21 @@ export function questions(java: Java) {
 				return "invalid";
 			}
 			const { item, message, thread, version, seen } = body;
-			const input = { turn: crypto.randomUUID(), cause, item, message, thread, version, seen };
+			const address = {
+				part: body.messagePart,
+				member: body.messageMember,
+				version: body.messageVersion,
+			};
+			const input = {
+				turn: crypto.randomUUID(),
+				cause,
+				item,
+				message,
+				address,
+				thread,
+				version,
+				seen,
+			};
 			const digest = await sha(JSON.stringify(event));
 			const room = await session.root(cx, {
 				agent: {

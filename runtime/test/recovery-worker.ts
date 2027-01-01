@@ -228,8 +228,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const input = z
 		.object({
 			item: z.literal("item:42"),
-			part: z.literal("discussion"),
-			member: z.enum(["review:11", "review:12", "review:13"]),
+			part: z.enum(["discussion", "messages", "comments"]),
+			member: z.enum(["review:11", "1712345678.012345", "11"]),
 			version: z.string(),
 		})
 		.parse(body.input);
@@ -276,8 +276,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 					versions[input.version] ??
 					{
 						"review:11": "Did CI pass?",
-						"review:12": "Which check passed?",
-						"review:13": "Did that check fail?",
+						"1712345678.012345": "Which check passed?",
+						"11": "Did that check fail?",
 					}[input.member],
 			},
 		],
