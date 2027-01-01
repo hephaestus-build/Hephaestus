@@ -160,6 +160,7 @@ class ItemEvidenceTest {
         var personal = read(3, "personal");
         var opened = (Opened) evidence.open(workflow, ADDRESS);
         assertThat(opened.verifies("paragraph", "@chosen words")).isTrue();
+        assertThat(opened.writers()).containsExactly(new PersonIdentity(1, "author", null));
         assertThat(opened.verifies("paragraph", "different words")).isFalse();
         assertThat(opened.verifies("other", "chosen words")).isFalse();
         assertThat(evidence.open(shared, ADDRESS)).isEqualTo(opened);
@@ -398,25 +399,32 @@ class ItemEvidenceTest {
         var text = "a".repeat(32767) + "🔎" + "tail";
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
-        var first = tools.pinned(access, read.cause(), 3, "v1", "open", input);
+        var replay = tools.pinned(access, read.cause(), 3, "v1", "open", input);
+        assertThat(replay.writers()).containsExactly(new PersonIdentity(1, "author", null));
+        var first = replay.result();
+        assertThat(first.toString()).doesNotContain("author", "providerId", "writers");
         assertThat(first.required("item").asString()).isEqualTo("3");
         assertThat(first.required("gap").asString()).isEqualTo("incomplete");
         var next = input.deepCopy().put("cursor", first.required("cursor").asString());
-        var last = tools.pinned(access, read.cause(), 3, "v1", "open", next);
+        var last = tools.pinned(access, read.cause(), 3, "v1", "open", next).result();
         assertThat(last.has("gap")).isFalse();
         assertThat(first.at("/content/0/content").asString()
                         + last.at("/content/0/content").asString())
                 .isEqualTo(text);
         assertThat(last.required("evidence")).isEqualTo(first.required("evidence"));
         assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "4"))
+                        .result()
                         .has("content"))
                 .isFalse();
         assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "item:3"))
+                        .result()
                         .required("item")
                         .asString())
                 .isEqualTo("item:3");
         blocked = 3;
-        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", next).has("content"))
+        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", next)
+                        .result()
+                        .has("content"))
                 .isFalse();
     }
 

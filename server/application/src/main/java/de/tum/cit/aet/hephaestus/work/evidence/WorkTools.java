@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -28,6 +31,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -54,13 +58,20 @@ public class WorkTools {
                 .required("inputs");
     }
 
+    /** A writer is an erasure dependency. Only the result goes to the runtime. */
+    public record Answer(JsonNode result, @JsonIgnore List<PersonIdentity> writers) {
+        public Answer {
+            writers = List.copyOf(writers);
+        }
+    }
+
     /** The caller has checked ownership of the pin. Only a selected item can supply its connection. */
-    public JsonNode pinned(
+    public Answer pinned(
             PinnedSources.Access access, UUID cause, long item, String revision, String operation, JsonNode input) {
         var roots = items.items(access.workspaceId(), Set.of(item)).stream()
                 .filter(row -> row.removedAt() == null && row.connectionId() != null)
                 .toList();
-        if (roots.size() != 1) return gap(Gap.REFUSED);
+        if (roots.size() != 1) return new Answer(gap(Gap.REFUSED), List.of());
         var root = roots.getFirst();
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         try {
@@ -74,26 +85,32 @@ public class WorkTools {
                     .map(part -> new Address(
                             root.kind(), Long.toString(item), part, Optional.empty(), Optional.of(revision)))
                     .toList();
-            if (fixed.isEmpty()) return gap(Gap.REFUSED);
+            if (fixed.isEmpty()) return new Answer(gap(Gap.REFUSED), List.of());
             boolean rootToken = Long.toString(item).equals(input.path("item").asString(""));
             var args = rootToken && input instanceof ObjectNode fields
                     ? fields.deepCopy().put("item", "item:" + item)
                     : input;
+            var writers = new ArrayList<PersonIdentity>();
             var answer = invoke(
                     new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
                     fixed,
                     operation,
-                    args);
+                    args,
+                    opened -> writers.addAll(opened.writers()));
             if (rootToken && answer instanceof ObjectNode value && value.has("item"))
                 value.put("item", Long.toString(item));
-            return answer;
+            return new Answer(answer, writers);
         } catch (SecurityException denied) {
-            return gap(Gap.REFUSED);
+            return new Answer(gap(Gap.REFUSED), List.of());
         }
     }
 
     /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
     public JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input) {
+        return invoke(read, fixed, operation, input, _ -> {});
+    }
+
+    private JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input, Consumer<Opened> onOpen) {
         if (!valid(inputs.path(operation), input)) return gap(Gap.UNSUPPORTED);
         try {
             var root = read.reader();
@@ -151,7 +168,7 @@ public class WorkTools {
             var address = new Address(kind, id, part, member, version);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {
-                case "open" -> open(bound, address, page.offset(), token);
+                case "open" -> open(bound, address, page.offset(), token, onOpen);
                 case "search" ->
                     list(
                             connections,
@@ -210,10 +227,11 @@ public class WorkTools {
                         query));
     }
 
-    private JsonNode open(Read read, Address address, int offset, String token) {
+    private JsonNode open(Read read, Address address, int offset, String token, Consumer<Opened> onOpen) {
         var result = work.open(read, address);
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
+        onOpen.accept(opened);
         var answer = describe(read.reader(), opened.reference().address());
         answer.put("item", token)
                 .put("state", "opened")
