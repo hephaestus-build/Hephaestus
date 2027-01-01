@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.work.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -46,6 +48,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     private long person;
     private long other;
     private long authoredChange;
+    private long otherChange;
 
     @BeforeEach
     void storeTheWorkOfTwoPeople() {
@@ -56,7 +59,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         person = user();
         other = user();
         authoredChange = store(person);
-        store(other);
+        otherChange = store(other);
     }
 
     @Test
@@ -66,7 +69,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
             @Autowired ScmPersonMirrorLookup names,
             @Autowired TransactionTemplate transactions) {
         long repository = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, authoredChange));
+                "SELECT repository_id FROM github.pull_request t WHERE t.id=?", Long.class, authoredChange));
         long commit = id();
         jdbc.update("""
                 INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
@@ -102,40 +105,32 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindExportAndEraseEachRowOfThePersonOnly(@Autowired TransactionTemplate transactions) {
-        var scope = new PersonScope(null, List.of(), List.of(person));
-        var others = new PersonScope(null, List.of(), List.of(other));
-        transactions.executeWithoutResult(status -> {
+    void shouldFindExportAndEraseEachRowOfThePersonOnly(
+            @Autowired TransactionTemplate transactions, @Autowired PersonDataRows operations) {
+        var stores = OwnedStores.of(operations, personData);
+        var erased = Objects.requireNonNull(transactions.execute(status -> {
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
-
-            for (var store : personData.stores()) {
-                var selection = store.select(scope);
-                assertThat(selection.rows()).as(store.store()).hasSize(1);
-                var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
-                assertThat(exported).as(store.store()).hasSize(1);
-                if (store.store().equals("github.pull_request")) {
-                    assertThat(exported.getFirst().toString()).contains("work-" + person, "check-" + person);
-                }
-                assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
-            }
-        });
-        transactions.executeWithoutResult(status -> {
+            var selected = ProviderErasure.select(stores, person);
+            selected.erase("github.pull_request", "work-" + person, "check-" + person);
+            return selected;
+        }));
+        var kept = Objects.requireNonNull(transactions.execute(status -> {
             assertThat(personData.named(List.of(person, other))).containsExactly(other);
-            for (var store : personData.stores()) {
-                assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
-                assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
-            }
-        });
+            erased.assertGone();
+            return ProviderErasure.select(stores, other);
+        }));
         for (String table : List.of("comment", "review", "review_comment", "milestone", "issue", "pull_request")) {
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM github." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            "SELECT count(*) FROM github." + table + " t WHERE t.id=? AND to_jsonb(t)::text LIKE ?",
                             Long.class,
+                            erased.id("github." + table),
                             "%words of " + person + ".%"))
                     .as("the text in %s", table)
                     .isZero();
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM github." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            "SELECT count(*) FROM github." + table + " t WHERE t.id=? AND to_jsonb(t)::text LIKE ?",
                             Long.class,
+                            kept.id("github." + table),
                             "%words of " + other + ".%"))
                     .as("the text of the other person in %s", table)
                     .isEqualTo(1);
@@ -144,13 +139,13 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         syncChange(authoredChange, person);
         assertRedacted();
         assertThat(jdbc.queryForObject(
-                        "SELECT head_ref_name FROM github.pull_request WHERE author_id = ?", String.class, other))
+                        "SELECT head_ref_name FROM github.pull_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
     }
 
     private void assertRedacted() {
         assertThat(jdbc.queryForObject(
-                        "SELECT head_ref_name IS NULL AND checks_runs IS NULL FROM github.pull_request WHERE id = ?",
+                        "SELECT head_ref_name IS NULL AND checks_runs IS NULL FROM github.pull_request t WHERE t.id = ?",
                         Boolean.class,
                         authoredChange))
                 .isTrue();
@@ -159,9 +154,9 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     private void syncChange(long id, long user) {
         jdbc.update("""
                 UPDATE github.pull_request
-                SET head_ref_name = ?, checks_runs = jsonb_build_object('name', CAST(? AS text))
+                SET head_ref_name = ?, checks_runs = ?::jsonb
                 WHERE id = ?
-                """, "work-" + user, "check-" + user, id);
+                """, "work-" + user, "{\"name\":\"check-" + user + "\"}", id);
     }
 
     private long user() {

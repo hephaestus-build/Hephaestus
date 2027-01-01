@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.work.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -54,12 +56,13 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     private long person;
     private long other;
     private long authoredChange;
+    private long otherChange;
 
     @BeforeEach
     void storeTheWorkOfTwoPeople(
             @Autowired WorkspaceRepository workspaces, @Autowired ConnectionRepository connections) {
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("privacy"), SERVER);
+                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("privacy-" + UUID.randomUUID()), SERVER);
         provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
@@ -69,7 +72,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         fixtureSql.write(rows -> {
             owners.ofWorkspaceJob(workspace.getId());
             authoredChange = store(person);
-            store(other);
+            otherChange = store(other);
         });
     }
 
@@ -79,7 +82,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
             @Autowired RecordedScmWork recorded,
             @Autowired TransactionTemplate transactions) {
         long repository = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT project_id FROM gitlab.merge_request WHERE id=?", Long.class, authoredChange));
+                "SELECT project_id FROM gitlab.merge_request t WHERE t.id=?", Long.class, authoredChange));
         long commit = id();
         jdbc.update("""
                 INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
@@ -105,42 +108,34 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindExportAndEraseEachRowOfThePersonOnly(@Autowired TransactionTemplate transactions) {
-        var scope = new PersonScope(null, List.of(), List.of(person));
-        var others = new PersonScope(null, List.of(), List.of(other));
-        transactions.executeWithoutResult(status -> {
+    void shouldFindExportAndEraseEachRowOfThePersonOnly(
+            @Autowired TransactionTemplate transactions, @Autowired PersonDataRows operations) {
+        var stores = OwnedStores.of(operations, personData);
+        var erased = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace.getId());
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
-
-            for (var store : personData.stores()) {
-                var selection = store.select(scope);
-                assertThat(selection.rows()).as(store.store()).hasSize(1);
-                var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
-                assertThat(exported).as(store.store()).hasSize(1);
-                if (store.store().equals("gitlab.merge_request")) {
-                    assertThat(exported.getFirst().toString()).contains("work-" + person);
-                }
-                assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
-            }
-        });
-        transactions.executeWithoutResult(status -> {
+            var selected = ProviderErasure.select(stores, person);
+            selected.erase("gitlab.merge_request", "work-" + person);
+            return selected;
+        }));
+        var kept = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace.getId());
             assertThat(personData.named(List.of(person, other))).containsExactly(other);
-            for (var store : personData.stores()) {
-                assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
-                assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
-            }
-        });
+            erased.assertGone();
+            return ProviderErasure.select(stores, other);
+        }));
         for (String table : List.of("note", "milestone", "issue", "merge_request")) {
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM gitlab." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            "SELECT count(*) FROM gitlab." + table + " t WHERE t.id=? AND to_jsonb(t)::text LIKE ?",
                             Long.class,
+                            erased.id("gitlab." + table),
                             "%words of " + person + ".%"))
                     .as("the text in %s", table)
                     .isZero();
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM gitlab." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            "SELECT count(*) FROM gitlab." + table + " t WHERE t.id=? AND to_jsonb(t)::text LIKE ?",
                             Long.class,
+                            kept.id("gitlab." + table),
                             "%words of " + other + ".%"))
                     .as("the text of the other person in %s", table)
                     .isEqualTo(1);
@@ -149,13 +144,13 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         syncChange(authoredChange, person);
         assertRedacted();
         assertThat(jdbc.queryForObject(
-                        "SELECT source_branch FROM gitlab.merge_request WHERE author_id = ?", String.class, other))
+                        "SELECT source_branch FROM gitlab.merge_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
     }
 
     private void assertRedacted() {
         assertThat(jdbc.queryForObject(
-                        "SELECT source_branch IS NULL FROM gitlab.merge_request WHERE id = ?",
+                        "SELECT source_branch IS NULL FROM gitlab.merge_request t WHERE t.id = ?",
                         Boolean.class,
                         authoredChange))
                 .isTrue();

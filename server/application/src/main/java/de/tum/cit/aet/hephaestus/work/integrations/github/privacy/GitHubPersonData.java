@@ -593,25 +593,26 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
     public Set<Long> named(Collection<Long> userIds) {
         return Set.copyOf(jdbc.getJdbcOperations()
                 .query("""
-                SELECT u.id FROM unnest(CAST(? AS bigint[])) AS u(id)
-                WHERE EXISTS (SELECT 1 FROM github.organization_member m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.team_member m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.repository_collaborator m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.issue_assignee m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.pull_request_assignee m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.requested_reviewer m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.requested_reviewer m WHERE m.requested_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.requested_team m WHERE m.requested_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.issue m WHERE m.closed_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.pull_request m WHERE m.closed_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.pull_request m WHERE m.merged_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.review_thread m WHERE m.resolved_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.comment m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.review m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.review_comment m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.milestone m WHERE m.creator_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.issue m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM github.pull_request m WHERE m.author_id = u.id)
+                SELECT u.id FROM "user" u WHERE u.id=ANY(?) AND EXISTS (
+                    SELECT 1 FROM github.organization_member m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM github.team_member m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM github.repository_collaborator m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM github.issue_assignee m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM github.pull_request_assignee m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM github.requested_reviewer m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM github.requested_reviewer m WHERE m.requested_by_id = u.id
+                    UNION ALL SELECT 1 FROM github.requested_team m WHERE m.requested_by_id = u.id
+                    UNION ALL SELECT 1 FROM github.issue m WHERE m.closed_by_id = u.id
+                    UNION ALL SELECT 1 FROM github.pull_request m WHERE m.closed_by_id = u.id
+                    UNION ALL SELECT 1 FROM github.pull_request m WHERE m.merged_by_id = u.id
+                    UNION ALL SELECT 1 FROM github.review_thread m WHERE m.resolved_by_id = u.id
+                    UNION ALL SELECT 1 FROM github.comment m WHERE m.author_id = u.id
+                    UNION ALL SELECT 1 FROM github.review m WHERE m.author_id = u.id
+                    UNION ALL SELECT 1 FROM github.review_comment m WHERE m.author_id = u.id
+                    UNION ALL SELECT 1 FROM github.milestone m WHERE m.creator_id = u.id
+                    UNION ALL SELECT 1 FROM github.issue m WHERE m.author_id = u.id
+                    UNION ALL SELECT 1 FROM github.pull_request m WHERE m.author_id = u.id
+                )
                 """, (rs, row) -> rs.getLong(1), new SqlArrayValue("bigint", userIds.toArray())));
     }
 

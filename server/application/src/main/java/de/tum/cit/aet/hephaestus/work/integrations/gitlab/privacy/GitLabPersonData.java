@@ -512,22 +512,23 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
     public Set<Long> named(Collection<Long> userIds) {
         return Set.copyOf(jdbc.getJdbcOperations()
                 .query("""
-                SELECT u.id FROM unnest(CAST(? AS bigint[])) AS u(id)
-                WHERE EXISTS (SELECT 1 FROM gitlab.group_member m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.project_member m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.issue_assignee m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.merge_request_assignee m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.reviewer m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.approval m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.reviewer m WHERE m.requested_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.issue m WHERE m.closed_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.merge_request m WHERE m.closed_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.merge_request m WHERE m.merge_user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.discussion m WHERE m.resolved_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.note m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.milestone m WHERE m.creator_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.issue m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.merge_request m WHERE m.author_id = u.id)
+                SELECT u.id FROM "user" u WHERE u.id=ANY(?) AND EXISTS (
+                    SELECT 1 FROM gitlab.group_member m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.project_member m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.issue_assignee m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.merge_request_assignee m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.reviewer m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.approval m WHERE m.user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.reviewer m WHERE m.requested_by_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.issue m WHERE m.closed_by_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.merge_request m WHERE m.closed_by_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.merge_request m WHERE m.merge_user_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.discussion m WHERE m.resolved_by_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.note m WHERE m.author_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.milestone m WHERE m.creator_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.issue m WHERE m.author_id = u.id
+                    UNION ALL SELECT 1 FROM gitlab.merge_request m WHERE m.author_id = u.id
+                )
                 """, (rs, row) -> rs.getLong(1), new SqlArrayValue("bigint", userIds.toArray())));
     }
 
