@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectWriteAccess;
-import de.tum.cit.aet.hephaestus.notifications.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -42,6 +41,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -150,7 +150,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", other);
         DuePublications.age(jdbc, SharedItemDeleted.class);
         publications.markStalePublicationsFailed(status -> Duration.ofMinutes(15));
-        new NotificationRedeliveryJob(failed).resubmitFailed();
+        failed.resubmit(ResubmissionOptions.defaults());
         assertThat(isShown(target)).isFalse();
         transactions.executeWithoutResult(status -> publisher.publishEvent(notice));
         assertThat(events.of(SourceErased.class, SourceErased::workspaceId, other))

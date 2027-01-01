@@ -434,7 +434,14 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             events.clear();
             Consumer<ObjectNode> edit = attributes -> attributes.put("description", "Partners sign in.\u0000");
 
-            receive(update(AT.plusSeconds(60), edit));
+            var edited = mergeRequest("merge_request.update");
+            var attributes = attributes(edited);
+            var description = edited.putObject("changes").putObject("description");
+            description.set("previous", attributes.path("description"));
+            attributes.put("updated_at", AT.plusSeconds(60).toString());
+            edit.accept(attributes);
+            description.set("current", attributes.path("description"));
+            receive(mapper.treeToValue(edited, GitLabMergeRequestEventDTO.class));
             receive(update(AT.plusSeconds(120), edit));
 
             assertThat(row()).containsEntry("description", "Partners sign in.");

@@ -541,10 +541,13 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
                     sync(REVIEWED_BODY, List.of(FIXTURE_LABEL_NAME)),
                     ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
 
+            // The snapshot goes to each workspace. Here the review already describes this version.
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
-                    .isEmpty();
+                    .singleElement()
+                    .satisfies(snapshot -> assertThat(snapshot.changedFields()).isEmpty());
             assertThat(reviewRevision()).isEqualTo(reviewedRevision);
             assertThat(lapsed(practiceCheckId)).isNull();
+            eventListener.clear();
 
             processor.processFromSync(
                     change.equals("content")

@@ -367,7 +367,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
-    UnaryOperator<String> reviewKeys(Work work) {
+    public UnaryOperator<String> reviewKeys(Work work) {
         // An approval and a reviewer state belong to the same person only within this merge request.
         var key = KeyedHash.function(secrets, REVIEW_KEY).orElseGet(() -> {
             secrets.ensure(REVIEW_KEY, 32);
