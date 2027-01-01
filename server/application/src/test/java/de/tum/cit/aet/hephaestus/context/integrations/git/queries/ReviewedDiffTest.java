@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +50,7 @@ class ReviewedDiffTest {
     @Test
     void shouldReadOnlyChangesBetweenTheRequestedCommits(@TempDir Path directory) throws Exception {
         try (var git = Git.init().setDirectory(directory.toFile()).call()) {
+            GitTestFixtures.disableSigning(git.getRepository());
             Files.writeString(directory.resolve("a"), BEFORE);
             Files.writeString(directory.resolve("b"), "removed\n");
             Files.writeString(directory.resolve("e"), BEFORE);
