@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { z } from "zod";
+import { questionRequests } from "#src/session/question.ts";
 import { png } from "./png.ts";
 import { Workers, answered } from "./workers.ts";
 
@@ -344,9 +345,10 @@ for (const version of [
 		continue;
 	}
 	if (version === "repeated") {
-		assert.equal(after.provider.length, previous.provider.length + 4);
-		assert.equal(after.settle.filter((call) => call.details === next).length, 4);
-		assert.equal(after.open.length, previous.open.length + 3);
+		assert.equal(after.provider.length, previous.provider.length + questionRequests);
+		assert.equal(after.settle.filter((call) => call.details === next).length, questionRequests);
+		// The provider asked to read again after its last request. The session refused it.
+		assert.equal(after.open.length, previous.open.length + questionRequests - 2);
 		assert.deepEqual(after.reply, previous.reply);
 		continue;
 	}

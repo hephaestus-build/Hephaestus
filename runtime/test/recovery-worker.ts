@@ -1,6 +1,7 @@
 import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import { cx } from "#src/session/index.ts";
+import { questionRequests } from "#src/session/question.ts";
 import { Session } from "#src/session/session.ts";
 import { envelope } from "#src/session/wire.ts";
 import { sha, type Env as Runtime } from "#src/transport.ts";
@@ -73,6 +74,7 @@ function checkFeedback(raw: string, content: string) {
 		thread = "11";
 	}
 	if (
+		!raw.includes(String.raw`Work version \"head\"`) ||
 		!raw.includes(`Earlier on thread ${thread}.`) ||
 		raw.match(/Earlier on thread/gu)?.length !== 1 ||
 		raw.includes("internal-key") ||
@@ -82,21 +84,34 @@ function checkFeedback(raw: string, content: string) {
 		throw new Error("Missing or unrelated feedback in the question");
 	}
 }
-function answer(raw: string, image: typeof png) {
+function requestOf(raw: string) {
 	const { messages, tools } = z
 		.object({
 			messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
 			tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
 		})
 		.parse(JSON.parse(raw));
-	if (
-		tools
-			.map((tool) => tool.function.name)
-			.toSorted()
-			.join(",") !== "end,find,follow,open,practices,search"
-	) {
+	const names = tools
+		.map((tool) => tool.function.name)
+		.toSorted()
+		.join(",");
+	const question = messages.findLastIndex(
+		(m) => m.role === "user" && JSON.stringify(m).includes("Work version"),
+	);
+	// The provider drops the first empty answer. Count that request and the current one.
+	const last =
+		JSON.stringify(messages.at(question) ?? "").includes("Try until done.") &&
+		messages.slice(question).filter((m) => m.role === "tool").length === questionRequests - 2;
+	if (names !== (last ? "end" : "end,find,follow,open,practices,search")) {
 		throw new Error("Wrong tools for an addressed question");
 	}
+	if (last && !JSON.stringify(messages.at(-1)).includes("Final request.")) {
+		throw new Error("Missing final request");
+	}
+	return { messages, last };
+}
+function answer(raw: string, image: typeof png) {
+	const { messages, last } = requestOf(raw);
 	if (raw.includes(image.data)) {
 		if (messages.at(-2)?.role !== "tool" || messages.at(-1)?.role !== "user") {
 			throw new Error("Image split a tool call from its result");
@@ -109,7 +124,7 @@ function answer(raw: string, image: typeof png) {
 	if (content.includes("Try until done.")) {
 		return { words: " " };
 	}
-	if (content.includes("Your answer was empty.") && raw.includes("Try until done.")) {
+	if (last || (content.includes("Your answer was empty.") && raw.includes("Try until done."))) {
 		return { name: "open", arguments: { item: "item:42", part: "checks" } };
 	}
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
