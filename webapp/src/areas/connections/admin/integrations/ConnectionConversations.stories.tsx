@@ -105,7 +105,7 @@ export const OffForTheOrganization = meta.story({
 		const shared = canvas.getByRole("switch", { name: "Shared conversations" });
 		await expect(shared).toBeChecked();
 		await expect(shared).toHaveAccessibleDescription(
-			/An organization admin turned Mentoring off, so Hephaestus writes nothing here\. This switch keeps its value\./u,
+			/^Off for the organization An organization admin turned Mentoring off, so Hephaestus writes nothing here\. This switch keeps its value\./u,
 		);
 		await userEvent.click(shared);
 		await expect(args.onChange).toHaveBeenCalledWith("shared", false);
