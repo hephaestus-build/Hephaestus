@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionManagerConfiguration;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
@@ -89,7 +89,7 @@ import tools.jackson.databind.ObjectMapper;
     ConfigAuditRetentionJob.class,
     ShedLockConfig.class,
     AuthEventPartitionMaintenance.class,
-    OwnerScope.class,
+    AccountOwnerScope.class,
     PrivacyJobMetrics.class,
     ProductionSchemaContractIntegrationTest.JsonConfiguration.class,
 })

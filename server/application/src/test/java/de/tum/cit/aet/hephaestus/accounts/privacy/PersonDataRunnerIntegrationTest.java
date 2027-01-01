@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
@@ -649,7 +648,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .when(fence)
                 .erase();
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 TestDataOwner.registry(stores),
                 requests,
                 new PersonDataErasureHold(suppression, removals, fence, mock(AdministratorWorkspaceHold.class)),

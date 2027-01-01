@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ProofReason;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -211,7 +211,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long workspace = scope(caller);
         long reader = readerNativeId();
         transactions.executeWithoutResult(status -> {
-            new OwnerScope(jdbc).ofWorkspaceJob(workspace);
+            new AccountOwnerScope(jdbc).ofWorkspaceJob(workspace);
             listed(target, reader);
             assertThat(fixtureRows.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
@@ -964,7 +964,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     private List<Long> monitorsListing(ConnectedRepository monitor, Long reader) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            new OwnerScope(jdbc).ofWorkspaceJob(scope(monitor));
+            new AccountOwnerScope(jdbc).ofWorkspaceJob(scope(monitor));
             return accesses.findListingEveryReader(
                     scope(monitor), gitHub, List.of(monitor.getId()), List.of(reader), 1, 3600);
         }));

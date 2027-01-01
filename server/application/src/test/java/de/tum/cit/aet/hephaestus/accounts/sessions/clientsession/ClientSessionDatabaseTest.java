@@ -7,13 +7,13 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -53,7 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     ClientSessionPruner.class,
     AccountPurger.class,
     ClientSessionDatabaseTest.ClockConfiguration.class,
-    OwnerScope.class,
+    AccountOwnerScope.class,
     PrivacyJournalTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
@@ -155,7 +154,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 };
         var registry = TestDataOwner.registry(preferences, profile);
         var service = new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 registry,
                 requests,
                 new PersonDataErasureHold(

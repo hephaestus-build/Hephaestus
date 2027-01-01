@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionPersonStores;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.ExampleNotes;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationRows;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
@@ -121,7 +121,7 @@ class NotebookDatabaseTest {
             var tables = new NotebookTables(new IntegrationRows(
                     named,
                     new ConnectionPersonStores(named, new ObjectMapper()),
-                    new OwnerScope(new JdbcTemplate(dataSource)),
+                    new AccountOwnerScope(new JdbcTemplate(dataSource)),
                     new TransactionTemplate(new DataSourceTransactionManager(dataSource))));
             assertEquals(
                     Set.of("notebook.note.author_subject", "notebook.note.body", "notebook.note.events"),

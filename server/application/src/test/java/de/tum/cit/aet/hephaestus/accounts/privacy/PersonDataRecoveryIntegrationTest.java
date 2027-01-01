@@ -2221,7 +2221,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private PersonDataService advisedService(
             PersonDataRegistry registry, PrivacyJournal journal, PrivacyJournalShipping shipping) {
         var unadvised = new PersonDataService(
-                new PersonDataScopeResolver(resolver, registry, new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, registry, new AccountOwnerScope(jdbc)),
                 registry,
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
@@ -53,7 +53,7 @@ class RlsTrapTest extends BaseIntegrationTest {
             var jdbc = new JdbcTemplate(dataSource);
             jdbc.queryForObject(
                     "SELECT set_config('hephaestus.organization_id', ?::text, false)", String.class, organization);
-            var owners = new OwnerScope(jdbc);
+            var owners = new AccountOwnerScope(jdbc);
             var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
             long export = Objects.requireNonNull(transaction.execute(status -> {
                 owners.ofJob(account);

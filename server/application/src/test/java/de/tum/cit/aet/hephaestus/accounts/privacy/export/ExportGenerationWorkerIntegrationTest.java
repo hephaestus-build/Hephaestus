@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
@@ -155,7 +156,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         var rolledBack = new CompletableFuture<Void>();
         var successorAssembling = new CompletableFuture<Void>();
         var release = new CompletableFuture<Void>();
-        var failingScope = new OwnerScope(jdbc) {
+        var failingScope = new AccountOwnerScope(jdbc) {
             private int calls;
 
             @Override

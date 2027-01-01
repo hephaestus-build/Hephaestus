@@ -450,7 +450,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         var opened = usage(call);
         assertThat(opened).containsEntry("call_state", "OPEN").containsEntry("source_id", report);
 
-        transactions.executeWithoutResult(status -> lifecycle.erasePersonalSpace(author));
+        transactions.executeWithoutResult(status -> {
+            accounts.startErasureOnce(author);
+            lifecycle.erasePersonalSpace(author);
+        });
 
         assertThat(workspaces.existsById(space)).isFalse();
         assertSettled(report, call);

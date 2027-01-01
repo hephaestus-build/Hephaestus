@@ -67,7 +67,7 @@ public class WorkspaceLifecycleService {
     private final WorkspacePurgeTransaction purgeTransaction;
 
     private final PrivacyJournal journal;
-    private final OwnerScope owners;
+    private final PersonalSpaceErasureScope personalSpaces;
 
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
@@ -83,9 +83,9 @@ public class WorkspaceLifecycleService {
             AuditLog configAudit,
             PersonalSpaceAuditErasure auditErasure,
             PrivacyJournal journal,
-            OwnerScope owners) {
+            PersonalSpaceErasureScope personalSpaces) {
         this.journal = journal;
-        this.owners = owners;
+        this.personalSpaces = personalSpaces;
         this.configAudit = configAudit;
         this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
@@ -277,7 +277,7 @@ public class WorkspaceLifecycleService {
         // Suspended here too, for a path that skipped suspendPersonalSpaceForErasure, such as a restore's recovery.
         transitions.suspendPersonalSpace(space.getId());
         workspaceRepository.flush();
-        owners.inErasedPersonalSpace(space.getId(), () -> {
+        personalSpaces.inErasedPersonalSpace(accountId, space.getId(), () -> {
             dataPurge.delete(space.getId());
             // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
             auditErasure.erasePersonalSpaceTrail(space.getId());

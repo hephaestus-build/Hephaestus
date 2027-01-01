@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPreferencesQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyCredential;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyCredentialRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyJson;
@@ -313,7 +314,7 @@ class AccountExportServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnActByADelegate() {
-        var scope = new OwnerScope(mock(JdbcTemplate.class));
+        var scope = new AccountOwnerScope(mock(JdbcTemplate.class));
         var service = new AccountExportService(
                 mock(AccountExportRepository.class),
                 mock(AccountExportWriter.class),
