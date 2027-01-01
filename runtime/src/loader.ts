@@ -1,6 +1,7 @@
 import { RpcTarget } from "cloudflare:workers";
 import { z } from "zod";
 import type { Author } from "./author.ts";
+import { draft } from "./graph/draft.ts";
 
 const input = z.strictObject({ source: z.string(), payload: z.string() });
 const reply = z.strictObject({ seq: z.int().positive(), result: z.string() });
@@ -35,17 +36,14 @@ const loader = {
 		if (request.method === "POST" && new URL(request.url).pathname === "/compile") {
 			const { publish } = await import("./graph/publish.ts");
 			try {
-				const source = z
-					.string()
-					.min(1)
-					.max(262_144)
-					.parse(await request.text());
+				const { source, declarations } = draft.parse(await request.json());
 				return Response.json({
 					ok: true,
-					value: { ...publish("workflow.ts", source), dependencies: [] },
+					value: { ...publish("workflow.ts", source, declarations), dependencies: [] },
 				});
-			} catch {
-				return Response.json({ ok: false, reason: "invalid" });
+			} catch (error) {
+				const diagnostic = error instanceof SyntaxError ? error.message : undefined;
+				return Response.json({ ok: false, reason: "invalid", diagnostic });
 			}
 		}
 		const { 0: client, 1: socket } = new WebSocketPair();

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { z } from "zod";
-import type { Kit, Branch, Reason } from "#src/contract/kit.ts";
+import type { Kit, ReadName, Branch, Reason } from "#src/contract/kit.ts";
 import {
 	pin,
 	target as targetSchema,
@@ -11,7 +11,7 @@ import {
 	modelAnswer,
 	parseAnswer,
 	quote,
-	read,
+	pinnedRead,
 } from "./schema.ts";
 import workflow from "./workflow.js";
 
@@ -120,10 +120,20 @@ export class Author extends WorkerEntrypoint {
 				return result;
 			});
 		}
+		function reader<K extends ReadName>(op: K) {
+			return async (input: object, site?: string) => {
+				if (site === undefined) {
+					throw new Error("Missing read location");
+				}
+				return named(site, async () =>
+					pinnedRead(op).parse(await call(op, { query: { ...input, op } })),
+				);
+			};
+		}
 		const kit: Kit = {
 			...context,
 			answer: {
-				jsonSchema: z.toJSONSchema(modelAnswer, { reused: "ref" }),
+				jsonSchema: z.toJSONSchema(modelAnswer, { reused: "ref", io: "input" }),
 				parse: (value) => parseAnswer(value),
 			},
 			quotes: {
@@ -146,8 +156,10 @@ export class Author extends WorkerEntrypoint {
 						throw error;
 					}
 				}),
-			read: async (name, query) =>
-				named(name, async () => read.parse(await call("read", { query }))),
+			find: reader("find"),
+			open: reader("open"),
+			search: reader("search"),
+			follow: reader("follow"),
 			agent: async (name, prompt, options) =>
 				named(name, async () => {
 					const { schema, check, target, evidence, focus, tools, role, continues } = options;
