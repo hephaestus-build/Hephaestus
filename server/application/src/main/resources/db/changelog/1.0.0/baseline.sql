@@ -3617,6 +3617,10 @@ BEGIN
         UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        -- The answers sent to each message follow it. An export and an erasure of the claiming account then find both.
+        UPDATE public.personal_message_place SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
         UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
@@ -14142,7 +14146,7 @@ CREATE TABLE public.personal_message_delivery (
     place_id uuid NOT NULL,
     FOREIGN KEY (organization_id,workspace_id,account_id,connection_id,channel,place_id)
         REFERENCES public.personal_message_place(organization_id,workspace_id,account_id,connection_id,channel,id)
-        ON DELETE CASCADE,
+        ON UPDATE CASCADE ON DELETE CASCADE,
     organization_id bigint DEFAULT public.current_organization() NOT NULL,
     account_id bigint NOT NULL,
     message_id uuid NOT NULL,

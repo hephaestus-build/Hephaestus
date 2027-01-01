@@ -218,6 +218,26 @@ assert.ok(
 	combined.every((one, i) => one.conversationId === kept && one.seq > (combined[i - 1]?.seq ?? 0)),
 );
 assert.equal(combined[2]?.id, question.id);
+// The export has the words of both accounts, and nobody else reads them.
+let exported = "";
+let cursor: string | undefined;
+do {
+	const part = await world.post(world.personal("7"), "control", `export ${String(cursor)}`, {
+		owner: owner("7"),
+		generation: 1,
+		op: "export",
+		cursor,
+	});
+	exported += JSON.stringify(part);
+	({ cursor } = z.object({ value: z.object({ cursor: z.string().optional() }) }).parse(part).value);
+} while (cursor !== undefined);
+for (const words of ["USER 7", "USER 8", "Private 3", "Maya's own"]) {
+	assert.ok(exported.includes(words), words);
+}
+for (const other of ["8", "9"]) {
+	const read = { owner: owner("7"), query: { op: "timeline", section: "page" } };
+	assert.deepEqual(await world.post(world.personal("7"), "inspect", "check", read, other), denied);
+}
 // The public id of the conversation still opens it.
 const byId = { op: "timeline", section: "page", conversation: kept };
 assert.match(JSON.stringify(await world.inspect(world.personal("7"), byId, "7")), /USER 8/u);
