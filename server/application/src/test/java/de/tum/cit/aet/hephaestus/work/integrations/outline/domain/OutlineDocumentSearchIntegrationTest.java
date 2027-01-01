@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -79,8 +79,7 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void ranksLiveMatchesByRelevanceAndExcludesTombstonedAndUnrelatedRows() {
-        List<OutlineDocument> hits =
-                documentRepository.searchByRelevance(workspaceId, source(workspaceId), "deployment OR rollback", 10);
+        List<OutlineDocument> hits = search(workspaceId, "deployment OR rollback");
 
         assertThat(hits).extracting(OutlineDocument::getDocumentId).containsExactly("doc-strong", "doc-weak");
     }
@@ -96,17 +95,14 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
                 "Deployment rollback everywhere.",
                 null);
 
-        List<OutlineDocument> hits = documentRepository.searchByRelevance(
-                other.getId(), source(other.getId()), "deployment OR rollback", 10);
+        List<OutlineDocument> hits = search(other.getId(), "deployment OR rollback");
 
         assertThat(hits).extracting(OutlineDocument::getDocumentId).containsExactly("doc-foreign");
     }
 
     @Test
     void returnsEmptyWhenNoTermMatches() {
-        assertThat(documentRepository.searchByRelevance(
-                        workspaceId, source(workspaceId), "quantum OR entanglement", 10))
-                .isEmpty();
+        assertThat(search(workspaceId, "quantum OR entanglement")).isEmpty();
     }
 
     @Test
@@ -122,19 +118,21 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
         }
         seed(workspaceId, connectionId, "doc-huge", "Enormous appendix", huge.toString(), null);
 
-        assertThat(documentRepository.searchByRelevance(workspaceId, source(workspaceId), "deployment OR rollback", 10))
+        assertThat(search(workspaceId, "deployment OR rollback"))
                 .extracting(OutlineDocument::getDocumentId)
                 .containsExactly("doc-strong", "doc-weak");
 
         // The oversized document is still searchable itself — through the truncated prefix, which is what
         // the index is built over. (Its terms appear well inside the first 900 000 characters.)
-        assertThat(documentRepository.searchByRelevance(workspaceId, source(workspaceId), "consectetur", 10))
+        assertThat(search(workspaceId, "consectetur"))
                 .extracting(OutlineDocument::getDocumentId)
                 .containsExactly("doc-huge");
     }
 
-    private Server source(long workspace) {
-        return sources.active(workspace).getFirst();
+    private List<OutlineDocument> search(long workspace, String query) {
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> documentRepository.searchByRelevance(
+                        workspace, sources.active(workspace).getFirst(), query, 10));
     }
 
     private void seed(

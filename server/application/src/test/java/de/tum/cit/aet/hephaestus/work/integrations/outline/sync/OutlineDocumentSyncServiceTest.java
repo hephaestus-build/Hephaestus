@@ -1951,6 +1951,22 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
+    void collectionAddedDuringTheCatalogReadWaitsForItsOwnCheckWithoutAnAccessError() {
+        when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
+                .thenReturn(List.of());
+        var sync = service(10);
+        sync.syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
+
+        assertThat(collection.getLastSyncError()).isNull();
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        verify(outlineApiClient, never()).listDocuments(anyString(), anyString(), anyString(), any());
+
+        sync.syncPendingCollections(REF, null);
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verify(memberships).store(eq(REF), eq(collection.selection()), eq(T2), any(), any());
+    }
+
+    @Test
     void firstPendingReadChecksTheCatalogAndMembersEvenWhenTheConnectionAlreadySynced() {
         assertThat(collection.getReadersSyncedAt()).isNull();
         service(10).syncPendingCollections(REF, null);

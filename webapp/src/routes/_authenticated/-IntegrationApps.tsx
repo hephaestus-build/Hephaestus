@@ -37,17 +37,20 @@ type Target =
 
 export function IntegrationApps(target: Target) {
 	switch (target.scope) {
-		case "workspace":
+		case "workspace": {
 			return (
 				<Apps
 					target={target}
 					options={listWorkspaceAppsOptions({ path: { workspaceSlug: target.workspaceSlug } })}
 				/>
 			);
-		case "instance":
+		}
+		case "instance": {
 			return <Apps target={target} options={listInstanceAppsOptions()} />;
-		case "organization":
+		}
+		case "organization": {
 			return <Apps target={target} options={listOrganizationAppsOptions()} />;
+		}
 	}
 }
 
@@ -56,30 +59,36 @@ async function save(target: Target, change: AppChange) {
 	if (change.mode === "register") {
 		const { body } = change;
 		switch (target.scope) {
-			case "workspace":
+			case "workspace": {
 				return registerWorkspaceApp({
 					path: { workspaceSlug: target.workspaceSlug },
 					body,
 					throwOnError: true,
 				});
-			case "instance":
+			}
+			case "instance": {
 				return registerInstanceApp({ body, throwOnError: true });
-			case "organization":
+			}
+			case "organization": {
 				return registerOrganizationApp({ body, throwOnError: true });
+			}
 		}
 	}
 	const { id, body } = change;
 	switch (target.scope) {
-		case "workspace":
+		case "workspace": {
 			return updateWorkspaceApp({
 				path: { workspaceSlug: target.workspaceSlug, id },
 				body,
 				throwOnError: true,
 			});
-		case "instance":
+		}
+		case "instance": {
 			return updateInstanceApp({ path: { id }, body, throwOnError: true });
-		case "organization":
+		}
+		case "organization": {
 			return updateOrganizationApp({ path: { id }, body, throwOnError: true });
+		}
 	}
 }
 
@@ -112,14 +121,17 @@ function Apps<Key extends QueryKey>({
 					}),
 			]);
 			toast.success(change.mode === "register" ? "App registered" : "App updated");
-			return true;
-		} catch (failure) {
-			const required = stepUpChallengeOf(failure);
-			if (required) setChallenge(required);
-			else setError(problemDetailOf(failure, "We could not save the app. Try again."));
-			return false;
-		} finally {
 			setPending(false);
+			return true;
+		} catch (error_) {
+			const required = stepUpChallengeOf(error_);
+			if (required) {
+				setChallenge(required);
+			} else {
+				setError(problemDetailOf(error_, "We could not save the app. Try again."));
+			}
+			setPending(false);
+			return false;
 		}
 	}
 	return (
@@ -135,7 +147,9 @@ function Apps<Key extends QueryKey>({
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
-					if (!open) setChallenge(undefined);
+					if (!open) {
+						setChallenge(undefined);
+					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
 				{...access}

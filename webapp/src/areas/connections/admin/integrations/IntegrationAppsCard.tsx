@@ -48,14 +48,18 @@ export interface IntegrationAppsCardProps {
 
 export function providerName(kind: string) {
 	switch (kind) {
-		case "SLACK":
+		case "SLACK": {
 			return "Slack";
-		case "OUTLINE":
+		}
+		case "OUTLINE": {
 			return "Outline";
-		case "FIGMA":
+		}
+		case "FIGMA": {
 			return "Figma";
-		default:
+		}
+		default: {
 			return kind;
+		}
 	}
 }
 
@@ -77,14 +81,16 @@ function AppForm({
 	const [secret, setSecret] = useState("");
 	const [signing, setSigning] = useState("");
 	const [scopes, setScopes] = useState(() =>
-		provider.optionalScopes.filter((scope) => app?.scopes.includes(scope)),
+		provider.optionalScopes.filter((scope) => app?.scopes.includes(scope) === true),
 	);
 	const changed = provider.optionalScopes.some(
 		(scope) => scopes.includes(scope) !== app?.scopes.includes(scope),
 	);
 	const signingRequired = provider.signingSecret && !app;
 	async function save() {
-		if (pending) return;
+		if (pending) {
+			return;
+		}
 		const change: AppChange = app
 			? {
 					mode: "update",
@@ -108,7 +114,9 @@ function AppForm({
 						optionalScopes: scopes,
 					},
 				};
-		if (await onSave(change)) onClose();
+		if (await onSave(change)) {
+			onClose();
+		}
 	}
 	return (
 		<form
@@ -235,7 +243,9 @@ function AppForm({
 }
 
 function impact(app: IntegrationApp) {
-	if (app.connectionCount === 0) return "No connections use this app.";
+	if (app.connectionCount === 0) {
+		return "No connections use this app.";
+	}
 	return app.connectionCount === 1
 		? "One connection will stop."
 		: `${app.connectionCount} connections will stop.`;
@@ -351,7 +361,7 @@ export function IntegrationAppsCard({
 								</div>
 							</>
 						)}
-						{error && (
+						{error !== undefined && (
 							<p role="alert" className="text-sm text-destructive">
 								{error}
 							</p>
