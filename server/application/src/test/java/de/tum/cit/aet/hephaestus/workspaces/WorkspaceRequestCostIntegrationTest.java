@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -62,7 +63,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                                     .containsExactly(source.getId().toString());
                         }));
 
-        assertThat(request.statements()).isLessThanOrEqualTo(8);
+        assertThat(reads(request)).hasSizeLessThanOrEqualTo(8);
         assertThat(plans.fullScans(request.sql())).isEmpty();
     }
 
@@ -103,12 +104,17 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 .extracting(WorkspaceListItemDTO::id)
                                 .containsExactlyElementsOf(ids)));
 
-        assertThat(larger.statements())
-                .as("small=%s, larger=%s", small.statements(), larger.statements())
-                .isEqualTo(small.statements())
-                .isLessThanOrEqualTo(7);
+        assertThat(larger.statements()).isEqualTo(small.statements());
+        assertThat(reads(larger)).hasSizeLessThanOrEqualTo(7);
         assertThat(plans.fullScans(small.sql())).isEmpty();
         assertThat(plans.fullScans(larger.sql())).isEmpty();
+    }
+
+    /** The statements without the one that binds each transaction to its organization. */
+    private static List<String> reads(SqlStatementCounter.Measurement<?> request) {
+        return request.sql().stream()
+                .filter(sql -> !sql.contains("'hephaestus.organization_id'"))
+                .toList();
     }
 
     private Workspace listWorkspace(User owner, int index) {
@@ -140,7 +146,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .isOk()
                         .expectBody(Void.class));
 
-        assertThat(request.statements()).isLessThanOrEqualTo(7);
+        assertThat(reads(request)).hasSizeLessThanOrEqualTo(7);
         assertThat(plans.fullScans(request.sql())).isEmpty();
     }
 
