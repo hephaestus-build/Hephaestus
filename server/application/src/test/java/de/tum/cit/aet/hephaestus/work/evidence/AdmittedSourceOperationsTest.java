@@ -68,7 +68,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class AdmittedSourceOperationsTest {
@@ -94,7 +93,6 @@ class AdmittedSourceOperationsTest {
             List.of());
     private static final Section TEXT = new Section("document", "complete", List.of(PAGE), List.of());
 
-    private final JsonMapper mapper = new JsonMapper();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final Members members = mock(Members.class);
@@ -161,7 +159,7 @@ class AdmittedSourceOperationsTest {
         var fact = new CapturedVersionFacts.Fact(101, board.kind().value(), 7, version, 1, true);
         var facts = mock(CapturedVersionFacts.class);
         var contents = mock(CapturedContents.class);
-        var stored = new CapturedWorkSource(facts, contents, mapper, clock);
+        var stored = new CapturedWorkSource(facts);
         var note = new SnapshotIndex.Element("node", "note", "Note", null, List.of("  first", "second"));
         when(facts.boardId(board)).thenReturn(Optional.of(101L));
         when(facts.ofWorks(1, List.of(101L))).thenReturn(List.of(fact));

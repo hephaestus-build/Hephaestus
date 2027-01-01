@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
-import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -106,7 +106,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
                 ReviewMemberAiPolicy.class,
                 LlmModel.class,
                 ConversationAdmission.class,
-                PreparedEvidence.class)) {
+                WorkItems.class)) {
             Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));
             assertThat(directory.resolve(marker.getSimpleName() + ".java")).isRegularFile();
             // Each marker is one package below its root.

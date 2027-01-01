@@ -4,18 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
@@ -25,97 +19,32 @@ import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** A review captures GitLab's work from GitLab's own tables. No row of this test is in a table of another tool. */
-class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
+class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
+
     @Autowired
     private ScmItemService sources;
 
     @Autowired
     private StoredWorkReader stored;
 
-    @Test
-    void shouldCaptureAnIssueWithItsNotesAtTheRevisionThatWasPinned() {
-        var issue = issue(9, 1);
-        note(issue, null, reviewer, "It fails twice.");
-        var pinned = sources.pin(item(ScmItemEvents.WORK_ITEM, issue), null);
-        var kinds = Set.of(IssueContentSource.CORE, IssueContentSource.COMMENTS);
-
-        var captured = capture(pinned, kinds);
-
-        assertThat(text(captured)).contains("Read a file twice", "The second read fails.", "It fails twice.");
-        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
-        assertThat(captured.captureLimitations()).isEmpty();
-        assertThat(untimed(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(untimed(captured));
-
-        jdbc.update("UPDATE gitlab.issue SET title = 'Another title' WHERE id = ?", issue.getId());
-        assertRefused(pinned, kinds, ItemCaptureCode.VERSION_UNAVAILABLE);
-    }
-
-    @Test
-    void shouldCaptureAMergeRequestWithTheNotesOnItsLines() {
-        var change = mergeRequest(7, true);
-        note(change, null, reviewer, "Please look at the names.");
-        note(change, discussion(change), reviewer, "This name says nothing.");
-        var pinned = sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null);
-        var kinds = Set.of(
-                PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS, ReviewThreadContentSource.KIND);
-
-        var captured = capture(pinned, kinds);
-
-        assertThat(text(captured)).contains("Close files", "This name says nothing.");
-        assertThat(captured.completeness())
-                .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.COMPLETE)
-                .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
-        assertThat(untimed(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(untimed(captured));
-
-        jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", "c".repeat(40), change.getId());
-        assertRefused(pinned, kinds, ItemCaptureCode.VERSION_UNAVAILABLE);
-    }
-
-    @Test
-    void shouldNameTheNotesOfAnIssueThatAreNotStored() {
-        var issue = issue(9, 2);
-        note(issue, null, reviewer, "One of two.");
-
-        var captured =
-                capture(sources.pin(item(ScmItemEvents.WORK_ITEM, issue), null), Set.of(IssueContentSource.COMMENTS));
-
-        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.PARTIAL);
-        assertThat(captured.captureLimitations())
-                .containsEntry(IssueContentSource.COMMENTS, List.of("COMMENTS_NOT_READ_WHOLE"));
-    }
-
-    @Test
-    void shouldNameTheDiscussionOfAMergeRequestThatWasNotReadWhole() {
-        var change = mergeRequest(7, null);
-
-        var captured = capture(
-                sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null),
-                Set.of(PullRequestContentSource.COMMENTS));
-
-        assertThat(captured.completeness())
-                .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.PARTIAL);
-        assertThat(captured.captureLimitations())
-                .containsEntry(PullRequestContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldCaptureNothingAfterTheWorkspaceStoppedTheProject(boolean change) {
+    void shouldRefusePinningAfterTheWorkspaceStoppedTheProject(boolean change) {
         var item = change
                 ? item(ScmItemEvents.MERGE_REQUEST, mergeRequest(7, true))
                 : item(ScmItemEvents.WORK_ITEM, issue(9, 0));
@@ -123,14 +52,11 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
 
         jdbc.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", workspaceId);
 
-        assertRefused(
-                pinned,
-                Set.of(change ? PullRequestContentSource.CORE : IssueContentSource.CORE),
-                ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertRefused(pinned, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
-    void shouldCaptureNothingOfAnIssueThatBecameConfidential() {
+    void shouldRefusePinningOfAnIssueThatBecameConfidential() {
         var issue = issue(9, 0);
         var change = mergeRequest(7, true);
         closes(change, issue);
@@ -138,8 +64,9 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
 
         jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", issue.getId());
 
-        assertRefused(pinned, Set.of(IssueContentSource.CORE), ItemCaptureCode.ITEM_REMOVED);
-        assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, change.getId()))).isEmpty();
+        assertRefused(pinned, ItemCaptureCode.ITEM_REMOVED);
+        assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, change.getId())))
+                .isEmpty();
         assertThat(stored.issues(project.getId(), List.of(9))).isEmpty();
     }
 
@@ -202,10 +129,6 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
             assertThat(Objects.requireNonNull(review.author()).getId()).isEqualTo(reviewer.getId());
         });
         assertThat(stored.present(workspaceId, change.getId(), decision)).isEqualTo(decision);
-        assertThat(text(capture(
-                        sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null),
-                        Set.of(ReviewThreadContentSource.KIND))))
-                .contains("CHANGES_REQUESTED", reviewer.getLogin());
 
         jdbc.update("UPDATE gitlab.reviewer SET state = 'REVIEWED' WHERE merge_request_id = ?", change.getId());
 
@@ -227,33 +150,14 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(stored.change(id)).isEmpty();
         assertThat(stored.discussion(id)).isEmpty();
         assertThat(stored.messages(id)).isEmpty();
-        assertThatThrownBy(
-                        () -> capture(pinned, Set.of(change ? PullRequestContentSource.CORE : IssueContentSource.CORE)))
-                .isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> sources.pin(pinned.item(), pinned.version())).isInstanceOf(ItemCaptureException.class);
     }
 
-    private void assertRefused(ItemSnapshot pinned, Set<SourceKind> kinds, ItemCaptureCode code) {
-        assertThatThrownBy(() -> capture(pinned, kinds))
+    private void assertRefused(ItemSnapshot pinned, ItemCaptureCode code) {
+        assertThatThrownBy(() -> sources.pin(pinned.item(), pinned.version()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(code));
-    }
-
-    private CaptureContribution capture(ItemSnapshot pinned, Set<SourceKind> kinds) {
-        return sources.capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.5.0", 3));
-    }
-
-    /** Without the time of the capture, which is the only difference between two captures of one version. */
-    private static String untimed(CaptureContribution captured) {
-        var at = Pattern.compile("\"captured_at\" : \"([^\"]+)\"").matcher(text(captured));
-        return at.find() ? text(captured).replace(at.group(1), "") : text(captured);
-    }
-
-    private static String text(CaptureContribution captured) {
-        return captured.files().entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(file -> file.getKey() + "\n" + new String(file.getValue(), StandardCharsets.UTF_8))
-                .collect(Collectors.joining("\n"));
     }
 
     private void closes(MergeRequest change, GitLabIssue issue) {

@@ -10,13 +10,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ChangeCopies;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
@@ -36,9 +33,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
@@ -51,16 +45,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +60,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** A review captures GitHub's work from GitHub's own tables. No row of this test is in a table of another tool. */
-class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
+class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
+
     private static final String SERVER = "https://github.com";
 
     @Autowired
@@ -158,84 +153,15 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         new ChangeCopies(records, item(pull)).verifyRelease();
     }
 
-    @Test
-    void shouldCaptureAnIssueWithItsCommentsAtTheRevisionThatWasPinned() {
-        var issue = issue(9, 1);
-        comment(issue, null, "It fails twice.");
-        var pinned = sources.pin(item(issue), null);
-        var kinds = Set.of(IssueContentSource.CORE, IssueContentSource.COMMENTS);
-
-        var captured = capture(pinned, kinds);
-
-        assertThat(text(captured)).contains("Read a file twice", "The second read fails.", "It fails twice.");
-        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
-        assertThat(captured.captureLimitations()).isEmpty();
-        assertThat(untimed(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(untimed(captured));
-
-        jdbc.update("UPDATE github.issue SET title = 'Another title' WHERE id = ?", issue.getId());
-        assertRefused(pinned, kinds, ItemCaptureCode.VERSION_UNAVAILABLE);
-    }
-
-    @Test
-    void shouldCaptureAPullRequestWithoutTheCommentsOfAPendingReview() {
-        var pull = pullRequest(7, true);
-        comment(null, pull, "Please look at the names.");
-        lineComment(pull, PullRequestReview.State.COMMENTED, "This name says nothing.");
-        lineComment(pull, PullRequestReview.State.PENDING, "A draft that nobody sent.");
-        var pinned = sources.pin(item(pull), null);
-        var kinds = Set.of(
-                PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS, ReviewThreadContentSource.KIND);
-
-        var captured = capture(pinned, kinds);
-
-        assertThat(text(captured))
-                .contains("Close files", "This name says nothing.")
-                .doesNotContain("A draft that nobody sent.");
-        assertThat(captured.completeness())
-                .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.COMPLETE)
-                .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
-        assertThat(untimed(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(untimed(captured));
-
-        jdbc.update("UPDATE github.pull_request SET head_sha = ? WHERE id = ?", "c".repeat(40), pull.getId());
-        assertRefused(pinned, kinds, ItemCaptureCode.VERSION_UNAVAILABLE);
-    }
-
-    @Test
-    void shouldNameTheCommentsOfAnIssueThatAreNotStored() {
-        var issue = issue(9, 2);
-        comment(issue, null, "One of two.");
-
-        var captured = capture(sources.pin(item(issue), null), Set.of(IssueContentSource.COMMENTS));
-
-        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.PARTIAL);
-        assertThat(captured.captureLimitations())
-                .containsEntry(IssueContentSource.COMMENTS, List.of("COMMENTS_NOT_READ_WHOLE"));
-    }
-
-    @Test
-    void shouldNameTheDiscussionOfAPullRequestThatWasNotReadWhole() {
-        var pull = pullRequest(7, null);
-
-        var captured = capture(sources.pin(item(pull), null), Set.of(PullRequestContentSource.COMMENTS));
-
-        assertThat(captured.completeness())
-                .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.PARTIAL);
-        assertThat(captured.captureLimitations())
-                .containsEntry(PullRequestContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldCaptureNothingAfterTheWorkspaceStoppedTheRepository(boolean change) {
+    void shouldRefusePinningAfterTheWorkspaceStoppedTheRepository(boolean change) {
         var item = change ? item(pullRequest(7, true)) : item(issue(9, 0));
         var pinned = sources.pin(item, null);
 
         jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", workspaceId);
 
-        assertRefused(
-                pinned,
-                Set.of(change ? PullRequestContentSource.CORE : IssueContentSource.CORE),
-                ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertRefused(pinned, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
@@ -250,8 +176,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         repository = repositories.saveAndFlush(repository("elsewhere-" + UUID.randomUUID() + "/source"));
         var elsewhere = issue(10, 0);
         pullRequest(9, true);
-        for (var issue : List.of(elsewhere, closed))
-            StoredWorkFixtures.closes(workspaceId, id, issue.getId());
+        for (var issue : List.of(elsewhere, closed)) StoredWorkFixtures.closes(workspaceId, id, issue.getId());
 
         assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, id)))
                 .as("also of another repository, in the order of the repositories")
@@ -348,33 +273,14 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.change(id)).isEmpty();
         assertThat(stored.discussion(id)).isEmpty();
         assertThat(stored.messages(id)).isEmpty();
-        assertThatThrownBy(
-                        () -> capture(pinned, Set.of(change ? PullRequestContentSource.CORE : IssueContentSource.CORE)))
-                .isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> sources.pin(pinned.item(), pinned.version())).isInstanceOf(ItemCaptureException.class);
     }
 
-    private void assertRefused(ItemSnapshot pinned, Set<SourceKind> kinds, ItemCaptureCode code) {
-        assertThatThrownBy(() -> capture(pinned, kinds))
+    private void assertRefused(ItemSnapshot pinned, ItemCaptureCode code) {
+        assertThatThrownBy(() -> sources.pin(pinned.item(), pinned.version()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(code));
-    }
-
-    private CaptureContribution capture(ItemSnapshot pinned, Set<SourceKind> kinds) {
-        return sources.capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.5.0", 3));
-    }
-
-    /** Without the time of the capture, which is the only difference between two captures of one version. */
-    private static String untimed(CaptureContribution captured) {
-        var at = Pattern.compile("\"captured_at\" : \"([^\"]+)\"").matcher(text(captured));
-        return at.find() ? text(captured).replace(at.group(1), "") : text(captured);
-    }
-
-    private static String text(CaptureContribution captured) {
-        return captured.files().entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(file -> file.getKey() + "\n" + new String(file.getValue(), StandardCharsets.UTF_8))
-                .collect(Collectors.joining("\n"));
     }
 
     private ItemRef item(GitHubWork work) {

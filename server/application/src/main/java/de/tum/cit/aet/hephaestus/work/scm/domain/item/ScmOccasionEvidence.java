@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedOccasion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -20,7 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What a pull request or submitted review occasion retains, read in the transaction that records it: the version it
- * pins, the state and roles a review is admitted with, and the work record and review decision its capture stages. It
+ * pins, the state and roles a review is admitted with, and the work record and review decision at that time. It
  * is the mirror as this occasion stored it, observed at {@code observedAt}; it is no provider snapshot of an earlier
  * moment.
  *
@@ -53,15 +52,11 @@ public record ScmOccasionEvidence(
 
     /**
      * A person the record copies. Privacy selects the occasion by {@code userId} or by the native {@code identity},
-     * so it still finds a person whose mirror row is gone; capture checks consent and records the copy by them.
+     * so it still finds a person whose mirror row is gone.
      */
     public record Participant(long userId, PersonIdentity identity, PersonCopyIdentity copy) {
         static Participant of(User user, ScmCaptureConsent.Contributor contributor) {
             return new Participant(user.getId(), contributor.identity(), contributor.copy());
-        }
-
-        ScmCaptureConsent.Contributor contributor() {
-            return new ScmCaptureConsent.Contributor(identity, copy);
         }
     }
 
@@ -126,16 +121,6 @@ public record ScmOccasionEvidence(
 
     ItemVersion version() {
         return new ItemVersion(Objects.requireNonNull(itemVersion, "The occasion has no version"), baseVersion);
-    }
-
-    ScmCapturedOccasion captured() {
-        String reviewCommit = itemVersion == null
-                ? null
-                : ScmVersion.parse(version())
-                        .map(ScmVersion.Parsed::reviewCommit)
-                        .orElse(null);
-        return new ScmCapturedOccasion(
-                record, decision, linkedContextVersion, reviewCommit == null || reviewCommit.equals(work.head()));
     }
 
     /**

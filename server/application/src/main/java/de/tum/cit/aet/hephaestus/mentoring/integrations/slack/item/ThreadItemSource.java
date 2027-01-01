@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
@@ -15,8 +14,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection.ThreadReadability;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -43,9 +40,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -57,7 +51,6 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
     private final SlackThreadRepository threads;
     private final SlackMessageRepository messages;
     private final SlackThreadProjector projection;
-    private final ThreadCaptureSource capture;
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
     private final MessageTeams connections;
@@ -66,14 +59,12 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
             SlackThreadRepository threads,
             SlackMessageRepository messages,
             SlackThreadProjector projection,
-            ThreadCaptureSource capture,
             GitProviderRegistry providers,
             ObjectMapper mapper,
             MessageTeams connections) {
         this.threads = threads;
         this.messages = messages;
         this.projection = projection;
-        this.capture = capture;
         this.providers = providers;
         this.mapper = mapper;
         this.connections = connections;
@@ -340,37 +331,5 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
         if (requested != null && !requested.equals(snapshot.version()))
             throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Thread version changed");
         return snapshot;
-    }
-
-    @Override
-    public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
-        var integration = pinned.integration();
-        if (!supports(pinned.item())
-                || integration == null
-                || !IntegrationKind.SLACK.equals(integration.kind())
-                || pinned.item().workspaceId() != integration.workspaceId()
-                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
-            throw new ItemCaptureException(
-                    ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured thread source does not match the pinned item");
-        byte[] bytes = capturedFiles.get(ThreadCaptureSource.OUTPUT_KEY);
-        if (bytes == null)
-            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Captured thread record is unavailable");
-        try {
-            JsonNode record = mapper.reader()
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .readTree(bytes);
-            if (!record.isObject())
-                throw new ItemCaptureException(
-                        ItemCaptureCode.SOURCE_NOT_READY, "Captured thread record must be an object");
-            return record;
-        } catch (JacksonException failure) {
-            throw new ItemCaptureException(
-                    ItemCaptureCode.SOURCE_NOT_READY, "Captured thread record is invalid", failure);
-        }
-    }
-
-    @Override
-    public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
-        return capture.capture(pinned, request);
     }
 }

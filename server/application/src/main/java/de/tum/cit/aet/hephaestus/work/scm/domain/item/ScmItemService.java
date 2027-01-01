@@ -8,14 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
@@ -25,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -54,10 +49,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 @Service
 @Slf4j
@@ -67,10 +58,10 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
     private final ScmWorkLookup workLookup;
+    /** All readers in the same read-only snapshot see the same work and roles. */
     private final SnapshotMemo<ItemRef, ItemSnapshot> observed = new SnapshotMemo<>(ItemSnapshot.class);
 
     private final IssueEvidenceVersion issueVersions;
-    private final ObjectMapper mapper;
     private final ScmWorkCapture workCapture;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmItemTransactions transactions;
@@ -203,8 +194,8 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
             if (change != null) {
                 add(roles, AboutRole.MERGER, change.mergedBy());
                 String head = objectId(change.head());
-                var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                        change, workLookup.closedBy(item));
+                var linkedVersion =
+                        LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(item));
                 linkedContext = linkedVersion.map(ItemVersion::value).orElse(null);
                 if (!includeVersion) version = null;
                 else {
@@ -310,12 +301,10 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     @Override
     public ItemSnapshot pinOccasion(ItemRef item, ItemVersion requested, UUID eventId) {
         if (!ScmWorkCapture.retains(item.kind())) return pin(item, requested);
-        return transactions.read(() -> occasion(item, requested, eventId).snapshot());
+        return transactions.read(() -> occasion(item, requested, eventId));
     }
 
-    private record Retained(ScmOccasionEvidence evidence, ItemSnapshot snapshot, ScmWorkLookup.Work work) {}
-
-    private Retained occasion(ItemRef item, ItemVersion requested, UUID eventId) {
+    private ItemSnapshot occasion(ItemRef item, ItemVersion requested, UUID eventId) {
         var evidence = occasionEvidence.occasion(item, eventId);
         // A record that names other work is corrupt: only a repair helps, and it is never a routine withholding.
         if (!evidence.describes(item)) throw otherWork();
@@ -327,55 +316,13 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         if (evidence.work().sourceId() != current.work().id()) throw otherWork();
         // Current access, never the access the occasion had: the same connection must still authorize the work.
         if (!authorize(workItem, current.work()).equals(evidence.integration())) throw versionUnavailable();
-        return new Retained(
-                evidence,
-                new ItemSnapshot(
-                        item,
-                        evidence.version(),
-                        evidence.integration(),
-                        evidence.state(),
-                        evidence.roles(),
-                        evidence.label()),
-                current);
+        return new ItemSnapshot(
+                item, evidence.version(), evidence.integration(), evidence.state(), evidence.roles(), evidence.label());
     }
 
     private static ItemCaptureException otherWork() {
         return new ItemCaptureException(
                 ItemCaptureCode.STORED_RECORD_INVALID, "The occasion's retained record names other work");
-    }
-
-    /**
-     * Fetches what the capture reads with no transaction, then captures in one read-only snapshot that checks the pin
-     * again. Pull request work reads the reviewed repository when a source
-     * that the request selects reads the clone.
-     */
-    @Override
-    public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
-        if (!request.sourceContractVersion().equals(SourceContractVersion.VERSION) || request.scriptContractVersion() != 3)
-            throw new IllegalArgumentException("Unsupported capture contract");
-        var eventId = request.eventId();
-        var item = pinned.item();
-        var preparation = new ScmCapturePreparation();
-        if (workCapture.readsClone(item.kind(), request)) {
-            var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, request.eventId()));
-            preparation.fetch(() -> workCapture.fetch(reviewed));
-            if (request.sources().contains(PullRequestContentSource.DIFF))
-                workCapture.fetchDiffVersion(reviewed, preparation);
-        }
-        if (workCapture.readsDiscussion(item.kind(), request)) {
-            readMissingDiscussion(pinned);
-        }
-        return workCapture.capture(pinned, request, preparation, transactions, () -> {
-            // An event review captures its retained occasion, checked against current access again.
-            var occasion = eventId == null || !ScmWorkCapture.retains(item.kind())
-                    ? null
-                    : occasion(item, pinned.version(), eventId);
-            ScmWorkCapture.requireUnchanged(
-                    pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
-            return occasion == null
-                    ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
-                    : new ScmWorkCapture.VerifiedWork(occasion.work(), occasion.evidence());
-        });
     }
 
     private boolean readMissingDiscussion(ItemSnapshot pinned) {
@@ -448,33 +395,6 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
             }));
         } catch (ItemCaptureException | GitOperationException unavailable) {
             return Optional.empty();
-        }
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @Override
-    public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
-        ItemKind kind = pinned.item().kind();
-        if (!kind.isIssue() && !kind.isChange() && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW))
-            throw ScmItemAccess.invisible();
-        byte[] bytes = capturedFiles.get("context/metadata.json");
-        if (bytes == null)
-            throw new ItemCaptureException(
-                    ItemCaptureCode.STORED_RECORD_INVALID, "Governed SCM item record is unavailable");
-        try {
-            JsonNode record = mapper.reader()
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .readTree(bytes);
-            if (!record.isObject())
-                throw new ItemCaptureException(
-                        ItemCaptureCode.STORED_RECORD_INVALID, "Captured SCM item record is not an object");
-            if ((kind.isChange() || kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW))
-                    && !ScmVersion.reviewedHead(pinned.version())
-                            .equals(record.path("commit_sha").asString())) throw versionUnavailable();
-            return record;
-        } catch (JacksonException malformed) {
-            throw new ItemCaptureException(
-                    ItemCaptureCode.STORED_RECORD_INVALID, "Captured SCM item record is invalid", malformed);
         }
     }
 

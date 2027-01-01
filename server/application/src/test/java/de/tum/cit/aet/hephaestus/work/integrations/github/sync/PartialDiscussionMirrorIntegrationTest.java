@@ -20,7 +20,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -32,10 +31,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -88,16 +88,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubBa
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -120,7 +113,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -165,7 +157,12 @@ import tools.jackson.databind.json.JsonMapper;
  * The real sync and the real capture, with only the provider stubbed: what the mirror holds and what capture says about
  * it when a list was not read to its end.
  */
-class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
+class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
+
     private static final int NUMBER = 42;
     private static final OffsetDateTime AT = OffsetDateTime.of(2025, 1, 3, 10, 0, 0, 0, ZoneOffset.UTC);
 
@@ -177,9 +174,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
-
-    @Autowired
-    private ReviewThreadContentSource threadSource;
 
     @Autowired
     private PullRequestRepository pullRequests;
@@ -197,6 +191,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -392,7 +387,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .findByRepositoryIdAndNumber(repositoryId, NUMBER)
                 .orElseThrow()
                 .getId();
-        assertThat(pullRequests.findClosingIssuesById(workspaceId, null, StoredWorkFixtures.selected(workspaceId, pullId).itemId()))
+        assertThat(pullRequests.findClosingIssuesById(
+                        workspaceId,
+                        null,
+                        StoredWorkFixtures.selected(workspaceId, pullId).itemId()))
                 .extracting(Issue::getNumber)
                 .containsExactlyInAnyOrderElementsOf(
                         IntStream.rangeClosed(101, 151).boxed().toList());
@@ -635,8 +633,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         id))
                 .isTrue();
-        assertThat(threadCapture(id).completeness())
-                .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
         assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
     }
 
@@ -1018,27 +1014,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         id))
                 .isEqualTo(Math.max(0L, storedInline - 1L));
-        var metadata = JsonMapper.builder().build().createObjectNode();
-        metadata.put("repository_id", repositoryId);
-        metadata.put("repository_full_name", repositoryName);
-        metadata.put("pull_request_id", id);
-        metadata.put("pr_number", NUMBER);
-        var capture = ScmCaptureFixtures.context(metadata, false, integration());
-        var sources = ScmDiscussionSource.PULL_REQUEST;
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var inline = context.getBean(PullRequestContentSource.class)
-                    .capture(capture, Set.of(PullRequestContentSource.COMMENTS));
-            var general =
-                    context.getBean(GeneralReviewCommentContentSource.class).capture(capture, sources);
-            var threadsRead = threadSource.capture(capture, sources);
-            for (var part : List.of(inline, general, threadsRead)) {
-                assertThat(part.completeness().values())
-                        .containsExactly(complete ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-                if (!complete)
-                    assertThat(part.captureLimitations().values())
-                            .containsExactly(List.of("DISCUSSION_NOT_READ_WHOLE"));
-            }
-        });
     }
 
     @ParameterizedTest
@@ -1082,18 +1057,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
             if (!complete) assertThat(stored.getCommentsCount()).isNull();
             else assertThat(stored.getCommentsCount()).isEqualTo(listed);
-            var metadata = JsonMapper.builder().build().createObjectNode();
-            metadata.put("repository_id", repositoryId);
-            metadata.put("issue_id", id);
-            var version = context.getBean(IssueEvidenceVersion.class).of(workspaceId, id);
-            var capture =
-                    ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, true, integration()), version);
-            var kind = IssueContentSource.COMMENTS;
-            var result = context.getBean(IssueContentSource.class).capture(capture, Set.of(kind));
-            assertThat(result.completeness())
-                    .containsEntry(kind, complete ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
-            if (!complete)
-                assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
         });
     }
 
@@ -1164,10 +1127,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(result.status())
                 .as("a sync that a rate limit cut short says so, and its timestamp stays for a retry")
                 .isEqualTo(SyncResult.Status.ABORTED_RATE_LIMIT);
-
-        assertThat(threadCapture(pullRequestId).completeness().get(ReviewThreadContentSource.KIND))
-                .as("five of six threads are not the whole record")
-                .isEqualTo(SourceCompleteness.PARTIAL);
     }
 
     @ParameterizedTest
@@ -1588,8 +1547,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .getId();
         assertThat(threads.findRecentIdsByPullRequestId(pullRequestId, Pageable.unpaged()))
                 .hasSize(6);
-        assertThat(threadCapture(pullRequestId).completeness().get(ReviewThreadContentSource.KIND))
-                .isEqualTo(SourceCompleteness.COMPLETE);
         assertTheRestWasAskedForOutsideTransactionsAndStored();
     }
 
@@ -1656,8 +1613,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(threads.findRecentIdsByPullRequestId(pullRequestId, Pageable.unpaged()))
                 .as("the five embedded threads and the sixth from the page that arrived")
                 .hasSize(6);
-        assertThat(threadCapture(pullRequestId).completeness().get(ReviewThreadContentSource.KIND))
-                .isEqualTo(SourceCompleteness.PARTIAL);
     }
 
     /** A database error in the write reaches the caller, whose retry decides what a deadlock or a lost row means. */
@@ -1876,14 +1831,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId());
         return new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, connectionId);
-    }
-
-    private CaptureContribution threadCapture(long pullRequestId) {
-        var metadata = JsonMapper.builder().build().createObjectNode();
-        metadata.put("repository_id", repositoryId);
-        metadata.put("pull_request_id", pullRequestId);
-        return threadSource.capture(
-                ScmCaptureFixtures.context(metadata, false, integration()), Set.of(ReviewThreadContentSource.KIND));
     }
 
     private void stubThreadPagerHittingACriticalRateLimit() {

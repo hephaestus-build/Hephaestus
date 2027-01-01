@@ -5,12 +5,14 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
@@ -48,8 +50,8 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
     private List<ItemSourceAccess> readers() {
         // The shared test context has the stores even when the two optional sources are off.
         var readers = new ArrayList<>(sources);
-        readers.add(new DocumentItemSource(documents, mock(), mock(), mock(), mock(), permission));
-        readers.add(new ThreadItemSource(threads, mock(), mock(), mock(), mock(), mock(), mock()));
+        readers.add(new DocumentItemSource(documents, mock(), permission));
+        readers.add(new ThreadItemSource(threads, mock(), mock(), mock(), mock(), mock()));
         return readers;
     }
 
@@ -63,13 +65,18 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.PULL_REQUEST,
                         ScmItemEvents.PULL_REQUEST_REVIEW,
+                        new ItemKind(ItemKind.GITLAB_PROJECT),
+                        new ItemKind(ItemKind.GITLAB_WORK_ITEM),
+                        new ItemKind(ItemKind.GITLAB_MERGE_REQUEST),
+                        FigmaFileDescriptor.FILE,
                         DocumentEvents.DOCUMENT,
                         ThreadEvents.THREAD,
                         new ItemKind(ItemKind.CAPTURED_BOARD));
     }
 
     private static ItemRef missingItem(long workspaceId, ItemKind kind) {
-        if (kind.equals(ThreadEvents.THREAD)) return new ItemRef(workspaceId, 1, kind, 4L);
+        if (kind.equals(ThreadEvents.THREAD) || kind.equals(FigmaFileDescriptor.FILE))
+            return new ItemRef(workspaceId, 1, kind, 4L);
         if (kind.equals(DocumentEvents.DOCUMENT)) return new ItemRef(workspaceId, 1, kind, 4L);
         return new ItemRef(workspaceId, 1, kind, null);
     }
@@ -81,14 +88,17 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
         for (var reader : readers()) {
             for (var kind : reader.kinds()) {
                 var item = missingItem(id, kind);
-                var read = reads.measure(() -> reader.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW));
+                var read = OrganizationJobs.workspace(id)
+                        .call(() ->
+                                reads.measure(() -> reader.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)));
                 assertThat(read.value()).as(kind.value()).isFalse();
                 assertThat(read.cost().statements())
                         .as("%s %s", kind, read.sql())
                         .isOne();
             }
         }
-        var monitored = reads.measure(() -> repositories.confirmedFor(id, 1));
+        var monitored =
+                OrganizationJobs.workspace(id).call(() -> reads.measure(() -> repositories.confirmedFor(id, 1)));
         assertThat(monitored.value()).isEmpty();
         // Two reads in the tables of each source-control tool.
         assertThat(monitored.cost().statements()).isEqualTo(4);

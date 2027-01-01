@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSubjectParser;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
@@ -78,13 +77,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
         when(projection.threadReadability(WORKSPACE, "T1", "C1", "1.0"))
                 .thenReturn(ThreadProjection.ThreadReadability.READABLE);
         var reader = new ThreadItemSource(
-                threads,
-                messages,
-                projection,
-                mock(ThreadCaptureSource.class),
-                mock(GitProviderRegistry.class),
-                new ObjectMapper(),
-                teams);
+                threads, messages, projection, mock(GitProviderRegistry.class), new ObjectMapper(), teams);
         return new Read(
                 reader,
                 ThreadEvents.THREAD,

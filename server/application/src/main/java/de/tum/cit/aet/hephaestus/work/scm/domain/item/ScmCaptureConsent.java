@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -26,14 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Whether privacy lets a capture export a person's content. A person refuses it who chose No AI, whose identity or
- * account is suppressed, whose account is being or was deleted, or whose identity links conflict. A refusing subject of
- * the work refuses the capture; the refusal of anyone else leaves out their own words only. A blocked account keeps its
- * own work from review, but it is no choice about AI, so the words of that person in the work of others stay. A merger,
- * an assignee and a thread resolver have no words, so their AI choice decides nothing. Their erasure refuses, and so
- * does a conflict of their identity links, because no copy receipt could then lead a later erasure to their name.
- */
+/** People who decline AI keep their words out of other people's work. A blocked account cannot be reviewed. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -41,13 +32,9 @@ public class ScmCaptureConsent {
     private final PersonIdentityResolver identities;
     private final People accounts;
     private final Removals removals;
-    private final PersonDataCopyRecorder copies;
     private final IdentityProviderLookup providers;
 
-    /**
-     * Each person's decision, once per read-only snapshot: the record sources of a capture name the same people, and
-     * in one snapshot every check reads the same rows.
-     */
+    /** Reuse a person's decision only for the same read-only snapshot. */
     private final SnapshotMemo<PersonIdentity, Decision> decisions = new SnapshotMemo<>(Decision.class);
 
     private enum Decision {
@@ -71,11 +58,6 @@ public class ScmCaptureConsent {
                     new PersonIdentity(provider.id(), key, null),
                     new PersonCopyIdentity(provider.type().name(), provider.serverUrl(), key, null));
         }
-
-        /** The same person, who wrote none of the words and changes that the capture holds. */
-        Contributor named() {
-            return new Contributor(identity, copy.named());
-        }
     }
 
     /** Names {@code users} as contributors, with one read of their providers. */
@@ -86,42 +68,6 @@ public class ScmCaptureConsent {
                     ItemCaptureCode.STORED_RECORD_INVALID, "Contributor provider identity is unavailable");
         var instances = providers.requireByIds(ids);
         return user -> Contributor.of(user, Objects.requireNonNull(instances.get(user.getProviderId())));
-    }
-
-    public void require(Collection<User> subjects) {
-        requireContributors(subjects.stream().map(contributorsFor(subjects)).toList());
-    }
-
-    /**
-     * Refuses the whole capture when one of these subjects, current or retained, refuses. The first of several entries for
-     * one person says whether the capture only names them.
-     */
-    public void requireContributors(Collection<Contributor> subjects) {
-        var people = distinct(subjects);
-        // A refused capture copies nobody's words, so nobody is recorded before each person is asked.
-        if (people.stream().anyMatch(subject -> !permitsChange(subject))) throw withheld();
-        people.forEach(subject -> copies.recordWriter(subject.copy()));
-    }
-
-    /**
-     * For people the record only names, such as an assignee or a merger: their AI choice decides nothing. The record
-     * writes their login, so each gets a copy receipt for a later erasure. The capture is refused for an erased person,
-     * and for an identity whose links conflict, which can get no receipt.
-     */
-    public void requireNamed(Collection<Contributor> named) {
-        for (Contributor person : distinct(named)) {
-            var decision = decision(person);
-            if (decision == Decision.ERASED || decision == Decision.CONFLICTED) throw withheld();
-            copies.recordIdentity(person.copy().named());
-        }
-    }
-
-    /**
-     * Records that these people made the change that the capture may read. {@link #requireContributors} has admitted each
-     * of them, and it recorded whether the capture only names them.
-     */
-    void recordChangeMakers(Collection<Contributor> makers) {
-        makers.forEach(maker -> copies.recordChangeMaker(maker.copy()));
     }
 
     /** Whether AI may read this person's words in the work of others, such as in a label; it records no copy. */
@@ -136,25 +82,6 @@ public class ScmCaptureConsent {
     public boolean mayRead(Contributor contributor) {
         var decision = decision(contributor);
         return decision == Decision.PERMITTED || decision == Decision.BLOCKED;
-    }
-
-    /** Whether a capture of the work of others may export this person's words; it records a copy when it may. */
-    public boolean admits(Contributor contributor) {
-        boolean readable = mayRead(contributor);
-        if (readable) copies.recordWriter(contributor.copy());
-        return readable;
-    }
-
-    private static Collection<Contributor> distinct(Collection<Contributor> contributors) {
-        var distinct = new LinkedHashMap<PersonIdentity, Contributor>();
-        contributors.forEach(contributor -> distinct.putIfAbsent(contributor.identity(), contributor));
-        return distinct.values();
-    }
-
-    static ItemCaptureException withheld() {
-        return new ItemCaptureException(
-                ItemCaptureCode.CONSENT_WITHHELD,
-                "A person this work depends on has withheld permission to process it");
     }
 
     private Decision decision(Contributor contributor) {

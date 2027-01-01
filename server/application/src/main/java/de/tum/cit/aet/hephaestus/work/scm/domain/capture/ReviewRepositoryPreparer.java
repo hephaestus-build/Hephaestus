@@ -17,16 +17,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.jgit.errors.MissingObjectException;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -42,9 +36,8 @@ public class ReviewRepositoryPreparer {
     private final StoredWorkReader stored;
     private final ActiveConnections connections;
     private final GitCredentials credentials;
-    private final RepositoryMonitors monitors;
     private final IdentityProviderLookup providers;
-    /** One authorization per piece of work and connection in a snapshot read: every source of a capture asks again. */
+    /** Only a repeatable snapshot can reuse the authorization for this work and connection. */
     private final SnapshotMemo<AccessKey, Access> accesses = new SnapshotMemo<>(Access.class);
 
     public boolean isEnabled() {
@@ -58,48 +51,8 @@ public class ReviewRepositoryPreparer {
     public record PreparedReview(RepositoryKey key, String head, String base) {}
 
     @Transactional(readOnly = true)
-    public RepositoryKey authorize(ScmCaptureContext capture) {
-        return authorized(capture.pinned(), capture.work()).key();
-    }
-
-    @Transactional(readOnly = true)
     public Remote remote(ItemSnapshot pinned, ScmCapturedWork work) {
         return authorized(pinned, work);
-    }
-
-    public record CheckoutRepository(
-            long id,
-            String path,
-            @Nullable String defaultBranch,
-            long connectionId,
-            IntegrationKind kind,
-            String serverUrl) {}
-
-    /** Only repositories on this source and origin may use its credential. */
-    @Transactional(readOnly = true)
-    public List<CheckoutRepository> permittedRepositories(long workspaceId) {
-        var active = connections.activeSources(workspaceId).stream()
-                .collect(Collectors.toMap(source -> source.connectionId(), source -> source));
-        var monitored = monitors.repositories(workspaceId);
-        var instances = providers.requireByIds(
-                monitored.stream().map(MonitoredRepository::providerId).collect(Collectors.toSet()));
-        var permitted = new ArrayList<CheckoutRepository>();
-        for (var row : monitored) {
-            var connection = active.get(row.connectionId());
-            var provider = instances.get(row.providerId());
-            if (connection == null
-                    || provider == null
-                    || !connection.kind().equals(IntegrationKind.of(provider.type()))
-                    || !connection.isAt(provider.serverUrl())) continue;
-            permitted.add(new CheckoutRepository(
-                    row.id(),
-                    row.path(),
-                    row.defaultBranch(),
-                    connection.connectionId(),
-                    connection.kind(),
-                    connection.serverUrl()));
-        }
-        return List.copyOf(permitted);
     }
 
     private Remote authorized(ItemSnapshot pinned, ScmCapturedWork work) {
@@ -199,15 +152,7 @@ public class ReviewRepositoryPreparer {
     }
 
     /**
-     * The pinned range in the mirror that {@link #fetch} synced; it reads only the database and the mirror. A mirror that
-     * is not on this server, as after an eviction, does not hold the range.
-     */
-    public PreparedReview prepare(ScmCaptureContext capture) {
-        return inMirror(authorized(capture.pinned(), capture.work())).orElseThrow(ReviewRepositoryPreparer::noRange);
-    }
-
-    /**
-     * The range that {@link #prepare} reads, before a capture. It fetches only when the mirror does not hold the range:
+     * Fetch the pinned range only when the mirror does not hold the range:
      * commits are content-addressed, so a held range reads as a fetch would read it.
      */
     public PreparedReview prepareNow(Remote remote) {

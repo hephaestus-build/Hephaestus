@@ -16,11 +16,9 @@ import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.node.ObjectNode;
 
 /** Parses the work itself. Only numbers in the work's repository ever reach the issue lookup. */
 final class IssueReferences {
-    private static final int LIMIT = 20;
     private static final Parser MARKDOWN = Parser.builder()
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build();
@@ -34,11 +32,9 @@ final class IssueReferences {
                     + "(?<token>(?:https?://(?<host>[^/\\s?#]+)/(?<path>" + PATH + ")/(?:-/)?(?:issues|work_items)/"
                     + "|(?<short>" + PATH + ")#)(?<number>\\d{1,10}))(?![\\w-]|\\.\\d)");
 
-    private record Reference(String reference, boolean closing) {}
-
     private final List<IssueMentions.Occurrence> occurrences = new ArrayList<>();
     private final Set<Integer> numbers = new LinkedHashSet<>();
-    private final Map<String, Reference> links = new LinkedHashMap<>();
+    private final Map<String, IssueMentions.Elsewhere> links = new LinkedHashMap<>();
     private final String own;
     private final String host;
 
@@ -47,10 +43,6 @@ final class IssueReferences {
         var url = work.url();
         var match = HOST.matcher(url == null ? "" : url);
         host = match.find() ? match.group(1) : "";
-    }
-
-    Set<Integer> numbers() {
-        return numbers;
     }
 
     void branch(@Nullable String branch) {
@@ -148,44 +140,12 @@ final class IssueReferences {
             String reference = path + "#" + number;
             links.merge(
                     reference.toLowerCase(Locale.ROOT),
-                    new Reference(reference, match.group("closing") != null),
+                    new IssueMentions.Elsewhere(reference, match.group("closing") != null),
                     (first, next) -> first.closing() ? first : next);
         }
     }
 
     IssueMentions mentions(boolean commits) {
-        return new IssueMentions(
-                numbers,
-                occurrences,
-                links.values().stream()
-                        .map(link -> new IssueMentions.Elsewhere(link.reference(), link.closing()))
-                        .toList(),
-                commits);
-    }
-
-    // Store positions instead of copying words from another source into this one.
-    void recordOccurrences(ObjectNode root) {
-        if (occurrences.isEmpty()) return;
-        var array = root.putArray("references");
-        for (var occurrence : occurrences) {
-            array.addObject()
-                    .put("field", occurrence.field())
-                    .put("start", occurrence.start())
-                    .put("end", occurrence.end())
-                    .put("number", occurrence.number())
-                    .put("local", occurrence.local());
-        }
-    }
-
-    /** Records the issues of other repositories, which no capture opens. Returns whether there are any. */
-    boolean recordOtherRepositories(ObjectNode root) {
-        if (links.isEmpty()) return false;
-        var shown = root.putArray("otherRepositories");
-        if (links.size() > LIMIT) root.put("otherRepositoriesOmitted", links.size() - LIMIT);
-        links.values().stream()
-                .limit(LIMIT)
-                .forEach(link ->
-                        shown.addObject().put("reference", link.reference()).put("closing", link.closing()));
-        return true;
+        return new IssueMentions(numbers, occurrences, List.copyOf(links.values()), commits);
     }
 }

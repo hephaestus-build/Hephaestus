@@ -12,9 +12,15 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -36,8 +42,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -52,6 +60,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -72,7 +81,14 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     private ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -113,7 +129,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .build();
         var pin = blockFirstPin(review.ref(), review.pinned());
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var first = executor.submit(() -> service.request(request));
+            var first = executor.submit(OrganizationJobs.captureCall(() -> service.request(request)));
             assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
             try (var _ = RunningMigration.start(Objects.requireNonNull(jdbc.getDataSource()))) {
                 pin.release().countDown();
@@ -139,7 +155,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var pin = blockFirstPin(review.ref(), review.pinned());
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var requested = executor.submit(() -> service.request(review.request()));
+            var requested = executor.submit(OrganizationJobs.captureCall(() -> service.request(review.request())));
             assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
 
             var locked = new TransactionTemplate(transactions)
@@ -291,7 +307,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var pin = blockFirstPin(review.ref(), review.pinned());
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var first = executor.submit(() -> service.request(trial));
+            var first = executor.submit(OrganizationJobs.captureCall(() -> service.request(trial)));
             assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
             var id = service.request(trial);
             pin.release().countDown();
@@ -366,11 +382,12 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var review = itemReview();
         var id = service.request(review.request());
         assertThat(reviews.findById(id).orElseThrow().getItemVersion()).isEqualTo("selected-version");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM artifact_reference WHERE workspace_id=? AND owner_kind='TRACE' AND owner_id=?",
-                        Long.class,
-                        review.workspace(),
-                        id))
+        assertThat(OrganizationJobs.workspace(review.workspace())
+                        .call(() -> jdbc.queryForObject(
+                                "SELECT count(*) FROM artifact_reference WHERE workspace_id=? AND owner_kind='TRACE' AND owner_id=?",
+                                Long.class,
+                                review.workspace(),
+                                id)))
                 .isZero();
     }
 
@@ -394,7 +411,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var review = itemReview();
         var pin = blockFirstPin(review.ref(), review.pinned());
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var requested = executor.submit(() -> service.request(review.request()));
+            var requested = executor.submit(OrganizationJobs.captureCall(() -> service.request(review.request())));
             try {
                 assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
                 var reads = review.definition().reads();
@@ -622,13 +639,21 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 DefinitionTestFixtures.definition(),
                 DefinitionTestFixtures.definition().reads());
         var scenario = reviewData.scenario(definition);
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var identity = new Identity();
+        identity.setAccount(scenario.account());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE)));
+        identities.saveAndFlush(identity);
         long workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());
         var snapshot = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
                 .build();
         doReturn(snapshot).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace)).thenReturn(true);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -669,10 +694,11 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .requestDigest("d".repeat(64))
                 .build();
         var first = service.request(request);
-        jdbc.queryForList(
-                "SELECT item_end(?, ?, now())",
-                review.ref().workspaceId(),
-                review.ref().itemId());
+        assertThat(WorkFixtures.withdraw(
+                        review.workspace(),
+                        Objects.requireNonNull(review.ref().connectionId()),
+                        review.ref().itemId()))
+                .isTrue();
         doThrow(new AssertionError("A replay pins nothing")).when(productItems).pin(any(), any());
 
         assertThat(service.request(request)).isEqualTo(first);
