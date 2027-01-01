@@ -259,6 +259,7 @@ class SessionComments {
                 said.quotes().forEach(q -> quotes.add(q.text()));
             }
         }
+        var action = offer;
         IntegrationActions.Original original = null;
         if (offer.operation() == Operation.EDIT || correcting.isPresent()) {
             var key = Objects.requireNonNull(inputs.get("originalKey"));
@@ -303,7 +304,31 @@ class SessionComments {
                     current.thread().orElseThrow(),
                     current.seen().version());
             if (question.isEmpty()) return refuse(ws, item, send);
-            cause = question.orElseThrow();
+            var asked = question.orElseThrow();
+            cause = asked.cause();
+            // The first addressed turn owns the answer, even after several edits to the question.
+            if (asked.firstDelivery().isPresent()) {
+                var edits = current.offers().stream()
+                        .filter(o -> o.operation() == Operation.EDIT)
+                        .toList();
+                if (edits.size() != 1 || !send.covers().isEmpty()) return refuse(ws, item, send);
+                action = edits.getFirst();
+                var key = "reply:" + asked.firstDelivery().orElseThrow();
+                original = actions.confirmedMessage(current.owner(), Long.toString(item), action.name(), key)
+                        .orElse(null);
+                if (original == null
+                        || !original.source().thread().equals(current.thread())
+                        || !original.source()
+                                .seen()
+                                .audience()
+                                .equals(current.seen().audience())
+                        || !original.findings().isEmpty()
+                        || sends.hold(ws, item, key)
+                                .filter(i -> i.by().equals(send.by())
+                                        && i.state() == Intent.State.CONFIRMED
+                                        && i.covers().isEmpty())
+                                .isEmpty()) return refuse(ws, item, send);
+            }
         } else if (findings.isEmpty()) return refuse(ws, item, send);
         StringBuilder text = new StringBuilder(send.text());
         for (var note : send.notes()) {
@@ -320,7 +345,7 @@ class SessionComments {
         var signed = Optional.of(proof);
         var address = new ActionInput.Address(Long.toString(item), current.thread());
         ActionInput input;
-        if (original != null && offer.operation() == Operation.EDIT) {
+        if (original != null && action.operation() == Operation.EDIT) {
             input = new ActionInput.Edit(address, original.source().key(), original.location(), words, signed);
         } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, words, signed);
         else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), words, signed);
@@ -332,7 +357,7 @@ class SessionComments {
                 address.item(),
                 address.thread(),
                 current.seen(),
-                offer.name(),
+                action.name(),
                 send.key(),
                 false,
                 List.of(findings));

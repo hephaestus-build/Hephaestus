@@ -5,7 +5,12 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startGitHubRuntime } from "../runtime/test/github-course.ts";
-import { configureCourse, firstReview, checkPrivateReviews } from "./lib/application-course.ts";
+import {
+	courseModelProbe,
+	configureCourse,
+	firstReview,
+	checkPrivateReviews,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -348,6 +353,14 @@ function workReply(route: string, raw: string): unknown {
 		}
 		case "DELETE /repos/course/repo/pulls/comments/901/reactions/999": {
 			return null;
+		}
+		case "POST /model/v1/chat/completions": {
+			try {
+				return courseModelProbe(raw);
+			} catch {
+				unknown.add(route);
+				return undefined;
+			}
 		}
 		case "GET /model/v1/models": {
 			return { object: "list", data: [{ id: "stand-in", object: "model" }] };

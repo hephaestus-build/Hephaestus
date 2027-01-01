@@ -21,7 +21,7 @@ export const owner = z.strictObject({ kind: z.literal("session"), address });
 const ref = z.strictObject({ kind: id, id });
 const surface = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("app") }),
-	z.strictObject({ kind: z.literal("tool"), connection: id, channel: id }),
+	z.strictObject({ kind: z.literal("tool"), place: z.uuid(), conversation: z.uuid() }),
 ]);
 const subject = z.strictObject({ item: id, part: ref.optional(), revision: id.optional() });
 const message = z.strictObject({

@@ -19,8 +19,12 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class EventRouterTest {
     private static Observed event(Actor actor, Address address) {
+        return event(Kind.MESSAGE_ADDED, actor, address);
+    }
+
+    private static Observed event(Kind kind, Actor actor, Address address) {
         var event = new Observation(
-                Kind.MESSAGE_ADDED,
+                kind,
                 address == Address.DIRECT ? null : "note",
                 "open",
                 Optional.of("1"),
@@ -39,6 +43,20 @@ class EventRouterTest {
 
     private static Facts facts(boolean silent, Set<Finding> findings) {
         return new Facts(true, true, silent, false, false, false, true, Optional.of(5L), findings, Set.of("remind"));
+    }
+
+    @Test
+    void anEditCanAddressHephaestusForTheFirstTime() {
+        var edit = event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.MENTION);
+        assertThat(EventRouter.decide(edit, facts(false, Set.of())).getFirst().effect())
+                .isEqualTo(Effect.TURN);
+        assertThat(EventRouter.decide(edit, facts(false, Set.of()), true)
+                        .getFirst()
+                        .effect())
+                .isEqualTo(Effect.NOTE);
+        var other = event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.SHARED);
+        assertThat(EventRouter.decide(other, facts(false, Set.of())).getFirst().effect())
+                .isEqualTo(Effect.NOTE);
     }
 
     @Test
