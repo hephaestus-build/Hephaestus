@@ -285,7 +285,7 @@ public class ScmWorkItemIndex {
                 closed.wasMerged() ? null : ScmItemEvents.PULL_REQUEST_CLOSED;
             case ScmDomainEvent.PullRequestUpdated updated ->
                 updated.changedFields().isEmpty()
-                        ? ScmItemEvents.PULL_REQUEST_UPDATED
+                        ? ScmItemEvents.PULL_REQUEST_CHANGED
                         : Collections.disjoint(
                                         updated.changedFields(), ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS)
                                 ? null

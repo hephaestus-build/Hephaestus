@@ -377,7 +377,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         data.remove("changes");
         data.withObject("pull_request").put("title", "New title").put("updated_at", "2026-03-01T10:00:00Z");
         var edited = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.updated", id -> handleIn(id, handler, edited));
+        both("github.pull_request.changed", id -> handleIn(id, handler, edited));
         assertThat(observers("github.pull_request.edited")).isEmpty();
     }
 

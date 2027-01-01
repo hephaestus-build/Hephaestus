@@ -72,7 +72,7 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
                 ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_READY, "Marked ready for review", true, true),
                 ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED, "New commits pushed", true, true),
                 ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED, "Checks finished", false, true),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_UPDATED, "Version changed", false, false),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_CHANGED, "Version changed", false, false),
                 ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_EDITED, "Title or description edited", false, true),
                 ScmItemEvents.declare(
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, "Linked issue outcome updated", false, false),

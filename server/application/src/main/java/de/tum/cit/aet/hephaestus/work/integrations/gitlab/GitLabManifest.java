@@ -182,7 +182,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         ScmItemEvents.MERGE_REQUEST_OPENED,
                         ScmItemEvents.MERGE_REQUEST_READY,
                         ScmItemEvents.MERGE_REQUEST_SYNCHRONIZED,
-                        ScmItemEvents.MERGE_REQUEST_UPDATED,
+                        ScmItemEvents.MERGE_REQUEST_CHANGED,
                         ScmItemEvents.MERGE_REQUEST_EDITED,
                         ScmItemEvents.MERGE_REQUEST_LINKED_ISSUE_UPDATED,
                         ScmItemEvents.MERGE_REQUEST_MERGED,
