@@ -74,7 +74,7 @@ interface PurposeGroup {
 
 const REVIEWS_GROUP: PurposeGroup = {
 	title: "Reviews and conversations",
-	rule: "Practice reviews use the first ready model of In-house, Cloud, then Not declared. A conversation uses the model that the member’s AI choice allows. Members who chose No AI get neither.",
+	rule: "A practice review uses the first of these models that is ready: In-house, Cloud, Not declared. A conversation uses a model that the member’s AI choice allows. A member who chose No AI gets neither.",
 	purposes: MODEL_PURPOSES,
 };
 
