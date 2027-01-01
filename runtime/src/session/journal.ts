@@ -128,15 +128,6 @@ export function learn(turn: Turn, news: readonly { touches: readonly string[] }[
 	turn.known = [...new Set([...turn.known, ...ids])];
 }
 const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefined);
-// The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
-// turn there knows only what was said there. A turn in the app knows the whole conversation.
-export const toolOf = (surface: Surface | undefined) =>
-	surface?.kind === "tool" ? surface.conversation : undefined;
-// The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
-export const transcriptOf = ({ room, asked }: Turn) => {
-	const place = toolOf(asked?.surface);
-	return place === undefined ? room : `${room}/${place}`;
-};
 // The calls of a turn that look at other work and have no answer yet, each with the time of its start.
 const looking = (position: number) => `pi:looking:${String(position)}:`;
 const both = (one: Copied | undefined, other: Copied): Copied => ({
@@ -521,13 +512,13 @@ export class Journal {
 		if (turn) {
 			turn.copied = both(turn.copied, copied);
 			this.save(turn);
-			const name = `pi:copied:${transcriptOf(turn)}`;
+			const name = `pi:copied:${turn.room}`;
 			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
 		}
 	}
 	// What the words of this turn can hold a copy of.
 	copied(turn: Turn) {
-		return this.kv.get<Copied>(`pi:copied:${transcriptOf(turn)}`);
+		return this.kv.get<Copied>(`pi:copied:${turn.room}`);
 	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));
@@ -653,27 +644,20 @@ export class Journal {
 			this.kv.delete(`settled:${turn.id}`);
 			this.timeline.settle(turn.id, this.next(), settled.state);
 		}
-		return end.state === "confirmed" &&
-			end.nativeId === copy &&
-			toolOf(turn.asked?.surface) === undefined
+		return end.state === "confirmed" && end.nativeId === copy && turn.asked?.surface.kind !== "tool"
 			? entry
 			: undefined;
 	}
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
 	rests(turn: Turn, given: readonly Posted[], fresh: boolean) {
-		const place = toolOf(turn.asked?.surface);
-		const room = this.messages(turn.room).filter((m) => toolOf(m.surface) === place);
+		const room = this.messages(turn.room);
 		const last = room.findLastIndex((m) => m.sender === self);
 		this.observe(turn, [
 			...given,
 			...(fresh ? [] : room.slice(Math.max(0, last))),
 			...room.filter((m) => m.turnId === turn.id),
 		]);
-	}
-	// The newest message that the model of this turn could read.
-	newest(turn: Turn) {
-		return Math.max(0, ...(this.kv.get<number[]>(`pi:uses:${turn.position}`) ?? []));
 	}
 	observe(turn: Turn, messages: readonly Said[]) {
 		const name = `pi:uses:${turn.position}`;
@@ -721,13 +705,12 @@ export class Journal {
 			? this.rows<Posted>("message:").find((m) => m.id === room.slice(7) && m.deleted !== true)
 			: undefined;
 	}
-	// A conversation finds only what all its readers may open, and a direct message only its own.
-	history(query: History, from: Conversation, place?: string): HistoryPage {
+	// A conversation finds only what all its readers may open, regardless of where the person wrote.
+	history(query: History, from: Conversation): HistoryPage {
 		const permitted = this.rooms().filter((r) => opens(from.readers, r.readers) === "yes");
 		const requested = query.op === "messages" ? [query.conversation] : query.conversations;
 		const scope = permitted.filter((r) => !requested || requested.includes(r.id)).map((r) => r.id);
-		const shown = (m: Posted) =>
-			scope.includes(m.conversation) && (place === undefined || toolOf(m.surface) === place);
+		const shown = (m: Posted) => scope.includes(m.conversation);
 		const omitted = requested?.filter((id) => !scope.includes(id)) ?? [];
 		const meta = {
 			scope,
@@ -846,7 +829,7 @@ export class Journal {
 			this.kv.put(`parent:${conversation}`, parent.conversation);
 		}
 		const { nativeId, surface, sender, replyTo, about, unreadFile, text } = message;
-		// A direct message of a tool shows nothing of the app, so it names nothing of it either.
+		// Only the app can attach a reference to the current page.
 		requireState(about === undefined || surface.kind === "app");
 		const turn = this.enqueue(cause, conversation, at, request, {
 			nativeId,
@@ -1136,7 +1119,7 @@ export class Journal {
 	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface"> & {
 		id?: string;
 	}) {
-		const tool = sender === self && toolOf(surface) !== undefined;
+		const tool = sender === self && surface.kind === "tool";
 		if (tool) {
 			this.withdraw(message, surface);
 		}
