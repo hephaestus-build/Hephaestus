@@ -6,7 +6,12 @@ import java.time.temporal.ChronoUnit;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** History starts at the last activity. Trace retention starts when the Review or turn ends. */
+/**
+ * History starts at the last activity. Trace retention starts when the Review or turn ends.
+ *
+ * @param historyMonths months that history stays after its last activity, 6 to 60
+ * @param traceDays days that the trace of a Review or a turn stays after its end, 7 to 180
+ */
 @ConfigurationProperties(prefix = "hephaestus.retention")
 public record Retention(
         @DefaultValue("24") int historyMonths,
