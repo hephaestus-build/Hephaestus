@@ -5,10 +5,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims.PendingFirstAdminDTO;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.organizations.organization.OrganizationAdminController.ChangeOrganizationRequestDTO;
-import de.tum.cit.aet.hephaestus.organizations.organization.OrganizationAdminController.PendingFirstAdminDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.time.Clock;
@@ -33,6 +34,7 @@ class OrganizationAdministration {
     private final LoginProviderService providers;
     private final IdentityProviderLookup.Registration servers;
     private final OrganizationRows rows;
+    private final FirstAdministratorClaims claims;
     private final TransactionTemplate transactions;
     private final AuthEventLogger audit;
     private final AccountRoleHold roles;
@@ -117,7 +119,7 @@ class OrganizationAdministration {
                     recordAssignment(actor, true);
                     long server = install.install(
                             (type, url) -> servers.createIdentityProvider(IdentityProviderType.valueOf(type), url));
-                    rows.designate(server, subject);
+                    claims.designate(server, subject);
                     recordLocal(AuthEvent.EventType.ORGANIZATION_CREATED);
                     return organizations.findById(id).orElseThrow();
                 })));
@@ -141,17 +143,17 @@ class OrganizationAdministration {
     public Optional<PendingFirstAdminDTO> pending(long id) {
         return target(id)
                 .fromFirstHost()
-                .call(() -> Objects.requireNonNull(transactions.execute(status -> rows.pendingServer())));
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> claims.pendingServer())));
     }
 
     public void assign(long actor, long id, String subject) {
         target(id)
                 .fromFirstHost()
                 .call(() -> transactions.execute(status -> {
-                    var pending = rows.pendingServer().orElseThrow(OrganizationAdministration::alreadyAssigned);
+                    var pending = claims.pendingServer().orElseThrow(OrganizationAdministration::alreadyAssigned);
                     requireSubject(pending.type(), subject);
                     recordAssignment(actor, false);
-                    if (rows.reassign(subject) != 1) throw alreadyAssigned();
+                    if (claims.reassign(subject) != 1) throw alreadyAssigned();
                     return true;
                 }));
     }
@@ -161,7 +163,7 @@ class OrganizationAdministration {
     }
 
     private void recordAssignment(long actor, boolean created) {
-        if (!rows.recordAssignment(actor, created)) {
+        if (!claims.recordAssignment(actor, created)) {
             throw new AccessDeniedException("Only an instance admin can assign the first administrator.");
         }
         recordLocal(AuthEvent.EventType.FIRST_ADMIN_ASSIGNED);
