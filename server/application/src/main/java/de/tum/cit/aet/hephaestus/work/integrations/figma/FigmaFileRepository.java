@@ -172,6 +172,13 @@ class FigmaFileRepository {
                 .optional();
     }
 
+    public List<Selected> personal(long workspace, long connection, Set<Long> allowed) {
+        return jdbc.sql(COLUMNS + FROM + " AND f.item_id=ANY(CAST(? AS bigint[]))")
+                .params(workspace, connection, allowed.toArray(Long[]::new))
+                .query(FigmaFileRepository::read)
+                .list();
+    }
+
     public Map<Long, Version> versions(long workspace, Long[] ids, Collection<ItemRef> items) {
         var result = new HashMap<Long, Version>();
         jdbc.sql(COLUMNS

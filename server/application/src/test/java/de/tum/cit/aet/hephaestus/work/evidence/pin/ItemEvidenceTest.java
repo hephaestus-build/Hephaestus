@@ -667,9 +667,9 @@ class ItemEvidenceTest {
                 "project",
                 "https://example.org/project/pull/41",
                 null);
-        when(labels.modelLabels(1, Set.of(new ItemRef(1, 3, nativeKind, 2L)))).thenReturn(Map.of(3L, label));
         var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock(), labels);
         var session = read(3, "PERSONAL");
+        when(labels.modelLabels(session.reader(), Set.of(new ItemRef(1, 3, nativeKind, 2L)))).thenReturn(Map.of(3L, label));
         var find = EvidenceService.JSON.createObjectNode().put("kind", name).put("filter", "");
         var first = tools.invoke(session, List.of(), "find", find).at("/items/0");
         var input = EvidenceService.JSON

@@ -585,7 +585,8 @@ public class WorkTools {
         }
         if (refs.isEmpty()) return;
         try {
-            var visible = labels.modelLabels(source.workspaceId(), Set.copyOf(refs.values()));
+            if (!refs.keySet().stream().allMatch(source::covers)) throw new SecurityException();
+            var visible = labels.modelLabels(source, Set.copyOf(refs.values()));
             batch.forEach((address, entries) -> {
                 var ref = refs.get(address);
                 if (ref == null) return;

@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -101,6 +102,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FigmaFileSource source;
+
+    @Autowired
+    private RegisteredItemLabels labels;
 
     @Autowired
     private FigmaFileAuthors authors;
@@ -482,12 +486,16 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
     }
 
-    private void checkPersonalAndCase(long workspace, Connection connection, String item, long admin, long member) {
-        linkReader(connection, member);
+    private void allowQuestions(long workspace, long admin, long member) {
         fixtureSql.write(jdbc -> {
             jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace);
             jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id IN (?,?)", admin, member);
         });
+    }
+
+    private void checkPersonalAndCase(long workspace, Connection connection, String item, long admin, long member) {
+        linkReader(connection, member);
+        allowQuestions(workspace, admin, member);
         var ref = new ItemRef(workspace, Long.parseLong(item), FigmaFileDescriptor.FILE, connection.getId());
         OrganizationJobs.workspace(workspace)
                 .run(() -> fixtureSql.write(jdbc -> jdbc.update("""
@@ -656,6 +664,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(get(files, admin).path("content").size()).isZero();
         assertThat(get(files + "?name=checkout", admin).path("content").size()).isZero();
         assertThat(get(files + "?name=checkout", member).path("content").size()).isOne();
+        allowQuestions(workspace.getId(), admin, member);
+        var ref = new ItemRef(workspace.getId(), Long.parseLong(item), FigmaFileDescriptor.FILE, connection.getId());
+        personalSearch(ref, member, true);
+        personalSearch(ref, admin, false);
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
         noLink(link, admin);
         assertThat(get("/work/links/resolve?url=" + link, member).path("itemId").asString())
@@ -691,6 +703,27 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isNoContent();
         assertThat(get(files, member).path("content").size()).isZero();
+        personalSearch(ref, member, false);
+    }
+
+    private void personalSearch(ItemRef file, long account, boolean confirmed) {
+        long workspace = file.workspaceId();
+        fixtureSql.first().bind().run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+            var reader = reads.bind(workspace, Objects.requireNonNull(file.connectionId()), account, Purpose.PERSONAL);
+            var matches = reader.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10)));
+            assertThat(labels.modelLabels(workspace, List.of(file))).isEmpty();
+            var visible = labels.modelLabels(reader, List.of(file));
+            if (confirmed) {
+                assertThat(matches.items()).extracting(address -> address.item()).containsExactly(Long.toString(file.itemId()));
+                assertThat(visible).containsOnlyKeys(file.itemId());
+                var label = Objects.requireNonNull(visible.get(file.itemId()));
+                assertThat(label.title()).isEqualTo("Checkout");
+                assertThat(label.url()).isEqualTo("https://www.figma.com/design/abc123/Design?version-id=41");
+            } else {
+                assertThat(matches.items()).isEmpty();
+                assertThat(visible).isEmpty();
+            }
+        }));
     }
 
     private void assertHiddenFromSharedReader(long workspace, long connection, URI link) {
