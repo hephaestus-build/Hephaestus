@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -149,7 +149,7 @@ class DocumentContentSourceTest extends BaseUnitTest {
                 .extracting(Map.Entry::getKey)
                 .containsExactly("published-decisions-name-the-alternatives");
         var mapper = JsonMapper.builder().build();
-        var exporter = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
+        var exporter = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, Clock.systemUTC());
         for (var entry : documentPractices) {
             var reads = entry.getValue().definition().reads().sources();
             assertThat(reads).as(entry.getKey()).anySatisfy(read -> {

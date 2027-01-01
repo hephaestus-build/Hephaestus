@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.scm;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
@@ -30,7 +30,7 @@ public class IssueDetails {
     private final StoredWorkReader stored;
     private final DeliveredIssueCommentLookup deliveries;
     private final ScmCaptureConsent consent;
-    private final ClasspathSourceCatalogRegistry catalog;
+    private final ItemDescriptorRegistry descriptors;
 
     /**
      * @param stateReason why the issue was closed, or null if the provider did not tell it
@@ -59,7 +59,7 @@ public class IssueDetails {
                 issue.stateReason(),
                 issue.type(),
                 issue.children(),
-                catalog.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose) ? said(issue, provider) : null);
+                descriptors.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose) ? said(issue, provider) : null);
     }
 
     private ChangeDiscussion.Said said(StoredIssue issue, IdentityProviderLookup.Provider provider) {

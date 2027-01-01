@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -38,7 +37,7 @@ class WorkflowKitContractTest extends BaseUnitTest {
             context.register(ItemDescriptorRegistry.class);
             context.refresh();
             var mapper = JsonMapper.builder().build();
-            var catalog = new ClasspathSourceCatalogRegistry(mapper).current();
+            var catalog = context.getBean(ItemDescriptorRegistry.class);
             var sources = new TreeSet<SourceKind>();
             var imports = new TreeSet<String>();
             var records = new TreeMap<String, String>();

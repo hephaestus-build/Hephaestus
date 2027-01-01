@@ -4,7 +4,7 @@ description: Versioned evidence sources, capture states and practice readiness r
 ---
 
 Hephaestus may review work against a practice only from evidence with explicit semantics.
-Contract `3.5.0` defines the logical source catalog, its capture states, and how well each source must be captured.
+Contract `3.5.0` defines capture states and the evidence that each practice requires.
 A folder index records what was supplied to one run.
 It does not prove that a practice is empirically observable.
 
@@ -19,29 +19,18 @@ Another repository's records cannot make a missing primary source ready.
 
 ## Contract boundary
 
-The contract separates three identities:
+Each integration declares the parts that its reader supplies for each kind of work.
+Its item descriptor names the parts that a practice can require, the permitted uses and the citation rules.
+The workspace offers the parts that its connected readers can supply.
+A stored practice can still name a source that is no longer available.
+A missing required part prevents a conclusion.
 
-1. **Source catalog:** logical source kinds and their authority, identity anchoring, completeness, required
-   capture quality, privacy, and absence-state semantics.
-2. **Practice definition:** the events a review selects and the evidence that review *requires* before it may
-   run at all. A source declares the item kinds it applies to, so the catalog constrains which sources a
-   practice may name.
-3. **Folder index:** the state, provenance facts, and captured files for one invocation.
-
-A practice's `reads.sources` decide **readiness**, not staging.
-Every source permitted for the workspace and purpose is rendered for every review, whether or not a practice named it.
-Practice criteria and the reviewing model decide relevance.
-Relevance is not a reason to withhold data from the model.
-A required source that did not arrive withholds the selected practice.
-
-A COMPLETE need bounds what a result can assert is absent.
-Neither limits what the workflow can read.
-
-Paths are materializations, not source identities.
+The folder index records the files, time, source identities and capture states for one invocation.
+A path can change without changing the source identity.
 Prompts, practice files, task envelopes, runner code, model settings, and executables are invocation inputs and require separate evaluation provenance.
 
-Runtime components must reference the exact contract version and catalog digest they implement.
-Inputs outside the catalog cannot satisfy a practice requirement.
+Runtime components must use the contract version recorded for the capture.
+Only declared parts can satisfy a practice requirement.
 
 This contract governs automated-review evidence, not every file used by the separate conversation runtime.
 Conversation inputs remain subject to conversation consent and integration controls and cannot support an automated practice review.
@@ -49,27 +38,15 @@ Reusing one for review requires registering it as a source kind first.
 
 ## Source vocabulary
 
-### Authority and identity
-
-| Authority                  | Meaning                                                                           |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| `UPSTREAM_SNAPSHOT`        | Content captured from an upstream object.                                         |
-| `SYNCHRONIZED_MIRROR`      | A local projection whose currentness depends on upstream synchronization.         |
-| `DETERMINISTIC_DERIVATION` | A deterministic transform of declared dependencies.                               |
-| `LOSSY_DERIVATION`         | A sample, excerpt, aggregation, heuristic, or other information-losing transform. |
-
-A source's authority constrains what it may claim.
-Only a capture anchored to an immutable upstream identity can declare `PINNED_IDENTITY`.
-A `SYNCHRONIZED_MIRROR` reflects state that moves independently of the capture.
-A `LOSSY_DERIVATION` can never claim completeness.
-Both rules are enforced in `SourceContract`'s constructor, so a catalog that breaks either one fails at startup.
-
-A database row is not automatically authoritative for the current state of GitHub, GitLab, Slack, or Outline.
-
 ### What a capture proves
 
-`supportsComplete` means that the reader can verify coverage of the selected scope.
-`supportsEmpty` means that a successful read can return no entries.
+A commit identifies the file content at that revision.
+A conversation can change without a new commit.
+For such a part, fix the version when the review first opens the part.
+A mirror records what the integration saw when it read the item.
+It cannot prove that the upstream item is still the same.
+
+A reader can report an empty record only if the integration permits it.
 An incomplete read cannot prove that a part is absent.
 
 ### Privacy classes
@@ -83,7 +60,7 @@ It does not authorize collection, disclosure, or model egress.
 | `PERSONAL`           | User-linked project content, authorship, reviews, comments, or activity     | Personal-data access, export, and erasure coverage                 |
 | `SENSITIVE_PERSONAL` | Private conversations or derived person-level review results                | Restricted audience and stricter disclosure and retention controls |
 
-Each source in the catalog lists its permitted uses. The runtime refuses absent uses.
+Each review part lists its permitted uses. The runtime refuses absent uses.
 Capture requires `AUTOMATED_PRACTICE_REVIEW`.
 Result persistence, delivery, and contributor evidence APIs require `PRACTICE_FEEDBACK_DELIVERY`.
 Conversation reuse requires `CONVERSATIONAL_MENTORING`.
@@ -96,28 +73,14 @@ A source allowed in an internal mirror is not thereby allowed in an external mod
 The name stays the same in each minor release of the source contract.
 The next major version of the source-use contract renames it.
 
-## Source catalog
+## Integration declarations
 
-The machine-readable [catalog](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.5.0/catalog.json), its adjacent JSON Schemas, and the checks in [`gate:contracts`](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/validate-source-use-contracts.ts) jointly define conformance.
-Schema validation alone is insufficient.
-Standard JSON Schema `uniqueItems` compares whole values, not a selected identity property.
-The [validation checks](#validation) separate resource validation and digest checks from the server's catalog and governance checks.
+Declare readable parts and relations in `ItemParts.Kind`.
+Use `ItemDescriptor.reviewParts()` for the parts that a practice can require.
+Readers check access on each read.
+Delivery checks the selected connection and the destination again.
+Another connection to the same provider cannot replace the selected connection.
 
-Prose does not maintain a second field-by-field catalog.
-Authoring tools resolve source kinds through the catalog and reject unknown kinds.
-A source declares the item kinds it applies to, so a practice on one kind of work can only name sources that suit it.
-
-The constraints with direct authoring consequences are:
-
-- Only sources anchored to an immutable upstream identity — the pull-request diff and the repository tree —
-  declare `PINNED_IDENTITY`. Every mirrored source, including the pull-request and issue records themselves,
-  has identity policy `NOT_APPLICABLE`. A source's `authority` decides whether it can anchor at all.
-  A `SYNCHRONIZED_MIRROR` reflects upstream state that moves independently of the capture.
-  Calling it pinned would describe a copy that has drifted as demonstrably current.
-- A `LOSSY_DERIVATION` cannot satisfy `COMPLETE`. It is a bounded summary of its subject, not the subject itself.
-  It cannot answer "is all of it here?".
-  An author who asserts an absence asks exactly this question. Outline renders every
-  permitted mirrored document and can report `COMPLETE` for that mirror scope, not upstream currentness.
 - The linked-work source (`scm.linked-work-items`) is complete only when two conditions are true.
   The provider confirmed its list of issues that the change closes. Hephaestus resolved each number that the change names.
   Numbers in the text alone never prove the list.
@@ -191,7 +154,7 @@ Source absence is separate from quality so the folder index does not collapse un
 ### Availability
 
 - `AVAILABLE`: capture facts and logical content state are present.
-- `NOT_COLLECTED`: the catalog omits this purpose for the source, or collection is
+- `NOT_COLLECTED`: the integration omits this purpose for the source, or collection is
   switched off for it in this deployment. Never "no practice wanted it".
   Every source that applies to the item kind is staged for every review.
   Relevance is not a reason a source can be missing.
@@ -216,9 +179,7 @@ Only `AVAILABLE` has:
 - captured files.
 
 Capture facts hold only what could not be known before the capture ran.
-The folder index pins the catalog by digest.
-Everything derivable from that catalog is read from it, never copied into the capture.
-This includes selection scope, limits, required capture quality, and states a source can report.
+The folder index records citation rules for the captured sources.
 
 Logical content is independent of serialized bytes: a JSON file containing `[]` represents an `EMPTY` source.
 Field-level redaction remains an available, usually partial source.
@@ -232,9 +193,8 @@ It reports a correctly mirrored quiet record as stale and a record modified mome
 Adding one therefore has a prerequisite: a reconciliation pass that advances a verified-as-of watermark after confirming a record is unchanged.
 
 Until that watermark exists, the system cannot substantiate a currentness guarantee on a mirrored source.
-`IdentityPolicy` records only whether a capture can be anchored to something immutable at all.
 
-A readiness report names the contract version and the catalog digest used to interpret it.
+A readiness report names the contract version.
 It names the item kind, the folder index's capture time, and one decision per practice.
 A folder index captured under a contract version the runtime no longer ships is *unreplayable*, not invalid.
 The recorded result stands.
@@ -327,7 +287,7 @@ Currentness is derived:
 - source resources are immutable within a published contract version. Any semantic change creates a new
   version. The item record schemas under `contracts/items/` are not source resources.
   An optional field added to a record keeps the contract version.
-- the server loads the current catalog. Retire a version as a whole directory when a newer version ships.
+- the server checks the current version. Retire a version as a whole directory when a newer version ships.
   Git keeps its bytes. The immutability check refuses changes to files in a published version.
 - changing a practice's review configuration or automated-review policy stales that practice's claims.
 - adding a source cannot silently alter existing requirements because each practice names its sources explicitly.
@@ -407,53 +367,17 @@ Run commands from the repository root.
 
 1. Copy the current directory under `server/application/src/main/resources/contracts/source-use/` to a higher version directory.
    Retire the previous directory as a whole. Git keeps its history.
-2. Set the version in `catalog.json` and update each schema's version constants and `$id`.
-
-3. Apply the intended source and governance changes only in the new directory.
-   Finalize `catalog.json`, including formatting, before calculating its SHA-256 digest.
-   Replace `NEXT_VERSION` below with the new version:
-
-   ```bash
-   node --input-type=module -e '
-   import { createHash } from "node:crypto";
-   import { readFileSync } from "node:fs";
-   console.log(createHash("sha256").update(readFileSync(process.argv[1])).digest("hex"));
-   ' server/application/src/main/resources/contracts/source-use/NEXT_VERSION/catalog.json
-   ```
-
-   Set `automated-review-readiness-report.schema.json` → `properties.catalogDigest.const` to that digest.
-   Hash the exact file bytes, not parsed or normalized JSON.
-   Recalculate the digest after any subsequent catalog edit.
-
-4. Set `ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE` to the new version.
-   The registry derives current resource paths and the runtime digest from this value.
-5. Update current-version documentation and fixtures.
-   Check the source permissions, catalog digest, and startup validation.
-6. Run `vp run gate:contracts` and the registry tests.
+2. Update the version constants and `$id` in the schemas.
+3. Set `SourceContractVersion.VERSION` to the new version.
+4. Update the fixtures and documentation.
+5. Run `vp run gate:contracts` and the tests of the changed integrations.
    Follow the [local verification procedure](./local-verification.mdx) for the remaining checks.
 
 Give a source a new name when its content changes meaning. You can add content to a source under its current name.
 
 ### Validation
 
-The rules are enforced mechanically, in two places:
-
-- `gate:contracts` validates every contract resource and the bundled practice catalog against their schemas.
-  It holds the readiness schema's pinned catalog digest to the catalog's actual hash.
-  It exercises the policy schema against deliberately broken fixtures.
-  These include a retired evidence profile and evidence requirements written onto a policy instead of the definition.
-  A guard whose failure path never runs is indistinguishable from one that cannot fail.
-  The gate also checks published-resource immutability against the branch's merge base and tests that guard.
-  Published versions keep their bytes. The check allows retirement of a whole version when a newer one ships.
-- When it reads the catalog at startup, the server rejects duplicate source kinds.
-  It rejects a mirror that pins an identity.
-  It rejects a lossy derivation that claims completeness.
-  It rejects required capture quality that the source can never report.
-  It requires each source to list one or more distinct, known uses and to name its retention and erasure policies.
-
-## Prior art
-
-- [Gebru et al., "Datasheets for Datasets"](https://doi.org/10.1145/3458723) — the source catalog is a datasheet.
-  It records composition, selection scope, uses, and limitations alongside the data.
-- [GDPR Article 5](https://eur-lex.europa.eu/eli/reg/2016/679/art_5/oj) — purpose limitation, minimization,
-  accuracy, and storage limitation, which the catalog describes per source.
+The contract gate checks the schemas, the practice policy and the immutability of published versions.
+The server rejects conflicting declarations for a source.
+`WorkDeclarationTest` checks the parts and destinations of connected integrations.
+`ReviewPartCoverageTest` compares the source declarations with the collectors.

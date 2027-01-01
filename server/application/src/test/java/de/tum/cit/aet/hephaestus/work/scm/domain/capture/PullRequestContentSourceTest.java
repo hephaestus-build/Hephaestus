@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -30,7 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomme
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
@@ -814,8 +816,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                             "reviews-respectfully-asks-rather-than-demands",
                             "reviews-substantively-with-understanding");
             var mapper = JsonMapper.builder().build();
-            var exporter =
-                    new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
+            var exporter = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, Clock.systemUTC());
             assertThat(provider.sourceKinds()).contains(COMMENTS);
             for (var entry : reviewerPractices) {
                 var practice = entry.getValue();
@@ -1203,7 +1204,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 return provider.capture(context, selected.sources());
             });
             var mapper = new JsonMapper();
-            var registry = new ClasspathSourceCatalogRegistry(mapper);
+            var registry = ReviewDescriptors.all();
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
             var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.5.0", 3);
@@ -1283,10 +1284,9 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                         selected.sources());
             });
             var mapper = new JsonMapper();
-            var catalog = new ClasspathSourceCatalogRegistry(mapper);
-            var registry = mock(ClasspathSourceCatalogRegistry.class);
-            when(registry.current()).thenReturn(catalog.current());
-            when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());
+            var catalog = ReviewDescriptors.all();
+            var registry = mock(ItemDescriptorRegistry.class);
+            when(registry.sourcesFor(anyString())).thenAnswer(call -> catalog.sourcesFor(call.getArgument(0)));
             when(registry.requireSource(CORE)).thenReturn(catalog.requireSource(CORE));
             when(registry.requireSource(DIFF)).thenReturn(catalog.requireSource(DIFF));
             when(registry.isSourceUsePermitted(CORE, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))

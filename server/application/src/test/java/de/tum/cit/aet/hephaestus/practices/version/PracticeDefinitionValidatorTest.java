@@ -12,9 +12,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -32,18 +31,17 @@ import org.junit.jupiter.api.Test;
 
 class PracticeDefinitionValidatorTest extends BaseUnitTest {
     private PracticeDefinitionValidator validator;
-    private ClasspathSourceCatalogRegistry sources;
-    private SourceCatalog catalog;
+    private WorkDeclarations sources;
+    private ItemDescriptorRegistry catalog;
     private ItemDescriptor descriptor;
 
     @BeforeEach
     void setUp() {
-        sources = mock(ClasspathSourceCatalogRegistry.class);
-        catalog = mock(SourceCatalog.class);
-        var options = mock(ItemDescriptorRegistry.class);
+        sources = mock(WorkDeclarations.class);
+        catalog = mock(ItemDescriptorRegistry.class);
+        var options = catalog;
         descriptor = mock(ItemDescriptor.class);
         var event = mock(ItemEventDefinition.class);
-        lenient().when(sources.current()).thenReturn(catalog);
         lenient()
                 .when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));

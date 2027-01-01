@@ -113,7 +113,8 @@ class FeedbackGateTest {
                 mock(SilentModeQuery.class),
                 List.of(),
                 Clock.systemUTC(),
-                members);
+                members,
+                mock());
         var feedback = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(WORKSPACE)

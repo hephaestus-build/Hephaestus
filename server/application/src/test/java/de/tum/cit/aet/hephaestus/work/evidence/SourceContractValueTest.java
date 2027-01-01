@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,36 +64,6 @@ class SourceContractValueTest {
 
         assertThatThrownBy(() -> objectMapper.readValue(legacy, JobFolderIndex.class))
                 .isInstanceOf(RuntimeException.class);
-    }
-
-    @Test
-    void aMirrorCannotPinAnIdentityAndALossyDerivationCannotReportComplete() {
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> source(SourceAuthority.SYNCHRONIZED_MIRROR, IdentityMode.PINNED_IDENTITY, false))
-                .withMessageContaining("can pin an identity");
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> source(SourceAuthority.LOSSY_DERIVATION, IdentityMode.NOT_APPLICABLE, true))
-                .withMessageContaining("cannot report COMPLETE");
-
-        assertThat(source(SourceAuthority.UPSTREAM_SNAPSHOT, IdentityMode.PINNED_IDENTITY, true))
-                .isNotNull();
-        assertThat(source(SourceAuthority.LOSSY_DERIVATION, IdentityMode.NOT_APPLICABLE, false))
-                .isNotNull();
-    }
-
-    private static SourceContract source(SourceAuthority authority, IdentityMode freshness, boolean supportsComplete) {
-        return new SourceContract(
-                new SourceKind("scm.example.source"),
-                "Example",
-                "An example source.",
-                Set.of("scm.pull_request"),
-                true,
-                authority,
-                new IdentityPolicy(freshness),
-                supportsComplete,
-                true,
-                List.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW),
-                new CitationCapabilities(CitationRequirement.FORBIDDEN, CitationRequirement.FORBIDDEN));
     }
 
     @Test

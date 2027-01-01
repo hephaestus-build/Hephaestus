@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -39,11 +38,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     private final ReviewRequestAdmission admission = new ReviewRequestAdmission(
             reviews,
             policy,
-            new ReviewGate(
-                    mock(ReviewPracticeQueries.class),
-                    mock(ItemDescriptorRegistry.class),
-                    new JsonMapper(),
-                    mock(ClasspathSourceCatalogRegistry.class)),
+            new ReviewGate(mock(ReviewPracticeQueries.class), mock(ItemDescriptorRegistry.class), new JsonMapper()),
             budget,
             items,
             bindings,

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.List;
@@ -16,20 +15,19 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class WorkflowVocabulary {
-    private final List<Integration<?, ?, ?, ?>> integrations;
+    private final WorkDeclarations work;
     private final JsonMapper json;
 
-    public JsonNode declarations(Set<String> selected, Collection<String> roles) {
+    public JsonNode declarations(long workspaceId, Set<String> selected, Collection<String> roles) {
         var kinds = new TreeSet<String>();
         var parts = new TreeSet<String>();
         var relations = new TreeSet<String>();
-        for (var integration : integrations) {
-            integration.read().parts().kinds().forEach((nativeKind, kind) -> {
-                if (!selected.contains(kind.common())) return;
-                kinds.add(nativeKind);
-                parts.addAll(kind.parts().keySet());
-                relations.addAll(kind.relations().keySet());
-            });
+        for (var declaration : work.connected(workspaceId)) {
+            var kind = declaration.read();
+            if (!selected.contains(kind.common())) continue;
+            kinds.add(declaration.kind().value());
+            parts.addAll(kind.parts().keySet());
+            relations.addAll(kind.relations().keySet());
         }
         // Every reader can follow links that occur in the opened text.
         if (!kinds.isEmpty()) relations.add("links");

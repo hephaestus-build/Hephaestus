@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -70,7 +72,7 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
 
     @Override
     public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE);
+        return Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE, CopyCapability.PRACTICE_PAGE);
     }
 
     @Override
@@ -124,5 +126,27 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
                         "scm.general-review-comments"));
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return changeParts();
+    }
+
+    static List<ReviewPart> changeParts() {
+        return List.of(
+                new ReviewPart(PullRequestContentSource.CORE, "description", "Pull request details", false),
+                new ReviewPart(PullRequestContentSource.CHECKS, "checks", "CI checks and merge status", true),
+                new ReviewPart(PullRequestContentSource.DIFF, "change", "Code changes", CitationRequirement.REQUIRED),
+                new ReviewPart(PullRequestContentSource.COMMENTS, "discussion", "Inline review comments", true),
+                RepositoryItemDescriptor.TREE,
+                ReviewPart.relation(LinkedWorkItemContentSource.KIND, "description", "closes", "Linked work items"),
+                new ReviewPart(ReviewThreadContentSource.KIND, "reviews", "Review threads and decisions", true),
+                new ReviewPart(GeneralReviewCommentContentSource.KIND, "discussion", "General review comments", true));
+    }
+
+    @Override
+    public Map<SourceKind, String> rest() {
+        return Map.of(PullRequestContentSource.CORE, "commits", LinkedWorkItemContentSource.KIND, "mentions");
     }
 }

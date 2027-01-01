@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.WorkspaceRefusal;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -32,12 +33,12 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class JobFolderIndexBuilder {
-    private final ClasspathSourceCatalogRegistry catalogs;
+    private final ItemDescriptorRegistry descriptors;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public JobFolderIndexBuilder(ClasspathSourceCatalogRegistry catalogs, ObjectMapper mapper, Clock clock) {
-        this.catalogs = catalogs;
+    public JobFolderIndexBuilder(ItemDescriptorRegistry descriptors, ObjectMapper mapper, Clock clock) {
+        this.descriptors = descriptors;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -130,25 +131,12 @@ public class JobFolderIndexBuilder {
             if (cleanup != null) cleanups.add(cleanup);
             var state = contribution.stateFor(source, now);
             sources.add(new SourceCapture(
-                    source,
-                    state,
-                    catalogs.current()
-                            .source(source)
-                            .orElseThrow(() -> new IllegalArgumentException("Unknown captured source: " + source))
-                            .citation(),
-                    capturedFiles));
+                    source, state, descriptors.requireSource(source).citation(), capturedFiles));
             capturedFiles.forEach(file -> files.add(new FolderSource(
                     source, file, contribution.derivedForScripts().contains(file.path()))));
         });
-        var manifest = new JobFolderIndex(
-                catalogs.current().version(),
-                catalogs.catalogDigest(),
-                kind.value(),
-                now,
-                sources,
-                refusals,
-                files,
-                texts);
+        var manifest =
+                new JobFolderIndex(SourceContractVersion.CURRENT, kind.value(), now, sources, refusals, files, texts);
         memory.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(manifest));
         return new PreparedEvidence(memory, disk, cleanups, manifest, directories);
     }

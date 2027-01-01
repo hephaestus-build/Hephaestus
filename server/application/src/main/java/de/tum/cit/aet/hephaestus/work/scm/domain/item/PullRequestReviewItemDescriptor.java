@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
@@ -47,7 +48,7 @@ public class PullRequestReviewItemDescriptor
 
     @Override
     public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE);
+        return Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE, CopyCapability.PRACTICE_PAGE);
     }
 
     @Override
@@ -84,5 +85,10 @@ public class PullRequestReviewItemDescriptor
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
                         "scm.general-review-comments"));
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return PullRequestItemDescriptor.changeParts();
     }
 }
