@@ -139,8 +139,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	EVIDENCE_NOT_PERMITTED: "The evidence cannot be used for this feedback.",
 	NO_EVIDENCE: "The feedback has no evidence that supports it.",
-	UNCORROBORATED:
-		"Hephaestus could not confirm this feedback against its evidence and the current work, so it was not sent.",
+	UNCORROBORATED: "Hephaestus could not check whether this version is still current.",
 	ITEM_GONE: "The work no longer exists.",
 	ITEM_NOT_VISIBLE: "Hephaestus can no longer see the work.",
 	CONSENT_WITHHELD: "Consent to read this work is missing.",
