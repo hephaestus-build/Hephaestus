@@ -216,6 +216,14 @@ function permitted(
 	if ("body" in body) {
 		return acceptsInput(body, person, principal, own);
 	}
+	if (
+		"query" in body &&
+		body.query.op === "timeline" &&
+		body.query.section === "entries" &&
+		person === undefined
+	) {
+		return false;
+	}
 	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
 		return principal === "system";
 	}
@@ -499,8 +507,12 @@ export class Session extends Erasable<Env> {
 			kv.put("revoked", true);
 			await storage.deleteAlarm();
 			if (this.identity) {
-				this.journal.reset();
-				await this.reset();
+				const { journal } = this;
+				storage.transactionSync(() => {
+					journal.eraseReplies();
+					journal.reset();
+				});
+				await this.pay(new Java(this.env, at.workspace, at.address), true);
 			}
 			await this.clear("revoked");
 			return success({ state: "canceled" });
@@ -780,7 +792,14 @@ export class Session extends Erasable<Env> {
 						throw new Error("The turn has ended");
 					}
 					try {
-						return await metered(this.env, storage, java.binding, call, turn?.cause)(request);
+						return await metered(
+							this.env,
+							storage,
+							java.binding,
+							call,
+							turn?.cause,
+							turn?.id,
+						)(request);
 					} catch (error) {
 						if (error instanceof PausedError) {
 							// A request that sums up a conversation names no turn. All of them are stopped.
@@ -1077,11 +1096,14 @@ export class Session extends Erasable<Env> {
 	}
 	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
-	private async pay(java: Java) {
+	private async pay(java: Java, erasing = false) {
 		const { journal } = this;
 		// A message that is gone can have an answer on its way. That call ends before Java learns it.
 		await this.reset();
 		for (const owed of journal.owed()) {
+			if (erasing && owed.op !== "reply") {
+				continue;
+			}
 			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
 			// because every turn of the session waits with it.
 			const answer = refusal.safeParse(await java.again(owed.op, owed.key, owed.body));

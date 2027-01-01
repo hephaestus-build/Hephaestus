@@ -7,13 +7,12 @@ import {
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Conversation } from "#src/contract/session.ts";
-import type { ReadResult, ReadName } from "#src/contract/work.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Source } from "#src/together/forms.ts";
 import { unsaid } from "#src/together/protocol.ts";
 import { internalIds, pictureText, quote, unsaidText } from "#src/together/render.ts";
-import { results, workTools } from "./reads.ts";
+import { readWork, workTools } from "./reads.ts";
 
 import { sha } from "#src/transport.ts";
 
@@ -411,13 +410,7 @@ export function shared(desk: Desk) {
 		...workTools(async (op, input, api) => {
 			const { turn } = placed(desk, api);
 			journal.timeline.progress(turn, journal.next(), "TOOL", op);
-			const key = await sha(JSON.stringify([java.address, turn.id, api.taskId, api.callId]));
-			const result = await java.call<ReadResult<ReadName>>(
-				op,
-				{ input, cause: turn.cause, turn: turn.id },
-				results[op],
-				key,
-			);
+			const result = await readWork(java, { turn: turn.id, cause: turn.cause }, op, input, api);
 			journal.timeline.used(turn, "FILES", result.state === "opened");
 			const items = new Set<string>();
 			if ("item" in input && typeof input.item === "string") {

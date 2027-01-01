@@ -14,7 +14,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -95,12 +98,42 @@ class AdmittedSourceOperationsTest {
     private final Members members = mock(Members.class);
     private final People people = mock(People.class);
     private final Connections connections = mock(Connections.class);
+    private final ItemReaders readers = mock(ItemReaders.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final SourceOperationManifest.Reader reader = mock(SourceOperationManifest.Reader.class);
 
     private interface CheckedSource extends ItemSource, ItemSourceAccess {}
 
     private final CheckedSource source = mock(CheckedSource.class);
+
+    @Test
+    void shouldBindAutomaticReviewsToTheItemAndRecheckItsProjectionForEveryReader() {
+        var operations = documents();
+        var owner = new Access(1, 0, "review", "review-id", 1, "PERSONAL");
+        var run = new Access(1, 0, "run", "run-id", 1, "PERSONAL");
+        var kind = ITEM.kind().value();
+        var address = new Address(kind, "9", "body", Optional.empty(), Optional.of("v2"));
+        PartReads<?> shared = mock(PartReads.class);
+        PartReads<?> person = mock(PartReads.class);
+        when(readers.review(1, 31, kind, "9", "v2")).thenReturn(new ItemReaders.Destination(shared, address));
+        when(shared.visibility(address)).thenReturn(Optional.of("selected"));
+        when(readers.bind(1, 31, 7, ItemReaders.Purpose.VIEW)).thenReturn(person);
+        when(person.visibility(address)).thenReturn(Optional.of("selected"));
+        var snapshot = operations.capture(owner, "9", "v2").orElseThrow();
+        assertThat(snapshot.sections()).isEmpty();
+        assertThat(snapshot.accounts()).isEmpty();
+        var keys = snapshot.dependencies();
+        assertThat(operations.permits(run, "9", "v2", keys)).isTrue();
+        assertThat(operations.permitsReader(run, 7, "9", "v2", keys)).isTrue();
+        when(person.visibility(address)).thenReturn(Optional.of("different"));
+        assertThat(operations.permitsReader(run, 7, "9", "v2", keys)).isFalse();
+        when(shared.visibility(address)).thenReturn(Optional.of("different"));
+        assertThat(operations.permits(run, "9", "v2", keys)).isFalse();
+        when(shared.visibility(address)).thenReturn(Optional.empty());
+        assertThat(operations.capture(owner, "9", "v2")).isEmpty();
+        assertThat(operations.permits(run, "9", "v2", keys)).isFalse();
+        verifyNoInteractions(reader);
+    }
 
     @Test
     void shouldReadOnlyTheExactSubmittedVersionAndLoseItWhenTheSenderWithdraws() {
@@ -534,6 +567,7 @@ class AdmittedSourceOperationsTest {
                 new WorkReferences(manifests, descriptors),
                 manifests,
                 connections,
+                readers,
                 descriptors,
                 new ItemSourceRegistry(List.of(itemSource)),
                 List.of(access),

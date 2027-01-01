@@ -1,5 +1,25 @@
-import type { ReadName } from "./contract/work.ts";
+import type { Target } from "./contract/review.ts";
+import type { Byline, ReadName, ReadResult } from "./contract/work.ts";
 
+// A script can match the account on the target. A model sees only the displayed attribution.
+export function about(subject: Target["about"]) {
+	return subject.kind === "account" ? { kind: subject.kind, role: subject.role } : subject;
+}
+export function attribution({ name, time, version }: Byline) {
+	return { name, time, version };
+}
+export function readText(result: ReadResult<ReadName>) {
+	if (result.state !== "opened") {
+		return JSON.stringify(result);
+	}
+	return JSON.stringify({
+		...result,
+		content: result.content.map(({ byline, ...part }) => ({
+			...part,
+			byline: byline && attribution(byline),
+		})),
+	});
+}
 export const readNames = [
 	"find",
 	"open",

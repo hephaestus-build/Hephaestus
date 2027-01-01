@@ -8,6 +8,7 @@ import path from "node:path";
 import { platform, argv, env } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { png } from "./png.ts";
 import { answered, bucket, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
@@ -26,6 +27,7 @@ const judgment = {
 };
 const version = { id: "v", workflow: "w", digest: "" };
 const fault = argv[2];
+const image = fault === "image";
 const parts = fault === "parts" || fault === "overlap";
 const wide = fault === "wide" || parts;
 const room = parts ? 4 : 6;
@@ -101,6 +103,7 @@ function workflow() {
  if(target.id==="b")throw new Error("branch")
  let round=0
  const page=await open({item:"work",part:"record"},"read")
+ ${image ? 'if(!page.result.image?.sha256 || "data" in page.result.image) throw new Error("Image reference expected")' : ""}
  ${
 		fault === undefined
 			? `await open({part:"record",item:"work"},"repeat")
@@ -292,6 +295,10 @@ async function awaitFirstWave() {
 }
 async function completion(raw: string, res: ServerResponse) {
 	calls.push("model");
+	if (image) {
+		assert.ok(raw.includes(png.sha256));
+		assert.ok(raw.includes(`data:image/png;base64,${png.data}`));
+	}
 	remembered ||=
 		raw.includes("Your earlier look at revision before") && raw.includes("EARLIER-ANSWER");
 	await awaitFirstWave();
@@ -331,6 +338,7 @@ function page(query: unknown) {
 	return {
 		result: {
 			state: "opened",
+			...(image ? { image: png } : {}),
 			item: "work",
 			part: "record",
 			kind: "change",
@@ -492,6 +500,14 @@ function startPermission(body: object) {
 	const blocked = fault === "late-start" || (fault === "stopped-start" && starts.length > 1);
 	return { accepted: !blocked };
 }
+function checkImage(raw: string, op: string, body: object) {
+	if (image) {
+		assert.ok(!raw.includes(png.data));
+		if (op === "reserve") {
+			assert.ok("maxInput" in body && Number(body.maxInput) > 40_960);
+		}
+	}
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -504,6 +520,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		return;
 	}
 	const { op, workspace, body } = parseRequest(raw);
+	checkImage(raw, op, body);
 	assert.equal(req.headers.authorization, headers.authorization);
 	assert.equal(req.headers["x-runtime-owner"], headers["x-runtime-owner"]);
 	assert.equal(workspace, "17");
@@ -744,7 +761,11 @@ const engine = async () =>
 		{
 			HEPHAESTUS_RUNTIME_TOKEN: token,
 			MODEL_BINDINGS: JSON.stringify({
-				"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
+				"instance:17": {
+					model: "test",
+					imageTokens: image ? 40_960 : undefined,
+					url: "https://provider/v1/chat/completions",
+				},
 			}),
 		},
 	);
@@ -1084,6 +1105,7 @@ function assertFinishedSteps() {
 function assertModelCalls() {
 	if (
 		fault !== undefined &&
+		!image &&
 		fault !== "known" &&
 		fault !== "truncated" &&
 		fault !== "throttled" &&
