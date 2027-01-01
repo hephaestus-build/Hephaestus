@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.organization;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
@@ -30,10 +31,18 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class Organization {
-    enum State {
+    enum State implements Lifecycle<State> {
         ACTIVE,
         SUSPENDED,
-        ERASING
+        ERASING;
+
+        @Override
+        public boolean canTransitionTo(State next) {
+            return switch (this) {
+                case ACTIVE, ERASING -> next == SUSPENDED;
+                case SUSPENDED -> next == ACTIVE || next == ERASING;
+            };
+        }
     }
 
     @Id
@@ -84,18 +93,19 @@ class Organization {
     }
 
     void resume() {
-        if (state != State.SUSPENDED) throw new IllegalStateException("Cannot resume this organization");
+        if (!state.canTransitionTo(State.ACTIVE)) throw new IllegalStateException("Cannot resume this organization");
         state = State.ACTIVE;
     }
 
     void requestErasure(Instant now) {
-        if (state != State.SUSPENDED || first) throw new IllegalStateException("Cannot erase this organization");
+        if (first || !state.canTransitionTo(State.ERASING))
+            throw new IllegalStateException("Cannot erase this organization");
         eraseAfter = now.plus(Duration.ofDays(30));
         state = State.ERASING;
     }
 
     void cancelErasure(Instant now) {
-        if (eraseAfter == null || !now.isBefore(eraseAfter)) {
+        if (state != State.ERASING || eraseAfter == null || !now.isBefore(eraseAfter)) {
             throw new IllegalStateException("Cannot cancel erasure of this organization");
         }
         eraseAfter = null;
