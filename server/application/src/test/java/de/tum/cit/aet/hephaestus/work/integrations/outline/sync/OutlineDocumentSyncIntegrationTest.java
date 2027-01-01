@@ -1651,14 +1651,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     }
 
     /**
-     * G2 for a document the mirror already holds: the write changes the row in memory, then waits on the registration,
-     * not on the row. It then writes nothing. A flush before the share would lock the row first and wait on the removal
-     * that holds it.
+     * With an existing item, withdrawal also holds the connection. A writer must skip that lock before flushing the
+     * document. Once withdrawal commits, retrying the same update must not recreate it.
      */
     @Test
     void shouldSkipAnExistingDocumentOfACollectionThatARunningRemovalErases() throws Exception {
+        var queued = grant();
         mirrorWriter.upsertDocument(
-                grant(),
+                queued,
                 DOC_ONE,
                 T1,
                 document -> {
@@ -1681,25 +1681,26 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                     await(release);
                 })));
         await(held);
-        var write = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
-                () -> Optional.ofNullable(mirrorWriter.upsertDocument(
-                        grant(),
-                        DOC_ONE,
-                        T2,
-                        document -> {
-                            document.setCollectionId(COLLECTION_ID);
-                            document.setTitle("Changed during the removal");
-                            document.setOutlineUpdatedAt(T2);
-                        },
-                        EventSteps.untracked()))));
+        var attempts = new AtomicInteger();
+        Consumer<OutlineDocument> edit = document -> {
+            attempts.incrementAndGet();
+            document.setCollectionId(COLLECTION_ID);
+            document.setTitle("Changed during the removal");
+            document.setOutlineUpdatedAt(T2);
+        };
         try {
-            awaitRowLockWait("FOR SHARE", "outline.collection", write);
+            var write = CompletableFuture.runAsync(OrganizationJobs.capture(
+                    () -> mirrorWriter.upsertDocument(queued, DOC_ONE, T2, edit, EventSteps.untracked())));
+            assertThatThrownBy(() -> write.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
+            assertThat(attempts.get()).isEqualTo(2);
         } finally {
             release.countDown();
         }
         removal.get(30, TimeUnit.SECONDS);
 
-        assertThat(write.get(30, TimeUnit.SECONDS)).isEmpty();
+        assertThat(mirrorWriter.upsertDocument(queued, DOC_ONE, T2, edit, EventSteps.untracked()))
+                .isNull();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
                 .isEmpty();
     }
