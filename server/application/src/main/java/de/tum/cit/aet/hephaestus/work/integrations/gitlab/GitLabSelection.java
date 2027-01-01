@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.net.URI;
 import java.util.Collections;
 import java.util.List;
+import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,7 +58,9 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     record Work(Receiver receiver, String id, String kind, long nativeId, long projectId, String path, int iid, long row,
             long repositoryId, String version, String updated, String title, String body,
-            Set<PersonIdentity> writers) {
+            Set<PersonIdentity> writers,
+            @Nullable String state, @Nullable Instant createdAt, @Nullable Instant closedAt,
+            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -78,6 +82,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     private static final String SUBJECTS = """
             SELECT i.id,w.native_id,r.native_id AS native_project_id,r.path_with_namespace,w.iid,i.kind,
                    w.id AS row_id, r.id AS project_id, i.server_id, w.head_sha, w.updated_at, w.title, w.description,
+                   upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,
                    a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
@@ -89,10 +94,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
                 AND selected.native_id=r.native_id AND selected.path_with_namespace=r.path_with_namespace
             JOIN (
-                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,iid,id,head_sha,updated_at,title,description,author_id,provider_id
+                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,iid,id,head_sha,updated_at,title,description,author_id,provider_id,
+                       state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author
                 FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
-                SELECT 'gitlab.work_item',project_id,native_id,iid,id,NULL,updated_at,title,description,author_id,provider_id
+                SELECT 'gitlab.work_item',project_id,native_id,iid,id,NULL,updated_at,title,description,author_id,provider_id,
+                       state,created_at,closed_at,NULL,NULL
                 FROM gitlab.issue WHERE NOT confidential AND deleted_at IS NULL AND NOT authored_text_erased
             ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.project_id=r.id AND CAST(w.native_id AS text)=i.native_id
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
@@ -123,6 +130,11 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return new Receiver(grant.parameters().workspaceId(), grant.parameters().connectionId());
     }
 
+    private static @Nullable Instant instant(java.sql.ResultSet row, String name) throws java.sql.SQLException {
+        var time = row.getTimestamp(name);
+        return time == null ? null : time.toInstant();
+    }
+
     private static List<Work> rows(Receiver receiver, JdbcClient.StatementSpec query) {
         return query.query((row, index) -> {
             String updated = row.getTimestamp("updated_at").toInstant().toString();
@@ -131,7 +143,9 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     row.getString("path_with_namespace"), row.getInt("iid"), row.getLong("row_id"),
                     row.getLong("project_id"), Objects.requireNonNullElse(row.getString("head_sha"), updated),
                     updated, row.getString("title"), Objects.requireNonNullElse(row.getString("description"), ""),
-                    author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)));
+                    author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
+                            row.getString("state"), instant(row, "created_at"), instant(row, "closed_at"),
+                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class));
         }).list();
     }
 

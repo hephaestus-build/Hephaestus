@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.Collections;
 import java.util.List;
+import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -71,7 +73,9 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             String updated,
             String title,
             String body,
-            Set<PersonIdentity> writers) {
+            Set<PersonIdentity> writers,
+            @Nullable String state, @Nullable Instant createdAt, @Nullable Instant closedAt,
+            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -114,6 +118,11 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 scope.repositories(files ? Feature.FILES : Feature.CHANGES));
     }
 
+    private static @Nullable Instant instant(java.sql.ResultSet row, String name) throws java.sql.SQLException {
+        var time = row.getTimestamp(name);
+        return time == null ? null : time.toInstant();
+    }
+
     private static List<Work> rows(Scope scope, JdbcClient.StatementSpec query) {
         var receiver = new Receiver(scope.workspaceId(), scope.connectionId());
         return query.query((row, index) -> {
@@ -134,7 +143,9 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                             Objects.requireNonNullElse(row.getString("body"), ""),
                             author == null
                                     ? Set.of()
-                                    : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)));
+                                    : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
+                            row.getString("state"), instant(row, "created_at"), instant(row, "closed_at"),
+                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class));
                 })
                 .list();
     }

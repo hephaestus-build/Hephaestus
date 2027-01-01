@@ -82,7 +82,7 @@ class GitLabCommentActionsTest implements Requests.Transport {
     void select() {
         when(subjects.current(new Requests.Receiver(1, 2), 4))
                 .thenReturn(Optional.of(new GitLabSelection.Work(new Requests.Receiver(1, 2), "4",
-                        "gitlab.merge_request", 44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of())));
+                        "gitlab.merge_request", 44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of(), "OPEN", java.time.Instant.EPOCH, null, null, null)));
     }
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {

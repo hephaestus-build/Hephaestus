@@ -117,9 +117,18 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     private static ItemContent description(Work row) {
-        return new ItemContent(row.id(), row.updated(), List.of(
-                new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()),
-                new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of())));
+        var parts = new java.util.ArrayList<ItemContent.Part>();
+        parts.add(new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()));
+        parts.add(new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of()));
+        if (row.state() != null) parts.add(new ItemContent.Part("state", ItemContent.Kind.TEXT, row.state(), List.of()));
+        if (row.createdAt() != null) parts.add(new ItemContent.Part("createdAt", ItemContent.Kind.TEXT, row.createdAt().toString(), List.of()));
+        if (row.closedAt() != null) parts.add(new ItemContent.Part("closedAt", ItemContent.Kind.TEXT, row.closedAt().toString(), List.of()));
+        if (row.mergedAt() != null) {
+            parts.add(new ItemContent.Part("mergedAt", ItemContent.Kind.TEXT, row.mergedAt().toString(), List.of()));
+            if (row.mergedByAuthor() != null) parts.add(new ItemContent.Part(
+                    "mergedByAuthor", ItemContent.Kind.TEXT, row.mergedByAuthor().toString(), List.of()));
+        }
+        return new ItemContent(row.id(), row.updated(), parts);
     }
 
     @Override

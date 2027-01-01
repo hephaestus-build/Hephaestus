@@ -96,8 +96,14 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST)).independentVersions()).contains("discussion");
         var client = new Requests.ConnectionClient(OWNER, transport, configuration.reads());
         when(clients.open(OWNER)).thenReturn(client);
-        when(selection.one(access, "44", true)).thenReturn(Optional.of(new GitHubSelection.Work(OWNER, "44",
-                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of())));
+        var work = new GitHubSelection.Work(OWNER, "44",
+                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", java.time.Instant.EPOCH, null, null, null);
+        when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
+        when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
+        var description = (ItemParts.Content) provider.open(access, work.address());
+        assertThat(description.value().parts()).extracting(part -> part.place())
+                .containsExactly("title", "body", "state", "createdAt");
+        assertThat(provider.open(access, work.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
         var root = new Message(5, new Author(42), "Check the test", null, null);
         var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L);

@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 class GitLabReadTest extends BaseUnitTest {
     private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
     private static final GitLabSelection.Work WORK = new GitLabSelection.Work(OWNER, "4", "gitlab.merge_request",
-            44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of());
+            44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of(), "OPEN", java.time.Instant.EPOCH, null, null, null);
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
     private final GitLabRead read = new GitLabRead(selection, mock(), mock(), mock(), mock());
@@ -83,6 +83,10 @@ class GitLabReadTest extends BaseUnitTest {
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
         when(clients.open(OWNER)).thenReturn(client);
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
+        var description = (ItemParts.Content) provider.open(access, WORK.address());
+        assertThat(description.value().parts()).extracting(part -> part.place())
+                .containsExactly("title", "body", "state", "createdAt");
+        assertThat(provider.open(access, WORK.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
         var author = new Author(8, false);
         var reply = new Note(6, author, "It is in the description.", false, false, 44);
