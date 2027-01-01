@@ -36,6 +36,10 @@ public record PinnedPractice(
         return definition.criteria();
     }
 
+    public boolean commentAtPlace() {
+        return definition.commentAtPlace();
+    }
+
     public @Nullable String whyItMatters() {
         return definition.guidance().whyItMatters();
     }

@@ -143,7 +143,7 @@ class PointsOnWork {
                             new Point(
                                     Objects.requireNonNull(said.get(key.problem())),
                                     practice.name(),
-                                    practice.definition().commentAtPlace()));
+                                    practice.commentAtPlace()));
                 }
             }
         });

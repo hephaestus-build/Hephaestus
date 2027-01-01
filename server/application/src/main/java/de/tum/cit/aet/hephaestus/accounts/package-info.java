@@ -8,6 +8,7 @@
             "platform::evaluation",
             "platform::http",
             "platform::metric-names",
+            "platform::metrics",
             "platform::persistence",
             "platform::ratelimit",
             "platform::runtime",

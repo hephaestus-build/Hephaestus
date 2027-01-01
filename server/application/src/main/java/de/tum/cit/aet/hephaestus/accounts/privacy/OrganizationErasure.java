@@ -52,7 +52,7 @@ class OrganizationErasure {
 
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelayString = "PT5M")
-    @SchedulerLock(name = "organizationErasure", lockAtMostFor = "PT30M")
+    @SchedulerLock(name = "organizationErasure", lockAtMostFor = "PT30M", lockAtLeastFor = "PT30S")
     public void run() {
         erase(false);
     }
