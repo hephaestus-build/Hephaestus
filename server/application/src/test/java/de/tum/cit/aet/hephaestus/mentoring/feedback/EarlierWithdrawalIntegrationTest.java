@@ -52,7 +52,7 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
         prepare(false);
         UUID page = page();
         long ws = workspace.getId();
-        UUID mark = mark(supportingResult.getId());
+        UUID mark = mark(supportingCheck.getId());
         var composition = (ObjectNode) current().getComposition().deepCopy();
         composition.put("markRestorationAwaitingWork", true);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
