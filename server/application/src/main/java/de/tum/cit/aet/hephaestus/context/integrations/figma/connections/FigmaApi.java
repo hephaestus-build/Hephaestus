@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.connections;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.WritePermit;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import java.net.URI;
 import java.util.List;
@@ -72,7 +73,7 @@ public final class FigmaApi {
         }
     }
 
-    public record Comment(String file, Optional<String> frame, Optional<String> parent, String message) {
+    public record Comment(String file, Optional<String> frame, Optional<String> parent, String message, WritePermit permit) {
         public Comment {
             key(file);
             frame.ifPresent(FigmaApi::nodeId);
@@ -82,7 +83,7 @@ public final class FigmaApi {
         }
     }
 
-    public record Message(String file, String comment) {
+    public record Message(String file, String comment, WritePermit permit) {
         public Message {
             key(file);
             key(comment);

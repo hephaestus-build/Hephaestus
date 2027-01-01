@@ -3,6 +3,10 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
@@ -16,7 +20,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.ProviderLimits;
@@ -404,6 +410,23 @@ class FigmaCourseTest {
         }
         assertThat(writes).isEmpty();
         assertThat(calls).hasSize(2);
+    }
+
+    @Test
+    void shouldNotStartAWriteWhenTheTransportRefusesTheGrant() {
+        var transport = mock(Transport.class);
+        when(transport.principal()).thenReturn(new Principal(1, 2, 3, "figma", "writer", "writer"));
+        when(transport.read(FigmaApi.NODE, FRAME)).thenReturn(json.readTree(NODE));
+        when(transport.change(eq(FigmaApi.COMMENT), any())).thenThrow(new SecurityException("Grant changed"));
+        var client = new ConnectionClient(new Receiver(1, 2), transport, FigmaApi.READS);
+        var dispatcher = new ActionDispatcher(
+                FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());
+        var post = action(dispatcher, client, "comment", new ActionInput.Comment(
+                new ActionInput.Address("9", Optional.empty()), Optional.of("6:7"), "Check this frame."));
+        var writes = new ArrayList<String>();
+        assertThatThrownBy(() -> dispatcher.perform(post, client, writes::add))
+                .isInstanceOf(SecurityException.class).hasMessage("Grant changed");
+        assertThat(writes).isEmpty();
     }
 
     @Test
