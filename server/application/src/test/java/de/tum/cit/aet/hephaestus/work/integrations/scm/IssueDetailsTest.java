@@ -58,7 +58,7 @@ class IssueDetailsTest extends BaseUnitTest {
 
     @Test
     void leavesOutWhatMayNotBeReadAndSaysHowMuch() {
-        when(deliveries.findForIssue(3)).thenReturn(Set.of(14L));
+        when(deliveries.findForIssue(7, 3)).thenReturn(Set.of(14L));
         when(stored.messages(3))
                 .thenReturn(List.of(
                         comment(14, ada, "Feedback that Hephaestus sent"),
@@ -68,7 +68,7 @@ class IssueDetailsTest extends BaseUnitTest {
                         comment(10, ada, " "),
                         new StoredMessage(9, null, null, true, NOW, null)));
 
-        var said = Objects.requireNonNull(details.read(issue, GITLAB, PURPOSE).said());
+        var said = Objects.requireNonNull(details.read(7, issue, GITLAB, PURPOSE).said());
 
         assertThat(said.general()).singleElement().satisfies(comment -> {
             assertThat(comment.body()).isEqualTo("The export works now.");
@@ -98,20 +98,20 @@ class IssueDetailsTest extends BaseUnitTest {
     @Test
     void doesNotCallCommentsEmptyThatThePurposeMayNotRead() {
         when(catalog.isSourceUsePermitted(IssueContentSource.COMMENTS, PURPOSE)).thenReturn(false);
-        assertThat(details.read(issue, GITLAB, PURPOSE).said()).isNull();
+        assertThat(details.read(7, issue, GITLAB, PURPOSE).said()).isNull();
     }
 
     @Test
     void tellsWhyTheIssueWasClosedAndHowManySubIssuesItHas() {
         var record = JsonMapper.builder().build().createObjectNode();
-        details.read(issue, GITLAB, PURPOSE).describe(record);
+        details.read(7, issue, GITLAB, PURPOSE).describe(record);
         assertThat(record.path("state_reason").asString()).isEqualTo("NOT_PLANNED");
         assertThat(record.path("sub_issues_total").asInt()).isEqualTo(3);
         assertThat(record.path("sub_issues_completed").asInt()).isEqualTo(1);
     }
 
     private List<String> gaps() {
-        return Objects.requireNonNull(details.read(issue, GITLAB, PURPOSE).said())
+        return Objects.requireNonNull(details.read(7, issue, GITLAB, PURPOSE).said())
                 .gaps()
                 .discussion();
     }

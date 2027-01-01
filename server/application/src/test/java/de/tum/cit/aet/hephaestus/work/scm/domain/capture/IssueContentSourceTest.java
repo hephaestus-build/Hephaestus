@@ -219,7 +219,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     private static DeliveredIssueCommentLookup deliveries(Set<Long> notes) {
         DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
         lenient()
-                .when(deliveries.findForIssue(anyLong()))
+                .when(deliveries.findForIssue(anyLong(), anyLong()))
                 .thenReturn(notes);
         return deliveries;
     }
@@ -258,7 +258,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext request(ObjectNode metadata, @Nullable Issue pinned, StoredMessage... delivered) {
         var context = ScmCaptureFixtures.context(metadata, 1L, true);
         if (metadata.has("itemVersion") || pinned == null) return context;
-        return ScmCaptureFixtures.withVersion(context, versions(delivered).of(pinned.getId()));
+        return ScmCaptureFixtures.withVersion(context, versions(delivered).of(context.workspaceId(), pinned.getId()));
     }
 
     private User user(String login) {

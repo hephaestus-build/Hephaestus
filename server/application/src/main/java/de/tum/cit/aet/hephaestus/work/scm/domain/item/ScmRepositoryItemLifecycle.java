@@ -120,8 +120,8 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
-        var version = issueVersions.of(event.issueId());
         for (var item : selections.selected(ScmWorkItemIndex.ISSUES, new Long[] {event.issueId()})) {
+            var version = issueVersions.of(item.workspaceId(), event.issueId());
             if (imports.withdraw(item.source(), item.itemId())) {
                 writer.record(new ItemEventInput(
                         item.workspaceId(),

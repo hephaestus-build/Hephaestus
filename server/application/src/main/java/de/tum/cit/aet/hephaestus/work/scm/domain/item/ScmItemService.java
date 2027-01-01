@@ -123,7 +123,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
             var current = workLookup.current(item);
             authorize(item, current.work());
             title(current.work().title());
-            return Optional.of(issueVersions.of(Objects.requireNonNull(current.issue())));
+            return Optional.of(issueVersions.of(item.workspaceId(), Objects.requireNonNull(current.issue())));
         }
         var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemAccess::gone);
         if (work.deleted()) throw ScmItemAccess.gone();
@@ -217,7 +217,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
                     version = ScmVersion.pullRequest(objectId(change.base()), head, title(work.title()), work.body());
                     if (linkedVersion.isPresent()) version = ScmVersion.withContext(version, linkedVersion.get());
                 }
-            } else version = issueVersions.of(Objects.requireNonNull(current.issue()));
+            } else version = issueVersions.of(item.workspaceId(), Objects.requireNonNull(current.issue()));
         }
         ItemLabel label = items.label(
                 item,

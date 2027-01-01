@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
@@ -10,8 +9,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -32,20 +29,13 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
     private final List<CommentReferences> tools;
 
     @Override
-    @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")
-    public Set<Long> findForIssue(long issueId) {
-        record Source(long workspace, String tool) {}
-        var tools = new HashMap<Source, List<Long>>();
-        for (var item : items.inEachWorkspace(issueId)) {
+    public Set<Long> findForIssue(long workspaceId, long issueId) {
+        for (var item : items.ofWork(workspaceId, new Long[] {issueId})) {
             String tool = item.getTool();
             if (new ItemKind(item.getKind()).isIssue() && tool != null)
-                tools.computeIfAbsent(new Source(item.getWorkspaceId(), tool), ignored -> new ArrayList<>())
-                        .add(item.getId());
+                return references(tool).issueIds(posted.onWork(workspaceId, List.of(item.getId())));
         }
-        var comments = new HashSet<Long>();
-        tools.forEach((source, ids) -> comments.addAll(
-                references(source.tool()).issueIds(posted.onWork(source.workspace(), ids))));
-        return Set.copyOf(comments);
+        return Set.of();
     }
 
     private CommentReferences references(String kind) {
@@ -57,14 +47,14 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
 
     @Override
     public CommentIds findForPullRequest(long workspaceId, long pullRequestId) {
-        // The mirrored discussion contains comments posted through any import of this pull request.
+        // A receipt belongs to the workspace that sent the comment.
         var regular = new HashSet<Long>();
         var inline = new HashSet<Long>();
         var inlineFeedback = new HashSet<Long>();
         var reviews = new HashSet<Long>();
-        for (var item : items.inEachWorkspace(pullRequestId)) {
+        for (var item : items.ofWork(workspaceId, new Long[] {pullRequestId})) {
             String tool = item.getTool();
-            if (item.getWorkspaceId() != workspaceId || !new ItemKind(item.getKind()).isChange() || tool == null) continue;
+            if (!new ItemKind(item.getKind()).isChange() || tool == null) continue;
             var ids = references(tool).ids(posted.onWork(workspaceId, List.of(item.getId())));
             var general = stored.messages(pullRequestId);
             var onLines = stored.lineComments(pullRequestId, Integer.MAX_VALUE);
