@@ -58,11 +58,7 @@ public interface ToolWorkPeople {
 
     List<Long> reviewsOf(Collection<Long> changeIds);
 
-    /**
-     * The changes with a commit that one of these users wrote: as its author or a co-author, or as its committer when
-     * nobody is linked as the author and both roles have the same email. The erasure takes that author off the commit
-     * too, so this condition follows the trigger function {@code git_commit_keeps_erased}.
-     */
+    /** The changes with a commit that a user wrote or co-wrote. */
     List<Long> changesWrittenBy(Collection<Long> userIds);
 
     /** Those of the changes with a commit that an erasure took the author's text off. */
@@ -71,13 +67,13 @@ public interface ToolWorkPeople {
     /** Those of the changes with a commit that fulfils {@link #UNLINKED_COMMIT}. */
     List<Long> changesWithUnlinkedCommitAuthor(Collection<Long> changeIds);
 
-    /**
-     * The condition of a commit {@code c} with an author or a co-author whom no link names. The erasure of a co-author
-     * deletes their row and leaves only the mark.
-     */
+    /** A missing primary author or an author without a current account prevents attribution. */
     String UNLINKED_COMMIT = """
-            NOT (c.author_id IS NOT NULL AND NOT c.authored_text_erased AND NOT EXISTS (
-                SELECT 1 FROM commit_contributor p
-                WHERE p.commit_id = c.id AND p.user_id IS NULL AND p.role <> 'COMMITTER'))
+            (c.text_erased OR NOT EXISTS (
+                SELECT FROM git.commit_actor ca WHERE ca.commit_id=c.id AND ca.role='AUTHOR')
+            OR EXISTS (
+                SELECT FROM git.commit_actor ca
+                LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+                WHERE ca.commit_id=c.id AND ca.role<>'COMMITTER' AND l.user_id IS NULL))
             """;
 }

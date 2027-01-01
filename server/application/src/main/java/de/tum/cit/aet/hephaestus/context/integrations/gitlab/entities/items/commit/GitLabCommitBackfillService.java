@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -104,7 +103,7 @@ public class GitLabCommitBackfillService {
                     IdentityProviderType.GITLAB,
                     email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
-                        upsertContributors(commit.getId(), details, authorId, committerId, serverId);
+                        upsertContributors(commit.getId(), details, serverId);
                     },
                     null);
             Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
@@ -149,43 +148,14 @@ public class GitLabCommitBackfillService {
         }
     }
 
-    /**
-     * Writes contributor rows for the primary author, committer, and any
-     * {@code Co-authored-by:} trailers in the commit body.
-     *
-     * <p>Mirrors {@code CommitMetadataEnrichmentService} on the GitHub side:
-     * <ul>
-     *   <li>ordinal 0 / role {@code AUTHOR} — primary git author</li>
-     *   <li>ordinal 0 / role {@code COMMITTER} — git committer (same email as
-     *       author on most commits but distinct for merge/rebase/cherry-pick)</li>
-     *   <li>ordinal 1+ / role {@code CO_AUTHOR} — parsed from
-     *       {@code Co-authored-by: Name <email>} trailers, deduplicated on email
-     *       against the primary author</li>
-     * </ul>
-     */
-    private void upsertContributors(
-            Long commitId, CommitDetails info, @Nullable Long authorId, @Nullable Long committerId, Long serverId) {
-        if (info.authorEmail() != null && !info.authorEmail().isBlank()) {
-            contributorRepository.upsertContributor(
-                    commitId, authorId, CommitContributor.Role.AUTHOR.name(), info.authorName(), info.authorEmail(), 0);
-        }
-
-        if (info.committerEmail() != null && !info.committerEmail().isBlank()) {
-            contributorRepository.upsertContributor(
-                    commitId,
-                    committerId,
-                    CommitContributor.Role.COMMITTER.name(),
-                    info.committerName(),
-                    info.committerEmail(),
-                    0);
-        }
-
+    /** Only the host knows which stored profile matches each trailer. */
+    private void upsertContributors(Long commitId, CommitDetails info, Long serverId) {
         List<CoAuthor> coAuthors = CoAuthor.from(info.messageBody(), info.authorEmail());
         for (int i = 0; i < coAuthors.size(); i++) {
             CoAuthor ca = coAuthors.get(i);
             Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), serverId, IdentityProviderType.GITLAB);
             contributorRepository.upsertContributor(
-                    commitId, coAuthorUserId, CommitContributor.Role.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
+                    commitId, coAuthorUserId, CommitContributor.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }
     }
 }

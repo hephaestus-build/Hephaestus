@@ -9,106 +9,42 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The record of changed commit links. Each write states its old and new user, its reason and its time. */
+/** A correction ends a dated account link and starts its replacement at the same instant. */
 @Repository
 @Transactional(readOnly = true)
 public interface CommitIdentityChangeRepository extends JpaRepository<CommitIdentityChange, Long> {
-    /** {@code newUserId} 0 clears the link, because the provider says that no account owns the email. */
-    @WorkspaceAgnostic("Instance-wide correction of shared commit rows, bound to one repository")
+    /** End each previous link before inserting its replacement, including an explicit no-account answer. */
+    @WorkspaceAgnostic("The provider answered for one email within one repository")
     @Modifying
     @Transactional
     @Query(value = """
-        WITH target AS (
-          SELECT id, author_id FROM git.commit
-          WHERE repository_id = :repositoryId
-            AND author_email = :email
-            AND author_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
-          FOR NO KEY UPDATE),
-        moved AS (
-          UPDATE git.commit c SET author_id = NULLIF(CAST(:newUserId AS bigint), 0)
-          FROM target t WHERE c.id = t.id
-          RETURNING c.id, t.author_id AS old_user_id)
-        INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
-        SELECT 'git.commit.author_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
-        FROM moved
+        WITH target AS MATERIALIZED (
+            SELECT a.id, current_link.id AS old_id, GREATEST(current_link.since, :changedAt) AS at_time
+            FROM git.actor a JOIN git.repository r ON r.id = a.repository_id
+            LEFT JOIN git.actor_account current_link ON current_link.actor_id = a.id AND current_link.until IS NULL
+            WHERE a.repository_id = :repositoryId AND a.email = :email
+              AND (:newUserId = 0 OR EXISTS (SELECT FROM provider_user u WHERE u.id = :newUserId
+                   AND u.server_id = r.server_id AND NOT public.scm_user_erased(u.id)))
+              AND (current_link.source IS DISTINCT FROM 'HOST'
+                   OR current_link.user_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0))
+        ), ended AS (
+            UPDATE git.actor_account l SET until = t.at_time FROM target t WHERE l.id = t.old_id
+            RETURNING l.id
+        )
+        INSERT INTO git.actor_account (actor_id, user_id, source, since)
+        SELECT t.id, NULLIF(CAST(:newUserId AS bigint), 0), 'HOST', t.at_time FROM target t
+        WHERE t.old_id IS NULL OR t.old_id IN (SELECT id FROM ended)
+        ORDER BY t.id
         """, nativeQuery = true)
-    int changeAuthors(
+    int answer(
             @Param("repositoryId") long repositoryId,
             @Param("email") String email,
             @Param("newUserId") long newUserId,
-            @Param("outcome") String outcome,
             @Param("changedAt") Instant changedAt);
 
-    /** {@code newUserId} 0 clears the link, because the provider says that no account owns the email. */
-    @WorkspaceAgnostic("Instance-wide correction of shared commit rows, bound to one repository")
+    @WorkspaceAgnostic("Retention ends only the history of links that are no longer current")
     @Modifying
     @Transactional
-    @Query(value = """
-        WITH target AS (
-          SELECT id, committer_id FROM git.commit
-          WHERE repository_id = :repositoryId
-            AND committer_email = :email
-            AND committer_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
-          FOR NO KEY UPDATE),
-        moved AS (
-          UPDATE git.commit c SET committer_id = NULLIF(CAST(:newUserId AS bigint), 0)
-          FROM target t WHERE c.id = t.id
-          RETURNING c.id, t.committer_id AS old_user_id)
-        INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
-        SELECT 'git.commit.committer_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
-        FROM moved
-        """, nativeQuery = true)
-    int changeCommitters(
-            @Param("repositoryId") long repositoryId,
-            @Param("email") String email,
-            @Param("newUserId") long newUserId,
-            @Param("outcome") String outcome,
-            @Param("changedAt") Instant changedAt);
-
-    /** {@code newUserId} 0 clears the link, because the provider says that no account owns the email. */
-    @WorkspaceAgnostic("Instance-wide correction of shared commit rows, bound to one repository")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        WITH target AS (
-          SELECT cc.id, cc.user_id FROM commit_contributor cc
-          JOIN git.commit gc ON gc.id = cc.commit_id
-          WHERE gc.repository_id = :repositoryId
-            AND cc.email = :email
-            AND cc.user_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
-          FOR UPDATE OF cc),
-        moved AS (
-          UPDATE commit_contributor c SET user_id = NULLIF(CAST(:newUserId AS bigint), 0)
-          FROM target t WHERE c.id = t.id
-          RETURNING c.id, t.user_id AS old_user_id)
-        INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
-        SELECT 'commit_contributor.user_id', id, old_user_id, NULLIF(CAST(:newUserId AS bigint), 0), :outcome, :changedAt
-        FROM moved
-        """, nativeQuery = true)
-    int changeContributors(
-            @Param("repositoryId") long repositoryId,
-            @Param("email") String email,
-            @Param("newUserId") long newUserId,
-            @Param("outcome") String outcome,
-            @Param("changedAt") Instant changedAt);
-
-    /**
-     * Deletes the unlinked contributor rows of an email in a role that an erasure emptied. The database refuses such a
-     * row when it is stored, but a row that is linked to another person stays, and an answer can clear that link.
-     */
-    @WorkspaceAgnostic("Instance-wide correction of shared commit rows, bound to one repository")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        DELETE FROM commit_contributor cc USING git.commit gc
-        WHERE gc.id = cc.commit_id AND gc.repository_id = :repositoryId AND cc.email = :email AND cc.user_id IS NULL
-          AND ((cc.role = 'AUTHOR' AND gc.author_erased) OR (cc.role = 'COMMITTER' AND gc.committer_erased))
-        """, nativeQuery = true)
-    int deleteUnlinkedInErasedRoles(@Param("repositoryId") long repositoryId, @Param("email") String email);
-
-    @WorkspaceAgnostic("Instance-wide retention of the correction record")
-    @Modifying
-    @Transactional
-    @Query("DELETE FROM CommitIdentityChange c WHERE c.changedAt < :before")
+    @Query("DELETE FROM CommitIdentityChange c WHERE c.until < :before")
     int deleteOlderThan(@Param("before") Instant before);
 }

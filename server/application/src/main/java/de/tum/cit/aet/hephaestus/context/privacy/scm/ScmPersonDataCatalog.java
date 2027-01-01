@@ -23,24 +23,15 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({
-    "git.repository_history",
-    "provider_user",
-    "git.commit",
-    "commit_contributor",
-    "commit_identity_change",
-    "git.commit_file",
-    "git.commit_authored_content",
-    "git.commit_committer"
-})
+@PersonDataStores({"git.repository_history", "provider_user", "git.actor", "git.actor_account", "git.commit", "git.commit_file"})
 public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
     static final String ERASED_LOGIN = "erased:";
 
-    private static final String GIT_COMMIT_COLUMNS =
-            "id,sha,message,message_body,authored_at,committed_at,additions,deletions,changed_files,"
-                    + "author_email,parent_count,last_sync_at,created_at,updated_at,repository_id,author_id,"
-                    + "git_details_captured_at";
+    private static final String WRITTEN = """
+            SELECT ca.commit_id FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id
+            WHERE l.until IS NULL AND l.user_id=ANY(:users) AND ca.role IN ('AUTHOR','CO_AUTHOR')
+            """;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -64,81 +55,90 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         // The step keeps the emptied row, because the team's work still names its author by it.
                         "t.login<>'" + ERASED_LOGIN + "'||t.id::text OR t.name IS NOT NULL"
                                 + " OR t.email IS NOT NULL OR t.avatar_url<>'' OR t.html_url<>''"),
-                // A commit has a mark for its message, its author and its committer. The marks keep what each redaction
-                // removed out of every later write (#6850). So an author or committer who is another person by now gets
-                // none.
-                new CommitPersonDataStore(
-                        commitEmails,
+                new JdbcPersonDataStore(
                         jdbc,
                         mapper,
-                        "git.commit",
-                        "git.commit",
-                        "t.author_id = ANY(:users) OR (t.author_id IS NULL AND "
-                                + contributorRow("AUTHOR", "author_email") + ")",
-                        GIT_COMMIT_COLUMNS,
+                        "git.actor",
+                        "git.actor",
+                        "t.id IN (SELECT actor_id FROM git.actor_account WHERE until IS NULL AND user_id=ANY(:users))",
+                        "id,repository_id,name,email",
                         "id",
-                        "author_id=NULL,author_email=NULL,message='',message_body=NULL,author_erased=TRUE",
-                        unlinkedOrTheirs("t.author_id")) {
-                    // No selection names these commits. Every preparation runs before the first step of any store.
+                        "name=NULL,email=NULL,erased=true") {
                     @Override
                     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
                         commitEmails.removeUnlinked(frozenScope);
                     }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope scope) {
+                        var selected = querySelected("t.id", "git.actor t", selection).stream()
+                                .map(JsonNode::asLong)
+                                .toList();
+                        commitEmails.lockActors(selected);
+                        // A correction between selection and erasure can assign the actor to another account.
+                        var erasable = commitEmails.stillTheirs(selected, scope.userIds());
+                        commitEmails.eraseLocked(erasable);
+                        return erasable.size();
+                    }
                 },
-                new CommitPersonDataStore(
-                        commitEmails,
-                        jdbc,
-                        mapper,
-                        "commit_contributor",
-                        "commit_contributor",
-                        "t.user_id = ANY(:users)",
-                        "id,commit_id,user_id,role,name,email,ordinal",
-                        "id",
-                        "",
-                        unlinkedOrTheirs("t.user_id")),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
-                        "commit_identity_change",
-                        "commit_identity_change",
-                        "t.old_user_id = ANY(:users) OR t.new_user_id = ANY(:users)",
-                        "id,target,row_id,old_user_id,new_user_id,outcome,changed_at",
+                        "git.actor_account",
+                        "git.actor_account",
+                        "t.user_id=ANY(:users)",
+                        "id,actor_id,user_id,source,since,until",
                         "id",
-                        ""),
-                new CommitPersonDataStore(
-                        commitEmails,
+                        "") {
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope scope) {
+                        // The actor step also removes its links, including the link that supplied this selection.
+                        eraseSelectedStillMatching(selection, scope);
+                        return selection.rows().size();
+                    }
+                },
+                new JdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "git.commit_file",
                         "git.commit_file",
-                        "t.commit_id IN (SELECT id FROM git.commit WHERE author_id = ANY(:users)) OR t.commit_id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
+                        "t.commit_id IN (" + WRITTEN + ")",
                         "id,filename,change_type,additions,deletions,changes,previous_filename,commit_id",
                         "id",
-                        "",
-                        // The step before this one decided whose text it is. A link that changed since then must not
-                        // take the list of a commit that keeps its message.
-                        "t.commit_id IN (SELECT c.id FROM git.commit c WHERE c.authored_text_erased)"),
-                new CommitPersonDataStore(
-                        commitEmails,
+                        "") {
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope scope) {
+                        return (long) selection.rows().size()
+                                - querySelected("'1'", "git.commit_file t", selection)
+                                        .size();
+                    }
+                },
+                new JdbcPersonDataStore(
                         jdbc,
                         mapper,
-                        "git.commit_authored_content",
                         "git.commit",
-                        "t.author_id = ANY(:users) OR t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role IN ('AUTHOR','CO_AUTHOR'))",
+                        "git.commit",
+                        "t.id IN (SELECT ca.commit_id FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id"
+                                + " WHERE l.until IS NULL AND l.user_id=ANY(:users))",
                         "id,sha,repository_id,message,message_body,authored_at,committed_at",
                         "id",
-                        "message='',message_body=NULL,authored_text_erased=TRUE",
-                        stillTheirText("t")) {
-                    // The message of a commit that the person only co-authored is its author's text: a person export
-                    // names that commit without it.
+                        "text_erased=true") {
                     @Override
-                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                        String authored = "t.author_id = ANY(" + userIds(frozenScope) + ")";
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
+                        String roles = " FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id"
+                                + " WHERE ca.commit_id=t.id AND l.until IS NULL AND l.user_id=ANY(" + userIds(scope)
+                                + ")";
+                        String authored = "EXISTS (SELECT" + roles + " AND ca.role='AUTHOR')";
                         return querySelected(
                                         "jsonb_build_object('id',t.id,'sha',t.sha,'repository_id',t.repository_id,"
+                                                + "'roles',(SELECT jsonb_agg(jsonb_build_object('actor_id',ca.actor_id,"
+                                                + "'role',ca.role,'ordinal',ca.ordinal) ORDER BY ca.role,ca.ordinal)"
+                                                + roles + "),"
                                                 + "'message',CASE WHEN " + authored + " THEN t.message END,"
                                                 + "'message_body',CASE WHEN " + authored + " THEN t.message_body END,"
-                                                + "'authored_at',t.authored_at,'committed_at',t.committed_at)::text",
+                                                + "'authored_at',t.authored_at,'committed_at',t.committed_at,"
+                                                + "'parents',(SELECT jsonb_agg(p.sha ORDER BY p.ordinal) FROM git.commit_parent p WHERE p.commit_id=t.id),"
+                                                + "'additions',t.additions,'deletions',t.deletions,'changed_files',t.changed_files)::text",
                                         "git.commit t",
                                         selection)
                                 .stream()
@@ -146,89 +146,21 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                                         row -> row.path("id").asString()))
                                 .toList();
                     }
-                },
-                new CommitPersonDataStore(
-                        commitEmails,
-                        jdbc,
-                        mapper,
-                        "git.commit_committer",
-                        "git.commit",
-                        "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND "
-                                + contributorRow("COMMITTER", "committer_email") + ")",
-                        "id,sha,repository_id,committer_id,committer_email,committed_at",
-                        "id",
-                        "committer_id=NULL,committer_email=NULL,committer_erased=TRUE",
-                        unlinkedOrTheirs("t.committer_id")));
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope scope) {
+                        // The actor step marks the message and removes files only for authors and co-authors.
+                        return querySelected("""
+                                (EXISTS (SELECT FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id
+                                    WHERE ca.commit_id=t.id AND a.erased))::text
+                                """, "git.commit t", selection).stream()
+                                .filter(JsonNode::asBoolean)
+                                .count();
+                    }
+                });
     }
 
-    /**
-     * The person's contributor row in {@code role} with the commit's own email. GitLab matches an email there without
-     * case, but not on the commit, so it can link only that row. Another email on the commit is another person's.
-     */
-    private static String contributorRow(String role, String commitEmail) {
-        return "EXISTS (SELECT 1 FROM commit_contributor actor WHERE actor.commit_id = t.id"
-                + " AND actor.user_id = ANY(:users) AND actor.role = '" + role + "'"
-                + " AND (t." + commitEmail + " IS NULL OR lower(actor.email) = lower(t." + commitEmail + ")))";
-    }
-
-    /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */
     private static String userIds(PersonScope scope) {
         return scope.userIds().stream().map(String::valueOf).collect(Collectors.joining(",", "ARRAY[", "]::bigint[]"));
-    }
-
-    /** The linked person, or nobody: a link that was cleared since the selection can still be the erased person's. */
-    private static String unlinkedOrTheirs(String link) {
-        return "(" + link + " IS NULL OR " + link + " = ANY(:users))";
-    }
-
-    /** Whether the person can still be the author or a co-author of the commit with this alias. */
-    private static String stillTheirText(String commit) {
-        return "(" + unlinkedOrTheirs(commit + ".author_id")
-                + " OR EXISTS (SELECT 1 FROM commit_contributor writer WHERE writer.commit_id = " + commit + ".id"
-                + " AND writer.role IN ('AUTHOR','CO_AUTHOR') AND " + unlinkedOrTheirs("writer.user_id") + "))";
-    }
-
-    /**
-     * A store of commit data. An erasure can wait between its selection and its steps, and a corrected link can give a
-     * selected row to another person in that time. That row stays. The selection predicate cannot decide this, because
-     * an earlier step deletes the contributor rows that it reads.
-     */
-    private static class CommitPersonDataStore extends JdbcPersonDataStore {
-        private final CommitEmailErasure commits;
-        private final String table;
-        private final boolean deletes;
-        private final String stillTheirs;
-
-        CommitPersonDataStore(
-                CommitEmailErasure commits,
-                NamedParameterJdbcTemplate jdbc,
-                ObjectMapper mapper,
-                String store,
-                String table,
-                String predicate,
-                String columns,
-                String keys,
-                String redaction,
-                String stillTheirs) {
-            super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
-            this.commits = commits;
-            this.table = table;
-            this.deletes = redaction.isEmpty();
-            this.stillTheirs = stillTheirs;
-        }
-
-        /** The mark of a commit can remove a selected row before its own step does, and the receipt counts that row. */
-        @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            String commitId = table.equals("git.commit") ? "t.id" : "t.commit_id";
-            commits.lock(querySelected("DISTINCT " + commitId, table + " t", selection).stream()
-                    .map(JsonNode::asLong)
-                    .toList());
-            long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
-            return deletes
-                    ? selection.rows().size()
-                            - querySelected("'1'", table + " t", selection).size()
-                    : erased;
-        }
     }
 }

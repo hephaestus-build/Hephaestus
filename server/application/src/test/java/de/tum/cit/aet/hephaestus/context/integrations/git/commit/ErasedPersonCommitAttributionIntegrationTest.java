@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +91,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(liveUser);
     }
 
-    /** Enrichment names contributors by native ID; the trigger refuses the erased person's row. */
+    /** Enrichment names contributors by native ID; the writer removes the erased person's details. */
     @Test
     void shouldStoreNoContributorRowForAnErasedPersonAndKeepTheLiveOne() {
         contributors.upsertContributorByNativeUserId(
@@ -101,42 +100,42 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 COMMIT_ID, LIVE_NATIVE_ID, "COMMITTER", "Live Person", "live@example.com", 0);
 
         assertThat(count(
-                        "SELECT count(*) FROM commit_contributor WHERE commit_id = ? AND email = ?",
+                        "SELECT count(*) FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND a.email=?",
                         "erased@example.com"))
                 .as("no row for the erased person, linked or not")
                 .isZero();
-        assertThat(count("SELECT count(*) FROM commit_contributor WHERE commit_id = ? AND user_id = " + liveUser, null))
+        assertThat(count(
+                        "SELECT count(*) FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id WHERE ca.commit_id=? AND l.user_id="
+                                + liveUser,
+                        null))
                 .as("the live person's row")
                 .isEqualTo(1L);
     }
 
     @Test
     void shouldClearAnErasedAuthorAndCommitterOnInsertAndKeepALiveOne() {
-        new SchemaRowSeeder(fixtureRows)
-                .insert(
-                        "git.commit",
-                        Map.of(
-                                "id", COMMIT_ID + 1,
-                                "repository_id", repository,
-                                "author_id", erasedUser,
-                                "committer_id", liveUser));
-
-        Map<String, @Nullable Object> row =
-                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git.commit WHERE id = ?", COMMIT_ID + 1);
-        assertThat(row).containsEntry("author_id", null).containsEntry("committer_id", liveUser);
-
-        new SchemaRowSeeder(fixtureRows)
-                .insert(
-                        "git.commit",
-                        Map.of(
-                                "id", COMMIT_ID + 2,
-                                "repository_id", repository,
-                                "author_id", liveUser,
-                                "committer_id", erasedUser));
-
-        Map<String, @Nullable Object> swapped =
-                fixtureRows.queryForMap("SELECT author_id, committer_id FROM git.commit WHERE id = ?", COMMIT_ID + 2);
-        assertThat(swapped).containsEntry("author_id", liveUser).containsEntry("committer_id", null);
+        var actors = new GitActorRows(fixtureRows);
+        for (boolean author : List.of(true, false)) {
+            String sha = (author ? "c" : "d").repeat(40);
+            var gone = new CommitObservation.Actor(erasedUser, "gone@example.test");
+            var live = new CommitObservation.Actor(liveUser, "here@example.test");
+            new CommitObservation(
+                            repository,
+                            sha,
+                            "Work",
+                            null,
+                            Instant.EPOCH,
+                            Instant.EPOCH,
+                            author ? gone : live,
+                            author ? live : gone)
+                    .storeProviderCommit(commits, 0, 0, 0);
+            long id = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository)
+                    .orElseThrow()
+                    .getId());
+            assertThat(actors.account(id, author ? "AUTHOR" : "COMMITTER")).isNull();
+            assertThat(actors.account(id, author ? "COMMITTER" : "AUTHOR")).isEqualTo(liveUser);
+            assertThat(actors.emailsOf(id)).containsExactly("here@example.test");
+        }
     }
 
     @Test
@@ -157,70 +156,38 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                         new CommitObservation.Actor(liveUser, null))
                 .storePush(commits, false, 1);
 
-        assertThat(fixtureRows.queryForMap(
-                        "SELECT author_id, committer_id, message FROM git.commit WHERE repository_id=? AND sha=?",
-                        repository,
-                        sha))
-                .containsEntry("author_id", null)
-                .containsEntry("committer_id", liveUser)
-                .as("a push that names the erased author also takes the message that they wrote")
-                .containsEntry("message", "");
+        long id = Objects.requireNonNull(
+                commits.findByShaAndRepositoryId(sha, repository).orElseThrow().getId());
+        var actors = new GitActorRows(fixtureRows);
+        assertThat(actors.account(id, "AUTHOR")).isNull();
+        assertThat(actors.account(id, "COMMITTER")).isEqualTo(liveUser);
+        assertThat(fixtureRows.queryForObject("SELECT message FROM git.commit WHERE id=?", String.class, id))
+                .isEmpty();
     }
 
     @Test
-    void shouldKeepALinkCorrectionAuditRowWithoutTheErasedPerson() {
-        fixtureRows.update(
-                "INSERT INTO commit_identity_change(target, row_id, old_user_id, new_user_id, outcome, changed_at)"
-                        + " VALUES ('git.commit.author_id', ?, ?, ?, 'MOVED', ?)",
-                COMMIT_ID,
-                erasedUser,
-                liveUser,
-                Timestamp.from(Instant.now()));
-
-        Map<String, @Nullable Object> row = fixtureRows.queryForMap(
-                "SELECT old_user_id, new_user_id FROM commit_identity_change WHERE row_id = ?", COMMIT_ID);
-        assertThat(row).containsEntry("old_user_id", null).containsEntry("new_user_id", liveUser);
+    void shouldRecordNoLinkToAnErasedAccountWhenTheProviderCorrectsIt() {
+        contributors.upsertContributorByNativeUserId(COMMIT_ID, LIVE_NATIVE_ID, "AUTHOR", "One", "one@example.org", 0);
+        contributors.upsertContributorByNativeUserId(
+                COMMIT_ID, ERASED_NATIVE_ID, "AUTHOR", "One", "one@example.org", 0);
+        assertThat(new GitActorRows(fixtureRows).account(COMMIT_ID, "AUTHOR")).isNull();
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM git.actor_account WHERE user_id=?", Long.class, erasedUser))
+                .isZero();
     }
 
     /** A resolver that returned an erased person's id cannot link them: the statement checks when it runs. */
     @Test
     void shouldLinkNoCommitToAnErasedPersonByEmailAndStillLinkALivePerson() {
-        fixtureRows.update("UPDATE git.commit SET author_email = 'shared@example.com' WHERE id = ?", COMMIT_ID);
-
-        assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, erasedUser))
-                .isZero();
-        assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, null))
-                .as("a NULL id keeps its existing meaning")
-                .isEqualTo(1);
-        fixtureRows.update("UPDATE git.commit SET author_id = NULL WHERE id = ?", COMMIT_ID);
-        assertThat(commits.bulkUpdateAuthorIdByEmail("shared@example.com", repository, liveUser))
-                .isEqualTo(1);
-    }
-
-    /** The other two email statements check the person the same way. */
-    @Test
-    void shouldLinkNoCommitterOrContributorToAnErasedPersonByEmailAndStillLinkALivePerson() {
         String shared = "shared@example.com";
-        fixtureRows.update(
-                "UPDATE git.commit SET author_email = ?, committer_email = ? WHERE id = ?", shared, shared, COMMIT_ID);
-        contributors.upsertContributorByNativeUserId(COMMIT_ID, 961_890_099L, "AUTHOR", "Shared", shared, 0);
-
-        assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, erasedUser))
-                .isZero();
+        contributors.upsertContributor(COMMIT_ID, null, "AUTHOR", "One", shared, 0);
+        contributors.upsertContributor(COMMIT_ID, null, "COMMITTER", "Two", shared, 0);
+        contributors.upsertContributor(COMMIT_ID, null, "CO_AUTHOR", "Three", shared, 1);
         assertThat(contributors.backfillUserIdByEmail(shared, repository, erasedUser))
                 .isZero();
-
-        assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, null))
-                .as("a NULL id keeps its existing meaning")
-                .isEqualTo(1);
-        assertThat(contributors.backfillUserIdByEmail(shared, repository, null))
-                .as("a NULL id keeps its existing meaning")
-                .isEqualTo(1);
-
-        assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, liveUser))
-                .isEqualTo(1);
+        assertThat(contributors.backfillUserIdByEmail(shared, repository, null)).isZero();
         assertThat(contributors.backfillUserIdByEmail(shared, repository, liveUser))
-                .isEqualTo(1);
+                .isEqualTo(3);
     }
 
     @Test

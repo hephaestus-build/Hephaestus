@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
 import java.time.Instant;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -18,7 +17,14 @@ public record CommitObservation(
         Actor committer) {
 
     @NamedInterface("spi")
-    public record Actor(@Nullable Long userId, @Nullable String email) {}
+    public record Actor(
+            @Nullable Long userId,
+            @Nullable String email,
+            @Nullable String name) {
+        public Actor(@Nullable Long userId, @Nullable String email) {
+            this(userId, email, null);
+        }
+    }
 
     private enum Source {
         PROVIDER,
@@ -57,24 +63,13 @@ public record CommitObservation(
             @Nullable Integer additions,
             @Nullable Integer deletions,
             @Nullable Integer changedFiles) {
-        Instant now = Instant.now();
-        // The commit message column requires a value even when the provider omits the subject.
         commits.upsertCommit(
-                sha,
-                Objects.requireNonNullElse(message, ""),
-                messageBody,
-                authoredAt,
-                committedAt,
+                this,
                 additions,
                 deletions,
                 changedFiles,
-                now,
-                repositoryId,
-                author.userId(),
-                committer.userId(),
-                author.email(),
-                committer.email(),
-                source == Source.GIT ? now : null,
+                Instant.now(),
+                source == Source.GIT,
                 source != Source.PROVIDER);
     }
 }

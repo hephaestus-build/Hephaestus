@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Removes an erased person from commits that their own erasure did not find. That erasure finds a commit by its link, or
@@ -18,7 +19,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class CommitErasure {
     private final CommitEmailErasure emails;
-    private final CommitRepository commits;
     private final ErasedScmPeople people;
     private final ErasedAddresses erasedAddresses;
     private final CommitPersonAddresses addresses;
@@ -92,7 +92,8 @@ public class CommitErasure {
     }
 
     /** Marks a commit whose erased actors the provider named. */
+    @Transactional
     public void markActors(long commitId, boolean author, boolean coAuthor, boolean committer) {
-        commits.markErased(commitId, author, coAuthor, committer);
+        emails.mark(commitId, author, coAuthor, committer);
     }
 }

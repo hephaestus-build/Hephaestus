@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,232 +10,159 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The statements that remove the email of an erased person from commit rows. They set marks. The triggers of
- * {@code git.commit} then remove what a mark stands for, and keep it removed. No mark names a co-author, so
- * {@link #deleteContributorsWithEmail} removes their row.
- */
-@org.springframework.stereotype.Repository
 @Transactional(readOnly = true)
 interface CommitErasureRepository extends Repository<Commit, Long> {
-    /**
-     * An erasure leaves commit {@code c} if the email is there beside the link of a user who is not erased and has it on
-     * their profile: there it is also theirs.
-     */
-    String NOT_ALSO_ANOTHERS = """
-          AND NOT EXISTS (
-            SELECT 1 FROM provider_user u
-            WHERE u.server_id = :serverId AND lower(btrim(u.email)) = lower(btrim(:email))
-              AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
-              AND ((u.id = c.author_id AND lower(c.author_email) = lower(:email))
-                   OR (u.id = c.committer_id AND lower(c.committer_email) = lower(:email))
-                   OR EXISTS (SELECT 1 FROM commit_contributor cc
-                              WHERE cc.commit_id = c.id AND cc.user_id = u.id AND lower(cc.email) = lower(:email))))
-        """;
-
-    /** An address, in lower case, that a user has at their provider. */
     interface UserAddress {
         long getServerId();
 
         String getAddress();
     }
 
-    /** The addresses on the profiles of these users, and beside each link of a commit to them. */
-    @WorkspaceAgnostic("An erasure reads the addresses of one person at their providers")
+    @WorkspaceAgnostic("An erasure gathers addresses of the accounts in its person scope")
     @Query(value = """
         SELECT DISTINCT u.server_id AS "serverId", lower(btrim(held.address)) AS address FROM (
             SELECT id AS user_id, email AS address FROM provider_user WHERE id IN (:userIds)
-            UNION ALL SELECT author_id, author_email FROM git.commit WHERE author_id IN (:userIds)
-            UNION ALL SELECT committer_id, committer_email FROM git.commit WHERE committer_id IN (:userIds)
-            UNION ALL SELECT user_id, email FROM commit_contributor WHERE user_id IN (:userIds)
-        ) held JOIN provider_user u ON u.id = held.user_id
+            UNION ALL
+            SELECT l.user_id, a.email FROM git.actor_account l JOIN git.actor a ON a.id=l.actor_id
+            WHERE l.user_id IN (:userIds) AND l.until IS NULL
+        ) held JOIN provider_user u ON u.id=held.user_id
         WHERE btrim(held.address) <> ''
         """, nativeQuery = true)
     List<UserAddress> addressesOf(@Param("userIds") Collection<Long> userIds);
 
-    /** Whether a user who is not erased has the address on their profile, or beside a link of a commit to them. */
-    @WorkspaceAgnostic("An erasure asks who holds an address at a provider")
+    @WorkspaceAgnostic("An erasure checks who else holds one address on the same host")
     @Query(value = """
         SELECT EXISTS (
-            SELECT 1 FROM (
-                SELECT id AS user_id FROM provider_user WHERE lower(btrim(email)) = lower(btrim(:address))
-                UNION SELECT author_id FROM git.commit
-                    WHERE author_id IS NOT NULL AND lower(author_email) = lower(:address)
-                UNION SELECT committer_id FROM git.commit
-                    WHERE committer_id IS NOT NULL AND lower(committer_email) = lower(:address)
-                UNION SELECT user_id FROM commit_contributor
-                    WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
-            ) held JOIN provider_user u ON u.id = held.user_id
-            WHERE u.server_id = :serverId
-              AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, ''))
+            SELECT FROM provider_user u WHERE u.server_id=:serverId
+              AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
+              AND (lower(btrim(u.email))=lower(btrim(:address)) OR EXISTS (
+                  SELECT FROM git.actor_account l JOIN git.actor a ON a.id=l.actor_id
+                  WHERE l.user_id=u.id AND l.until IS NULL AND lower(a.email)=lower(:address))))
         """, nativeQuery = true)
     boolean heldBySomeoneNotErased(@Param("serverId") long serverId, @Param("address") String address);
 
-    @WorkspaceAgnostic("A commit belongs to one shared repository and its host")
-    @Query(value = "SELECT server_id FROM git.repository WHERE id = :repositoryId", nativeQuery = true)
+    @WorkspaceAgnostic("The sync checks the commit in its repository before it adds an unlinked co-author")
+    @Query(value = """
+        SELECT EXISTS (SELECT FROM git.commit WHERE repository_id=:repository AND sha=:sha AND text_erased)
+        """, nativeQuery = true)
+    boolean textErased(@Param("repository") long repository, @Param("sha") String sha);
+
+    @WorkspaceAgnostic("A writer finds the server of the repository supplied by the sync")
+    @Query(value = "SELECT server_id FROM git.repository WHERE id=:repositoryId", nativeQuery = true)
     long serverOf(@Param("repositoryId") long repositoryId);
 
-    /** The addresses, in lower case, of the places on the provider's commits that link nobody. */
-    @WorkspaceAgnostic("An erasure looks for its addresses in the shared commits of one provider")
+    @WorkspaceAgnostic("An erasure compares its retained hashes with unlinked addresses on the same host")
     @Query(value = """
-        SELECT DISTINCT lower(held.address) FROM (
-            SELECT repository_id, author_email AS address FROM git.commit WHERE author_id IS NULL
-            UNION ALL SELECT repository_id, committer_email FROM git.commit WHERE committer_id IS NULL
-            UNION ALL SELECT c.repository_id, cc.email FROM commit_contributor cc JOIN git.commit c ON c.id = cc.commit_id
-                WHERE cc.user_id IS NULL
-        ) held JOIN git.repository r ON r.id = held.repository_id
-        WHERE r.server_id = :serverId AND held.address <> ''
+        SELECT DISTINCT lower(a.email) FROM git.actor a JOIN git.repository r ON r.id=a.repository_id
+        WHERE r.server_id=:serverId AND a.email<>'' AND NOT EXISTS (
+            SELECT FROM git.actor_account l WHERE l.actor_id=a.id AND l.until IS NULL AND l.user_id IS NOT NULL)
         """, nativeQuery = true)
     List<String> unlinkedAddresses(@Param("serverId") long serverId);
 
-    /** Commits after {@code after} from which an erasure takes the email. */
-    @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
+    @WorkspaceAgnostic("An erasure follows a single address across repositories of one host")
     @Query(value = """
-        SELECT c.id FROM git.commit c JOIN git.repository r ON r.id = c.repository_id
-        WHERE r.server_id = :serverId AND c.id > :after AND c.id <> :except
-          AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
-               OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
-        """ + NOT_ALSO_ANOTHERS + """
-        ORDER BY c.id
-        LIMIT :limit
+        SELECT a.id FROM git.actor a JOIN git.repository r ON r.id=a.repository_id
+        WHERE r.server_id=:serverId AND a.id>:after AND lower(a.email)=lower(:email)
+          AND NOT EXISTS (SELECT FROM git.commit_actor ca WHERE ca.actor_id=a.id AND ca.commit_id=:except)
+        ORDER BY a.id LIMIT :limit
         """, nativeQuery = true)
-    List<Long> findCommitsWithEmail(
+    List<Long> findActorsWithEmail(
             @Param("serverId") long serverId,
             @Param("email") String email,
             @Param("except") long except,
             @Param("after") long after,
             @Param("limit") int limit);
 
-    /** Those of the commits from which an erasure still takes the email. Ask after the commits are locked. */
-    @WorkspaceAgnostic("Keyed read of commits that an erasure has locked")
+    @WorkspaceAgnostic("An erasure reads the actors of the selected commits")
     @Query(value = """
-        SELECT c.id FROM git.commit c JOIN git.repository r ON r.id = c.repository_id
-        WHERE r.server_id = :serverId AND c.id IN (:commitIds)
-          AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
-               OR EXISTS (SELECT 1 FROM commit_contributor cc
-                          WHERE cc.commit_id = c.id AND lower(cc.email) = lower(:email)))
-        """ + NOT_ALSO_ANOTHERS + """
-        ORDER BY c.id
+        SELECT DISTINCT actor_id FROM git.commit_actor WHERE commit_id=ANY(CAST(:commits AS bigint[]))
         """, nativeQuery = true)
-    List<Long> stillRemovable(
-            @Param("serverId") long serverId, @Param("email") String email, @Param("commitIds") List<Long> commitIds);
+    List<Long> actorsOf(@Param("commits") Long[] commits);
 
-    /**
-     * A removed contributor row takes its queue row along, and the correction job locks the queue before the commit. An
-     * array, because a step of an erasure can lock more commits than a statement can take parameters.
-     */
-    @WorkspaceAgnostic("Keyed lock of the queue rows of commits that an erasure changes")
-    @Query(
-            value = "SELECT id FROM commit_identity_resolution WHERE commit_id = ANY(CAST(:commitIds AS bigint[]))"
-                    + " ORDER BY id FOR UPDATE",
-            nativeQuery = true)
-    List<Long> lockQuestions(@Param("commitIds") Long[] commitIds);
-
-    /** An own statement, so that the next one reads what a writer stored while this one waited for it. */
-    @WorkspaceAgnostic("Keyed lock of commits that an erasure changes")
-    @Query(
-            value =
-                    "SELECT id FROM git.commit WHERE id = ANY(CAST(:commitIds AS bigint[])) ORDER BY id FOR NO KEY UPDATE",
-            nativeQuery = true)
-    List<Long> lockCommits(@Param("commitIds") Long[] commitIds);
-
-    /**
-     * Marks each place that holds the email, and records each link that this clears.
-     * A contributor row decides about the author or the committer only if the commit itself holds no email for them.
-     * Another email there is another person's, whose link stays.
-     *
-     * @return the number of cleared links
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Keyed update of commits that hold the email of an erased person")
-    @Modifying
+    @WorkspaceAgnostic("An erasure locks pending questions of the selected actors before the actors")
     @Query(value = """
-        WITH place AS MATERIALIZED (
-          SELECT c.id, c.author_id, c.committer_id,
-                 COALESCE(lower(c.author_email) = lower(:email), held.author, false) AS author,
-                 COALESCE(lower(c.committer_email) = lower(:email), held.committer, false) AS committer,
-                 COALESCE(held.wrote, false) AS wrote
-          FROM git.commit c
-          LEFT JOIN (SELECT commit_id, bool_or(role = 'AUTHOR') AS author, bool_or(role = 'COMMITTER') AS committer,
-                            bool_or(role <> 'COMMITTER') AS wrote
-                     FROM commit_contributor WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email)
-                     GROUP BY commit_id) held ON held.commit_id = c.id
-          WHERE c.id IN (:commitIds)),
-        erased AS (
-          UPDATE git.commit c
-          SET authored_text_erased = c.authored_text_erased OR p.wrote,
-              author_erased = c.author_erased OR p.author,
-              committer_erased = c.committer_erased OR p.committer,
-              updated_at = :changedAt
-          FROM place p WHERE c.id = p.id
-          RETURNING p.id, p.author, p.author_id, p.committer, p.committer_id)
-        INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
-        SELECT 'git.commit.author_id', id, author_id, CAST(NULL AS bigint), 'erased', CAST(:changedAt AS timestamptz)
-        FROM erased WHERE author AND author_id IS NOT NULL
-        UNION ALL
-        SELECT 'git.commit.committer_id', id, committer_id, CAST(NULL AS bigint), 'erased',
-               CAST(:changedAt AS timestamptz)
-        FROM erased WHERE committer AND committer_id IS NOT NULL
+        SELECT id FROM git.account_question WHERE actor_id=ANY(CAST(:actors AS bigint[])) ORDER BY id FOR UPDATE
         """, nativeQuery = true)
-    int markPlacesOfEmail(
-            @Param("commitIds") List<Long> commitIds,
+    List<Long> lockQuestions(@Param("actors") Long[] actors);
+
+    @WorkspaceAgnostic("An erasure locks the actors selected by person or address")
+    @Query(value = """
+        SELECT id FROM git.actor WHERE id=ANY(CAST(:actors AS bigint[])) ORDER BY id FOR UPDATE
+        """, nativeQuery = true)
+    List<Long> lockActors(@Param("actors") Long[] actors);
+
+    @WorkspaceAgnostic("An erasure locks the commits of its selected actors")
+    @Query(value = """
+        SELECT id FROM git.commit WHERE id IN (SELECT commit_id FROM git.commit_actor
+            WHERE actor_id=ANY(CAST(:actors AS bigint[]))) ORDER BY id FOR UPDATE
+        """, nativeQuery = true)
+    List<Long> lockCommits(@Param("actors") Long[] actors);
+
+    /** A current link can belong to a second person who also has this address. Check after the lock. */
+    String NOT_ANOTHERS = """
+        AND NOT EXISTS (
+            SELECT FROM git.actor_account l JOIN provider_user u ON u.id=l.user_id
+            WHERE l.until IS NULL AND btrim(u.email)<>''
+              AND (l.actor_id=a.id OR EXISTS (
+                  SELECT FROM git.commit_actor here JOIN git.commit_actor beside ON beside.commit_id=here.commit_id
+                  JOIN git.actor other_actor ON other_actor.id=beside.actor_id
+                  WHERE here.actor_id=a.id AND beside.actor_id=l.actor_id AND lower(other_actor.email)=lower(a.email)))
+              AND lower(btrim(u.email))=lower(a.email)
+              AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, ''))
+        """;
+
+    @WorkspaceAgnostic("An erasure checks ownership of the address after locking the actors")
+    @Query(value = """
+        SELECT a.id FROM git.actor a JOIN git.repository r ON r.id=a.repository_id
+        WHERE r.server_id=:serverId AND a.id IN (:actors) AND lower(a.email)=lower(:email)
+          AND (NOT :unlinked OR NOT EXISTS (SELECT FROM git.actor_account l WHERE l.actor_id=a.id
+              AND l.until IS NULL AND l.user_id IS NOT NULL))
+        """ + NOT_ANOTHERS, nativeQuery = true)
+    List<Long> removable(
+            @Param("serverId") long serverId,
             @Param("email") String email,
-            @Param("changedAt") Instant changedAt);
+            @Param("actors") List<Long> actors,
+            @Param("unlinked") boolean unlinked);
 
-    /**
-     * As {@link #markPlacesOfEmail}, but only the places that link nobody, on the commit or on the contributor row of the
-     * same role with this email.
-     *
-     * @return the number of commits with such a place
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Keyed update of commits that hold the email of an erased person")
-    @Modifying
+    @WorkspaceAgnostic("The host identified an erased actor of this commit in the sync")
     @Query(value = """
-        WITH held AS MATERIALIZED (
-          SELECT commit_id,
-                 bool_or(role = 'AUTHOR' AND user_id IS NULL) AS author,
-                 bool_or(role = 'AUTHOR' AND user_id IS NOT NULL) AS author_linked,
-                 bool_or(role = 'COMMITTER' AND user_id IS NULL) AS committer,
-                 bool_or(role = 'COMMITTER' AND user_id IS NOT NULL) AS committer_linked,
-                 bool_or(role <> 'COMMITTER' AND user_id IS NULL) AS wrote
-          FROM commit_contributor WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email)
-          GROUP BY commit_id),
-        place AS MATERIALIZED (
-          SELECT c.id,
-                 c.author_id IS NULL AND NOT COALESCE(held.author_linked, false)
-                   AND COALESCE(lower(c.author_email) = lower(:email), held.author, false) AS author,
-                 c.committer_id IS NULL AND NOT COALESCE(held.committer_linked, false)
-                   AND COALESCE(lower(c.committer_email) = lower(:email), held.committer, false) AS committer,
-                 COALESCE(held.wrote, false) AS wrote
-          FROM git.commit c LEFT JOIN held ON held.commit_id = c.id
-          WHERE c.id IN (:commitIds))
-        UPDATE git.commit c
-        SET authored_text_erased = c.authored_text_erased OR p.wrote,
-            author_erased = c.author_erased OR p.author,
-            committer_erased = c.committer_erased OR p.committer,
-            updated_at = :changedAt
-        FROM place p WHERE c.id = p.id AND (p.wrote OR p.author OR p.committer)
-        """, nativeQuery = true)
-    int markUnlinkedPlacesOfEmail(
-            @Param("commitIds") List<Long> commitIds,
-            @Param("email") String email,
-            @Param("changedAt") Instant changedAt);
+        SELECT a.id FROM git.actor a JOIN git.commit_actor ca ON ca.actor_id=a.id
+        WHERE ca.commit_id=:commit AND ((:author AND ca.role='AUTHOR') OR (:committer AND ca.role='COMMITTER'))
+        """ + NOT_ANOTHERS, nativeQuery = true)
+    List<Long> named(
+            @Param("commit") long commit, @Param("author") boolean author, @Param("committer") boolean committer);
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Keyed removal of the unlinked contributor rows that hold the email of an erased person")
     @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("An erased author or co-author wrote this commit selected by the sync")
     @Query(value = """
-        DELETE FROM commit_contributor
-        WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email) AND user_id IS NULL
+        UPDATE git.commit SET text_erased=true WHERE id=:commit AND NOT text_erased
         """, nativeQuery = true)
-    int deleteUnlinkedContributorsWithEmail(@Param("commitIds") List<Long> commitIds, @Param("email") String email);
+    void eraseMessage(@Param("commit") long commit);
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Keyed removal of the contributor rows that hold the email of an erased person")
     @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("An erasure clears actor data only for its locked actors")
     @Query(value = """
-        DELETE FROM commit_contributor WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email)
+        WITH erased AS (
+            UPDATE git.actor SET erased=true, name=NULL, email=NULL
+            WHERE id=ANY(CAST(:actors AS bigint[])) RETURNING id
+        ), messages AS (
+            UPDATE git.commit SET text_erased=true WHERE NOT text_erased AND id IN (
+                SELECT ca.commit_id FROM git.commit_actor ca JOIN erased e ON ca.actor_id=e.id
+                WHERE ca.role<>'COMMITTER')
+        ), questions AS (
+            DELETE FROM git.account_question WHERE actor_id IN (SELECT id FROM erased)
+        )
+        DELETE FROM git.actor_account WHERE actor_id IN (SELECT id FROM erased)
         """, nativeQuery = true)
-    int deleteContributorsWithEmail(@Param("commitIds") List<Long> commitIds, @Param("email") String email);
+    int erase(@Param("actors") Long[] actors);
+
+    @WorkspaceAgnostic("An erasure checks that its selected actors still belong to the same person")
+    @Query(value = """
+        SELECT a.id FROM git.actor a WHERE a.id=ANY(CAST(:actors AS bigint[])) AND NOT a.erased
+          AND NOT EXISTS (SELECT FROM git.actor_account l WHERE l.actor_id=a.id AND l.until IS NULL
+            AND l.user_id IS NOT NULL AND l.user_id<>ALL(CAST(:users AS bigint[])))
+        """, nativeQuery = true)
+    List<Long> stillTheirs(@Param("actors") Long[] actors, @Param("users") Long[] users);
 }

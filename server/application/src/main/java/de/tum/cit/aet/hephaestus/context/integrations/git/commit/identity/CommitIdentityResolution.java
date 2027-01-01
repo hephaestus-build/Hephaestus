@@ -1,41 +1,33 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.OnDelete;
-import org.hibernate.annotations.OnDeleteAction;
 import org.jspecify.annotations.Nullable;
 
 /**
  * One email on one repository whose commit links wait for the provider's answer.
  *
- * <p>The row points at a representative commit and holds no email, so it adds no copy of personal data: erasure of the
- * commit's email leaves the row with no question to ask.
+ * <p>The question points at the actor and a representative commit. It holds no email. Erasing the actor removes the question.
  */
 @Entity
 @Table(
-        name = "commit_identity_resolution",
+        schema = "git",
+        name = "account_question",
         indexes = {
-            @Index(name = "idx_commit_identity_resolution_queue", columnList = "state, attempts, id"),
-            @Index(name = "idx_commit_identity_resolution_repository", columnList = "repository_id"),
-            @Index(name = "idx_commit_identity_resolution_commit", columnList = "commit_id"),
-            @Index(name = "idx_commit_identity_resolution_contributor", columnList = "contributor_id")
+            @Index(name = "idx_account_question_queue", columnList = "state, attempts, id"),
+            @Index(name = "idx_account_question_repository", columnList = "repository_id"),
+            @Index(name = "idx_account_question_commit", columnList = "commit_id, repository_id")
         })
 @Getter
 @Setter
@@ -49,13 +41,6 @@ public class CommitIdentityResolution {
         UNANSWERED
     }
 
-    /** Where the representative commit holds the email. */
-    public enum Source {
-        AUTHOR,
-        COMMITTER,
-        CONTRIBUTOR
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -63,19 +48,11 @@ public class CommitIdentityResolution {
     @Column(name = "repository_id", nullable = false)
     private Long repositoryId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "commit_id", nullable = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Commit commit;
+    @Column(name = "commit_id", nullable = false)
+    private Long commitId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "contributor_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private @Nullable CommitContributor contributor;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "source", nullable = false, length = 16)
-    private Source source;
+    @Column(name = "actor_id", nullable = false)
+    private Long actorId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 16)

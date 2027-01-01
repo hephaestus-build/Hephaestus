@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContribut
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.CommitMetadataEnrichmentService;
@@ -309,7 +310,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(contributors(sha("a")))
                 .containsExactlyInAnyOrder("AUTHOR " + ada.login(), "COMMITTER " + grace.login());
         assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM git.commit c JOIN provider_user u ON u.id = c.author_id WHERE c.repository_id = ?"
+                        "SELECT u.login FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR' JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL JOIN provider_user u ON u.id=l.user_id WHERE c.repository_id = ?"
                                 + " AND c.sha = ?",
                         String.class,
                         repository.getId(),
@@ -641,7 +642,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         storeAsAClone(commit("a"));
         storeAsAClone(commit("b"));
         jdbc.update(
-                "UPDATE git.commit SET author_id = ? WHERE repository_id = ? AND sha = ?",
+                "INSERT INTO git.actor_account(actor_id,user_id,source,since) SELECT ca.actor_id,?,'HOST',now() FROM git.commit_actor ca JOIN git.commit c ON c.id=ca.commit_id WHERE ca.role='AUTHOR' AND c.repository_id=? AND c.sha=?",
                 other.getId(),
                 repository.getId(),
                 sha("a"));
@@ -652,10 +653,12 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(linked(pullRequest)).containsExactly(sha("a"));
         assertThat(traces(ada)).as("on the listed commit and on another one").isEmpty();
         assertThat(jdbc.queryForList(
-                        "SELECT author_id FROM git.commit WHERE repository_id = ?", Long.class, repository.getId()))
+                        "SELECT l.user_id FROM git.commit_actor ca LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL WHERE ca.role='AUTHOR' AND ca.repository_id=?",
+                        Long.class,
+                        repository.getId()))
                 .containsOnlyNulls();
         assertThat(jdbc.queryForList(
-                        "SELECT committer_email FROM git.commit WHERE repository_id = ?",
+                        "SELECT a.email FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.role='COMMITTER' AND ca.repository_id=?",
                         String.class,
                         repository.getId()))
                 .containsOnly(grace.email());
@@ -962,21 +965,20 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
 
     private void storeAsAClone(OnGitHub commit) {
         commits.upsertCommit(
-                commit.sha(),
-                "Headline",
-                "Body",
-                NOW,
-                NOW,
+                new CommitObservation(
+                        repository.getId(),
+                        commit.sha(),
+                        "Headline",
+                        "Body",
+                        NOW,
+                        NOW,
+                        new CommitObservation.Actor(null, commit.author().email()),
+                        new CommitObservation.Actor(null, commit.committer().email())),
                 1,
                 1,
                 1,
                 NOW,
-                repository.getId(),
-                null,
-                null,
-                commit.author().email(),
-                commit.committer().email(),
-                NOW,
+                true,
                 true);
     }
 
@@ -1028,8 +1030,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
 
     private List<@Nullable String> contributors(String sha) {
         return jdbc.queryForList("""
-                SELECT cc.role || ' ' || u.login FROM commit_contributor cc JOIN git.commit c ON c.id = cc.commit_id
-                JOIN provider_user u ON u.id = cc.user_id WHERE c.sha = ? AND c.repository_id = ?
+                SELECT cc.role || ' ' || u.login FROM git.commit_actor cc JOIN git.commit c ON c.id = cc.commit_id
+                JOIN git.actor_account l ON l.actor_id=cc.actor_id AND l.until IS NULL
+                JOIN provider_user u ON u.id = l.user_id WHERE c.sha = ? AND c.repository_id = ?
                 """, String.class, sha, repository.getId());
     }
 
@@ -1037,13 +1040,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     private List<@Nullable String> traces(Person person) {
         return jdbc.queryForList(
                 """
-                SELECT 'author' FROM git.commit WHERE author_email = :email
-                UNION ALL SELECT 'committer' FROM git.commit WHERE committer_email = :email
-                UNION ALL SELECT 'contributor' FROM commit_contributor WHERE email = :email OR name = :login
-                UNION ALL SELECT 'link' FROM git.commit c JOIN provider_user u ON u.id IN (c.author_id, c.committer_id)
-                    WHERE u.native_number = :id
-                UNION ALL SELECT 'contributor link' FROM commit_contributor c JOIN provider_user u ON u.id = c.user_id
-                    WHERE u.native_number = :id
+                SELECT 'actor' FROM git.actor WHERE email=:email OR name=:login
+                UNION ALL SELECT 'link' FROM git.actor_account l JOIN provider_user u ON u.id=l.user_id
+                    WHERE u.native_number=:id
                 """.replace(":email", "'" + person.email() + "'")
                         .replace(":login", "'" + person.login() + "'")
                         .replace(":id", Long.toString(person.id())),

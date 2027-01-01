@@ -19,8 +19,6 @@ check_mark
 client_session
 client_sign_in_handoff
 comment_placement
-commit_contributor
-commit_identity_resolution
 competency_material
 connection_webhook
 connection_webhook_registration
@@ -42,9 +40,13 @@ figma.file_access
 figma.member_grant
 figma.selection
 finding
+git.account_question
+git.actor
+git.actor_account
 git.commit
-git.commit_parent
+git.commit_actor
 git.commit_file
+git.commit_parent
 github.comment
 github.commit
 github.deleted_item

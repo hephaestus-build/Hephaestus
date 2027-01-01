@@ -105,7 +105,7 @@ has known counts for the same head and target. Otherwise all of them are unknown
 ### GitHub commit metadata
 
 A push or a sync reads the authors, committer and pull requests of each new commit.
-Only GitHub sync uses `git_commit.metadata_state`. The column records the result of the read.
+GitHub records the result in `github.commit.metadata_state`. A commit without this row still waits for the read.
 If GitHub refuses the check state, the sync still stores the contributors and pull request links.
 
 If GitHub reports an error for an author or the committer, the sync skips that person and retries the commit.
@@ -113,7 +113,7 @@ An error for the author list affects all authors on that page.
 An error for one author does not affect the other authors.
 If GitHub reports no account for a person, the sync can use their email address to check for erasure.
 
-- New commits start with `PENDING`. A missing commit, an error in either list or the committer, or an incomplete page gives `FAILED`.
+- The first incomplete read can set `PENDING`. A missing commit, an error in either list or the committer, or an incomplete page gives `FAILED`.
   This includes a page without the cursor for the next page.
   The next run reads both lists again from the first page. It can write the same contributor or link again without a duplicate.
 - When both lists are complete and the committer has no error, the state becomes `COMPLETED`. This includes commits without a contributor.

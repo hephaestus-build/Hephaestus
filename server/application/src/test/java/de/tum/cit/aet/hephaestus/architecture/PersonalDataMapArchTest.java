@@ -134,7 +134,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "connection_webhook",
             "connection_webhook_registration",
             // The queue points at a commit and holds no email and no user.
-            "commit_identity_resolution",
+            "git.account_question",
+            "git.commit_actor",
             // The provider and its ID of a repository. It names no person.
             "git.repository",
             // A connection id, credential generation and deadline. No credential value or person.
@@ -340,6 +341,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "reviews.evidence.is_subject",
                     "whether the quote is the part of the work that the answer is about"),
+            Map.entry(
+                    "git.account_question.actor_id",
+                    "A key of a Git actor. Erasure deletes the question with the address"),
+            Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
+            Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
             Map.entry(
                     "membership.listed_by_connection_ids",
                     "The connections that list the member. The column names no person, and goes with the membership"),
@@ -613,8 +619,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
-            "commit_contributor.email",
-            "The email of the contributor that user_id names. The row goes when that user is erased",
             "product_feedback_filing.mention_login",
             "The reporter's own login. The row goes when the reporter's report is erased",
             "auth_event.identity_id",

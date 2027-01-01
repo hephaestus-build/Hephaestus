@@ -162,7 +162,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                 .storePush(commits, false, 1);
 
         var commit = commits.findByShaAndRepositoryId(sha, repository.getId()).orElseThrow();
-        assertThat(commit.getAuthorEmail()).isEqualTo(email);
+        assertThat(addressOf(commit.getId(), "AUTHOR")).isEqualTo(email);
     }
 
     @Test
@@ -233,8 +233,8 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                 commit.getMessageBody(),
                 commit.getAuthoredAt(),
                 commit.getCommittedAt(),
-                commit.getAuthorEmail(),
-                commit.getCommitterEmail(),
+                addressOf(commit.getId(), "AUTHOR"),
+                addressOf(commit.getId(), "COMMITTER"),
                 commit.getChangedFiles());
     }
 
@@ -256,41 +256,17 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
-                new CommitObservation.Actor(author, email),
-                new CommitObservation.Actor(committer, email));
+                new CommitObservation.Actor(author, email, "Author"),
+                new CommitObservation.Actor(committer, email, "Committer"));
     }
 
     private void assertActors(String sha, long author, long committer) {
         assertThat(jdbc.queryForMap(
-                        "SELECT author_id, committer_id FROM git.commit WHERE repository_id = ? AND sha = ?",
+                        "SELECT max(l.user_id) FILTER (WHERE ca.role='AUTHOR') AS author_id, max(l.user_id) FILTER (WHERE ca.role='COMMITTER') AS committer_id FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL WHERE c.repository_id = ? AND c.sha = ?",
                         repository.getId(),
                         sha))
                 .containsEntry("author_id", author)
                 .containsEntry("committer_id", committer);
-    }
-
-    @Test
-    void shouldStoreTheAuthorWhenTheEmailResolvesWithNoBypassOpen() {
-        long commitId = commit(sha());
-        long userId = user();
-
-        assertThat(commits.bulkUpdateAuthorIdByEmail(email, repository.getId(), userId))
-                .isEqualTo(1);
-
-        assertThat(jdbc.queryForObject("SELECT author_id FROM git.commit WHERE id = ?", Long.class, commitId))
-                .isEqualTo(userId);
-    }
-
-    @Test
-    void shouldStoreTheCommitterWhenTheEmailResolvesWithNoBypassOpen() {
-        long commitId = commit(sha());
-        long userId = user();
-
-        assertThat(commits.bulkUpdateCommitterIdByEmail(email, repository.getId(), userId))
-                .isEqualTo(1);
-
-        assertThat(jdbc.queryForObject("SELECT committer_id FROM git.commit WHERE id = ?", Long.class, commitId))
-                .isEqualTo(userId);
     }
 
     @Test
@@ -316,17 +292,12 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
     void shouldLinkContributorsWhenTheirEmailResolvesWithNoBypassOpen() {
         long commitId = commit(sha());
         long userId = user();
-        jdbc.update(
-                "INSERT INTO commit_contributor (commit_id, role, name, email, ordinal) VALUES (?, 'AUTHOR', 'A', ?, 0)",
-                commitId,
-                email);
-
         assertThat(contributors.backfillUserIdByEmail(email, repository.getId(), userId))
                 .isEqualTo(1);
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT user_id FROM commit_contributor WHERE commit_id = ?", Long.class, commitId))
-                .isEqualTo(userId);
+        assertThat(jdbc.queryForList("""
+                SELECT l.user_id FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id
+                WHERE ca.commit_id=? AND l.until IS NULL
+                """, Long.class, commitId)).containsExactly(userId, userId);
     }
 
     @Test
@@ -373,9 +344,30 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
     private long commit(String sha) {
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha, "Work", null, now, now, 0, 0, 0, now, repository.getId(), null, null, email, email, null, false);
+                new CommitObservation(
+                        repository.getId(),
+                        sha,
+                        "Work",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(null, email),
+                        new CommitObservation.Actor(null, email)),
+                0,
+                0,
+                0,
+                now,
+                false,
+                false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())
                 .orElseThrow()
                 .getId());
+    }
+
+    private @Nullable String addressOf(long commit, String role) {
+        return jdbc.queryForObject("""
+                SELECT NULLIF(a.email, '') FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id
+                WHERE ca.commit_id=? AND ca.role=?
+                """, String.class, commit, role);
     }
 }

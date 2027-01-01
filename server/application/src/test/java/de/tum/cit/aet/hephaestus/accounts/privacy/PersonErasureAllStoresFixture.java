@@ -1486,34 +1486,37 @@ final class PersonErasureAllStoresFixture {
                 base + 9,
                 "repository_id",
                 base + 2,
-                "author_id",
-                user,
-                "committer_id",
-                user,
                 "sha",
                 Long.toHexString(base).repeat(8).substring(0, 40),
-                "author_email",
-                CANARY,
-                "committer_email",
-                CANARY,
                 "message",
                 CANARY,
                 "message_body",
                 CANARY);
+        row("git.actor", "id", base + 9, "repository_id", base + 2, "name", CANARY, "email", CANARY);
         row(
-                "commit_contributor",
-                "commit_id",
+                "git.actor_account",
+                "actor_id",
                 base + 9,
                 "user_id",
                 user,
-                "role",
-                "CO_AUTHOR",
-                "name",
-                CANARY,
-                "email",
-                CANARY,
-                "ordinal",
-                0);
+                "source",
+                "HOST",
+                "since",
+                Timestamp.from(Instant.now()));
+        for (String role : List.of("AUTHOR", "COMMITTER", "CO_AUTHOR")) {
+            row(
+                    "git.commit_actor",
+                    "repository_id",
+                    base + 2,
+                    "commit_id",
+                    base + 9,
+                    "actor_id",
+                    base + 9,
+                    "role",
+                    role,
+                    "ordinal",
+                    0);
+        }
         // A commit of another author that the person only co-authored: its message is the author's text.
         row(
                 "git.commit",
@@ -1527,21 +1530,18 @@ final class PersonErasureAllStoresFixture {
                 OTHER_AUTHORS_MESSAGE,
                 "message_body",
                 OTHER_AUTHORS_MESSAGE);
-        row("commit_contributor", "commit_id", base + 20, "user_id", user, "role", "CO_AUTHOR", "ordinal", 1);
         row(
-                "commit_identity_change",
-                "target",
-                "git.commit.author_id",
-                "row_id",
+                "git.commit_actor",
+                "repository_id",
+                base + 2,
+                "commit_id",
+                base + 20,
+                "actor_id",
                 base + 9,
-                "old_user_id",
-                user,
-                "new_user_id",
-                user,
-                "outcome",
-                "resolved",
-                "changed_at",
-                Timestamp.from(Instant.now()));
+                "role",
+                "CO_AUTHOR",
+                "ordinal",
+                1);
         row("git.commit_file", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
     }
 

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
@@ -154,12 +153,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         lenient().when(admission.renewed(any(ProjectRead.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(admission.current(any())).thenReturn(true);
         return new GitLabCommitSyncService(
-                mock(CommitRepository.class),
-                mock(CommitContributorRepository.class),
-                mock(CommitAuthorResolver.class),
-                gitlab,
-                event -> {},
-                admission);
+                mock(CommitRepository.class), mock(CommitAuthorResolver.class), gitlab, event -> {}, admission);
     }
 
     private static GitLabProjectUsersClient users(GitLabCalls gitlab) {

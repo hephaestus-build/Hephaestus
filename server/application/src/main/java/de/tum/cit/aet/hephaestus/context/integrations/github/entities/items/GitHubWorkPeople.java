@@ -38,17 +38,17 @@ class GitHubWorkPeople implements ToolWorkPeople {
             "SELECT pull_request_id AS item_id,resolved_by_id AS user_id FROM github.review_thread",
             Part.COMMIT_AUTHOR,
             """
-            SELECT pc.pull_request_id AS item_id,c.author_id AS user_id FROM github.pull_request_commit pc
-            JOIN git.commit c ON c.id=pc.commit_id
-            UNION ALL SELECT pc.pull_request_id,c.user_id FROM github.pull_request_commit pc
-            JOIN commit_contributor c ON c.commit_id=pc.commit_id WHERE c.role<>'COMMITTER'
+            SELECT pc.pull_request_id AS item_id,l.user_id FROM github.pull_request_commit pc
+            JOIN git.commit_actor ca ON ca.commit_id=pc.commit_id
+            LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+            WHERE ca.role<>'COMMITTER'
             """,
             Part.COMMITTER,
             """
-            SELECT pc.pull_request_id AS item_id,c.committer_id AS user_id FROM github.pull_request_commit pc
-            JOIN git.commit c ON c.id=pc.commit_id
-            UNION ALL SELECT pc.pull_request_id,c.user_id FROM github.pull_request_commit pc
-            JOIN commit_contributor c ON c.commit_id=pc.commit_id WHERE c.role='COMMITTER'
+            SELECT pc.pull_request_id AS item_id,l.user_id FROM github.pull_request_commit pc
+            JOIN git.commit_actor ca ON ca.commit_id=pc.commit_id
+            LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+            WHERE ca.role='COMMITTER'
             """,
             Part.OTHER,
             """
@@ -146,13 +146,9 @@ class GitHubWorkPeople implements ToolWorkPeople {
     public List<Long> changesWrittenBy(Collection<Long> userIds) {
         return ids("""
                 SELECT DISTINCT link.pull_request_id FROM provider_user u
-                JOIN (
-                    SELECT id AS commit_id,author_id AS user_id FROM git.commit
-                    UNION ALL SELECT id,committer_id FROM git.commit WHERE author_id IS NULL
-                        AND author_email<>'' AND lower(author_email)=lower(committer_email)
-                    UNION ALL SELECT commit_id,user_id FROM commit_contributor WHERE role IN ('AUTHOR','CO_AUTHOR')
-                ) written ON written.user_id=u.id
-                JOIN github.pull_request_commit link ON link.commit_id=written.commit_id
+                JOIN git.actor_account l ON l.user_id=u.id AND l.until IS NULL
+                JOIN git.commit_actor ca ON ca.actor_id=l.actor_id AND ca.role<>'COMMITTER'
+                JOIN github.pull_request_commit link ON link.commit_id=ca.commit_id
                 WHERE u.id=ANY(?)
                 """, userIds);
     }
@@ -162,7 +158,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return ids("""
                 SELECT DISTINCT w.id FROM github.pull_request w
                 JOIN github.pull_request_commit pc ON pc.pull_request_id=w.id
-                JOIN git.commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
+                JOIN git.commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND c.text_erased
                 """, changeIds);
     }
 

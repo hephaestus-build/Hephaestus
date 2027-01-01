@@ -40,15 +40,14 @@ public class GitCommitAuthors {
         var contributors = new HashMap<String, Set<PersonIdentity>>();
         var erased = new HashSet<String>();
         jdbc.sql("""
-                SELECT gc.sha, gc.authored_text_erased OR gc.author_erased OR
+                SELECT gc.sha, gc.text_erased OR a.erased OR
                       public.person_identity_erased(u.server_id,u.provider_user_key,'') AS erased,
-                      u.server_id,u.native_number,u.id=gc.author_id AS primary_author
+                      u.server_id,u.native_number,ca.role='AUTHOR' AS primary_author
                 FROM git.commit gc
-                JOIN LATERAL (
-                    SELECT gc.author_id AS user_id UNION
-                    SELECT other.user_id FROM public.commit_contributor other WHERE other.commit_id=gc.id
-                ) people ON true
-                JOIN public.provider_user u ON u.id=people.user_id
+                JOIN git.commit_actor ca ON ca.commit_id=gc.id
+                JOIN git.actor a ON a.id=ca.actor_id
+                JOIN git.actor_account l ON l.actor_id=a.id AND l.until IS NULL
+                JOIN public.provider_user u ON u.id=l.user_id
                 WHERE gc.repository_id=? AND gc.sha=ANY(?)
                   AND EXISTS (SELECT 1\s""" + ScmItemQueryRepository.ROOTS + """
                     WHERE root.workspace_id=? AND root.removed_at IS NULL AND place.id=gc.repository_id)

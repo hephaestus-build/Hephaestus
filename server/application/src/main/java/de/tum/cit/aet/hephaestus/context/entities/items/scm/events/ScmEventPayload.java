@@ -110,8 +110,6 @@ public final class ScmEventPayload {
             int additions,
             int deletions,
             int changedFiles,
-            @Nullable Long authorId,
-            @Nullable Long committerId,
             @NonNull Long repositoryId) {
         public static CommitData from(Commit commit) {
             return new CommitData(
@@ -122,8 +120,6 @@ public final class ScmEventPayload {
                     commit.getAdditions(),
                     commit.getDeletions(),
                     commit.getChangedFiles(),
-                    commit.getAuthor() != null ? commit.getAuthor().getId() : null,
-                    commit.getCommitter() != null ? commit.getCommitter().getId() : null,
                     commit.getRepositoryId());
         }
     }

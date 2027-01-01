@@ -102,6 +102,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Through project owner (ID-based: ownerId -> Organization/Repository/User)
             // Through repository (commit -> Repository -> Organization <- Workspace)
             "Commit", // through Repository -> Organization <- Workspace
+            "CommitIdentityChange", // through actor -> monitored repository
+            "CommitIdentityResolution", // through monitored repository
             "CommitFileChange", // through Commit -> Repository -> Organization <- Workspace
             // Through repository (discussion -> Repository -> Organization <- Workspace)
             // Unified integration framework
@@ -135,7 +137,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
     static final Set<String> GLOBAL_ENTITIES = Set.of(
             "ProviderResourceOperation", // ADR 0101: security retention survives removal of every scoped owner
             "ProviderUser", // Users can belong to multiple workspaces
-            "CommitIdentityChange", // Numeric record of corrected links on shared commit rows
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
             // account
             "LearningGoal", // The profile goes with the person to every workspace.

@@ -45,9 +45,9 @@ export const WITHOUT_A_ROW: Reasons = {
 			"session_person",
 		],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
-		"commit_contributor",
+		"git.actor",
 		"git.commit_file",
-		"commit_identity_change",
+		"git.actor_account",
 		"git.commit",
 		"gitlab.approval",
 		"gitlab.discussion",

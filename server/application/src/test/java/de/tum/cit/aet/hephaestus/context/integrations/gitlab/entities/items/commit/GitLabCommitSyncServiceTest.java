@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -70,7 +69,6 @@ class GitLabCommitSyncServiceTest extends BaseUnitTest {
         when(admission.current(any())).thenReturn(true);
         return new GitLabCommitSyncService(
                 mock(CommitRepository.class),
-                mock(CommitContributorRepository.class),
                 mock(CommitAuthorResolver.class),
                 GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.com", "token", request -> {
                     asked.add(request.url());

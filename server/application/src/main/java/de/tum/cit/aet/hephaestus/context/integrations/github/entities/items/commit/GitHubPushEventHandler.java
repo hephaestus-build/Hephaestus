@@ -313,7 +313,8 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
 
     private CommitObservation.Actor pushActor(GitHubPushEventDTO.@Nullable CommitUser user, @Nullable Long serverId) {
         Long userId = authorResolver.resolveByLogin(user != null ? user.username() : null, serverId);
-        return new CommitObservation.Actor(userId, user != null ? user.email() : null);
+        return new CommitObservation.Actor(
+                userId, user != null ? user.email() : null, user != null ? user.name() : null);
     }
 
     // Domain Event Publishing

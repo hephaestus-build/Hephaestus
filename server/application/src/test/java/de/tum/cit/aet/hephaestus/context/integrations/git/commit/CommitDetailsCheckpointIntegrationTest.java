@@ -75,21 +75,20 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         Instant captured = Instant.parse("2024-01-15T10:00:00Z");
         Instant authored = Instant.parse("2024-01-14T09:00:00Z");
         commits.upsertCommit(
-                sha,
-                "Native subject",
-                null,
-                authored,
-                authored,
+                new CommitObservation(
+                        repository.id(),
+                        sha,
+                        "Native subject",
+                        null,
+                        authored,
+                        authored,
+                        new CommitObservation.Actor(null, "author@example.com"),
+                        new CommitObservation.Actor(null, "author@example.com")),
                 3,
                 1,
                 2,
                 captured,
-                repository.id(),
-                null,
-                null,
-                "author@example.com",
-                "author@example.com",
-                captured,
+                true,
                 false);
 
         upsert(repository, sha, "Webhook subject", null);
@@ -185,21 +184,20 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
     private void upsert(Place repository, String sha, String message, @Nullable Instant capturedAt) {
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha,
-                message,
-                null,
-                now,
-                now,
+                new CommitObservation(
+                        repository.id(),
+                        sha,
+                        message,
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(null, "author@example.com"),
+                        new CommitObservation.Actor(null, "author@example.com")),
                 0,
                 0,
                 0,
-                now,
-                repository.id(),
-                null,
-                null,
-                "author@example.com",
-                "author@example.com",
-                capturedAt,
+                capturedAt == null ? now : capturedAt,
+                capturedAt != null,
                 false);
     }
 }

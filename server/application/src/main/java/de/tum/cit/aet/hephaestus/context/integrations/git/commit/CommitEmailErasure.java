@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.ToIntFunction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,22 +25,20 @@ public class CommitEmailErasure {
     private final CommitPersonAddresses addresses;
     private final ErasedAddresses erasedAddresses;
     private final TransactionTemplate transactions;
-    private final Clock clock;
 
     /** Removes the email from every commit but one, with each link beside it. Returns the number of cleared links. */
     int remove(long serverId, String email, long exceptCommitId) {
-        return inBatches(serverId, email, exceptCommitId, commitIds -> removeFrom(commitIds, email));
+        return inBatches(serverId, email, exceptCommitId, false);
     }
 
-    /** As {@link #remove}, but only from this commit, in the caller's transaction. */
     int removeFromOne(long serverId, String email, long commitId) {
-        return lockAndRemove(serverId, email, List.of(commitId), commitIds -> removeFrom(commitIds, email));
+        return lockAndRemove(serverId, email, erasures.actorsOf(new Long[] {commitId}), false);
     }
 
-    private int removeFrom(List<Long> commitIds, String email) {
-        int cleared = erasures.markPlacesOfEmail(commitIds, email, clock.instant());
-        erasures.deleteContributorsWithEmail(commitIds, email);
-        return cleared;
+    void mark(long commitId, boolean author, boolean coAuthor, boolean committer) {
+        lock(List.of(commitId));
+        eraseLocked(erasures.named(commitId, author, committer));
+        if (coAuthor) erasures.eraseMessage(commitId);
     }
 
     /**
@@ -60,42 +57,48 @@ public class CommitEmailErasure {
         matches.forEach((serverId, found) -> {
             for (String address : found)
                 if (Boolean.TRUE.equals(transactions.execute(status -> addresses.isNobodyElses(serverId, address))))
-                    inBatches(serverId, address, NO_COMMIT, commitIds -> {
-                        int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());
-                        erasures.deleteUnlinkedContributorsWithEmail(commitIds, address);
-                        return marked;
-                    });
+                    inBatches(serverId, address, NO_COMMIT, true);
         });
     }
 
-    /** Locks the questions of these commits and then the commits, each in the order of their ids, as a correction does. */
     public void lock(List<Long> commitIds) {
-        if (commitIds.isEmpty()) return;
-        var ids = commitIds.toArray(Long[]::new);
+        if (!commitIds.isEmpty()) lockActors(erasures.actorsOf(commitIds.toArray(Long[]::new)));
+    }
+
+    /** The next statement sees the account that a concurrent correction wrote before releasing these locks. */
+    public void lockActors(List<Long> actors) {
+        if (actors.isEmpty()) return;
+        var ids = actors.toArray(Long[]::new);
         erasures.lockQuestions(ids);
+        erasures.lockActors(ids);
         erasures.lockCommits(ids);
     }
 
-    private int lockAndRemove(long serverId, String email, List<Long> commitIds, ToIntFunction<List<Long>> removal) {
-        lock(commitIds);
-        // A writer that held a commit until now can have linked another person there.
-        var removable = erasures.stillRemovable(serverId, email, commitIds);
-        if (removable.isEmpty()) return 0;
-        return removal.applyAsInt(removable);
+    public List<Long> stillTheirs(List<Long> actors, Collection<Long> users) {
+        return erasures.stillTheirs(actors.toArray(Long[]::new), users.toArray(Long[]::new));
     }
 
-    private int inBatches(long serverId, String email, long exceptCommitId, ToIntFunction<List<Long>> removal) {
+    public int eraseLocked(List<Long> actors) {
+        return actors.isEmpty() ? 0 : erasures.erase(actors.toArray(Long[]::new));
+    }
+
+    private int lockAndRemove(long serverId, String email, List<Long> actors, boolean unlinked) {
+        if (actors.isEmpty()) return 0;
+        lockActors(actors);
+        return eraseLocked(erasures.removable(serverId, email, actors, unlinked));
+    }
+
+    private int inBatches(long serverId, String email, long exceptCommitId, boolean unlinked) {
         int total = 0;
         long after = 0;
-        List<Long> batch;
-        do {
-            batch = erasures.findCommitsWithEmail(serverId, email, exceptCommitId, after, BATCH_SIZE);
-            if (batch.isEmpty()) break;
-            List<Long> commitIds = batch;
+        while (true) {
+            var batch = erasures.findActorsWithEmail(serverId, email, exceptCommitId, after, BATCH_SIZE);
+            if (batch.isEmpty()) return total;
             total += Objects.requireNonNull(
-                    transactions.execute(status -> lockAndRemove(serverId, email, commitIds, removal)));
+                    transactions.execute(status -> lockAndRemove(serverId, email, batch, unlinked)));
+            // A writer that held a commit can have added another name while this batch waited.
+            // Look past the last actor even after a short batch.
             after = batch.getLast();
-        } while (batch.size() == BATCH_SIZE);
-        return total;
+        }
     }
 }

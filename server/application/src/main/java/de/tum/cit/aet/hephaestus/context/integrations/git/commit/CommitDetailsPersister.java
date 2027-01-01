@@ -113,8 +113,8 @@ public class CommitDetailsPersister {
                 details.messageBody(),
                 details.authoredAt(),
                 details.committedAt(),
-                new CommitObservation.Actor(authorId, fit(details.authorEmail(), Commit.EMAIL_LENGTH)),
-                new CommitObservation.Actor(committerId, fit(details.committerEmail(), Commit.EMAIL_LENGTH)));
+                new CommitObservation.Actor(authorId, details.authorEmail(), details.authorName()),
+                new CommitObservation.Actor(committerId, details.committerEmail(), details.committerName()));
         observation.storeGitCapture(commitRepository, details.additions(), details.deletions(), details.changedFiles());
         commitRepository.storeParentsBySha(
                 repositoryId, details.sha(), details.parentShas().toArray(String[]::new));

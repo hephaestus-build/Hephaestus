@@ -38,8 +38,9 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
         WHERE i.workspace_id=:workspaceId AND EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.PLACES + """
              place JOIN git.commit c ON c.repository_id=place.id
              WHERE place.server_id=i.server_id AND place.native_id=i.native_number AND place.kind=i.kind
-               AND (c.author_id=ANY(CAST(:users AS bigint[])) OR c.committer_id=ANY(CAST(:users AS bigint[]))
-                  OR EXISTS(SELECT FROM commit_contributor p WHERE p.commit_id=c.id AND p.user_id=ANY(CAST(:users AS bigint[])))))
+               AND EXISTS(SELECT FROM git.commit_actor ca
+                   JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+                   WHERE ca.commit_id=c.id AND l.user_id=ANY(CAST(:users AS bigint[]))))
         """)
     List<ShowingRow> findShowing(
             @Param("workspaceId") long workspaceId, @Param("changes") Long[] changes, @Param("users") Long[] users);
@@ -72,11 +73,9 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
             "The erasure of a person finds their repositories in every workspace; each workspace then matches"
                     + " only its own records")
     @Query(value = """
-            SELECT DISTINCT linked.repository_id FROM provider_user u JOIN (
-                SELECT repository_id,author_id AS user_id FROM git.commit
-                UNION ALL SELECT repository_id,committer_id FROM git.commit
-                UNION ALL SELECT c.repository_id,p.user_id FROM commit_contributor p JOIN git.commit c ON c.id=p.commit_id
-            ) linked ON linked.user_id=u.id WHERE u.id=ANY(:users)
+            SELECT DISTINCT ca.repository_id FROM git.commit_actor ca
+            JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+            WHERE l.user_id=ANY(:users)
             """, nativeQuery = true)
     Set<Long> findCommitRepositories(@Param("users") Long[] users);
 }

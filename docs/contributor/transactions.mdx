@@ -313,7 +313,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It locks no commit either. The erasure removes a person's email from commits without a link after its wait for open writes (`CommitEmailErasure.removeUnlinked`).
   Thus, it also finds the commit of a writer that looked for the email before the admission.
 - **The questions and the commits of an email.** An erasure step, a removal of an email and a correction of its links change several commits.
-  They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
+  They lock the account questions, then the Git actors, then any commits that need a change, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
   The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
 - **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.

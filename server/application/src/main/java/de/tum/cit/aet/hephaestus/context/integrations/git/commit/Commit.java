@@ -1,16 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
-import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -18,9 +14,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -54,8 +48,6 @@ import org.jspecify.annotations.Nullable;
         },
         indexes = {
             @Index(name = "idx_git_commit_repository_id", columnList = "repository_id"),
-            @Index(name = "idx_git_commit_author_id", columnList = "author_id"),
-            @Index(name = "idx_git_commit_committer_id", columnList = "committer_id"),
             @Index(name = "idx_git_commit_authored_at", columnList = "authored_at"),
         })
 @Getter
@@ -64,7 +56,6 @@ import org.jspecify.annotations.Nullable;
 @ToString
 public class Commit {
     public static final int MESSAGE_LENGTH = 1024;
-    public static final int EMAIL_LENGTH = 255;
 
     /**
      * Auto-generated primary key.
@@ -138,40 +129,11 @@ public class Commit {
      */
     private Instant lastSyncAt;
 
-    /**
-     * The email address of the commit author (from git metadata).
-     * While it has a value and the author has no link, the commit identity job can ask the provider about it.
-     */
-    @Column(name = "author_email", length = EMAIL_LENGTH)
-    private String authorEmail;
-
-    /**
-     * The email address of the committer (from git metadata).
-     * While it has a value and the committer has no link, the commit identity job can ask GitHub about it.
-     */
-    @Column(name = "committer_email", length = EMAIL_LENGTH)
-    private String committerEmail;
-
-    /**
-     * What an erasure removed from this row: the message. Only the database writes the three marks: a mark never clears,
-     * and no later write fills what it stands for.
-     */
-    @Column(name = "authored_text_erased", nullable = false, insertable = false, updatable = false)
+    /** Every later write must preserve the erasure of an author's or co-author's message. */
+    @Column(name = "text_erased", nullable = false, insertable = false, updatable = false)
     @ColumnDefault("false")
     @Setter(AccessLevel.NONE)
-    private boolean authoredTextErased;
-
-    /** An erasure removed the author's link and email, and with them the message. */
-    @Column(name = "author_erased", nullable = false, insertable = false, updatable = false)
-    @ColumnDefault("false")
-    @Setter(AccessLevel.NONE)
-    private boolean authorErased;
-
-    /** An erasure removed the committer's link and email. */
-    @Column(name = "committer_erased", nullable = false, insertable = false, updatable = false)
-    @ColumnDefault("false")
-    @Setter(AccessLevel.NONE)
-    private boolean committerErased;
+    private boolean textErased;
 
     /**
      * Audit timestamp: when this entity was first persisted.
@@ -212,24 +174,6 @@ public class Commit {
     private Long repositoryId;
 
     /**
-     * The user who authored the commit.
-     * May be null if the author is not a GitHub user or cannot be resolved.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "author_id")
-    @ToString.Exclude
-    private @Nullable ProviderUser author;
-
-    /**
-     * The user who committed the commit (may differ from author in cherry-picks, rebases, etc.).
-     * May be null if the committer is not a GitHub user or cannot be resolved.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "committer_id")
-    @ToString.Exclude
-    private ProviderUser committer;
-
-    /**
      * The file changes in this commit.
      * Uses a List instead of Set because new (unsaved) CommitFileChange entities
      * all have id=null, causing HashSet to treat them as equal and silently dropping
@@ -238,15 +182,6 @@ public class Commit {
     @OneToMany(mappedBy = "commit", cascade = CascadeType.ALL, orphanRemoval = true)
     @ToString.Exclude
     private List<CommitFileChange> fileChanges = new ArrayList<>();
-
-    /**
-     * The contributors to this commit (primary author, co-authors, committer).
-     * Populated during enrichment from GitHub's {@code Commit.authors} field
-     * which automatically parses Co-authored-by trailers.
-     */
-    @OneToMany(mappedBy = "commit", cascade = CascadeType.ALL, orphanRemoval = true)
-    @ToString.Exclude
-    private Set<CommitContributor> contributors = new HashSet<>();
 
     // Helper Methods
 

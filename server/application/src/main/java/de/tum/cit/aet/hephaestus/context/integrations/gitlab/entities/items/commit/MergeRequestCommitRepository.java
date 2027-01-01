@@ -31,10 +31,16 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
               AND (m.commits > (SELECT count(*) FROM gitlab.merge_request_commit l WHERE l.merge_request_id = m.id)
                 OR EXISTS (
                   SELECT 1 FROM gitlab.merge_request_commit l JOIN git.commit gc ON gc.id = l.commit_id
-                  WHERE l.merge_request_id = m.id AND gc.author_id IS NULL
+                  WHERE l.merge_request_id = m.id AND NOT EXISTS (
+                    SELECT FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id
+                    WHERE ca.commit_id=gc.id AND ca.role='AUTHOR' AND l.until IS NULL AND l.user_id IS NOT NULL
+                  )
                 ) OR EXISTS (
                   SELECT 1 FROM git.commit head
-                  WHERE head.repository_id = m.project_id AND head.sha = m.head_sha AND head.author_id IS NULL
+                  WHERE head.repository_id = m.project_id AND head.sha = m.head_sha AND NOT EXISTS (
+                    SELECT FROM git.commit_actor ca JOIN git.actor_account l ON l.actor_id=ca.actor_id
+                    WHERE ca.commit_id=head.id AND ca.role='AUTHOR' AND l.until IS NULL AND l.user_id IS NOT NULL
+                  )
                 ))
             ORDER BY m.updated_at DESC
             """, nativeQuery = true)

@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRea
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
@@ -353,8 +351,7 @@ public class GitHubPullRequestCommitSyncService {
                 : users.findIdByNativeIdAndServerId(account, repository.getServerId())
                         .orElse(null);
         String email = actor == null ? null : actor.getEmail();
-        return new CommitObservation.Actor(
-                userId, email == null ? null : CommitDetailsPersister.fit(email, Commit.EMAIL_LENGTH));
+        return new CommitObservation.Actor(userId, email, actor == null ? null : actor.getName());
     }
 
     private boolean isErased(Repository repository, @Nullable GHGitActor actor, Set<Long> erased) {

@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * Whether a commit actor that a provider names is an erased person (#6189): by its account id, or, for an actor
  * without an account, by its address ({@link CommitErasure#erasedAddress}). The check reads the provider of the
- * commit's repository. The database triggers refuse an erased link too. This check also finds the person where the
- * provider names an account that no mirror row links, and removes them from the commit.
+ * commit's repository. It can also find the person when the provider names
+ * an account that has no local row.
  */
 @Component
 @RequiredArgsConstructor

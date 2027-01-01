@@ -113,7 +113,10 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
 
     private @Nullable Long linkedUser(long commit) {
         return fixtureRows.queryForObject(
-                "SELECT user_id FROM commit_contributor WHERE commit_id = ? AND email = ?", Long.class, commit, email);
+                "SELECT l.user_id FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id LEFT JOIN git.actor_account l ON l.actor_id=a.id AND l.until IS NULL WHERE ca.commit_id = ? AND a.email = ? AND ca.role='AUTHOR'",
+                Long.class,
+                commit,
+                email);
     }
 
     private IdentityProvider provider(IdentityProviderType type, String serverUrl) {
@@ -149,7 +152,21 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha, "Work", null, now, now, 0, 0, 0, now, repository.id(), null, null, email, email, null, false);
+                new CommitObservation(
+                        repository.id(),
+                        sha,
+                        "Work",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(null, email),
+                        new CommitObservation.Actor(null, email)),
+                0,
+                0,
+                0,
+                now,
+                false,
+                false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());

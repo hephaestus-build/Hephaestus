@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperti
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
@@ -80,9 +79,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private static final OffsetDateTime UPDATED_AFTER = OffsetDateTime.of(2026, 4, 1, 0, 0, 0, 0, ZoneOffset.UTC);
 
     @Mock
-    private CommitRepository commitRepository;
-
-    @Mock
     private MergeRequestCommitRepository mergeRequestCommits;
 
     @Mock
@@ -120,8 +116,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         linker = new GitLabCommitMergeRequestLinker(
                 mergeRequestCommits,
-                new GitLabCommitAuthors(
-                        commitRepository, commitContributorRepository, userRepository, userService, erasure),
+                new GitLabCommitAuthors(commitContributorRepository, userRepository, userService, erasure),
                 graphQlClientProvider,
                 responseHandler,
                 gitLabProperties,
@@ -395,7 +390,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         verify(commitContributorRepository).backfillUserIdByEmail(eq("z.resolved@tum.de"), eq(REPO_ID), eq(901L));
         verify(commitContributorRepository, never())
                 .backfillUserIdByEmail(eq("a.unresolved@tum.de"), anyLong(), anyLong());
-        verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(eq("a.unresolved@tum.de"), anyLong(), anyLong());
         verify(userRepository).backfillEmailIfNull(1L, 2L, "z.resolved@tum.de");
         verify(userRepository, never()).backfillEmailIfNull(1L, 2L, "a.unresolved@tum.de");
     }
@@ -428,9 +422,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         verify(userRepository, never()).backfillEmailIfNull(eq(7L), anyLong(), anyString());
         // The erased author is linked to no commit or contributor row again (#6189).
         verify(commitContributorRepository, never()).backfillUserIdByEmail(anyString(), anyLong(), eq(907L));
-        verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), eq(907L));
-        verify(commitRepository, never()).bulkUpdateCommitterIdByEmail(anyString(), anyLong(), eq(907L));
-        verify(commitRepository).bulkUpdateAuthorIdByEmail("named@tum.de", REPO_ID, 901L);
+        verify(commitContributorRepository).backfillUserIdByEmail("named@tum.de", REPO_ID, 901L);
         // GitLab named the account beside the email, so the email of an erased one leaves every commit.
         verify(erasure).removeIfErased(2L, 7L, "erased@tum.de");
     }
@@ -505,7 +497,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        verify(commitRepository).bulkUpdateAuthorIdByEmail("former@example.com", REPO_ID, 901L);
+        verify(commitContributorRepository).backfillUserIdByEmail("former@example.com", REPO_ID, 901L);
     }
 
     @Test
@@ -537,7 +529,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        verify(commitRepository).bulkUpdateAuthorIdByEmail("dev@example.com", REPO_ID, 901L);
+        verify(commitContributorRepository).backfillUserIdByEmail("dev@example.com", REPO_ID, 901L);
     }
 
     @Test
@@ -554,12 +546,8 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         ProviderUser user = new ProviderUser();
         user.setId(901L);
         when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
-        // Contributor row is backfilled but no commit_author row is actually updated
-        // (e.g. git.commit.author_id was already populated). The contributor update still succeeds.
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
-        when(commitRepository.bulkUpdateAuthorIdByEmail(anyString(), anyLong(), anyLong()))
-                .thenReturn(0);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 

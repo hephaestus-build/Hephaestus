@@ -316,15 +316,10 @@ The alert `HephaestusPersonDataReerased` reports each such repair, and `Hephaest
 The sweep removes the stored profile, memberships and item links, and erases the stored item text.
 It does not remove a copy that Hephaestus made from them in that time, such as a login quoted in a conversation answer.
 
-Commit processing cannot attribute a commit to the person again either.
-It stores them as no author, committer or contributor of a commit.
-The erasure marks the commits that were linked to the person.
-A sync, a push or a local Git capture cannot write the erased message, author or committer of a marked commit again.
-If the person wrote or co-wrote the commit, they cannot write its file list again either.
-The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
-
-Hephaestus does not ask a provider who signed a commit, and it does not store the login of the signer.
-An earlier release stored it. The upgrade deletes it from each commit.
+An erasure removes the name, email and account links of each Git actor that belongs to the person.
+The role of the actor stays on the commit.
+If the person wrote or co-wrote a commit, the erasure also removes its message and file list for all its authors.
+A sync, a push or a local Git capture cannot restore these details on a marked commit.
 
 A stored commit can hold the person's email without a link to the person.
 GitHub names the accounts of a commit when Hephaestus asks for its details.

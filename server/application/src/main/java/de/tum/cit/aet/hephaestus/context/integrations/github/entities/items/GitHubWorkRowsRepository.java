@@ -220,10 +220,13 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
     }
 
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
-    @NativeQuery("SELECT c.sha,c.authored_text_erased OR c.author_erased AS erased," + ACCOUNT + """
+    @NativeQuery("SELECT c.sha,c.text_erased OR coalesce(ga.erased, false) AS erased," + ACCOUNT + """
         FROM github.pull_request w JOIN git.commit c ON c.repository_id=w.repository_id AND c.sha IN (:shas)
-        LEFT JOIN provider_user a ON a.id=c.author_id AND a.server_id=w.server_id AND a.login IS NOT NULL
-          AND NOT c.author_erased AND
+        LEFT JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR'
+        LEFT JOIN git.actor ga ON ga.id=ca.actor_id
+        LEFT JOIN git.actor_account aa ON aa.actor_id=ga.id AND aa.until IS NULL
+        LEFT JOIN provider_user a ON a.id=aa.user_id AND a.server_id=w.server_id AND a.login IS NOT NULL
+          AND NOT ga.erased AND
         """ + KNOWN
             + "WHERE w.id=:sourceId")
     List<CommitRow> commitAuthors(long sourceId, Collection<String> shas);

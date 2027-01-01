@@ -58,7 +58,8 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
         return jdbc.query(
                 """
                 SELECT DISTINCT BTRIM(stored.name) FROM provider_user u
-                LEFT JOIN commit_contributor c ON c.user_id=u.id
+                LEFT JOIN git.actor_account l ON l.user_id=u.id AND l.until IS NULL
+                LEFT JOIN git.actor c ON c.id=l.actor_id
                 CROSS JOIN LATERAL (VALUES (u.login), (u.name), (c.name)) stored(name)
                 WHERE u.id=ANY(?) AND BTRIM(stored.name)<>''
                 """,

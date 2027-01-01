@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEven
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
@@ -57,7 +55,6 @@ public class GitLabCommitSyncService {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
     private final CommitRepository commitRepository;
-    private final CommitContributorRepository contributorRepository;
     private final CommitAuthorResolver authorResolver;
     private final GitLabCalls gitlab;
     private final ApplicationEventPublisher eventPublisher;
@@ -65,13 +62,11 @@ public class GitLabCommitSyncService {
 
     public GitLabCommitSyncService(
             CommitRepository commitRepository,
-            CommitContributorRepository contributorRepository,
             CommitAuthorResolver authorResolver,
             GitLabCalls gitlab,
             ApplicationEventPublisher eventPublisher,
             GitLabProjectAdmission admission) {
         this.commitRepository = commitRepository;
-        this.contributorRepository = contributorRepository;
         this.authorResolver = authorResolver;
         this.gitlab = gitlab;
         this.eventPublisher = eventPublisher;
@@ -206,8 +201,8 @@ public class GitLabCommitSyncService {
                 body,
                 authoredAt,
                 committedAt,
-                new CommitObservation.Actor(authorId, authorEmail),
-                new CommitObservation.Actor(committerId, committerEmail));
+                new CommitObservation.Actor(authorId, authorEmail, authorName),
+                new CommitObservation.Actor(committerId, committerEmail, committerName));
         observation.storeEmailResolvedCommit(commitRepository);
 
         if (commitData.get("parent_ids") instanceof List<?> parents) {
@@ -217,34 +212,6 @@ public class GitLabCommitSyncService {
                     .filter(parent -> !parent.isBlank())
                     .toArray(String[]::new);
             if (shas.length == parents.size()) commitRepository.storeParentsBySha(project.getId(), sha, shas);
-        }
-
-        // Upsert primary author contributor
-        if (authorEmail != null) {
-            contributorRepository.upsertContributor(
-                    commitRepository
-                            .findByShaAndRepositoryId(sha, project.getId())
-                            .map(c -> c.getId())
-                            .orElseThrow(),
-                    authorId,
-                    CommitContributor.Role.AUTHOR.name(),
-                    authorName,
-                    authorEmail,
-                    0);
-        }
-
-        // Upsert committer contributor (if different from author)
-        if (committerEmail != null && !committerEmail.equals(authorEmail)) {
-            contributorRepository.upsertContributor(
-                    commitRepository
-                            .findByShaAndRepositoryId(sha, project.getId())
-                            .map(c -> c.getId())
-                            .orElseThrow(),
-                    committerId,
-                    CommitContributor.Role.COMMITTER.name(),
-                    committerName,
-                    committerEmail,
-                    0);
         }
 
         // Publish CommitCreated event for newly created commits

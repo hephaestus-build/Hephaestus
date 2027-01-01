@@ -1753,40 +1753,6 @@ CREATE FUNCTION public.comment_receipts(p_workspace bigint, copies uuid[]) RETUR
  WHERE p.workspace_id=p_workspace AND p.copy_id=ANY(copies)
 $$;
 
-CREATE FUNCTION public.commit_contributor_keeps_erased() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-DECLARE
-    parent record;
-BEGIN
-    SELECT author_erased, committer_erased, authored_text_erased INTO parent
-    FROM git.commit WHERE id = NEW.commit_id FOR NO KEY UPDATE;
-    IF NEW.user_id IS NULL
-        AND ((NEW.role = 'AUTHOR' AND parent.author_erased)
-            OR (NEW.role = 'COMMITTER' AND parent.committer_erased)
-            OR (NEW.role = 'CO_AUTHOR' AND parent.authored_text_erased)) THEN
-        RETURN NULL;
-    END IF;
-    RETURN NEW;
-END
-$$;
-
-CREATE FUNCTION public.commit_identity_change_skips_erased_user() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-BEGIN
-    IF NEW.old_user_id IS NOT NULL AND public.scm_user_erased(NEW.old_user_id) THEN
-        NEW.old_user_id := NULL;
-    END IF;
-    IF NEW.new_user_id IS NOT NULL AND public.scm_user_erased(NEW.new_user_id) THEN
-        NEW.new_user_id := NULL;
-    END IF;
-    RETURN NEW;
-END
-$$;
-
 CREATE FUNCTION public.config_audit_event_block_mutation() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -2227,71 +2193,28 @@ BEGIN
  RETURN encode(sha256(convert_to(to_jsonb(p_digests)::text,'UTF8')),'hex')::varchar(64);
 END $_$;
 
-CREATE FUNCTION git.commit_drops_erased_rows() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
+CREATE FUNCTION git.keep_erased_text() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 BEGIN
-    DELETE FROM public.commit_contributor
-    WHERE commit_id = NEW.id
-      AND ((NEW.author_erased AND role = 'AUTHOR') OR (NEW.committer_erased AND role = 'COMMITTER'))
-      AND (user_id IS NULL OR public.scm_user_erased(user_id));
-    IF NEW.authored_text_erased AND NOT OLD.authored_text_erased THEN
-        DELETE FROM git.commit_file WHERE commit_id = NEW.id;
-    END IF;
-    RETURN NULL;
-END
-$$;
-
-CREATE FUNCTION git.commit_keeps_erased() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-DECLARE
-    address text;
-BEGIN
-    IF TG_OP = 'UPDATE' THEN
-        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
-        NEW.author_erased := OLD.author_erased OR NEW.author_erased;
-        NEW.committer_erased := OLD.committer_erased OR NEW.committer_erased;
-        address := lower(COALESCE(NEW.author_email, OLD.author_email));
-        IF address <> '' AND address = lower(COALESCE(NEW.committer_email, OLD.committer_email)) THEN
-            NEW.author_erased := NEW.author_erased OR (NEW.committer_erased AND NEW.author_id IS NULL);
-            NEW.committer_erased := NEW.committer_erased OR (NEW.author_erased AND NEW.committer_id IS NULL);
-        END IF;
-    END IF;
-    NEW.authored_text_erased := NEW.authored_text_erased OR NEW.author_erased;
-    IF NEW.authored_text_erased THEN
+    IF TG_OP = 'UPDATE' AND OLD.text_erased THEN NEW.text_erased := true; END IF;
+    IF NEW.text_erased THEN
         NEW.message := '';
         NEW.message_body := NULL;
-    END IF;
-    IF NEW.author_erased THEN
-        NEW.author_id := NULL;
-        NEW.author_email := NULL;
-    END IF;
-    IF NEW.committer_erased THEN
-        NEW.committer_id := NULL;
-        NEW.committer_email := NULL;
+        IF TG_OP = 'UPDATE' AND NOT OLD.text_erased THEN
+            DELETE FROM git.commit_file WHERE commit_id = NEW.id;
+        END IF;
     END IF;
     RETURN NEW;
-END
-$$;
+END $$;
 
-CREATE FUNCTION git.commit_marks_erased_actor() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
+CREATE FUNCTION git.keep_erased_actor() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 BEGIN
-    IF TG_ARGV[0] = 'author' THEN
-        NEW.author_erased := NEW.author_erased
-            OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id));
-    ELSE
-        NEW.committer_erased := NEW.committer_erased
-            OR (NEW.committer_id IS NOT NULL AND public.scm_user_erased(NEW.committer_id));
+    IF EXISTS (SELECT FROM git.actor WHERE id = OLD.actor_id AND erased) THEN
+        NEW.actor_id := OLD.actor_id;
     END IF;
     RETURN NEW;
-END
-$$;
+END $$;
 
 CREATE FUNCTION git.repository_gives_its_id() RETURNS trigger
     LANGUAGE plpgsql
@@ -6187,26 +6110,6 @@ CREATE TABLE public.client_sign_in_handoff (
     CONSTRAINT ck_client_sign_in_handoff_client_kind CHECK (((client_kind)::text = ANY (ARRAY[('BROWSER_EXTENSION'::character varying)::text, ('FIGMA_PLUGIN'::character varying)::text, ('MCP_CLIENT'::character varying)::text])))
 );
 
-CREATE TABLE public.commit_contributor (
-    id bigint NOT NULL,
-    commit_id bigint NOT NULL,
-    user_id bigint,
-    role character varying(32) NOT NULL,
-    name character varying(255),
-    email character varying(255) NOT NULL,
-    ordinal integer NOT NULL,
-    CONSTRAINT ck_commit_contributor_role CHECK (((role)::text = ANY (ARRAY[('AUTHOR'::character varying)::text, ('COMMITTER'::character varying)::text, ('CO_AUTHOR'::character varying)::text])))
-);
-
-ALTER TABLE public.commit_contributor ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.commit_contributor_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
 CREATE TABLE git.commit_file (
     id bigint NOT NULL,
     filename character varying(1024) NOT NULL,
@@ -6228,43 +6131,60 @@ ALTER TABLE git.commit_file ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY
     CACHE 1
 );
 
-CREATE TABLE public.commit_identity_change (
-    id bigint NOT NULL,
-    changed_at timestamp(6) with time zone NOT NULL,
-    new_user_id bigint,
-    old_user_id bigint,
-    outcome character varying(16) NOT NULL,
-    row_id bigint NOT NULL,
-    target character varying(64) NOT NULL
+CREATE TABLE git.actor (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    repository_id bigint NOT NULL,
+    name text,
+    email text,
+    erased boolean NOT NULL DEFAULT false,
+    CONSTRAINT ck_actor_erased CHECK ((erased AND name IS NULL AND email IS NULL)
+        OR (NOT erased AND name IS NOT NULL AND email IS NOT NULL)),
+    CONSTRAINT uq_actor_repository UNIQUE (id, repository_id)
 );
 
-ALTER TABLE public.commit_identity_change ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.commit_identity_change_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
+-- A missing address cannot show that two people are the same.
+CREATE UNIQUE INDEX uq_actor_name_email ON git.actor (repository_id, email, name) WHERE email <> '';
+
+CREATE TABLE git.commit_actor (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    repository_id bigint NOT NULL,
+    commit_id bigint NOT NULL,
+    actor_id bigint NOT NULL,
+    role character varying(16) NOT NULL,
+    ordinal integer NOT NULL,
+    CONSTRAINT ck_commit_actor_role CHECK ((role IN ('AUTHOR', 'COMMITTER') AND ordinal = 0)
+        OR (role = 'CO_AUTHOR' AND ordinal >= 0)),
+    CONSTRAINT uq_commit_actor_role UNIQUE (commit_id, role, ordinal)
 );
 
-CREATE TABLE public.commit_identity_resolution (
+CREATE TABLE git.actor_account (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    actor_id bigint NOT NULL,
+    user_id bigint,
+    source character varying(16) NOT NULL,
+    since timestamp with time zone NOT NULL,
+    until timestamp with time zone,
+    CONSTRAINT ck_actor_account_source CHECK (source = 'HOST' OR (source = 'PROFILE' AND user_id IS NOT NULL)),
+    CONSTRAINT ck_actor_account_time CHECK (until IS NULL OR since <= until)
+);
+
+CREATE TABLE git.account_question (
     id bigint NOT NULL,
     attempts integer NOT NULL,
     finished_at timestamp(6) with time zone,
-    source character varying(16) NOT NULL,
     state character varying(16) NOT NULL,
     commit_id bigint NOT NULL,
-    contributor_id bigint,
+    actor_id bigint NOT NULL,
     repository_id bigint NOT NULL,
     deferred_until timestamp(6) with time zone,
     deferred_connection_id bigint,
     deferred_credentials_generation bigint,
-    CONSTRAINT ck_commit_identity_resolution_source CHECK (((source)::text = ANY (ARRAY[('AUTHOR'::character varying)::text, ('COMMITTER'::character varying)::text, ('CONTRIBUTOR'::character varying)::text]))),
-    CONSTRAINT ck_commit_identity_resolution_state CHECK (((state)::text = ANY (ARRAY[('NO_ACCOUNT'::character varying)::text, ('PENDING'::character varying)::text, ('RESOLVED'::character varying)::text, ('UNANSWERED'::character varying)::text])))
+    CONSTRAINT ck_account_question_state CHECK (state IN ('NO_ACCOUNT','PENDING','RESOLVED','UNANSWERED')),
+    CONSTRAINT uq_account_question_actor UNIQUE (actor_id)
 );
 
-ALTER TABLE public.commit_identity_resolution ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.commit_identity_resolution_id_seq
+ALTER TABLE git.account_question ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME git.account_question_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -6697,19 +6617,13 @@ CREATE TABLE git.commit (
     additions integer NOT NULL,
     deletions integer NOT NULL,
     changed_files integer NOT NULL,
-    author_email character varying(255),
-    committer_email character varying(255),
     parent_count integer,
     last_sync_at timestamp with time zone,
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     repository_id bigint NOT NULL,
-    author_id bigint,
-    committer_id bigint,
     git_details_captured_at timestamp(6) with time zone,
-    authored_text_erased boolean DEFAULT false NOT NULL,
-    author_erased boolean DEFAULT false NOT NULL,
-    committer_erased boolean DEFAULT false NOT NULL
+    text_erased boolean DEFAULT false NOT NULL
 );
 
 ALTER TABLE git.commit ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -9259,11 +9173,8 @@ ALTER TABLE ONLY public.client_sign_in_handoff
 ALTER TABLE ONLY public.comment_placement
     ADD CONSTRAINT comment_placement_pkey PRIMARY KEY (workspace_id, copy_id);
 
-ALTER TABLE ONLY public.commit_identity_change
-    ADD CONSTRAINT "commit_identity_changePK" PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.commit_identity_resolution
-    ADD CONSTRAINT "commit_identity_resolutionPK" PRIMARY KEY (id);
+ALTER TABLE ONLY git.account_question
+    ADD CONSTRAINT "account_questionPK" PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.config_audit_event
     ADD CONSTRAINT config_audit_event_pkey PRIMARY KEY (id);
@@ -9417,9 +9328,6 @@ ALTER TABLE ONLY public.personal_model_assignment
 
 ALTER TABLE ONLY public.account_feature
     ADD CONSTRAINT pk_account_feature PRIMARY KEY (account_id, flag);
-
-ALTER TABLE ONLY public.commit_contributor
-    ADD CONSTRAINT pk_commit_contributor PRIMARY KEY (id);
 
 ALTER TABLE ONLY git.commit_file
     ADD CONSTRAINT pk_commit_file_change PRIMARY KEY (id);
@@ -9886,9 +9794,6 @@ ALTER TABLE ONLY public.workspace_join_link
 ALTER TABLE ONLY public.workspace_model_assignment
     ADD CONSTRAINT uk_workspace_model_assignment_purpose_tier UNIQUE (workspace_id, purpose, data_handling_tier);
 
-ALTER TABLE ONLY public.commit_contributor
-    ADD CONSTRAINT uq_commit_contributor_commit_email_role UNIQUE (commit_id, email, role);
-
 ALTER TABLE ONLY public.connection_webhook
     ADD CONSTRAINT uq_connection_webhook_project UNIQUE NULLS NOT DISTINCT (registration_id, workspace_id, target, project_id, subscription);
 
@@ -10103,6 +10008,8 @@ CREATE INDEX idx_pull_request_native ON github.pull_request USING btree (server_
 CREATE INDEX idx_repository_access_provider_reader ON github.repository_access USING btree (server_id, reader_native_id);
 
 CREATE INDEX idx_repository_collaborator_user_id ON github.repository_collaborator USING btree (user_id);
+
+CREATE INDEX idx_commit_git_commit ON github.commit (commit_id, repository_id);
 
 CREATE INDEX idx_commit_repository ON github.commit USING btree (repository_id, metadata_state);
 
@@ -10326,25 +10233,33 @@ CREATE INDEX idx_case_expectation_version ON public.case_expectation USING btree
 
 CREATE INDEX idx_comment_placement_external ON public.comment_placement USING btree (external_ref) WHERE (external_ref IS NOT NULL);
 
-CREATE INDEX idx_commit_contributor_address ON public.commit_contributor USING btree (lower((email)::text), user_id) WHERE (user_id IS NOT NULL);
-
-CREATE INDEX idx_commit_contributor_user_id ON public.commit_contributor USING btree (user_id);
-
 CREATE INDEX idx_commit_file_change_commit_id ON git.commit_file USING btree (commit_id);
 
-CREATE INDEX idx_commit_identity_change_changed_at ON public.commit_identity_change USING btree (changed_at);
+CREATE INDEX idx_account_question_commit ON git.account_question (commit_id, repository_id);
 
-CREATE INDEX idx_commit_identity_change_new_user ON public.commit_identity_change USING btree (new_user_id);
+CREATE INDEX idx_account_question_actor ON git.account_question (actor_id, repository_id);
 
-CREATE INDEX idx_commit_identity_change_old_user ON public.commit_identity_change USING btree (old_user_id);
+CREATE INDEX idx_actor_email ON git.actor (lower(email));
 
-CREATE INDEX idx_commit_identity_resolution_commit ON public.commit_identity_resolution USING btree (commit_id);
+CREATE INDEX idx_actor_repository ON git.actor (repository_id, id);
 
-CREATE INDEX idx_commit_identity_resolution_contributor ON public.commit_identity_resolution USING btree (contributor_id);
+CREATE INDEX idx_commit_actor_actor ON git.commit_actor (actor_id, repository_id);
 
-CREATE INDEX idx_commit_identity_resolution_queue ON public.commit_identity_resolution USING btree (state, attempts, id);
+CREATE INDEX idx_commit_actor_commit ON git.commit_actor (commit_id, repository_id);
 
-CREATE INDEX idx_commit_identity_resolution_repository ON public.commit_identity_resolution USING btree (repository_id);
+CREATE INDEX idx_commit_actor_repository ON git.commit_actor (repository_id);
+
+CREATE UNIQUE INDEX uq_actor_account_current ON git.actor_account (actor_id) WHERE until IS NULL;
+
+CREATE INDEX idx_actor_account_actor ON git.actor_account (actor_id, since);
+
+CREATE INDEX idx_actor_account_user ON git.actor_account (user_id);
+
+CREATE INDEX idx_actor_account_until ON git.actor_account (until) WHERE until IS NOT NULL;
+
+CREATE INDEX idx_account_question_queue ON git.account_question USING btree (state, attempts, id);
+
+CREATE INDEX idx_account_question_repository ON git.account_question USING btree (repository_id);
 
 CREATE INDEX idx_connection_audit_connection_workspace ON public.connection_audit USING btree (connection_id, workspace_id);
 
@@ -10390,21 +10305,9 @@ CREATE INDEX idx_feedback_response_latest ON public.feedback_response USING btre
 
 CREATE INDEX idx_feedback_review ON public.feedback USING btree (workspace_id, review_id, destination, person_account_id);
 
-CREATE INDEX idx_git_commit_author_address ON git.commit USING btree (lower((author_email)::text), author_id) WHERE (author_id IS NOT NULL);
-
-CREATE INDEX idx_git_commit_author_id ON git.commit USING btree (author_id);
-
 CREATE INDEX idx_git_commit_authored_at ON git.commit USING btree (authored_at);
 
-CREATE INDEX idx_git_commit_committer_address ON git.commit USING btree (lower((committer_email)::text), committer_id) WHERE (committer_id IS NOT NULL);
-
-CREATE INDEX idx_git_commit_committer_id ON git.commit USING btree (committer_id);
-
 CREATE INDEX idx_git_commit_repository_id ON git.commit USING btree (repository_id);
-
-CREATE INDEX idx_git_commit_unresolved_author_email ON git.commit USING btree (repository_id, author_email) WHERE ((author_id IS NULL) AND (author_email IS NOT NULL));
-
-CREATE INDEX idx_git_commit_unresolved_committer_email ON git.commit USING btree (repository_id, committer_email) WHERE ((committer_id IS NULL) AND (committer_email IS NOT NULL));
 
 CREATE INDEX idx_host_pairing_approved_account ON public.host_pairing USING btree (organization_id, approved_account_id);
 
@@ -11229,18 +11132,6 @@ CREATE TRIGGER trg_captured_version_deleted_exports AFTER DELETE ON public.captu
 
 CREATE TRIGGER trg_captured_version_unchanged AFTER UPDATE ON public.captured_version FOR EACH ROW EXECUTE FUNCTION public.guard_captured_version();
 
-CREATE TRIGGER trg_commit_contributor_keeps_erased BEFORE INSERT ON public.commit_contributor FOR EACH ROW EXECUTE FUNCTION public.commit_contributor_keeps_erased();
-
-ALTER TABLE public.commit_contributor ENABLE ALWAYS TRIGGER trg_commit_contributor_keeps_erased;
-
-CREATE TRIGGER trg_commit_contributor_skips_erased_user BEFORE INSERT ON public.commit_contributor FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user();
-
-ALTER TABLE public.commit_contributor ENABLE ALWAYS TRIGGER trg_commit_contributor_skips_erased_user;
-
-CREATE TRIGGER trg_commit_identity_change_skips_erased_user BEFORE INSERT ON public.commit_identity_change FOR EACH ROW EXECUTE FUNCTION public.commit_identity_change_skips_erased_user();
-
-ALTER TABLE public.commit_identity_change ENABLE ALWAYS TRIGGER trg_commit_identity_change_skips_erased_user;
-
 CREATE TRIGGER trg_consent_decision_append_only BEFORE DELETE ON public.consent_decision FOR EACH ROW EXECUTE FUNCTION public.enforce_consent_decision_append_only();
 
 CREATE TRIGGER trg_consent_decision_append_only_update AFTER UPDATE ON public.consent_decision FOR EACH ROW EXECUTE FUNCTION public.enforce_consent_decision_append_only();
@@ -11260,22 +11151,6 @@ CREATE TRIGGER trg_feedback_deleted_exports AFTER DELETE ON public.feedback REFE
 CREATE TRIGGER trg_feedback_preference_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.feedback_preference FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
 CREATE TRIGGER trg_feedback_response_changed_exports AFTER DELETE OR UPDATE OF comment ON public.feedback_response FOR EACH ROW EXECUTE FUNCTION public.account_export_response_changed();
-
-CREATE TRIGGER trg_git_commit_author_marks_erased BEFORE INSERT OR UPDATE OF author_id ON git.commit FOR EACH ROW EXECUTE FUNCTION git.commit_marks_erased_actor('author');
-
-ALTER TABLE git.commit ENABLE ALWAYS TRIGGER trg_git_commit_author_marks_erased;
-
-CREATE TRIGGER trg_git_commit_committer_marks_erased BEFORE INSERT OR UPDATE OF committer_id ON git.commit FOR EACH ROW EXECUTE FUNCTION git.commit_marks_erased_actor('committer');
-
-ALTER TABLE git.commit ENABLE ALWAYS TRIGGER trg_git_commit_committer_marks_erased;
-
-CREATE TRIGGER trg_git_commit_drops_erased_rows AFTER UPDATE ON git.commit FOR EACH ROW WHEN (((new.authored_text_erased AND (NOT old.authored_text_erased)) OR (new.author_erased AND (NOT old.author_erased)) OR (new.committer_erased AND (NOT old.committer_erased)))) EXECUTE FUNCTION git.commit_drops_erased_rows();
-
-ALTER TABLE git.commit ENABLE ALWAYS TRIGGER trg_git_commit_drops_erased_rows;
-
-CREATE TRIGGER trg_git_commit_keeps_erased BEFORE INSERT OR UPDATE OF message, message_body, author_id, author_email, committer_id, committer_email, authored_text_erased, author_erased, committer_erased ON git.commit FOR EACH ROW EXECUTE FUNCTION git.commit_keeps_erased();
-
-ALTER TABLE git.commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
 
 CREATE TRIGGER trg_issued_jwt_browser_session BEFORE INSERT ON public.issued_jwt FOR EACH ROW EXECUTE FUNCTION public.issued_jwt_browser_session();
 
@@ -11769,20 +11644,14 @@ ALTER TABLE ONLY outline.document
 ALTER TABLE ONLY outline.document
     ADD CONSTRAINT sfk_outline_document_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
 
-ALTER TABLE ONLY public.commit_identity_resolution
-    ADD CONSTRAINT "FKe0lyki78jcrc0m3w6ms3d2bss" FOREIGN KEY (commit_id) REFERENCES git.commit(id) ON DELETE CASCADE;
+ALTER TABLE ONLY git.account_question
+    ADD CONSTRAINT sfk_question_commit FOREIGN KEY (commit_id, repository_id) REFERENCES git.commit(id, repository_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.commit_identity_resolution
-    ADD CONSTRAINT "FKy7gp4dsg6yb3xivtb07fljal" FOREIGN KEY (contributor_id) REFERENCES public.commit_contributor(id) ON DELETE CASCADE;
+ALTER TABLE ONLY git.account_question
+    ADD CONSTRAINT sfk_question_actor FOREIGN KEY (actor_id, repository_id) REFERENCES git.actor(id, repository_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.activity_automation
     ADD CONSTRAINT fk_activity_automation_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
-
-ALTER TABLE ONLY public.commit_contributor
-    ADD CONSTRAINT fk_commit_contributor_commit FOREIGN KEY (commit_id) REFERENCES git.commit(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.commit_contributor
-    ADD CONSTRAINT fk_commit_contributor_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY git.commit_file
     ADD CONSTRAINT fk_commit_file_change_commit FOREIGN KEY (commit_id) REFERENCES git.commit(id) ON DELETE CASCADE;
@@ -11790,14 +11659,34 @@ ALTER TABLE ONLY git.commit_file
 ALTER TABLE ONLY public.consent_decision
     ADD CONSTRAINT fk_consent_decision_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id);
 
+CREATE TRIGGER trg_keep_erased_actor BEFORE UPDATE OF actor_id ON git.commit_actor FOR EACH ROW EXECUTE FUNCTION git.keep_erased_actor();
+
+ALTER TABLE git.commit_actor ENABLE ALWAYS TRIGGER trg_keep_erased_actor;
+
+CREATE TRIGGER trg_keep_erased_text BEFORE INSERT OR UPDATE OF message, message_body, text_erased ON git.commit FOR EACH ROW EXECUTE FUNCTION git.keep_erased_text();
+
+ALTER TABLE git.commit ENABLE ALWAYS TRIGGER trg_keep_erased_text;
+
+ALTER TABLE ONLY git.actor
+    ADD CONSTRAINT sfk_actor_repository FOREIGN KEY (repository_id) REFERENCES git.repository(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY git.commit_actor
+    ADD CONSTRAINT sfk_commit_actor_commit FOREIGN KEY (commit_id, repository_id) REFERENCES git.commit(id, repository_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY git.commit_actor
+    ADD CONSTRAINT sfk_commit_actor_actor FOREIGN KEY (actor_id, repository_id) REFERENCES git.actor(id, repository_id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY git.commit_actor
+    ADD CONSTRAINT sfk_commit_actor_repository FOREIGN KEY (repository_id) REFERENCES git.repository(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY git.actor_account
+    ADD CONSTRAINT sfk_actor_account_actor FOREIGN KEY (actor_id) REFERENCES git.actor(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY git.actor_account
+    ADD CONSTRAINT sfk_actor_account_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY git.commit_parent
     ADD CONSTRAINT sfk_commit_parent_commit FOREIGN KEY (commit_id) REFERENCES git.commit(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY git.commit
-    ADD CONSTRAINT fk_git_commit_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY git.commit
-    ADD CONSTRAINT fk_git_commit_committer FOREIGN KEY (committer_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.llm_model
     ADD CONSTRAINT fk_llm_model_connection FOREIGN KEY (connection_id) REFERENCES public.llm_connection(id) ON DELETE RESTRICT;
@@ -11934,8 +11823,8 @@ ALTER TABLE ONLY public.client_sign_in_handoff
 ALTER TABLE ONLY public.comment_placement
     ADD CONSTRAINT sfk_comment_placement_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.commit_identity_resolution
-    ADD CONSTRAINT sfk_commit_identity_resolution_git_repository FOREIGN KEY (repository_id) REFERENCES git.repository(id) ON DELETE CASCADE;
+ALTER TABLE ONLY git.account_question
+    ADD CONSTRAINT sfk_account_question_git_repository FOREIGN KEY (repository_id) REFERENCES git.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.config_audit_event
     ADD CONSTRAINT sfk_config_audit_event_acting_account_id FOREIGN KEY (acting_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
@@ -15592,12 +15481,6 @@ BEGIN
                 THEN 'EXISTS (SELECT FROM public.provider_event parent WHERE parent.id = provider_event_step.event_id)'
             WHEN 'server_id'=ANY(t.required)
                 THEN 'server_id IN (SELECT id FROM public.integration_server)'
-            WHEN t.relation='public.commit_identity_change'::regclass
-                THEN 'CASE WHEN target IN (''git.commit.author_id'', ''git.commit.committer_id'')
-                         THEN EXISTS (SELECT FROM git.commit parent WHERE parent.id = commit_identity_change.row_id)
-                         WHEN target = ''commit_contributor.user_id''
-                         THEN EXISTS (SELECT FROM public.commit_contributor parent WHERE parent.id = commit_identity_change.row_id)
-                         ELSE false END'
             WHEN 'workspace_id'=ANY(t.columns) THEN
                 'CASE WHEN workspace_id IS NOT NULL THEN workspace_id IN (SELECT id FROM public.workspace) ' ||
                 CASE WHEN 'connection_id'=ANY(t.columns)
@@ -15611,9 +15494,7 @@ BEGIN
                 'ELSE public.current_organization() IS NULL END'
         END;
         -- Link rows have no server column. Every end of the link must be visible, including a nullable author.
-        IF rule IS NULL AND (t.schema_name IN ('github','gitlab') OR t.relation IN (
-                'git.commit'::regclass, 'git.commit_parent'::regclass, 'public.commit_contributor'::regclass,
-                'git.commit_file'::regclass, 'public.commit_identity_resolution'::regclass)) THEN
+        IF rule IS NULL AND t.schema_name IN ('github','gitlab','git') THEN
             SELECT string_agg(
                     format('(%sEXISTS (SELECT FROM %s parent WHERE parent.%I = %I.%I))',
                         CASE WHEN a.attnotnull THEN '' ELSE format('%I IS NULL OR ', a.attname) END,

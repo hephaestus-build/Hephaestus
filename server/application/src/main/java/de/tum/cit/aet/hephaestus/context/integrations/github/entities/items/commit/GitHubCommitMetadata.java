@@ -10,7 +10,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Before the first attempt there is no GitHub row. A commit can reach Git through a clone alone. */
-@WorkspaceAgnostic("GitHub reads and records its own metadata for one shared repository")
 @Transactional(readOnly = true)
 public interface GitHubCommitMetadata extends Repository<Commit, Long> {
     enum State {
@@ -20,6 +19,7 @@ public interface GitHubCommitMetadata extends Repository<Commit, Long> {
         PAGE_LIMIT
     }
 
+    @WorkspaceAgnostic("GitHub selects pending metadata of a single repository in its sync")
     @Query(value = """
         SELECT c.sha FROM git.commit c
         JOIN github.repository r ON r.id = c.repository_id
@@ -33,6 +33,7 @@ public interface GitHubCommitMetadata extends Repository<Commit, Long> {
     /** A concurrent webhook or sync that fails must not reopen a finished commit. */
     @Modifying
     @Transactional
+    @WorkspaceAgnostic("GitHub records the outcome for the commits of the repository it read")
     @Query(value = """
         INSERT INTO github.commit AS g (commit_id, repository_id, metadata_state)
         SELECT c.id, c.repository_id, :#{#state.name()} FROM git.commit c

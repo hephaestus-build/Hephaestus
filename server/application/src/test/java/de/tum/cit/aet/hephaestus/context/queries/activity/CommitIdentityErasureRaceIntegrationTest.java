@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -76,8 +77,8 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
             """, Long.class, serverId, "repair/" + unique));
         commit = commit(EMAIL, wrong);
         resolution = Objects.requireNonNull(fixtureRows.queryForObject("""
-            INSERT INTO commit_identity_resolution(repository_id,commit_id,source,state,attempts)
-            VALUES (?,?,'AUTHOR','PENDING',0) RETURNING id
+            INSERT INTO git.account_question(repository_id,commit_id,actor_id,state,attempts)
+            SELECT ?,commit_id,actor_id,'PENDING',0 FROM git.commit_actor WHERE commit_id=? AND role='AUTHOR' RETURNING id
             """, Long.class, repositoryId, commit));
     }
 
@@ -85,8 +86,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     void shouldClearTheOldActorWhenTheProviderSaysNoAccount() {
         apply(new Answer.NoAccount());
 
-        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id=?", Long.class, commit))
-                .isNull();
+        assertThat(new GitActorRows(fixtureRows).account(commit, "AUTHOR")).isNull();
     }
 
     /** An erasure holds its person before it locks a commit. A correction that holds the commit must not wait for it. */
@@ -104,8 +104,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 applied, () -> assertThat(erasing.blockedStatements()).isEmpty());
 
         assertThat(applied.get(30, TimeUnit.SECONDS).outcome()).isEqualTo("erased");
-        assertThat(fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id=?", Long.class, commit))
-                .isEqualTo(wrong);
+        assertThat(new GitActorRows(fixtureRows).account(commit, "AUTHOR")).isEqualTo(wrong);
     }
 
     private CommitIdentityResolutionService.Result apply(Answer answer) {
@@ -122,11 +121,11 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long commit(String email, long actor) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
+        long id = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
             INSERT INTO git.commit(sha,message,authored_at,committed_at,created_at,updated_at,
-                additions,deletions,changed_files,repository_id,author_id,author_email)
-            VALUES (?,'Work',?,?,?,?,0,0,0,?,?,?) RETURNING id
+                additions,deletions,changed_files,repository_id)
+            VALUES (?,'Work',?,?,?,?,0,0,0,?) RETURNING id
             """,
                 Long.class,
                 UUID.randomUUID().toString().replace("-", "") + "00000000",
@@ -134,8 +133,8 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
-                repositoryId,
-                actor,
-                email));
+                repositoryId));
+        new GitActorRows(fixtureRows).add(id, "AUTHOR", actor, "", email);
+        return id;
     }
 }

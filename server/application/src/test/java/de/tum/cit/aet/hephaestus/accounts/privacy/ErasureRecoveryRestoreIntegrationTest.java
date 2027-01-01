@@ -2244,9 +2244,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""";
 
     private static final SyncedStores COMMITS = new SyncedStores(
-            List.of("commit_contributor", "git.commit_file", "commit_identity_change"), Map.of("git.commit", """
-                    {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
-                     "message_body":null,"authored_text_erased":true}"""));
+            List.of("git.commit_file", "git.actor_account"), Map.of("git.commit", """
+                    {"message":"","message_body":null,"text_erased":true}""", "git.actor", """
+                    {"name":null,"email":null,"erased":true}"""));
 
     private static final SyncedStores GITHUB_STORES = new SyncedStores(
             List.of(

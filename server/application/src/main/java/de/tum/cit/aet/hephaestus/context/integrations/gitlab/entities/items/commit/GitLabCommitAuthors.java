@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -30,7 +29,6 @@ class GitLabCommitAuthors {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitAuthors.class);
 
-    private final CommitRepository commitRepository;
     private final CommitContributorRepository commitContributorRepository;
     private final ProviderUserRepository userRepository;
     private final GitLabUserService userService;
@@ -54,13 +52,7 @@ class GitLabCommitAuthors {
                         .toList());
     }
 
-    /**
-     * Resolves each harvested {@code (author ID → email)} pair to a local {@code ProviderUser}
-     * row and backfills {@code commit_contributor.user_id} and the denormalized
-     * {@code git.commit.author_id} and {@code git.commit.committer_id} columns, all scoped to
-     * this project, so that commit queries see the attributed user. An author without a row
-     * gets one from {@code reported}, for example a former member of the group.
-     */
+    /** Link the actors in this project to the account that GitLab names. */
     int attribute(
             Map<Long, Set<String>> authorEmails,
             Map<Long, GitLabUserLookup> reported,
@@ -71,8 +63,6 @@ class GitLabCommitAuthors {
         long repositoryId = project.getId();
 
         int contributorRowsUpdated = 0;
-        int commitAuthorRowsUpdated = 0;
-        int commitCommitterRowsUpdated = 0;
         int userEmailsBackfilled = 0;
         for (Map.Entry<Long, Set<String>> entry : authorEmails.entrySet()) {
             long author = entry.getKey();
@@ -91,9 +81,6 @@ class GitLabCommitAuthors {
             for (String email : emails) {
                 contributorRowsUpdated +=
                         commitContributorRepository.backfillUserIdByEmail(email, repositoryId, userId);
-                commitAuthorRowsUpdated += commitRepository.bulkUpdateAuthorIdByEmail(email, repositoryId, userId);
-                commitCommitterRowsUpdated +=
-                        commitRepository.bulkUpdateCommitterIdByEmail(email, repositoryId, userId);
             }
 
             // Enrich user.email when it is currently null, from emails GitLab itself resolved to
@@ -111,20 +98,13 @@ class GitLabCommitAuthors {
             }
         }
 
-        if (contributorRowsUpdated > 0
-                || commitAuthorRowsUpdated > 0
-                || commitCommitterRowsUpdated > 0
-                || userEmailsBackfilled > 0) {
+        if (contributorRowsUpdated > 0 || userEmailsBackfilled > 0) {
             log.info(
-                    "Backfilled attribution via GitLab author resolution: projectPath={}, contributorRows={}, commitAuthorRows={}, commitCommitterRows={}, userEmailRows={}, authors={}",
+                    "Backfilled GitLab accounts: projectPath={}, actors={}, userEmailRows={}",
                     safeProjectPath,
                     contributorRowsUpdated,
-                    commitAuthorRowsUpdated,
-                    commitCommitterRowsUpdated,
-                    userEmailsBackfilled,
-                    authorEmails.size());
+                    userEmailsBackfilled);
         }
-
         return contributorRowsUpdated;
     }
 

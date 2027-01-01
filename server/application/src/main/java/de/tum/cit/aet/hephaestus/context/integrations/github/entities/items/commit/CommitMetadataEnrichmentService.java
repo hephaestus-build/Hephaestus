@@ -506,7 +506,7 @@ public class CommitMetadataEnrichmentService {
                 continue;
             }
 
-            String role = ordinal == 0 ? CommitContributor.Role.AUTHOR.name() : CommitContributor.Role.CO_AUTHOR.name();
+            String role = ordinal == 0 ? CommitContributor.AUTHOR.name() : CommitContributor.CO_AUTHOR.name();
 
             contributorRepository.upsertContributorByNativeUserId(commitId, nativeUserId, role, name, email, ordinal);
         }
@@ -538,7 +538,7 @@ public class CommitMetadataEnrichmentService {
         }
 
         contributorRepository.upsertContributorByNativeUserId(
-                commitId, nativeUserId, CommitContributor.Role.COMMITTER.name(), name, email, 0);
+                commitId, nativeUserId, CommitContributor.COMMITTER.name(), name, email, 0);
     }
 
     private boolean linkPullRequests(List<?> nodes, Long commitId, Long repositoryId) {

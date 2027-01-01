@@ -277,7 +277,10 @@ class GitLabPushCommits {
                 extractBody(commit.message()),
                 authoredAt,
                 authoredAt,
-                new CommitObservation.Actor(null, authorEmail),
+                new CommitObservation.Actor(
+                        null,
+                        authorEmail,
+                        commit.author() == null ? null : commit.author().name()),
                 // The webhook does not name the committer. The author is often another person, so it stays empty.
                 new CommitObservation.Actor(null, null));
         observation.storePush(commitRepository, asFallback, changedFiles);

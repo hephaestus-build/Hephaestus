@@ -3035,11 +3035,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .allSatisfy(calls -> calls.forEach(
                         call -> assertThat(call.has("payer_account_id")).isFalse()));
         assertThat(export.path("stores").path("git.commit")).isNotEmpty();
-        assertThat(export.path("stores").path("git.commit_authored_content"))
+        assertThat(export.path("stores").path("git.commit"))
                 .filteredOn(row -> row.path("id").asLong() == 997020L)
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("message").isNull()).isTrue());
-        assertThat(export.path("stores").path("git.commit_authored_content").toString())
+        assertThat(export.path("stores").path("git.commit").toString())
                 .doesNotContain(PersonErasureAllStoresFixture.OTHER_AUTHORS_MESSAGE);
         assertThat(export.path("stores").path("auth_event"))
                 .filteredOn(row -> row.path("id").asLong() == 996099L)

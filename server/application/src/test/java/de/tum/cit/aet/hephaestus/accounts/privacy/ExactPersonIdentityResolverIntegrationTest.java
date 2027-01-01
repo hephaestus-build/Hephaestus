@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
@@ -338,21 +339,17 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "repository_id",
                         repositoryId,
                         "sha",
-                        "1234567890123456789012345678901234567890",
-                        "author_id",
-                        other.getId(),
-                        "committer_id",
-                        target.getId()));
+                        "1234567890123456789012345678901234567890"));
         jdbc.update(
                 "INSERT INTO github.pull_request_commit(commit_id,pull_request_id) VALUES (?,?)", 995206L, committer);
         for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
-            jdbc.update(
-                    "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
-                    995206L,
-                    contributor.getValue().getId(),
-                    contributor.getKey(),
-                    " " + contributor.getKey() + " In Git ",
-                    contributor.getKey() + "@example.com");
+            new GitActorRows(jdbc)
+                    .add(
+                            995206L,
+                            contributor.getKey(),
+                            contributor.getValue().getId(),
+                            " " + contributor.getKey() + " In Git ",
+                            contributor.getKey() + "@example.com");
         seed.insert(
                 "github.comment",
                 Map.of(

@@ -88,7 +88,9 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
 
     private @Nullable Long linkedUser(long contributor) {
         return fixtureRows.queryForObject(
-                "SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
+                "SELECT l.user_id FROM git.actor a LEFT JOIN git.actor_account l ON l.actor_id=a.id AND l.until IS NULL WHERE a.id = ?",
+                Long.class,
+                contributor);
     }
 
     private ProviderUser user() {
@@ -116,15 +118,25 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha, "Work", null, now, now, 0, 0, 0, now, repository.id(), null, null, email, email, null, false);
+                new CommitObservation(
+                        repository.id(),
+                        sha,
+                        "Work",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(null, email),
+                        new CommitObservation.Actor(null, email)),
+                0,
+                0,
+                0,
+                now,
+                false,
+                false);
         long commitId = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO commit_contributor (commit_id, role, name, email, ordinal)"
-                        + " VALUES (?, 'AUTHOR', 'A', ?, 0) RETURNING id",
-                Long.class,
-                commitId,
-                email));
+                "SELECT actor_id FROM git.commit_actor WHERE commit_id=? AND role='AUTHOR'", Long.class, commitId));
     }
 }

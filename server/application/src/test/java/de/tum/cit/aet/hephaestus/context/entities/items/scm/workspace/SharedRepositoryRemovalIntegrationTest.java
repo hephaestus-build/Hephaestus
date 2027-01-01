@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -519,9 +520,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.existsById(mirror.issueId())).isFalse();
         assertThat(commits.existsById(mirror.commitId())).isFalse();
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_resolution WHERE commit_id = ?",
-                        Long.class,
-                        mirror.commitId()))
+                        "SELECT count(*) FROM git.account_question WHERE commit_id = ?", Long.class, mirror.commitId()))
                 .isZero();
     }
 
@@ -572,15 +571,16 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         long commit =
                 Objects.requireNonNull(fixtureRows.queryForObject("""
-            INSERT INTO git.commit(repository_id, sha, message, authored_at, committed_at, author_email,
+            INSERT INTO git.commit(repository_id, sha, message, authored_at, committed_at,
                                    additions, deletions, changed_files)
-            VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test', 0, 0, 0) RETURNING id
+            VALUES (?, ?, 'Shared commit', now(), now(), 0, 0, 0) RETURNING id
             """, Long.class, repository.getId(), "a".repeat(40)));
+        long actor = new GitActorRows(fixtureRows).add(commit, "AUTHOR", null, "", "waiting@example.test");
         // Its email waits for a connection that can ask about it.
         fixtureRows.update("""
-            INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-            VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
-            """, repository.getId(), commit);
+            INSERT INTO git.account_question(repository_id, commit_id, actor_id, state, attempts)
+            VALUES (?, ?, ?, 'PENDING', 0)
+            """, repository.getId(), commit, actor);
         return new Mirror(repository, Objects.requireNonNull(issue.getId()), commit);
     }
 

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -127,26 +127,15 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 details("m".repeat(2000), "f".repeat(2000)), repository, origin, EventSteps.untracked());
 
         assertThat(outcome).isEqualTo(Outcome.CAPTURED);
-        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(commitRepository)
-                .upsertCommit(
-                        eq(SHA),
-                        message.capture(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(1),
-                        eq(0),
-                        eq(1),
-                        any(),
-                        eq(1L),
-                        eq(10L),
-                        eq(null),
-                        eq("author@example.com"),
-                        eq("committer@example.com"),
-                        any(Instant.class),
-                        eq(true));
-        assertThat(message.getValue()).hasSize(Commit.MESSAGE_LENGTH);
+        var observed = ArgumentCaptor.forClass(CommitObservation.class);
+        verify(commitRepository).upsertCommit(observed.capture(), eq(1), eq(0), eq(1), any(), eq(true), eq(true));
+        var observation = observed.getValue();
+        assertThat(observation.message()).hasSize(Commit.MESSAGE_LENGTH);
+        assertThat(observation.sha()).isEqualTo(SHA);
+        assertThat(observation.author().userId()).isEqualTo(10L);
+        assertThat(observation.author().email()).isEqualTo("author@example.com");
+        assertThat(observation.committer().userId()).isNull();
+        assertThat(observation.committer().email()).isEqualTo("committer@example.com");
         assertThat(commit.getFileChanges()).singleElement().satisfies(change -> {
             assertThat(change.getFilename()).hasSize(CommitFileChange.FILENAME_LENGTH);
             assertThat(change.getPreviousFilename()).hasSize(CommitFileChange.FILENAME_LENGTH);
@@ -184,21 +173,14 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
 
         verify(commitRepository)
                 .upsertCommit(
-                        eq(SHA),
-                        eq("subject"),
+                        argThat(c -> c.sha().equals(SHA)
+                                && "subject".equals(c.message())
+                                && c.repositoryId().equals(1L)),
                         any(),
                         any(),
                         any(),
                         any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(1L),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(Instant.class),
+                        eq(true),
                         eq(true));
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
@@ -208,23 +190,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.empty());
         doThrow(new DataIntegrityViolationException("too long"))
                 .when(commitRepository)
-                .upsertCommit(
-                        anyString(),
-                        anyString(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(true));
+                .upsertCommit(any(), any(), any(), any(), any(), eq(true), eq(true));
 
         assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.FAILED);
@@ -241,23 +207,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.ALREADY_CAPTURED);
 
-        verify(commitRepository, never())
-                .upsertCommit(
-                        anyString(),
-                        anyString(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(true));
+        verify(commitRepository, never()).upsertCommit(any(), any(), any(), any(), any(), eq(true), eq(true));
     }
 }

@@ -146,8 +146,6 @@ public class WorkspaceScopedTables {
             // ECB daily reference rates for display-only currency conversion; not a
             // tenant's property
             "fx_rate",
-            // numeric record of corrected commit links; it spans workspaces like the shared rows it corrects
-            "commit_identity_change",
             // Liquibase machinery
             "databasechangelog",
             "databasechangeloglock");
@@ -158,9 +156,11 @@ public class WorkspaceScopedTables {
      * {@link WorkspaceStatementInspector} requires that read to bind the workspace.
      */
     public static final Set<String> MIRROR_TABLES = Set.of(
-            "commit_contributor",
+            "git.actor",
+            "git.actor_account",
+            "git.commit_actor",
             "git.commit_file",
-            "commit_identity_resolution",
+            "git.account_question",
             "git.commit",
             "github.comment",
             "git.commit_parent",

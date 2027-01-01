@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContribut
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Batch;
@@ -106,6 +107,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -339,8 +341,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             run(50);
 
             var row = fixtureRows.queryForMap(
-                    "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
-                    commit);
+                    "SELECT state, attempts, deferred_until FROM git.account_question WHERE commit_id = ?", commit);
             assertThat(upstream.getRequestCount()).isPositive();
             if (reply.expected() instanceof ProviderReply.Throttled throttled) {
                 assertThat(row).containsEntry("state", "PENDING").containsEntry("attempts", 4);
@@ -383,8 +384,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private long queueAtLastAttempt(Place project, String email) {
         long queued = commit(project, null, null, email);
         fixtureRows.update("""
-                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-                VALUES (?, ?, 'AUTHOR', 'PENDING', 4)
+                INSERT INTO git.account_question(repository_id, commit_id, actor_id, state, attempts)
+                SELECT v.repository_id, v.commit_id, ca.actor_id, 'PENDING', v.attempts
+                FROM (VALUES (?, ?, 4)) v(repository_id,commit_id,attempts)
+                JOIN git.commit_actor ca ON ca.commit_id=v.commit_id AND ca.role='AUTHOR'
                 """, project.id(), queued);
         return queued;
     }
@@ -505,14 +508,13 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(committerOf(commit)).isEqualTo(right.getId());
         assertThat(contributorUser(contributor)).isEqualTo(right.getId());
         assertThat(states()).containsOnly("RESOLVED");
-        assertThat(fixtureRows.queryForList(
-                        "SELECT target FROM commit_identity_change WHERE old_user_id = ? AND new_user_id = ?"
-                                + " AND outcome = 'resolved'",
-                        String.class,
-                        wrong.getId(),
-                        right.getId()))
-                .containsExactlyInAnyOrder(
-                        "git.commit.author_id", "git.commit.committer_id", "commit_contributor.user_id");
+        assertThat(fixtureRows.queryForList("""
+                        SELECT ca.role FROM git.commit_actor ca
+                        JOIN git.actor_account old ON old.actor_id=ca.actor_id AND old.until IS NOT NULL
+                        JOIN git.actor_account current_link ON current_link.actor_id=ca.actor_id AND current_link.until IS NULL
+                        WHERE old.user_id = ? AND current_link.user_id = ?
+                        """, String.class, wrong.getId(), right.getId()))
+                .containsExactlyInAnyOrder("AUTHOR", "COMMITTER", "CO_AUTHOR");
     }
 
     @UnboundEntryPoint
@@ -530,9 +532,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(linked)).isEqualTo(right.getId());
         assertThat(authorOf(unlinked)).isEqualTo(right.getId());
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM commit_identity_change WHERE target = 'git.commit.author_id'",
-                        Long.class))
-                .isEqualTo(1L);
+                        "SELECT count(*) FROM git.actor_account WHERE until IS NOT NULL", Long.class))
+                .isZero();
     }
 
     @UnboundEntryPoint
@@ -548,7 +549,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(commit)).isNull();
         assertThat(states()).containsOnly("NO_ACCOUNT");
         assertThat(fixtureRows.queryForObject(
-                        "SELECT new_user_id FROM commit_identity_change WHERE old_user_id = ? AND outcome = 'no_account'",
+                        "SELECT l.user_id FROM git.actor_account l JOIN git.actor_account old ON old.actor_id=l.actor_id WHERE old.user_id=? AND old.until IS NOT NULL AND l.until IS NULL AND l.source='HOST'",
                         Long.class,
                         wrong.getId()))
                 .isNull();
@@ -616,21 +617,20 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now();
 
         commits.upsertCommit(
-                sha,
-                "Provider update",
+                new CommitObservation(
+                        repository.id(),
+                        sha,
+                        "Provider update",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(correct.getId(), EMAIL),
+                        new CommitObservation.Actor(correct.getId(), EMAIL)),
+                null,
+                null,
                 null,
                 now,
-                now,
-                null,
-                null,
-                null,
-                now,
-                repository.id(),
-                correct.getId(),
-                correct.getId(),
-                EMAIL,
-                EMAIL,
-                null,
+                false,
                 false);
 
         assertThat(authorOf(commit)).isEqualTo(correct.getId());
@@ -668,7 +668,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long commit = commit(asked, wrong, null, EMAIL);
         long untouched = commit(other, wrong, null, EMAIL);
         seed();
-        fixtureRows.update("DELETE FROM commit_identity_resolution WHERE repository_id = ?", other.id());
+        fixtureRows.update("DELETE FROM git.account_question WHERE repository_id = ?", other.id());
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
         run(50);
@@ -700,16 +700,18 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(commit)).isNull();
         assertThat(fixtureRows.queryForList(
-                        "SELECT id FROM git.commit WHERE author_erased AND author_email IS NULL AND message = ''",
+                        "SELECT c.id FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR' JOIN git.actor a ON a.id=ca.actor_id WHERE a.erased AND a.email IS NULL AND c.message = ''",
                         Long.class))
                 .as("the commit of the question and the one in another repository")
                 .containsExactlyInAnyOrder(commit, elsewhere);
-        assertThat(states()).containsOnly("RESOLVED");
-        assertThat(callerChanges.count()).isEqualTo(1);
+        assertThat(states())
+                .as("both actors lost their addresses and their questions")
+                .isEmpty();
+        assertThat(callerChanges.count()).isZero();
         assertThat(meters.counter("commit.identity.resolutions", "outcome", "erased")
                         .count())
-                .as("the answer, and the question of the other repository that it settled")
-                .isEqualTo(2);
+                .as("the one answer also erased the question of the other repository")
+                .isEqualTo(1);
     }
 
     @UnboundEntryPoint
@@ -721,7 +723,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         seed();
         // The email has one attempt left: a throttle must not take it.
         fixtureRows.update(
-                "UPDATE commit_identity_resolution SET attempts = ?", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1);
+                "UPDATE git.account_question SET attempts = ?", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1);
         Instant reset = Instant.now().plus(Duration.ofHours(hours)).truncatedTo(ChronoUnit.SECONDS);
         List<String> asked = new ArrayList<>();
         provider = question -> {
@@ -741,7 +743,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(asked)
                 .as("no server asks again before the provider's deadline")
                 .containsExactly(EMAIL);
-        assertThat(fixtureRows.queryForList("SELECT deferred_until FROM commit_identity_resolution", Timestamp.class))
+        assertThat(fixtureRows.queryForList("SELECT deferred_until FROM git.account_question", Timestamp.class))
                 .singleElement()
                 .satisfies(until -> {
                     Instant actual = until.toInstant();
@@ -812,8 +814,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long first = commit(repository, null, null, "first@example.com");
         long second = commit(repository, null, null, EMAIL);
         fixtureRows.update("""
-                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-                VALUES (?, ?, 'AUTHOR', 'PENDING', 0), (?, ?, 'AUTHOR', 'PENDING', 4)
+                INSERT INTO git.account_question(repository_id, commit_id, actor_id, state, attempts)
+                SELECT v.repository_id, v.commit_id, ca.actor_id, 'PENDING', v.attempts
+                FROM (VALUES (?, ?, 0), (?, ?, 4)) v(repository_id,commit_id,attempts)
+                JOIN git.commit_actor ca ON ca.commit_id=v.commit_id AND ca.role='AUTHOR'
                 """, repository.id(), first, repository.id(), second);
 
         var calls = new AtomicInteger();
@@ -853,7 +857,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
+                        "SELECT state, attempts FROM git.account_question WHERE commit_id = ?", second))
                 .containsEntry("state", "PENDING")
                 .containsEntry("attempts", 4);
         assertThat(calls).hasValue(rotateOnRequest);
@@ -863,7 +867,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
+                        "SELECT state, attempts FROM git.account_question WHERE commit_id = ?", second))
                 .containsEntry("state", "NO_ACCOUNT")
                 .containsEntry("attempts", 5);
         assertThat(revoked).hasValue(rotateOnRequest == 1 ? 0 : 1);
@@ -916,7 +920,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .as("the throttled repository is not asked again before its deadline")
                 .containsExactly(throttledEmail, EMAIL);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT attempts FROM commit_identity_resolution WHERE repository_id = ?",
+                        "SELECT attempts FROM git.account_question WHERE repository_id = ?",
                         Integer.class,
                         throttled.id()))
                 .isEqualTo(answersThrottledBatch ? 1 : 0);
@@ -935,11 +939,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var second = callerConnections.findForRequests(alternate).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
         callerPauses.pause(scope, first.connectionId(), first.fencingToken().credentialGeneration(), reset);
-        var ids = fixtureRows
-                .queryForList("SELECT id FROM commit_identity_resolution WHERE commit_id = ?", Long.class, queued)
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
+        var ids =
+                fixtureRows
+                        .queryForList("SELECT id FROM git.account_question WHERE commit_id = ?", Long.class, queued)
+                        .stream()
+                        .map(Objects::requireNonNull)
+                        .toList();
         callerResolutions.defer(
                 ids,
                 first.connectionId(),
@@ -978,8 +983,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long waiting = commit(project, wrong, null, EMAIL);
         seed();
         int lastAttempt = CommitIdentityResolutionJob.MAX_ATTEMPTS - 1;
-        fixtureRows.update(
-                "UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, waiting);
+        fixtureRows.update("UPDATE git.account_question SET attempts = ? WHERE commit_id = ?", lastAttempt, waiting);
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
         provider = question -> throttle(reset);
         run(50);
@@ -989,8 +993,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var healthy = repository();
         long ready = commit(healthy, null, null, "ready@example.com");
         fixtureRows.update("""
-                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-                VALUES (?, ?, 'AUTHOR', 'PENDING', 4)
+                INSERT INTO git.account_question(repository_id, commit_id, actor_id, state, attempts)
+                SELECT v.repository_id, v.commit_id, ca.actor_id, 'PENDING', v.attempts
+                FROM (VALUES (?, ?, 4)) v(repository_id,commit_id,attempts)
+                JOIN git.commit_actor ca ON ca.commit_id=v.commit_id AND ca.role='AUTHOR'
                 """, healthy.id(), ready);
         monitoredBy.put(healthy.nativeId(), List.of(alternate));
         provider =
@@ -999,7 +1005,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
+                        "SELECT state, attempts, deferred_until FROM git.account_question WHERE commit_id = ?",
                         waiting))
                 .containsEntry("state", "PENDING")
                 .containsEntry("attempts", lastAttempt)
@@ -1011,8 +1017,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var expired = Timestamp.from(Instant.EPOCH);
         fixtureRows.update(
                 "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
-        fixtureRows.update(
-                "UPDATE commit_identity_resolution SET deferred_until = ? WHERE commit_id = ?", expired, waiting);
+        fixtureRows.update("UPDATE git.account_question SET deferred_until = ? WHERE commit_id = ?", expired, waiting);
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
         run(50);
@@ -1084,8 +1089,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long second = commit(project, null, null, EMAIL);
         seed();
         int lastAttempt = CommitIdentityResolutionJob.MAX_ATTEMPTS - 1;
-        fixtureRows.update(
-                "UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, second);
+        fixtureRows.update("UPDATE git.account_question SET attempts = ? WHERE commit_id = ?", lastAttempt, second);
         long alternate = workspace();
         monitoredBy.put(project.nativeId(), List.of(scope, alternate));
         var right = user("right");
@@ -1125,8 +1129,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(first)).isEqualTo(right.getId());
         assertThat(authorOf(second)).isEqualTo(alternateAnswers ? right.getId() : null);
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
-                        second))
+                        "SELECT state, attempts, deferred_until FROM git.account_question WHERE commit_id = ?", second))
                 .containsEntry("state", alternateAnswers ? "RESOLVED" : "PENDING")
                 .containsEntry("attempts", alternateAnswers ? CommitIdentityResolutionJob.MAX_ATTEMPTS : lastAttempt)
                 .containsEntry("deferred_until", null);
@@ -1141,7 +1144,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var next = repository();
         long answered = commit(next, null, null, "next@example.com");
         seed();
-        fixtureRows.update("UPDATE commit_identity_resolution SET attempts = 1 WHERE commit_id = ?", answered);
+        fixtureRows.update("UPDATE git.account_question SET attempts = 1 WHERE commit_id = ?", answered);
         long alternate = workspace();
         monitoredBy.put(unclear.nativeId(), List.of(scope, alternate));
         monitoredBy.put(next.nativeId(), List.of(alternate));
@@ -1178,7 +1181,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(answered)).isEqualTo(right.getId());
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", stays))
+                        "SELECT state, attempts FROM git.account_question WHERE commit_id = ?", stays))
                 .containsEntry("state", "PENDING")
                 .containsEntry("attempts", 0);
     }
@@ -1303,7 +1306,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .as("one request for the whole credential, across servers")
                 .containsExactly(throttledEmail);
         assertThat(fixtureRows.queryForList(
-                        "SELECT deferred_until FROM commit_identity_resolution WHERE repository_id = ?",
+                        "SELECT deferred_until FROM git.account_question WHERE repository_id = ?",
                         Timestamp.class,
                         sibling.id()))
                 .singleElement()
@@ -1336,7 +1339,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             run(50);
         }
         assertThat(fixtureRows.queryForList(
-                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", stuck))
+                        "SELECT state, attempts FROM git.account_question WHERE commit_id = ?", stuck))
                 .as("an outage never uses up the last attempt")
                 .isNotEmpty()
                 .allSatisfy(row -> assertThat(row)
@@ -1366,7 +1369,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(askedConnections).hasSize(1);
         assertThat(authorOf(waiting)).isNull();
         assertThat(fixtureRows.queryForList(
-                        "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
+                        "SELECT state, attempts, deferred_until FROM git.account_question WHERE commit_id = ?",
                         waiting))
                 .isNotEmpty()
                 .allSatisfy(row -> assertThat(row)
@@ -1390,7 +1393,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(states()).containsOnly("UNANSWERED");
         assertThat(authorOf(commit)).isEqualTo(wrong.getId());
-        assertThat(callerChanges.count()).isZero();
+        assertThat(callerChanges.count())
+                .as("only the original account link remains")
+                .isEqualTo(1);
     }
 
     @UnboundEntryPoint
@@ -1496,7 +1501,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var refused = callerConnections.findForRequests(scope).orElseThrow();
         var working = callerConnections.findForRequests(other).orElseThrow();
         fixtureRows.update("""
-                UPDATE commit_identity_resolution SET attempts = 1
+                UPDATE git.account_question SET attempts = 1
                 WHERE repository_id = ?
                 """, healthy.id());
 
@@ -1572,12 +1577,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     /** The statements are those of the "Undo" section of the operator guide for commit links. */
     @UnboundEntryPoint
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion(boolean everyActor) throws Exception {
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion(boolean everyActor, boolean hadLink) throws Exception {
         asksAboutEveryActor = everyActor;
         Place repository = repository();
         ProviderUser wrong = user("wrong");
-        long undone = commit(repository, null, null, EMAIL);
+        ProviderUser previous = hadLink ? user("previous") : null;
+        long undone = commit(repository, previous, null, EMAIL);
+        seed();
         List<String> asked = new ArrayList<>();
         provider = question -> {
             asked.add(question.email());
@@ -1586,24 +1593,41 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         assertThat(authorOf(undone)).isEqualTo(wrong.getId());
 
-        assertThat(fixtureRows.update("""
-                UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
-                  FROM git.commit asked, git.commit undone
-                 WHERE undone.id = ? AND asked.id = q.commit_id
-                   AND q.repository_id = undone.repository_id
-                   AND CASE q.source
-                         WHEN 'AUTHOR' THEN asked.author_email
-                         WHEN 'COMMITTER' THEN asked.committer_email
-                         ELSE (SELECT cc.email FROM commit_contributor cc WHERE cc.id = q.contributor_id)
-                       END = undone.author_email
-                """, undone)).isOne();
-        fixtureRows.update(
-                "UPDATE git.commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
+        long currentId = Objects.requireNonNull(fixtureRows.queryForObject("""
+                SELECT l.id FROM git.actor_account l JOIN git.commit_actor ca ON ca.actor_id=l.actor_id
+                WHERE ca.commit_id=? AND ca.role='AUTHOR' AND l.until IS NULL
+                """, Long.class, undone));
+        Long previousId = fixtureRows.queryForObject("""
+                SELECT p.id FROM git.actor_account l LEFT JOIN git.actor_account p
+                    ON p.actor_id=l.actor_id AND p.until=l.since WHERE l.id=?
+                """, Long.class, currentId);
+        assertThat(previousId != null).isEqualTo(hadLink);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(fixtureRows.update("""
+                    UPDATE git.account_question q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
+                      FROM git.actor asked, git.actor changed, git.actor_account l
+                     WHERE l.id = ? AND l.until IS NULL AND changed.id = l.actor_id
+                       AND asked.id = q.actor_id AND asked.repository_id = changed.repository_id
+                       AND asked.email = changed.email
+                    """, currentId)).isOne();
+            assertThat(fixtureRows.update("""
+                    WITH ended AS (
+                        UPDATE git.actor_account SET until = greatest(since, statement_timestamp())
+                         WHERE id = ? AND until IS NULL RETURNING actor_id, since, until
+                    )
+                    INSERT INTO git.actor_account (actor_id, user_id, source, since)
+                    SELECT e.actor_id, p.user_id, coalesce(p.source, 'HOST'), e.until
+                      FROM ended e LEFT JOIN git.actor_account p
+                        ON p.id = ? AND p.actor_id = e.actor_id AND p.until = e.since
+                     WHERE CAST(? AS bigint) IS NULL OR p.id IS NOT NULL
+                    """, currentId, previousId, previousId))
+                    .isOne();
+        });
         long later = commit(repository, null, null, EMAIL);
         run(50);
 
         assertThat(asked).containsExactly(EMAIL);
-        assertThat(authorOf(undone)).isNull();
+        assertThat(authorOf(undone)).isEqualTo(previous == null ? null : previous.getId());
         assertThat(authorOf(later)).isNull();
     }
 
@@ -1616,10 +1640,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         ProviderUser found = user("found");
         long commit = commit(repository(), known, null, EMAIL);
         long coAuthor = contributor(commit, null, "coauthor@example.com");
-        fixtureRows.update(
-                "UPDATE git.commit SET author_email = 'known@example.com', committer_email = 'committer@example.com'"
-                        + " WHERE id = ?",
-                commit);
+        changeAddress(commit, "AUTHOR", "known@example.com");
+        changeAddress(commit, "COMMITTER", "committer@example.com");
         List<String> asked = new ArrayList<>();
         provider = question -> {
             asked.add(question.email());
@@ -1654,7 +1676,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         run(50);
         assertThat(asked).as("no second question on the same day").hasValue(1);
-        fixtureRows.update("UPDATE commit_identity_resolution SET finished_at = finished_at - INTERVAL '25 hours'");
+        fixtureRows.update("UPDATE git.account_question SET finished_at = finished_at - INTERVAL '25 hours'");
         provider = question -> new Answer.Account(id(author), author.getNativeId());
 
         run(50);
@@ -1669,7 +1691,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         Place repository = repository();
         commit(repository, null, null, EMAIL);
         run(50);
-        fixtureRows.update("UPDATE commit_identity_resolution SET state = 'UNANSWERED', finished_at = now()");
+        fixtureRows.update("UPDATE git.account_question SET state = 'UNANSWERED', finished_at = now()");
         List<String> asked = new ArrayList<>();
         provider = question -> {
             asked.add(question.email());
@@ -1709,7 +1731,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_email, message, author_erased FROM git.commit WHERE id = ?", later))
+                        "SELECT a.email AS author_email, c.message, a.erased AS author_erased FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR' JOIN git.actor a ON a.id=ca.actor_id WHERE c.id=?",
+                        later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
@@ -1734,7 +1757,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(asked).hasValue(1);
-        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git.commit WHERE id = ?", String.class, commit))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT a.email FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND ca.role='AUTHOR'",
+                        String.class,
+                        commit))
                 .isEqualTo(EMAIL);
     }
 
@@ -1756,22 +1782,27 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         };
         run(50);
         long later = lowerId ? lower : commit(repository, null, null, EMAIL);
-        fixtureRows.update(
-                "UPDATE git.commit SET author_id = NULL, committer_id = NULL, author_email = ? WHERE id = ?",
-                EMAIL,
-                later);
-
+        if (lowerId) {
+            fixtureRows.update(
+                    "DELETE FROM git.actor_account WHERE actor_id IN (SELECT actor_id FROM git.commit_actor WHERE commit_id=?)",
+                    later);
+            changeAddress(later, "AUTHOR", EMAIL);
+        }
         run(50);
         run(50);
         int settled = asked.get();
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_email, message, author_erased FROM git.commit WHERE id = ?", later))
+                        "SELECT a.email AS author_email, c.message, a.erased AS author_erased FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR' JOIN git.actor a ON a.id=ca.actor_id WHERE c.id=?",
+                        later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
-        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git.commit WHERE id = ?", String.class, kept))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT a.email FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND ca.role='AUTHOR'",
+                        String.class,
+                        kept))
                 .isEqualTo(EMAIL);
         assertThat(asked).as("no run asks again when nothing is new").hasValue(settled);
     }
@@ -1785,10 +1816,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long contributor = contributor(commit, user("linked"), EMAIL);
         long earlier = question(repository, commit, contributor);
         long answered = question(repository, commit, null);
-        // Without an account for its email, the row of an erased author goes, and its question with it.
-        fixtureRows.update("UPDATE commit_contributor SET role = 'AUTHOR' WHERE id = ?", contributor);
-        fixtureRows.update("UPDATE git.commit SET author_erased = true WHERE id = ?", commit);
-
         assertAppliedBeside(
                 () -> lockQuestion(earlier),
                 () -> lockQuestion(answered),
@@ -1804,8 +1831,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         ProviderUser right = user("right");
         long committed = commit(repository, null, null, EMAIL);
         long authored = commit(repository, null, null, EMAIL);
-        fixtureRows.update("UPDATE git.commit SET author_email = 'other@example.com' WHERE id = ?", committed);
-        fixtureRows.update("UPDATE git.commit SET committer_email = 'other@example.com' WHERE id = ?", authored);
+        changeAddress(committed, "AUTHOR", "other@example.com");
+        changeAddress(authored, "COMMITTER", "other@example.com");
         long answered = question(repository, authored, null);
 
         assertAppliedBeside(
@@ -1831,18 +1858,17 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void lockQuestion(long question) {
-        fixtureRows.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question);
+        fixtureRows.queryForList("SELECT id FROM git.account_question WHERE id = ? FOR UPDATE", question);
     }
 
     private long question(Place repository, long commit, @Nullable Long contributor) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)"
-                        + " VALUES (?, ?, ?, ?, 'PENDING', 0) RETURNING id",
-                Long.class,
-                repository.id(),
-                commit,
-                contributor,
-                contributor == null ? "AUTHOR" : "CONTRIBUTOR"));
+        return Objects.requireNonNull(
+                fixtureRows.queryForObject("""
+                INSERT INTO git.account_question(repository_id, commit_id, actor_id, state, attempts)
+                SELECT ?, ca.commit_id, ca.actor_id, 'PENDING', 0 FROM git.commit_actor ca
+                WHERE ca.commit_id=? AND (CASE WHEN CAST(? AS bigint) IS NULL THEN ca.role='AUTHOR' ELSE ca.id=? END)
+                RETURNING id
+                """, Long.class, repository.id(), commit, contributor, contributor));
     }
 
     /** The person can close their account at the provider after the erasure. */
@@ -1860,11 +1886,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT author_email, message, author_erased FROM git.commit WHERE id = ?", later))
+                        "SELECT a.email AS author_email, c.message, a.erased AS author_erased FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR' JOIN git.actor a ON a.id=ca.actor_id WHERE c.id=?",
+                        later))
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
-        assertThat(fixtureRows.queryForObject("SELECT author_email FROM git.commit WHERE id = ?", String.class, other))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT a.email FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND ca.role='AUTHOR'",
+                        String.class,
+                        other))
                 .isEqualTo("other@example.com");
     }
 
@@ -1873,7 +1903,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldEndTheQuestionWhenErasureRemovedTheEmail() throws Exception {
         long commit = commit(repository(), null, null, EMAIL);
         seed();
-        fixtureRows.update("UPDATE git.commit SET author_email = NULL, committer_email = NULL WHERE id = ?", commit);
+        fixtureRows.update(
+                "UPDATE git.actor SET erased=true, name=NULL, email=NULL WHERE id IN (SELECT actor_id FROM git.commit_actor WHERE commit_id=?)",
+                commit);
 
         run(50);
 
@@ -1911,7 +1943,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         assertThat(callerChanges.count()).isPositive();
         fixtureRows.update(
-                "UPDATE commit_identity_change SET changed_at = ?",
+                "UPDATE git.actor_account SET since='-infinity', until=?",
                 Timestamp.from(Instant.now()
                         .minus(CommitIdentityChangeRetentionJob.RETENTION)
                         .minus(Duration.ofHours(1))));
@@ -1930,7 +1962,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long contributor = contributor(commit, null, "coauthor@example.com");
         seed();
 
-        fixtureRows.update("DELETE FROM commit_contributor WHERE id = ?", contributor);
+        fixtureRows.update(
+                "WITH gone AS (DELETE FROM git.commit_actor WHERE id=? RETURNING actor_id) DELETE FROM git.actor WHERE id IN (SELECT actor_id FROM gone)",
+                contributor);
         assertThat(states()).hasSize(1);
         fixtureRows.update("DELETE FROM git.repository WHERE id = ?", repository.id());
 
@@ -1949,10 +1983,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         seed();
 
         assertThat(fixtureRows.queryForList(
-                        "SELECT commit_id FROM commit_identity_resolution WHERE source <> 'CONTRIBUTOR'", Long.class))
+                        "SELECT q.commit_id FROM git.account_question q JOIN git.commit_actor ca ON ca.commit_id=q.commit_id AND ca.actor_id=q.actor_id WHERE ca.role <> 'CO_AUTHOR'",
+                        Long.class))
                 .containsOnly(newer);
         assertThat(fixtureRows.queryForList(
-                        "SELECT commit_id FROM commit_identity_resolution WHERE source = 'CONTRIBUTOR'", Long.class))
+                        "SELECT q.commit_id FROM git.account_question q JOIN git.commit_actor ca ON ca.commit_id=q.commit_id AND ca.actor_id=q.actor_id WHERE ca.role = 'CO_AUTHOR'",
+                        Long.class))
                 .containsExactly(older);
     }
 
@@ -2006,7 +2042,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update(
                 "UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
         fixtureRows.update(
-                "UPDATE commit_identity_resolution SET deferred_until = ? WHERE deferred_until > ?", expired, expired);
+                "UPDATE git.account_question SET deferred_until = ? WHERE deferred_until > ?", expired, expired);
         job = null;
     }
 
@@ -2050,46 +2086,42 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     /** Queues one row for each email of each GitHub repository, with its newest commit as the representative. */
     private void seed() {
         fixtureRows.update("""
-                INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)
-                SELECT DISTINCT ON (e.repository_id, e.email)
-                       e.repository_id, e.commit_id, e.contributor_id, e.source, 'PENDING', 0
-                FROM (
-                  SELECT gc.repository_id, gc.author_email AS email, gc.id AS commit_id,
-                         CAST(NULL AS bigint) AS contributor_id, 'AUTHOR' AS source
-                  FROM git.commit gc
-                  UNION ALL
-                  SELECT gc.repository_id, gc.committer_email, gc.id, NULL, 'COMMITTER'
-                  FROM git.commit gc
-                  UNION ALL
-                  SELECT gc.repository_id, cc.email, gc.id, cc.id, 'CONTRIBUTOR'
-                  FROM commit_contributor cc JOIN git.commit gc ON gc.id = cc.commit_id
-                ) e
-                JOIN git.repository r ON r.id = e.repository_id
-                JOIN integration_server p ON p.id = r.server_id
-                WHERE p.type = 'GITHUB' AND e.email <> ''
-                ORDER BY e.repository_id, e.email, e.commit_id DESC
+                INSERT INTO git.account_question (repository_id, commit_id, actor_id, state, attempts)
+                SELECT DISTINCT ON (ca.repository_id,a.email) ca.repository_id,ca.commit_id,ca.actor_id,'PENDING',0
+                FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id
+                JOIN git.repository r ON r.id=ca.repository_id JOIN integration_server p ON p.id=r.server_id
+                WHERE p.type='GITHUB' AND a.email<>''
+                ORDER BY ca.repository_id,a.email,ca.commit_id DESC,ca.role
                 """);
     }
 
     private List<@Nullable String> states() {
-        return fixtureRows.queryForList("SELECT state FROM commit_identity_resolution", String.class);
+        return fixtureRows.queryForList("SELECT state FROM git.account_question", String.class);
     }
 
     private List<@Nullable Integer> attempts() {
-        return fixtureRows.queryForList("SELECT attempts FROM commit_identity_resolution", Integer.class);
+        return fixtureRows.queryForList("SELECT attempts FROM git.account_question", Integer.class);
     }
 
     private @Nullable Long authorOf(long commit) {
-        return fixtureRows.queryForObject("SELECT author_id FROM git.commit WHERE id = ?", Long.class, commit);
+        return fixtureRows.queryForObject(
+                "SELECT l.user_id FROM git.commit_actor ca LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL WHERE ca.commit_id=? AND ca.role='AUTHOR'",
+                Long.class,
+                commit);
     }
 
     private @Nullable Long committerOf(long commit) {
-        return fixtureRows.queryForObject("SELECT committer_id FROM git.commit WHERE id = ?", Long.class, commit);
+        return fixtureRows.queryForObject(
+                "SELECT l.user_id FROM git.commit_actor ca LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL WHERE ca.commit_id=? AND ca.role='COMMITTER'",
+                Long.class,
+                commit);
     }
 
     private @Nullable Long contributorUser(long contributor) {
         return fixtureRows.queryForObject(
-                "SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
+                "SELECT l.user_id FROM git.commit_actor ca LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL WHERE ca.id=?",
+                Long.class,
+                contributor);
     }
 
     private static long id(ProviderUser user) {
@@ -2140,34 +2172,51 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha,
-                "Work",
-                null,
-                now,
-                now,
+                new CommitObservation(
+                        repository.id(),
+                        sha,
+                        "Work",
+                        null,
+                        now,
+                        now,
+                        new CommitObservation.Actor(author == null ? null : author.getId(), email, "Author " + sha),
+                        new CommitObservation.Actor(
+                                committer == null ? null : committer.getId(), email, "Committer " + sha)),
                 0,
                 0,
                 0,
                 now,
-                repository.id(),
-                author == null ? null : author.getId(),
-                committer == null ? null : committer.getId(),
-                email,
-                email,
-                null,
+                false,
                 false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());
     }
 
+    private void changeAddress(long commit, String role, String email) {
+        fixtureRows.update("""
+                UPDATE git.actor SET email=? WHERE id=(SELECT actor_id FROM git.commit_actor WHERE commit_id=? AND role=?)
+                """, email, commit, role);
+    }
+
     private long contributor(long commit, @Nullable ProviderUser user, String email) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO commit_contributor (commit_id, user_id, role, name, email, ordinal)"
-                        + " VALUES (?, ?, 'CO_AUTHOR', 'A', ?, 1) RETURNING id",
+                """
+                WITH a AS (
+                    INSERT INTO git.actor(repository_id, name, email)
+                    SELECT repository_id, sha, ? FROM git.commit WHERE id=? RETURNING id, repository_id
+                ), link AS (
+                    INSERT INTO git.actor_account(actor_id,user_id,source,since)
+                    SELECT id, ?, 'PROFILE', now() FROM a WHERE CAST(? AS bigint) IS NOT NULL
+                )
+                INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
+                SELECT repository_id, ?, id, 'CO_AUTHOR', 1 FROM a RETURNING id
+                """,
                 Long.class,
+                email,
                 commit,
                 user == null ? null : user.getId(),
-                email));
+                user == null ? null : user.getId(),
+                commit));
     }
 }

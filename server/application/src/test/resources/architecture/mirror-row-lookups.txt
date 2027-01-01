@@ -71,16 +71,24 @@ context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#re
 context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
 context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
-context.integrations.git.commit.CommitEmailErasure#inBatches -> CommitErasureRepository#findCommitsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.commit.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#stillRemovable | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#deleteContributorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#markPlacesOfEmail | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#deleteUnlinkedContributorsWithEmail | NO_REQUEST an erasure removes its person
-context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#markUnlinkedPlacesOfEmail | NO_REQUEST an erasure removes its person
-context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes its person
-context.integrations.git.commit.CommitErasure#markActors -> CommitRepository#markErased | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitAdmissionImpl#store -> CommitErasureRepository#serverOf | NO_REQUEST a sync checks the host of the repository it writes
+context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#storeParentsBySha | NO_REQUEST the Git capture records the parents of the commit it read
+context.integrations.git.commit.CommitContributorRepository#actor -> CommitErasureRepository#textErased | NO_REQUEST the sync checks its commit before storing a new co-author
+context.integrations.git.commit.CommitContributorRepository#credit -> CommitErasureRepository#eraseMessage | NO_REQUEST the sync found an erased writer of the commit it stored
+context.integrations.git.commit.CommitEmailErasure#eraseLocked -> CommitErasureRepository#erase | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#inBatches -> CommitErasureRepository#findActorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lock -> CommitErasureRepository#actorsOf | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lockActors -> CommitErasureRepository#lockActors | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lockActors -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lockActors -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#removable | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#mark -> CommitErasureRepository#eraseMessage | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#mark -> CommitErasureRepository#named | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#removeFromOne -> CommitErasureRepository#actorsOf | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#stillTheirs -> CommitErasureRepository#stillTheirs | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.identity.CommitIdentityChangeRetentionJob#deleteExpired -> CommitIdentityChangeRepository#deleteOlderThan | NO_REQUEST a scheduled job expires old account links
+context.integrations.git.commit.identity.CommitIdentityResolutionService#write -> CommitIdentityChangeRepository#answer | NO_REQUEST the host gave the answer for this repository and email
 context.integrations.git.commit.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 context.integrations.git.commit.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 context.integrations.git.commit.CommitPersonAddresses#isNobodyElses -> CommitErasureRepository#heldBySomeoneNotErased | NO_REQUEST an erasure asks who holds an address
@@ -99,7 +107,7 @@ context.integrations.git.commit.identity.CommitIdentityResolutionService#applyEr
 context.integrations.git.commit.identity.CommitIdentityResolutionService#endErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
-context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockCommitsWithEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockActorsWithEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
