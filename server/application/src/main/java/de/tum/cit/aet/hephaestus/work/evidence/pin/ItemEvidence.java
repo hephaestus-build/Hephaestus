@@ -79,7 +79,6 @@ class ItemEvidence implements WorkReads {
             var dependencies = new TreeSet<String>();
             dependencies.add(SourceDependencies.connection(reader.workspaceId(), reader.connectionId(), reader.provider()));
             dependencies.add(SourceDependencies.item(reader.workspaceId(), Long.parseLong(address.item())));
-            dependencies.add(SourceDependencies.itemImport(reader.workspaceId(), address.importId()));
             content.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
             var id = identity(reader, exact, visibility.get());
             var row = parts.keep(reader.workspaceId(), id, body, List.copyOf(dependencies),

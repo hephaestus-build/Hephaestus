@@ -244,7 +244,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     @Override
     public Optional<String> visibility(ItemAccess<Visibility> access, Address address) {
         return get(access, address.item())
-                .filter(item -> address.importId() == 11 && address.member().isEmpty())
+                .filter(item -> address.member().isEmpty())
                 .filter(item -> address.version().map(item.version()::equals).orElse(true))
                 .map(item -> "published");
     }
@@ -261,7 +261,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
         var items = stored.keySet().stream().sorted()
                 .flatMap(id -> imports.stream().filter(access -> get(access, id).isPresent()).findFirst()
                         .map(access -> new Located(access.parameters().connectionId(),
-                                new Address("note", id, 11, "body", Optional.empty(),
+                                new Address("note", id, "body", Optional.empty(),
                                         Optional.of(get(access, id).orElseThrow().version())))).stream())
                 .filter(hit -> hit.address().item().contains(find.filter()))
                 .skip(find.page().offset()).limit(find.page().limit() + 1L).toList();
@@ -286,7 +286,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 })
                 .skip(page.offset())
                 .limit(page.limit() + 1L)
-                .map(item -> new Address("note", item.item(), 11, "body", Optional.empty(), Optional.of(item.version())))
+                .map(item -> new Address("note", item.item(), "body", Optional.empty(), Optional.of(item.version())))
                 .toList();
         return matches.size() > page.limit()
                 ? new Candidates(matches.subList(0, page.limit()), Optional.of(Gap.INCOMPLETE))

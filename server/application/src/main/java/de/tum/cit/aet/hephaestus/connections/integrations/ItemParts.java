@@ -46,12 +46,11 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
-    /** The item is the decimal Work ID. The import identifies the interval of access, even after a reconnect. */
+    /** The item is the decimal Work ID. The member identifies one independently readable file or comment. */
     @NamedInterface(name = "integrations", propagate = false)
-    record Address(String kind, String item, long importId, String part, Optional<String> member, Optional<String> version) {
+    record Address(String kind, String item, String part, Optional<String> member, Optional<String> version) {
         public Address {
             if (kind.isBlank()
-                    || importId <= 0
                     || !item.matches("[1-9][0-9]{0,18}")
                     || Long.parseLong(item) <= 0
                     || part.isBlank()
@@ -60,7 +59,7 @@ public interface ItemParts<A extends AccessParameters> {
         }
 
         public Address at(String revision) {
-            return new Address(kind, item, importId, part, member, Optional.of(revision));
+            return new Address(kind, item, part, member, Optional.of(revision));
         }
     }
 

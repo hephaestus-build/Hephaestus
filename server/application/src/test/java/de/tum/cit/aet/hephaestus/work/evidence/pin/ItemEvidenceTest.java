@@ -50,7 +50,7 @@ import tools.jackson.databind.JsonNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
-    private static final Address ADDRESS = new Address("note", "3", 11, "body", Optional.empty(), Optional.empty());
+    private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
     private final Map<String, JsonNode> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
