@@ -2852,6 +2852,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     assertThat(row.path("item_kind").asString()).isEqualTo(onWork.getItemKind());
                     assertThat(row.path("item_tool").asString()).isEqualTo("GITHUB");
                 });
+        assertThat(export.path("stores").path("feedback_response"))
+                .anySatisfy(row -> assertThat(row.path("comment").asString())
+                        .isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(counts.get("check_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("check_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())

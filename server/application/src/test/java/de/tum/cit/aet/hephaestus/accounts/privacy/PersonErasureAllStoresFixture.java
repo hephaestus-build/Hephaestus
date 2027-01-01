@@ -545,7 +545,12 @@ final class PersonErasureAllStoresFixture {
                 later,
                 "removal_reason",
                 CANARY);
-        row("feedback_response", "workspace_id", workspace, "feedback_id", person.feedback(), "comment", CANARY);
+        UUID finding = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM finding WHERE check_id=? AND workspace_id=?",
+                UUID.class,
+                person.result(),
+                workspace));
+        row("feedback_response", "workspace_id", workspace, "feedback_id", finding, "comment", CANARY);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id=? AND workspace_id=?",
                 UUID.class,
