@@ -58,8 +58,13 @@ function concerns(item: protocol.Item, session: Address, news: protocol.News, ab
 export class Database {
 	readonly items = new Map<Id, protocol.Item>();
 	/** What the tool holds: the comments that were sent, by the key of their intent. */
-	readonly comments: { item: Id; key: string; kind: protocol.Intent["kind"]; action: unknown }[] =
-		[];
+	readonly comments: {
+		item: Id;
+		key: string;
+		kind: protocol.Intent["kind"];
+		action: unknown;
+		text?: string;
+	}[] = [];
 	wakes: Wake[] = [];
 	/** What the tool does with the next texts: it takes them, refuses them, or nobody learns it. */
 	tool: "takes" | "refuses" | "silent" = "takes";
@@ -69,7 +74,7 @@ export class Database {
 	private readonly evidence = new Map<Id, Evidence>();
 	private readonly follows = new Map<string, Set<Address>>();
 	private readonly newsRead = new Map<string, number>();
-	private readonly actions = new Map<string, { item: Id; action: Request<"say">["action"] }>();
+	private readonly actions = new Map<string, Pick<Request<"say">, "item" | "action" | "text">>();
 	private readonly reactions = new Map<string, string>();
 	private readonly gone = new Set<Address>();
 
@@ -248,6 +253,7 @@ export class Database {
 						key: intent.key,
 						kind: intent.kind,
 						action: saved?.action,
+						text: saved?.text,
 					});
 					this.news(id, protocol.receipt(item, intent.key, `native-${intent.key}`));
 				}
@@ -310,7 +316,7 @@ export class Database {
 			.flatMap((comment) => {
 				const intent = this.items.get(comment.item)?.intents[comment.key];
 				const entry = intent?.covers.find((key) => key.split("|")[1] === person);
-				const text = this.actions.get(comment.key)?.action.input.text;
+				const { text } = comment;
 				if (entry === undefined || text === undefined) {
 					return [];
 				}
@@ -424,7 +430,11 @@ export class Database {
 			return answer;
 		}
 		if (!this.actions.has(request.key)) {
-			this.actions.set(request.key, { item: request.item, action: request.action });
+			this.actions.set(request.key, {
+				item: request.item,
+				action: request.action,
+				text: request.text,
+			});
 		}
 		this.news(request.item, before + 1);
 		if (this.sendsAtOnce) {

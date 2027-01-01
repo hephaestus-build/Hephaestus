@@ -23,8 +23,7 @@ const maya = world.personal("7");
 const jonas = world.personal("8");
 const work = "shared:pr1" as const;
 const call = (name: string, args: object): Call => ({ name, arguments: args });
-const comment = z.object({ name: z.string(), input: z.object({ text: z.string() }) });
-const texts = () => db.comments.map((one) => comment.parse(one.action).input.text);
+const texts = () => db.comments.map((one) => z.string().parse(one.text));
 const entry = (key: string) => db.items.get("pr1")?.entries[key];
 const plan = () => Object.entries(db.items.get("pr1")?.entries ?? {});
 const quoted = (text: string | undefined) =>
@@ -138,13 +137,13 @@ function onThread(view: View, thread: string): Call {
 		return call("end", { reason: "Answered" });
 	}
 	words += 1;
-	return call("act", {
+	return call("reply", {
 		kind: "tell",
 		covers: [],
 		words: [],
 		dependsOn: [`thread:${thread}`],
-		action: "reply",
-		input: JSON.stringify({ thread, text: `Thank you, in words number ${String(words)}.` }),
+		input: { thread, message: "earlier" },
+		text: `Thank you, in words number ${String(words)}.`,
 	});
 }
 function onPlan(): Call {
@@ -153,12 +152,12 @@ function onPlan(): Call {
 		return call("end", { reason: "Decided" });
 	}
 	const text = `${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
-	return call("act", {
+	return call("comment", {
 		kind: "tell",
 		covers: planned.map(([key]) => key),
 		dependsOn: ["quiet:7"],
-		action: "comment",
-		input: JSON.stringify({ text }),
+		input: {},
+		text,
 		words: planned.map(([key, one]) => ({ entry: key, text: topics[one.problem] })),
 	});
 }
@@ -211,13 +210,13 @@ function workScript(view: View): Call {
 					about: ["8"],
 					sources: [{ kind: "thread", id: "t1" }],
 				})
-			: call("act", {
+			: call("reply", {
 					kind: "tell",
 					covers: [],
 					words: [],
 					dependsOn: ["thread:t1"],
-					action: "reply",
-					input: JSON.stringify({ thread: "t1", text: "Thank you. One point still holds." }),
+					input: { thread: "t1", message: "earlier" },
+					text: "Thank you. One point still holds.",
 				});
 	}
 	return onPlan();

@@ -61,7 +61,9 @@ const model = z.strictObject({
 	// The operations of working together that Java has.
 	operations: z.array(z.string()),
 });
-type Model = z.infer<typeof model>;
+type Model = z.infer<typeof model> & {
+	actions: work.Offer[];
+};
 const requested = z.object({
 	messages: z.array(z.custom<object>((one) => typeof one === "object")),
 });
@@ -125,7 +127,7 @@ const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z
 // The tools that show nothing of other work. `history` names the looks of each message that it shows.
 const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 // The tools of a shared session whose answer is about its own item only.
-const onlyOwnItem = new Set(["act", "leave", "another_look"]);
+const onlyOwnItem = new Set(["leave", "another_look"]);
 const personalInputs = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -682,44 +684,44 @@ export class Session extends Erasable<Env> {
 			showed: new Map<string, readonly string[]>(),
 		};
 	}
-	private tools(java: Java, { operations }: Model) {
+	private tools(java: Java, { actions }: Model) {
 		const desk = this.desk(java);
 		const { storage, journal } = desk;
 
 		const all: ToolRegistration[] =
 			java.person === undefined
-				? [...shared(desk), ...work.tools(desk)]
+				? [...shared(desk), ...work.tools(desk, actions)]
 				: [...shared(desk), ...personal.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
-		return all
-			.filter((tool) => tool.name !== "act" || operations.includes("say"))
-			.map((tool) => ({
-				...tool,
-				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
-					const run = async () =>
-						final(desk, api, [tool.name, args], async () =>
-							refusable(desk, api, async () => tool.execute(args, api, context)),
-						);
-					if (sightless.has(tool.name)) {
-						return run();
-					}
-					const { turn } = placed(desk, api);
-					storage.transactionSync(() => {
-						journal.looks(turn.position, api.callId);
-					});
-					try {
-						return await run();
-					} finally {
-						const items = onlyOwnItem.has(tool.name)
+		return all.map((tool) => ({
+			...tool,
+			execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
+				const run = async () =>
+					final(desk, api, [tool.name, args], async () =>
+						refusable(desk, api, async () => tool.execute(args, api, context)),
+					);
+				const action = actions.some((one) => one.name === tool.name);
+				if (!action && sightless.has(tool.name)) {
+					return run();
+				}
+				const { turn } = placed(desk, api);
+				storage.transactionSync(() => {
+					journal.looks(turn.position, api.callId);
+				});
+				try {
+					return await run();
+				} finally {
+					const items =
+						action || onlyOwnItem.has(tool.name)
 							? [parts(java.address).subject]
 							: desk.showed.get(api.callId);
-						desk.showed.delete(api.callId);
-						storage.transactionSync(() => {
-							journal.looked(turn.position, api.callId, items);
-						});
-					}
-				},
-			}));
+					desk.showed.delete(api.callId);
+					storage.transactionSync(() => {
+						journal.looked(turn.position, api.callId, items);
+					});
+				}
+			},
+		}));
 	}
 	private async open(java: Java, sizes: Model) {
 		const { storage } = this.ctx;
@@ -1240,7 +1242,17 @@ export class Session extends Erasable<Env> {
 	// Between turns, reads which model Java binds now.
 	private async bound(java: Java) {
 		const { storage } = this.ctx;
-		const sizes = await java.call("model", {}, model);
+		const binding = await java.call("model", {}, model);
+		const { offers: available } =
+			java.person === undefined && binding.operations.includes("say")
+				? await java.call("offers", {}, offers)
+				: { offers: [] };
+		const actions = available.map(({ name: action, words, inputs }) => ({
+			name: action,
+			words,
+			inputs,
+		}));
+		const sizes = { ...binding, actions };
 		const context = await sha(
 			JSON.stringify([form, character, personal.place, personal.keep, work.place, sizes]),
 		);

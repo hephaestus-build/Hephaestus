@@ -55,14 +55,14 @@ function findingText({ practice, severity, statement, why, nextStep, quotes }: F
 export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
 	offers.length === 0
 		? "No action on the item is possible now. What you decide to say has to wait."
-		: `What you can do on the item with act\n${offers
-				.map(({ name, words, inputs, own }) =>
+		: `Available actions on the item\n${offers
+				.map(({ name, own }) =>
 					[
-						`- ${name}: ${words}`,
-						...inputs.map(
-							(input) => `  ${input.name}${input.required ? "" : " (optional)"}: ${input.words}`,
+						`- ${name}`,
+						...own.map(
+							(one) =>
+								`  Earlier: ${one.key}, a ${one.name} of ${one.at}${one.thread === undefined ? "" : ` in thread ${one.thread}`}${one.text === undefined ? "" : ` ${quote(one.text)}`}`,
 						),
-						...own.map((one) => `  Earlier: ${one.key}, a ${one.name} of ${one.at}`),
 					].join("\n"),
 				)
 				.join("\n")}`;

@@ -97,9 +97,16 @@ const always = new Map<string, object>([
 				{
 					name: "comment",
 					words: "Write one comment on the item.",
+					inputs: [{ name: "place", words: "Where to comment", required: false }],
+					own: [],
+				},
+				{
+					name: "reply",
+					words: "Answer in a thread.",
 					inputs: [
-						{ name: "text", words: "What people read", required: false },
-						{ name: "notes", words: "Texts at places of the change", required: false },
+						{ name: "text", words: "Answer", required: true },
+						{ name: "thread", words: "The thread", required: true },
+						{ name: "message", words: "The message", required: true },
 					],
 					own: [],
 				},
