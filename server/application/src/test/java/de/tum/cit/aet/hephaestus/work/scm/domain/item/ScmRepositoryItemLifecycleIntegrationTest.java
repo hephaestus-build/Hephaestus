@@ -145,7 +145,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .as("A sync of an unchanged repository must not end the running answers of the workspace")
                 .isZero();
 
-        long pullId = work(jdbc, fixture.repository(), true, 1, "First pull request", null)
+        long pullId = work(fixtureRows, fixture.repository(), true, 1, "First pull request", null)
                 .id();
         transactions.executeWithoutResult(status -> publisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
                 new StoredPayloads(stored).change(pullId),
@@ -170,7 +170,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var workspace = fixture.workspace().getId();
         var monitor = monitor(fixture.workspace(), fixture.repository());
         reconcile(monitor, fixture.repository());
-        var pull = work(jdbc, fixture.repository(), true, 1, "Change", null);
+        var pull = work(fixtureRows, fixture.repository(), true, 1, "Change", null);
         var sync = EventContext.forSync(workspace, null, type, Instant.now());
         transactions.executeWithoutResult(status -> publisher.publishEvent(
                 new ScmDomainEvent.PullRequestCreated(new StoredPayloads(stored).change(pull.id()), sync)));
@@ -281,13 +281,13 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long pullItem = memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
         long deletedItem = memberId(fixture.workspace(), ScmItemEvents.ISSUE, deletedId, holder);
         String name = type == IdentityProviderType.GITLAB ? "!1 Mirrored pull request" : "#1 Mirrored pull request";
-        assertThat(named(pullItem)).isEqualTo(name);
-        assertThat(people(pullItem)).isOne();
+        assertThat(named(fixture, pullItem)).isEqualTo(name);
+        assertThat(assignees(fixture, pullItem)).isOne();
 
         syncTargets.removeSyncTarget(monitor.id());
         assertActive(fixture.workspace(), holder, false);
-        assertThat(named(pullItem)).isNull();
-        assertThat(people(pullItem)).isZero();
+        assertThat(named(fixture, pullItem)).isNull();
+        assertThat(assignees(fixture, pullItem)).isZero();
         long issueId = mirroredIssue(fixture.repository(), 2, false);
         assertThat(selectedWork(fixture.workspace().getId(), issueId)).isEmpty();
         transactions.executeWithoutResult(status -> {
@@ -302,11 +302,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(fixture.workspace(), holder, true);
         assertThat(memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder))
                 .isEqualTo(pullItem);
-        assertThat(named(pullItem))
+        assertThat(named(fixture, pullItem))
                 .as("the tool reported no change, and the work has its name again")
                 .isEqualTo(name);
-        assertThat(people(pullItem)).isOne();
-        assertThat(named(memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder)))
+        assertThat(assignees(fixture, pullItem)).isOne();
+        assertThat(named(fixture, memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder)))
                 .isEqualTo("#2 Mirrored issue");
         assertActive(fixture.workspace(), deletedItem, false);
     }
@@ -499,7 +499,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         assertActive(fixture.workspace(), holder, true);
         assertThat(isChosen(holder)).isTrue();
-        assertThat(named(issue)).isEqualTo("#1 Mirrored issue");
+        assertThat(named(fixture, issue)).isEqualTo("#1 Mirrored issue");
         assertThat(fixtureRows.queryForList(
                         "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
                         Long.class,
@@ -518,7 +518,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         assertActive(fixture.workspace(), holder, false);
         assertThat(isChosen(holder)).isFalse();
-        assertThat(named(issue)).isNull();
+        assertThat(named(fixture, issue)).isNull();
     }
 
     /** A stopped GitLab project keeps its item. Its review choice goes when the last connection stops it. */
@@ -783,8 +783,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 ? memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder)
                 : selectedWork(fixture.workspace().getId(), pullId).getFirst();
         assertActive(fixture.workspace(), holder, back);
-        assertThat(named(pullItem)).isEqualTo(back ? "#1 Mirrored pull request" : null);
-        assertThat(people(pullItem)).isEqualTo(back ? 1 : 0);
+        assertThat(named(fixture, pullItem)).isEqualTo(back ? "#1 Mirrored pull request" : null);
+        assertThat(assignees(fixture, pullItem)).isEqualTo(back ? 1 : 0);
     }
 
     /** Each holds the row of its own issue until the commit, so neither may ask for the row of the other one. */
@@ -814,7 +814,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         for (long work : works) {
             long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, work, holder);
-            assertThat(named(item)).endsWith(" Changed");
+            assertThat(named(fixture, item)).endsWith(" Changed");
             assertThat(fixtureRows.queryForObject("SELECT count(*) FROM item_event WHERE item_id=?", Long.class, item))
                     .isOne();
         }
@@ -841,10 +841,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
-        assertThat(fixtureRows
-                        .queryForMap("SELECT title, url FROM item WHERE id=?", item)
-                        .values())
-                .containsOnlyNulls();
+        assertThat(named(fixture, item)).isNull();
     }
 
     /** Neither writer sees the other one: no item exists yet when the issue moves, and the sync still reads its old place. */
@@ -875,9 +872,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         second.get(20, TimeUnit.SECONDS);
         reconcile(monitor(owner.workspace(), owner.repository()), owner.repository());
 
-        assertThat(named(memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(fixture))))
+        assertThat(named(fixture, memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(fixture))))
                 .isNull();
-        assertThat(named(memberId(owner.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(owner))))
+        assertThat(named(owner, memberId(owner.workspace(), ScmItemEvents.ISSUE, issueId, repositoryItemId(owner))))
                 .isEqualTo("#1 Mirrored issue");
     }
 
@@ -1001,7 +998,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Place repository(IdentityProvider provider, String path) {
-        return place(jdbc, provider, path, randomId(), "PUBLIC");
+        return place(fixtureRows, provider, path, randomId(), "PUBLIC");
     }
 
     private Monitor monitor(Workspace workspace, Place repository) {
@@ -1009,7 +1006,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Monitor monitor(Workspace workspace, long connectionId, Place repository) {
-        return new Monitor(connect(jdbc, workspace.getId(), connectionId, repository), workspace.getId(), connectionId);
+        return new Monitor(connect(fixtureRows, workspace.getId(), connectionId, repository), workspace.getId(), connectionId);
     }
 
     private Monitor monitorOf(Workspace workspace, Place repository) {
@@ -1045,19 +1042,19 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     /** A pull request without head or base: indexing must not need a version. */
     private long mirroredPull(Place repository, int number) {
-        var pull = work(jdbc, repository, true, number, "Mirrored pull request", null);
+        var pull = work(fixtureRows, repository, true, number, "Mirrored pull request", null);
         fixtureRows.update("UPDATE " + pull.table() + " SET base_sha=NULL, head_sha=NULL WHERE id=?", pull.id());
         return pull.id();
     }
 
     private long mirroredIssue(Place repository, int number, boolean deleted) {
-        var issue = work(jdbc, repository, false, number, "Mirrored issue", null);
+        var issue = work(fixtureRows, repository, false, number, "Mirrored issue", null);
         if (deleted) fixtureRows.update("UPDATE " + issue.table() + " SET deleted_at=now() WHERE id=?", issue.id());
         return issue.id();
     }
 
     private void assign(long workId, Place repository) {
-        String table = workTable(jdbc, workId);
+        String table = workTable(fixtureRows, workId);
         fixtureRows.update(
                 "INSERT INTO " + table + "_assignee(" + table.substring(table.indexOf('.') + 1)
                         + "_id,user_id) VALUES (?,?)",
@@ -1075,9 +1072,24 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 "person-" + nativeId));
     }
 
-    private @Nullable String named(long itemId) {
-        return fixtureRows.queryForObject(
-                "SELECT reference || ' ' || title FROM item WHERE id=?", String.class, itemId);
+    private static final String LISTED_WORK = ReadableItems.NATIVE_WORK + """
+            JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            JOIN item root ON root.workspace_id=i.workspace_id AND root.id=c.parent_item_id AND root.removed_at IS NULL
+            JOIN\s""" + ScmItemQueryRepository.PLACES + """
+             place ON place.provider_id=root.server_id AND place.kind=root.kind
+                AND CAST(place.native_id AS text)=root.native_id AND place.id=w.repository_id
+            """;
+
+    private @Nullable String named(Fixture fixture, long itemId) {
+        return fixtureRows.queryForList(
+                        "SELECT DISTINCT w.reference || ' ' || w.title " + LISTED_WORK
+                                + " WHERE i.workspace_id=? AND i.id=? AND i.removed_at IS NULL AND w.title IS NOT NULL",
+                        String.class,
+                        fixture.workspace().getId(),
+                        itemId)
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     private void choose(Workspace workspace, long repositoryItemId) {
@@ -1094,20 +1106,18 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 repositoryItemId));
     }
 
-    private long people(long itemId) {
-        return Objects.requireNonNull(fixtureRows.queryForObject("""
-                SELECT count(DISTINCT w.author_id) FROM item i
-                JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-                JOIN (
-                    SELECT provider_id,native_id,author_id,'github.pull_request' AS kind FROM github.pull_request
-                    UNION ALL SELECT provider_id,native_id,author_id,'gitlab.merge_request' FROM gitlab.merge_request
-                ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
-                WHERE i.id=?
-                """, Long.class, itemId));
+    private long assignees(Fixture fixture, long itemId) {
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT count(DISTINCT person.user_id) " + LISTED_WORK
+                        + " CROSS JOIN " + ReadableItems.PARTICIPANTS
+                        + " person WHERE i.workspace_id=? AND i.id=? AND i.removed_at IS NULL AND person.role='ASSIGNEE'",
+                Long.class,
+                fixture.workspace().getId(),
+                itemId));
     }
 
     private List<Long> selectedWork(long workspaceId, long rowId) {
-        String table = workTable(jdbc, rowId);
+        String table = workTable(fixtureRows, rowId);
         return fixtureRows
                 .queryForList(
                         "SELECT i.id FROM item i JOIN " + table
@@ -1184,7 +1194,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor, fixture.repository());
         long holder = repositoryItemId(fixture);
         long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
-        assertThat(named(item)).isEqualTo("#1 Mirrored issue");
+        assertThat(named(fixture, item)).isEqualTo("#1 Mirrored issue");
         Runnable change = () -> fixtureRows.update("UPDATE github.issue SET title='Newer title' WHERE id=?", issueId);
         Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), monitor.connectionId(), holder);
 
@@ -1195,7 +1205,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         second.get(20, TimeUnit.SECONDS);
 
         assertActive(fixture.workspace(), holder, false);
-        assertThat(named(item)).isNull();
+        assertThat(named(fixture, item)).isNull();
     }
 
     /** A sync stores an assignee without an event while an event of the same issue is recorded. The item shows both. */
@@ -1218,8 +1228,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
-        assertThat(named(item)).isEqualTo("#1 Changed");
-        assertThat(people(item)).isOne();
+        assertThat(named(fixture, item)).isEqualTo("#1 Changed");
+        assertThat(assignees(fixture, item)).isOne();
     }
 
     /** The commit takes its items in one order, so two transactions that changed the same two issues both commit. */
@@ -1253,7 +1263,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         for (var writer : writers) writer.get(20, TimeUnit.SECONDS);
 
         for (long work : works)
-            assertThat(people(memberId(fixture.workspace(), ScmItemEvents.ISSUE, work, holder)))
+            assertThat(assignees(fixture, memberId(fixture.workspace(), ScmItemEvents.ISSUE, work, holder)))
                     .isEqualTo(2);
     }
 
