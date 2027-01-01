@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.consent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -149,12 +147,12 @@ class ConsentServiceTest extends BaseUnitTest {
         verify(decisionRepository, never()).save(any());
     }
 
-    /** The wording before research consent covered benchmarks and evaluation datasets. */
-    private static final String NARROWER_WORDING = "2026-09-11";
+    /** The wording before the current one. */
+    private static final String EARLIER_WORDING = "2026-12-28";
 
     @Test
-    void shouldNotCarryAResearchYesGivenToNarrowerWordingIntoTheBroaderScope() {
-        researchOnRecord(researchDecision(true, NARROWER_WORDING, ORG));
+    void shouldNotCarryAResearchYesGivenToAnEarlierWordingIntoTheCurrentOne() {
+        researchOnRecord(researchDecision(true, EARLIER_WORDING, ORG));
 
         ConsentService.ConsentStatusDTO status = serviceWithResearch().status(42L);
 
@@ -164,8 +162,8 @@ class ConsentServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAskAgainBeforeSettingsCanRecordAnythingForAnAccountOnNarrowerWording() {
-        researchOnRecord(researchDecision(true, NARROWER_WORDING, ORG));
+    void shouldAskAgainBeforeSettingsCanRecordAnythingForAnAccountOnAnEarlierWording() {
+        researchOnRecord(researchDecision(true, EARLIER_WORDING, ORG));
 
         assertThatThrownBy(() -> serviceWithResearch()
                         .setResearchParticipation(42L, new ConsentService.ResearchConsentDTO(VERSION, true, ORG)))
@@ -178,7 +176,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRecordANewYesEvenThoughTheEarlierAnswerWasYesToo() {
-        researchOnRecord(researchDecision(true, NARROWER_WORDING, ORG));
+        researchOnRecord(researchDecision(true, EARLIER_WORDING, ORG));
 
         serviceWithResearch()
                 .completeFirstLogin(42L, new ConsentService.FirstLoginConsentDTO(VERSION, true, true, ORG));
@@ -300,7 +298,7 @@ class ConsentServiceTest extends BaseUnitTest {
      */
     @Test
     void shouldSendTheAccountBackToSetupWhenTheAnswerOnRecordNamedAnotherOrganisation() {
-        when(decisionRepository.hasAcceptedNotice(eq(42L), anyCollection())).thenReturn(true);
+        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(true, VERSION, "Another lab"));
 
         assertThatThrownBy(() -> serviceWithResearch()
@@ -314,7 +312,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRecordAWithdrawalFromSettings() {
-        when(decisionRepository.hasAcceptedNotice(eq(42L), anyCollection())).thenReturn(true);
+        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(true, VERSION, ORG));
 
         serviceWithResearch().setResearchParticipation(42L, new ConsentService.ResearchConsentDTO(VERSION, false, ORG));
@@ -330,7 +328,7 @@ class ConsentServiceTest extends BaseUnitTest {
     /** A → B → A: the A row is superseded by the B one, so the question is open again. */
     @Test
     void shouldNotTreatASupersededAnswerAsCompletionWhenTheOrganisationReturns() {
-        when(decisionRepository.hasAcceptedNotice(eq(42L), anyCollection())).thenReturn(true);
+        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(false, VERSION, "Another lab"));
 
         assertThat(serviceWithResearch().status(42L).completed()).isFalse();
@@ -339,7 +337,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldTreatARefusalAsAnAnswer() {
-        when(decisionRepository.hasAcceptedNotice(eq(42L), anyCollection())).thenReturn(true);
+        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(false, VERSION, ORG));
 
         assertThat(serviceWithResearch().status(42L).completed()).isTrue();
@@ -348,7 +346,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportTheConfiguredResearchOrganisation() {
-        when(decisionRepository.hasAcceptedNotice(eq(42L), anyCollection())).thenReturn(true);
+        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
 
         assertThat(serviceWithResearch().status(42L).researchOrganization()).isEqualTo("AET");
         assertThat(serviceWithoutResearch().status(42L).researchOrganization()).isNull();

@@ -16,18 +16,15 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Widening needs a new decision; removing surveys preserves decisions that cover the retained scope. */
+/** An answer counts only for the wording that the person saw. */
 class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
 
-    private static final String NARROWER_WORDING = "2026-09-11";
-    private static final String WIDER_WORDING = "2026-10-04";
+    private static final String EARLIER_WORDING = "2026-12-28";
 
     @Autowired
     private ConsentDecisionRepository decisions;
@@ -63,7 +60,7 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAskAnAccountOnNarrowerWordingExactlyOnceMore() {
+    void shouldAskAnAccountOnAnEarlierWordingExactlyOnceMore() {
         Account account = accounts.save(new Account("Rewording participant"));
         long id = Objects.requireNonNull(account.getId());
         for (ConsentDecision.Purpose purpose : ConsentDecision.Purpose.values()) {
@@ -72,13 +69,14 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
                     purpose,
                     true,
                     ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL,
-                    NARROWER_WORDING,
+                    EARLIER_WORDING,
                     purpose == ConsentDecision.Purpose.RESEARCH_PARTICIPATION ? "AET" : null));
         }
 
         var before = service.status(id);
         assertThat(before.completed()).isFalse();
         assertThat(before.participateInResearch()).isFalse();
+        assertThat(inTransaction(() -> service.currentGrants(List.of(id)))).isEmpty();
 
         var request = new ConsentService.FirstLoginConsentDTO(ConsentService.WORDING_VERSION, true, true, "AET");
         var after = complete(id, request);
@@ -88,39 +86,19 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
         complete(id, request);
         assertThat(service.status(id).completed()).isTrue();
         assertThat(versionsOf(id))
-                .as("three decisions on the narrower wording stay as history, three more are added once")
+                .as("three decisions on the earlier wording stay as history, three more are added once")
                 .containsExactlyInAnyOrder(
-                        NARROWER_WORDING,
-                        NARROWER_WORDING,
-                        NARROWER_WORDING,
+                        EARLIER_WORDING,
+                        EARLIER_WORDING,
+                        EARLIER_WORDING,
                         ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepAnExistingDecisionWithoutAskingAgainWhenTheWordingNarrows(boolean granted) {
-        long id = recordWiderConsent(granted);
-        long decisionId = latestResearchId(id);
-
-        assertThat(service.hasCompletedCurrentNotice(id)).isTrue();
-        assertThat(service.status(id).completed()).isTrue();
-        assertThat(service.status(id).participateInResearch()).isEqualTo(granted);
-        assertThat(service.participates(id)).isEqualTo(granted);
-        Map<Long, Long> expected = granted ? Map.of(id, decisionId) : Map.of();
-        assertThat(inTransaction(() -> service.currentGrants(List.of(id)))).isEqualTo(expected);
-        assertThat(inTransaction(() -> service.lockCurrentGrants(List.of(id)))).isEqualTo(expected);
-
-        complete(id, new ConsentService.FirstLoginConsentDTO(ConsentService.WORDING_VERSION, true, granted, "AET"));
-
-        assertThat(latestResearchId(id)).isEqualTo(decisionId);
-        assertThat(versionsOf(id)).containsExactlyInAnyOrder(WIDER_WORDING, WIDER_WORDING, WIDER_WORDING);
-    }
-
     @Test
-    void shouldRecordWithdrawalAndANewGrantWithCurrentWordingWithoutRevivingTheOldGrant() {
-        long id = recordWiderConsent(true);
+    void shouldRecordWithdrawalAndANewGrantWithoutRevivingTheOldGrant() {
+        long id = recordConsent();
         long originalGrant = latestResearchId(id);
         assertThat(inTransaction(() -> service.grantStandings(Map.of(id, originalGrant))))
                 .containsEntry(id, GrantStanding.CURRENT);
@@ -144,16 +122,16 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
                 .containsEntry(id, GrantStanding.WITHDRAWN);
         assertThat(versionsOf(id))
                 .containsExactlyInAnyOrder(
-                        WIDER_WORDING,
-                        WIDER_WORDING,
-                        WIDER_WORDING,
+                        ConsentService.WORDING_VERSION,
+                        ConsentService.WORDING_VERSION,
+                        ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION);
     }
 
     @Test
     void shouldJournalAWithdrawalWhenTheResearchOrganisationChanges() {
-        long id = recordWiderConsent(true);
+        long id = recordConsent();
         long originalGrant = latestResearchId(id);
         service = new ConsentService(decisions, accounts, new ConsentProperties("New research organisation"), journal);
 
@@ -171,15 +149,15 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(Long.toString(originalGrant));
     }
 
-    private long recordWiderConsent(boolean granted) {
-        Account account = accounts.save(new Account("Participant before survey removal"));
+    private long recordConsent() {
+        Account account = accounts.save(new Account("Research participant"));
         for (ConsentDecision.Purpose purpose : ConsentDecision.Purpose.values()) {
             decisions.save(new ConsentDecision(
                     account,
                     purpose,
-                    purpose != ConsentDecision.Purpose.RESEARCH_PARTICIPATION || granted,
+                    true,
                     ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL,
-                    WIDER_WORDING,
+                    ConsentService.WORDING_VERSION,
                     purpose == ConsentDecision.Purpose.RESEARCH_PARTICIPATION ? "AET" : null));
         }
         return Objects.requireNonNull(account.getId());

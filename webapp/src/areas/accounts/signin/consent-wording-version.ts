@@ -11,4 +11,4 @@
  * It has a file of its own because the mock account of the web tests reads it, and `consent-wording.tsx`
  * loads the icons and the router.
  */
-export const WORDING_VERSION = "2026-12-28";
+export const WORDING_VERSION = "2027-01-01";

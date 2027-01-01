@@ -37,15 +37,10 @@ public class ConsentService implements ResearchParticipationQuery {
      * The version of the wording on the first-login screen. That screen is in the webapp, published in
      * a signed release and immutable in git, so this is a pointer into that history rather than a row
      * anyone could edit afterwards. The webapp holds the same constant beside the words and refuses to
-     * render the form when the two disagree. A wording change must update both constants and review
-     * {@link #ACCEPTED_NOTICE_VERSIONS}, including the current version.
+     * render the form when the two disagree. A wording change must update both constants.
+     * A decision counts only for this version, the one that the person saw, so a new version asks again.
      */
-    static final String WORDING_VERSION = "2026-12-28";
-
-    // Removing survey answers narrows the 2026-10-04 scope. Only wordings reviewed to cover the
-    // retained purposes belong here. 2026-12-28 only puts a short text in the settings before the same
-    // full text. A later version must not automatically inherit these grants.
-    private static final Set<String> ACCEPTED_NOTICE_VERSIONS = Set.of("2026-10-04", "2026-10-31", "2026-12-28");
+    static final String WORDING_VERSION = "2027-01-01";
 
     private final PrivacyJournal journal;
     private final ConsentDecisionRepository decisionRepository;
@@ -82,7 +77,7 @@ public class ConsentService implements ResearchParticipationQuery {
     }
 
     /**
-     * Setup is done when the accepted wording covers the current scope and, where a study is configured,
+     * Setup is done when the current wording is accepted and, where a study is configured,
      * the research question has an answer — granted or refused — for the organisation currently named.
      *
      * <p>The research half reads the same latest decision as {@link #researchAuthorised(Long)} rather
@@ -91,14 +86,14 @@ public class ConsentService implements ResearchParticipationQuery {
      * reads the latest, said the opposite.
      */
     private boolean isCurrentNoticeCompleted(Long accountId) {
-        if (!decisionRepository.hasAcceptedNotice(accountId, ACCEPTED_NOTICE_VERSIONS)) {
+        if (!decisionRepository.hasAcceptedNotice(accountId, WORDING_VERSION)) {
             return false;
         }
         if (properties.researchProgramme() == null) {
             return true;
         }
         ConsentDecision latest = latest(accountId, ConsentDecision.Purpose.RESEARCH_PARTICIPATION);
-        return latest != null && coversCurrentResearchScope(latest);
+        return latest != null && answersCurrentResearchQuestion(latest);
     }
 
     @Transactional
@@ -115,14 +110,14 @@ public class ConsentService implements ResearchParticipationQuery {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This instance does not run a research program.");
         }
         Account account = requireAccountForUpdate(accountId);
-        if (!hasGrantForCurrentScope(accountId, ConsentDecision.Purpose.TERMS_ACCEPTANCE)) {
+        if (!hasGrantOnCurrentWording(accountId, ConsentDecision.Purpose.TERMS_ACCEPTANCE)) {
             append(
                     account,
                     ConsentDecision.Purpose.TERMS_ACCEPTANCE,
                     true,
                     ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL);
         }
-        if (!hasGrantForCurrentScope(accountId, ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT)) {
+        if (!hasGrantOnCurrentWording(accountId, ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT)) {
             append(
                     account,
                     ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT,
@@ -165,7 +160,7 @@ public class ConsentService implements ResearchParticipationQuery {
     /**
      * Whether research processing is authorised right now. A grant given to a study that has since
      * been switched off, or handed to a different organisation, is history rather than permission:
-     * the latest decision must cover the retained scope and name the current organisation.
+     * the latest decision must be on the current wording and name the current organisation.
      */
     @Override
     @Transactional(readOnly = true)
@@ -212,7 +207,7 @@ public class ConsentService implements ResearchParticipationQuery {
         Map<Long, Long> grants = new HashMap<>();
         history(ids).forEach((accountId, decisions) -> {
             ConsentDecision latest = decisions.getFirst();
-            if (active.contains(accountId) && latest.isGranted() && coversCurrentResearchScope(latest)) {
+            if (active.contains(accountId) && latest.isGranted() && answersCurrentResearchQuestion(latest)) {
                 grants.put(accountId, Objects.requireNonNull(latest.getId()));
             }
         });
@@ -266,7 +261,7 @@ public class ConsentService implements ResearchParticipationQuery {
         if (!later.isEmpty()) {
             return GrantStanding.SUPERSEDED;
         }
-        if (!coversCurrentResearchScope(newestFirst.get(position))) {
+        if (!answersCurrentResearchQuestion(newestFirst.get(position))) {
             return GrantStanding.QUESTION_CHANGED;
         }
         return Account.Status.ACTIVE.name().equals(status) ? GrantStanding.CURRENT : GrantStanding.ACCOUNT_INACTIVE;
@@ -292,12 +287,12 @@ public class ConsentService implements ResearchParticipationQuery {
             return false;
         }
         ConsentDecision latest = latest(accountId, ConsentDecision.Purpose.RESEARCH_PARTICIPATION);
-        return latest != null && latest.isGranted() && coversCurrentResearchScope(latest);
+        return latest != null && latest.isGranted() && answersCurrentResearchQuestion(latest);
     }
 
     /**
-     * Appends when the answer or covered scope changes. Repeating an answer that already covers the
-     * retained scope writes nothing, including when the displayed wording has narrowed.
+     * Appends when the answer, the wording or the organisation changes. Repeating an answer to the
+     * current question writes nothing.
      */
     private void appendResearchIfChanged(
             Account account,
@@ -306,10 +301,10 @@ public class ConsentService implements ResearchParticipationQuery {
             String organisation,
             ConsentDecision.Mechanism mechanism) {
         ConsentDecision current = latest(accountId, ConsentDecision.Purpose.RESEARCH_PARTICIPATION);
-        if (!granted && current != null && !current.isGranted() && coversCurrentResearchScope(current)) {
+        if (!granted && current != null && !current.isGranted() && answersCurrentResearchQuestion(current)) {
             journal.confirmPending(PrivacyJournalKind.CONSENT_WITHDRAWN, Map.of("accountId", accountId));
         }
-        if (current == null || !coversCurrentResearchScope(current) || current.isGranted() != granted) {
+        if (current == null || !answersCurrentResearchQuestion(current) || current.isGranted() != granted) {
             decisionRepository.save(new ConsentDecision(
                     account,
                     ConsentDecision.Purpose.RESEARCH_PARTICIPATION,
@@ -340,18 +335,18 @@ public class ConsentService implements ResearchParticipationQuery {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The account was not found."));
     }
 
-    private boolean hasGrantForCurrentScope(Long accountId, ConsentDecision.Purpose purpose) {
+    private boolean hasGrantOnCurrentWording(Long accountId, ConsentDecision.Purpose purpose) {
         ConsentDecision decision = latest(accountId, purpose);
-        return decision != null && decision.isGranted() && coversCurrentScope(decision);
+        return decision != null && decision.isGranted() && isOnCurrentWording(decision);
     }
 
-    private boolean coversCurrentScope(ConsentDecision decision) {
-        return ACCEPTED_NOTICE_VERSIONS.contains(decision.getNoticeVersion());
+    private boolean isOnCurrentWording(ConsentDecision decision) {
+        return WORDING_VERSION.equals(decision.getNoticeVersion());
     }
 
-    /** The wording covers the retained scope and names the same organisation. */
-    private boolean coversCurrentResearchScope(ConsentDecision decision) {
-        return coversCurrentScope(decision)
+    /** The decision is on the current wording and names the current organisation. */
+    private boolean answersCurrentResearchQuestion(ConsentDecision decision) {
+        return isOnCurrentWording(decision)
                 && Objects.equals(properties.researchProgramme(), decision.getResearchOrganization());
     }
 
