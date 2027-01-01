@@ -620,6 +620,7 @@
 			// The course starts the runtime with the bucket and provider from the browser suite.
 			"files": [
 				"scripts/github-course.ts",
+				"scripts/gitlab-course.ts",
 				"scripts/lib/application-course.ts",
 				"scripts/outline-course.ts",
 				"runtime/test/course-runtime.ts"
