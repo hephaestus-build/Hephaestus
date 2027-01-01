@@ -75,8 +75,12 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
         return true;
     }
 
-    private static final Addresses ADDRESSES =
-            new Addresses("/-/", "merge-request", Pattern.compile("note_[1-9][0-9]*"), Pattern.compile("discussion"));
+    private static final Addresses ADDRESSES = new Addresses(
+            "/-/",
+            "merge-request",
+            Pattern.compile("note_[1-9][0-9]*"),
+            Pattern.compile("discussion"),
+            GitLabManifest::workAddress);
 
     @Override
     public Addresses addresses() {
@@ -99,8 +103,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
      * one is mirrored under that number, which the caller's issue lookup decides; a group-level work item
      * or epic has no project and is unsupported rather than guessed at.
      */
-    @Override
-    public Optional<WorkAddress> workAddress(Page page) {
+    public static Optional<WorkAddress> workAddress(Page page) {
         List<String> segments = page.segments();
         int marker = segments.indexOf("-");
         if (marker < 2 || segments.get(0).equals("groups") || segments.size() < marker + 3) {

@@ -72,6 +72,12 @@ public final class ReviewedWorkUrls {
         return Optional.of(new Page(origin.get(), segments.get()));
     }
 
+    /** A provider matches only links on its connection's own origin. */
+    public static Optional<Page> page(URI origin, URI link) {
+        return configuredOrigin(origin.toString())
+                .flatMap(server -> page(link.toString()).filter(page -> server.equals(page.origin())));
+    }
+
     /**
      * The origin of a configured provider server, normalized the way {@link #page} normalizes a page's.
      * Empty when the configured value is not a bare HTTPS origin, in which case no page can match it.

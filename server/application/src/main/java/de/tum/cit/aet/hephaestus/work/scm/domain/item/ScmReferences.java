@@ -194,7 +194,7 @@ public class ScmReferences {
                                             .isReviewAnchor(url.substring(url.indexOf('#') + 1))))
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
-                            .flatMap(source.manifest()::workAddress)
+                            .flatMap(source.manifest().addresses().workAddress())
                             .filter(found -> found.repositoryName().equals(location.path())
                                     && found.kind().equals(parent)
                                     && found.number() == number)

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_ISSUE;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST_REVIEW;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -458,38 +459,31 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<ItemContent.Destination> destination(URI origin, URI link) {
-        if (link.getRawQuery() != null || link.getRawPath() == null) return Optional.empty();
-        var matcher = PATH.matcher(link.getRawPath());
-        if (!matcher.matches()) return Optional.empty();
-        String key = matcher.group(1).toLowerCase(Locale.ROOT) + "#" + matcher.group(3);
-        if (link.getRawFragment() != null) {
-            if (!matcher.group(2).equals("pull")
-                    || !REVIEW.matcher(link.getRawFragment()).matches()) return Optional.empty();
-            key += "#" + link.getRawFragment();
+        var work = ReviewedWorkUrls.page(origin, link).flatMap(GitHubManifest::workAddress).orElse(null);
+        if (work == null) return Optional.empty();
+        String key = work.repositoryName().toLowerCase(Locale.ROOT) + "#" + work.number();
+        var anchor = link.getRawFragment();
+        if (anchor != null && anchor.startsWith("pullrequestreview-")) {
+            if (!work.kind().isChange() || !REVIEW.matcher(anchor).matches()) return Optional.empty();
+            key += "#" + anchor;
         }
         return Optional.of(new ItemContent.Destination(key, "description"));
     }
 
     @Override
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
-        if (!Objects.equals(origin.getScheme(), link.getScheme())
-                || !Objects.equals(origin.getRawAuthority(), link.getRawAuthority())
-                || link.getRawQuery() != null
-                || link.getRawPath() == null) return Optional.empty();
-        var matcher = PATH.matcher(link.getRawPath());
-        if (!matcher.matches()) return Optional.empty();
-        if (link.getRawFragment() != null) {
-            var review = REVIEW.matcher(link.getRawFragment());
-            if (!matcher.group(2).equals("pull") || !review.matches()) return Optional.empty();
-            return selection
-                    .submissionAt(access, matcher.group(1), Integer.parseInt(matcher.group(3)), review.group(1))
+        var work = ReviewedWorkUrls.page(origin, link).flatMap(GitHubManifest::workAddress).orElse(null);
+        if (work == null) return Optional.empty();
+        var anchor = link.getRawFragment();
+        if (anchor != null && anchor.startsWith("pullrequestreview-")) {
+            var review = REVIEW.matcher(anchor);
+            if (!work.kind().isChange() || !review.matches()) return Optional.empty();
+            return selection.submissionAt(access, work.repositoryName(), work.number(), review.group(1))
                     .map(row -> new Target(row.address(), Optional.empty()));
         }
         var scope = access.parameters();
-        String expected = matcher.group(2).equals("pull") ? GITHUB_PULL_REQUEST : GITHUB_ISSUE;
-        return subjects.byNumber(
-                        scope.workspaceId(), scope.connectionId(), matcher.group(1), Integer.parseInt(matcher.group(3)))
-                .filter(subject -> expected.equals(subject.kind().value()))
+        return subjects.byNumber(scope.workspaceId(), scope.connectionId(), work.repositoryName(), work.number())
+                .filter(subject -> work.kind().equals(subject.kind()))
                 .flatMap(subject -> selection.one(access, Long.toString(subject.itemId()), false))
                 .map(row -> new Target(row.address(), Optional.empty()));
     }

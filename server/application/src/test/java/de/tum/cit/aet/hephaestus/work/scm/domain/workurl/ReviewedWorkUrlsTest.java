@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workurl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -9,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
-import java.util.List;
+import java.net.URI;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,10 +20,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ReviewedWorkUrlsTest extends BaseUnitTest {
-
-    private static Optional<WorkAddress> address(IntegrationKind kind, Page page) {
-        return ScmManifest.find(ScmLabelFixtures.manifests(), kind).flatMap(adapter -> adapter.workAddress(page));
-    }
 
     @Test
     void shouldInterpretReviewRefsOnlyWithTheOwningAdapter() {
@@ -214,7 +212,7 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
         }
 
         private Optional<WorkAddress> gitHub(String url) {
-            return address(IntegrationKind.GITHUB, ReviewedWorkUrls.page(url).orElseThrow());
+            return ReviewedWorkUrls.page(url).flatMap(GitHubManifest::workAddress);
         }
     }
 
@@ -282,14 +280,17 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
         }
 
         private Optional<WorkAddress> gitLab(String url) {
-            return address(IntegrationKind.GITLAB, ReviewedWorkUrls.page(url).orElseThrow());
+            return ReviewedWorkUrls.page(url).flatMap(GitLabManifest::workAddress);
         }
     }
 
     @Test
-    void shouldReadNothingWhenTheProviderHasNoPageGrammar() {
-        Page page = new Page("https://slack.com", List.of("octo", "repo", "pull", "5"));
-
-        assertThat(address(IntegrationKind.SLACK, page)).isEmpty();
+    void onlyTheBoundOriginMayInterpretAProviderPage() {
+        var origin = URI.create("https://gitlab.example.test");
+        assertThat(ReviewedWorkUrls.page(origin, origin.resolve("/group/project/-/issues/7"))).isPresent();
+        assertThat(ReviewedWorkUrls.page(origin, URI.create("https://other.example.test/group/project/-/issues/7")))
+                .isEmpty();
+        assertThat(ReviewedWorkUrls.page(origin, URI.create("https://gitlab.example.test:8443/group/project/-/issues/7")))
+                .isEmpty();
     }
 }

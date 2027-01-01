@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitored;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,32 +96,7 @@ public class ScmItemRows {
         return join(items.repositories(workspaceId));
     }
 
-    /** The live items at an address on the server, if the connection monitors their repository. */
-    List<Node> atAddress(long workspaceId, long connectionId, String tool, String serverUrl, WorkAddress address) {
-        var found = new ArrayList<Node>();
-        for (var monitor : monitored(workspaceId)) {
-            var repository = monitor.repository();
-            if (monitor.connectionId() != connectionId || !repository.path().equals(address.repositoryName())) continue;
-            var provider = providers.findById(repository.serverId()).orElse(null);
-            if (provider == null
-                    || !provider.type().name().equals(tool)
-                    || !provider.serverUrl().equals(serverUrl)) continue;
-            stored
-                    .numbered(repository.id(), address.kind(), address.number())
-                    .map(id -> ofWork(workspaceId, List.of(id)))
-                    .orElse(List.of())
-                    .stream()
-                    .filter(item -> item.getKind().equals(address.kind().value())
-                            && tool.equals(item.getTool())
-                            && item.getConnectionId() != null
-                            && item.getRepositoryId() == repository.id()
-                            && !item.getRootRemoved())
-                    .forEach(found::add);
-        }
-        return found;
-    }
-
-    /** Both, because a review from an earlier release can have the id of an issue or a change. */
+    /** The row key is local to the type of work, so an issue and a review can have the same number. */
     private record Source(String kind, long id) {}
 
     private List<Row> join(List<Node> nodes) {

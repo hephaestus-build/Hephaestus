@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
@@ -169,28 +165,6 @@ class ScmReferencesTest extends BaseUnitTest {
         assertThat(page.work(7L, 1L, ScmItemEvents.ISSUE, 1, "private", null, false, ProviderReference.UNAVAILABLE))
                 .isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(references.page(5L).repository(7L, 9L, "foreign")).isEqualTo(ProviderReference.UNAVAILABLE);
-    }
-
-    @Test
-    void shouldResolveAnAddressThatTwoAccountsReadAndRefuseOneThatNamesTwoItems() {
-        var active = mock(ActiveConnections.class);
-        var queries = mock(ScmItemRows.class);
-        var resolver = new ScmItemUrlResolver(active, ScmLabelFixtures.manifests(), queries);
-        when(active.activeSources(4L)).thenReturn(List.of(gitLab(8L, 22L, SERVER), gitLab(9L, 33L, SERVER)));
-        var row = ScmItemRowFixtures.work(
-                ScmItemRowFixtures.repository(4L, 35L, 30L, "GITLAB", 9L), 45L, ScmItemEvents.MERGE_REQUEST, 50L);
-        when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of());
-        when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
-        var url = SERVER + "/group/project/-/merge_requests/3";
-        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.MERGE_REQUEST, 9L));
-        assertThat(resolver.resolve(4L, url, "8")).isEmpty();
-        when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
-        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.MERGE_REQUEST, 9L));
-        var second = ScmItemRowFixtures.work(
-                ScmItemRowFixtures.repository(4L, 36L, 31L, "GITLAB", 8L), 46L, ScmItemEvents.MERGE_REQUEST, 51L);
-        when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
-        assertThat(resolver.resolve(4L, url, null)).isEmpty();
-        assertThat(resolver.resolve(4L, url, "9")).contains(new ItemRef(4L, 45L, ScmItemEvents.MERGE_REQUEST, 9L));
     }
 
     private static ScmItemRows.Row repositoryRow(

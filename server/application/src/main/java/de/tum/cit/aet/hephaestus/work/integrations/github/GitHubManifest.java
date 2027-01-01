@@ -53,7 +53,8 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
             "/",
             "pull",
             Pattern.compile("(issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*"),
-            Pattern.compile("pullrequestreview-[1-9][0-9]{0,18}"));
+            Pattern.compile("pullrequestreview-[1-9][0-9]{0,18}"),
+            GitHubManifest::workAddress);
 
     @Override
     public Addresses addresses() {
@@ -82,8 +83,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
      * {@code /owner/repo/pull/N[/tab]} or {@code /owner/repo/issues/N}. A repository is exactly two
      * segments on GitHub.
      */
-    @Override
-    public Optional<WorkAddress> workAddress(Page page) {
+    public static Optional<WorkAddress> workAddress(Page page) {
         List<String> segments = page.segments();
         if (segments.size() < 4) {
             return Optional.empty();

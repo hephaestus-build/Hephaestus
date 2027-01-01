@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_MERGE_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_WORK_ITEM;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -369,26 +370,17 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<ItemContent.Destination> destination(URI origin, URI link) {
-        if (link.getRawQuery() != null || link.getRawFragment() != null || link.getRawPath() == null)
-            return Optional.empty();
-        var matcher = PATH.matcher(link.getRawPath());
-        if (!matcher.matches()) return Optional.empty();
-        return Optional.of(new ItemContent.Destination(
-                matcher.group(1) + (matcher.group(2).equals("issues") ? "#" : "!") + matcher.group(3), "description"));
+        return ReviewedWorkUrls.page(origin, link)
+                .flatMap(GitLabManifest::workAddress)
+                .map(work -> new ItemContent.Destination(
+                        work.repositoryName() + (work.kind().isIssue() ? "#" : "!") + work.number(), "description"));
     }
 
     @Override
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
-        if (!Objects.equals(origin.getScheme(), link.getScheme())
-                || !Objects.equals(origin.getRawAuthority(), link.getRawAuthority())
-                || link.getRawQuery() != null
-                || link.getRawFragment() != null
-                || link.getRawPath() == null) return Optional.empty();
-        var matcher = PATH.matcher(link.getRawPath());
-        if (!matcher.matches()) return Optional.empty();
-        String expected = matcher.group(2).equals("merge_requests") ? GITLAB_MERGE_REQUEST : GITLAB_WORK_ITEM;
-        return selection
-                .byNumber(access, matcher.group(1), Integer.parseInt(matcher.group(3)), expected)
+        return ReviewedWorkUrls.page(origin, link)
+                .flatMap(GitLabManifest::workAddress)
+                .flatMap(work -> selection.byNumber(access, work.repositoryName(), work.number(), work.kind().value()))
                 .map(row -> new Target(row.address(), Optional.empty()));
     }
 

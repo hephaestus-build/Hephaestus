@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +33,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
-    /** Columns of a stored change that are not part of its revision. An older row can have none of them. */
     private static List<String> outsideTheRevision(IdentityProviderType tool) {
         // GitHub always gives the four counts, so its table refuses a missing one.
         return new ArrayList<>(
@@ -84,10 +84,16 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadOnlyTheTargetWhenUnrelatedScmSlackAndOutlineItemsExist() {
         var scenario = data.scenario();
-        var target = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        var mirrored = lookup.mirror(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        StoredWorkFixtures.change(fixtureRows, mirrored.work(), Map.of("node_id", "PR_lookup"));
+        var target = lookup.register(scenario.workspace(), mirrored);
         String url = lookup.url(target);
         var before = reads.measure(() -> items.atUrl(target.workspaceId(), url));
         assertThat(before.value()).contains(target);
+        assertThat(items.atUrl(target.workspaceId(), url + "/files?diff=split#discussion_r1")).contains(target);
+        assertThat(items.atUrl(target.workspaceId(), url, Long.toString(Objects.requireNonNull(target.connectionId()))))
+                .contains(target);
+        assertThat(items.atUrl(target.workspaceId(), url, "0")).isEmpty();
         for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
             for (int n = 0; n < 12; n++) {
                 data.onOtherWork(scenario, kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -109,6 +115,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var target = lookup.register(scenario.workspace(), mirrored);
         String url = lookup.url(target);
         assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
+        assertThat(items.atUrl(target.workspaceId(), url.replace("/-/issues/", "/-/work_items/"))).contains(target);
         WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
         mirrored.work().select(target.workspaceId(), target.connectionId());
@@ -158,9 +165,9 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAPullRequestWithoutAStoredRevisionUnknownAndItsReadUsable() {
         var target = lookup.work(data.scenario().workspace(), IdentityProviderType.GITHUB, true);
         long source = StoredWorkFixtures.mirrorId(target);
-        var legacy = outsideTheRevision(IdentityProviderType.GITHUB);
-        legacy.addAll(List.of("base_sha", "head_sha", "draft", "merged"));
-        clear(source, legacy);
+        var missing = outsideTheRevision(IdentityProviderType.GITHUB);
+        missing.addAll(List.of("base_sha", "head_sha", "draft", "merged"));
+        clear(source, missing);
 
         var read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
@@ -173,7 +180,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
                     return unknown;
                 }));
         assertThat(version).isEqualTo(ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE);
-        assertStillMissing(source, legacy);
+        assertStillMissing(source, missing);
     }
 
     @Test
@@ -225,11 +232,10 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
                 source);
     }
 
-    /** No read fills a missing field: each stays NULL in the stored row. */
     private void assertStillMissing(long source, List<String> columns) {
         var row = fixtureRows.queryForMap(
                 "SELECT " + String.join(",", columns) + " FROM " + StoredWorkFixtures.workTable(jdbc, source)
-                        + " WHERE id=?",
+                        + " w WHERE w.id=?",
                 source);
         assertThat(row).hasSize(columns.size());
         assertThat(row.values()).containsOnlyNulls();

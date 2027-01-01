@@ -10,6 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -50,6 +54,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     final ItemDescriptorRegistry descriptors = mock();
     final WorkItems rows = mock(WorkItems.class);
     final ItemSource source = mock(ItemSource.class);
+    final ItemReaders readers = mock();
     final ProductItemQuery query = queryFor(source);
 
     private ProductItemQuery queryFor(ItemSource reader) {
@@ -58,10 +63,41 @@ class ProductItemQueryTest extends BaseUnitTest {
                 List.of(reader),
                 List.of(),
                 List.of(),
-                List.of(),
+                readers,
                 List.of(),
                 descriptors,
                 mock(ReviewWriters.class));
+    }
+
+    @Test
+    void overlappingConnectionsCanReadTheSameItemButDifferentItemsAreAmbiguous() {
+        var url = "https://gitlab.example.test/group/project/-/merge_requests/3";
+        var link = URI.create(url);
+        var first = mock(ItemParts.Authorized.class);
+        var second = mock(ItemParts.Authorized.class);
+        when(readers.active(4)).thenReturn(Map.of(8L, "gitlab", 9L, "gitlab"));
+        when(readers.bind(4, 8, 0, ItemReaders.Purpose.WORK)).thenReturn(first);
+        when(readers.bind(4, 9, 0, ItemReaders.Purpose.WORK)).thenReturn(second);
+        when(source.supports(any())).thenReturn(true);
+        var target = new ItemRef(4, 45, new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), 9L);
+        when(second.match(link)).thenReturn(mergeRequest("45"));
+        assertThat(query.atUrl(4, url)).contains(target);
+        assertThat(query.atUrl(4, url, "8")).isEmpty();
+        when(first.match(link)).thenReturn(mergeRequest("45"));
+        assertThat(query.atUrl(4, url)).contains(new ItemRef(4, 45, target.kind(), 8L));
+        when(first.match(link)).thenReturn(mergeRequest("46"));
+        assertThat(query.atUrl(4, url)).isEmpty();
+        assertThat(query.atUrl(4, url, "9")).contains(target);
+        when(first.match(link)).thenThrow(new SecurityException());
+        assertThat(query.atUrl(4, url)).contains(target);
+        when(source.pin(target, null)).thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Withheld"));
+        assertThat(query.atUrl(4, url)).isEmpty();
+    }
+
+    private static Optional<ItemContent.Target> mergeRequest(String item) {
+        var address = new ItemParts.Address(
+                ItemKind.GITLAB_MERGE_REQUEST, item, "description", Optional.empty(), Optional.empty());
+        return Optional.of(new ItemContent.Target(address, Optional.empty()));
     }
 
     @Test

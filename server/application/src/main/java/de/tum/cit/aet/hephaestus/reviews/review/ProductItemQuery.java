@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,11 +16,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
-import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -49,7 +51,7 @@ public class ProductItemQuery {
     private final List<ItemSource> sources;
     private final List<ItemHoldSource> holds;
     private final List<ItemToolPause> pauses;
-    private final List<ItemUrlResolver> urlResolvers;
+    private final ItemReaders readers;
     private final List<ItemChecksSource> checks;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewWriters writers;
@@ -173,12 +175,35 @@ public class ProductItemQuery {
     }
 
     private Optional<ItemRef> resolveUrl(long workspaceId, String url, @Nullable String sourceKey) {
-        var matched = urlResolvers.stream()
-                .flatMap(resolver -> resolver.resolve(workspaceId, url, sourceKey).stream())
-                .limit(2)
-                .toList();
-        if (matched.size() != 1) return Optional.empty();
-        var item = matched.getFirst();
+        URI link;
+        try {
+            link = new URI(url);
+        } catch (URISyntaxException malformed) {
+            return Optional.empty();
+        }
+        if (!"https".equalsIgnoreCase(link.getScheme()) || link.getHost() == null || link.getRawUserInfo() != null)
+            return Optional.empty();
+        ItemRef item = null;
+        var active = readers.active(workspaceId);
+        for (long connection : active.keySet().stream().sorted().toList()) {
+            if (sourceKey != null && !sourceKey.equals(Long.toString(connection))) continue;
+            String prefix = active.get(connection) + ".";
+            if (WORK_KINDS.stream().noneMatch(kind -> kind.startsWith(prefix))) continue;
+            try {
+                var reader = readers.bind(workspaceId, connection, 0, ItemReaders.Purpose.WORK);
+                var match = reader.match(link).orElse(null);
+                if (match == null) continue;
+                var address = match.address();
+                var kind = new ItemKind(address.kind());
+                if (!kind.isRepositoryWork()) continue;
+                long id = Long.parseLong(address.item());
+                if (item != null && (id != item.itemId() || !kind.equals(item.kind()))) return Optional.empty();
+                if (item == null) item = new ItemRef(workspaceId, id, kind, connection);
+            } catch (SecurityException unavailable) {
+                // A revoked connection contributes no address.
+            }
+        }
+        if (item == null) return Optional.empty();
         try {
             source(item).pin(item, null);
             return Optional.of(item);

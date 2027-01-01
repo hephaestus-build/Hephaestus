@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkType.WaitsFor;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -23,8 +24,6 @@ public interface ScmManifest extends IntegrationManifest {
     static Optional<ScmManifest> find(IntegrationManifestRegistry manifests, IntegrationKind kind) {
         return manifests.manifestFor(kind).filter(ScmManifest.class::isInstance).map(ScmManifest.class::cast);
     }
-
-    Optional<WorkAddress> workAddress(Page page);
 
     String nativeNumber(ItemKind kind, int number);
 
@@ -95,7 +94,12 @@ public interface ScmManifest extends IntegrationManifest {
 
     Addresses addresses();
 
-    record Addresses(String repositorySuffix, String reviewPrefix, Pattern commentAnchor, Pattern reviewAnchor) {
+    record Addresses(
+            String repositorySuffix,
+            String reviewPrefix,
+            Pattern commentAnchor,
+            Pattern reviewAnchor,
+            Function<Page, Optional<WorkAddress>> workAddress) {
         public boolean isCommentAnchor(String anchor) {
             return commentAnchor.matcher(anchor).matches();
         }
