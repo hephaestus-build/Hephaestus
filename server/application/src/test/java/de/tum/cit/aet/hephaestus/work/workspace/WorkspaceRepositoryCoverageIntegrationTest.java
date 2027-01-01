@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
@@ -171,9 +170,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewScopeRepositoryRepository reviewScopeRepositoryRepository;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private CredentialBundleConverter credentialConverter;

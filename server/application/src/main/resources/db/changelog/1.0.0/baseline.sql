@@ -5983,7 +5983,7 @@ CREATE TABLE public.config_audit_event (
     mcp_client_grant_id uuid,
     CONSTRAINT ck_config_audit_event_action CHECK (((action)::text = ANY (ARRAY[('CREATED'::character varying)::text, ('UPDATED'::character varying)::text, ('DELETED'::character varying)::text]))),
     CONSTRAINT ck_config_audit_event_actor_kind CHECK (((actor_kind)::text = ANY (ARRAY[('USER'::character varying)::text, ('SYSTEM'::character varying)::text, ('IMPERSONATED'::character varying)::text]))),
-    CONSTRAINT ck_config_audit_event_entity_type CHECK (((entity_type)::text = ANY ((ARRAY['PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REVIEW_SETTINGS'::character varying, 'MODEL_ASSIGNMENT'::character varying, 'AGENT_BINDING'::character varying, 'AGENT_CONFIG'::character varying, 'AI_CONFIG_BINDING'::character varying, 'WORKSPACE_ROLE'::character varying, 'ACTIVITY_AUTOMATION'::character varying, 'WORKSPACE_FEATURES'::character varying, 'WORKSPACE_STATUS'::character varying, 'WORKSPACE_TOKEN'::character varying, 'WORKSPACE_VISIBILITY'::character varying, 'PRACTICE_ACTIVE'::character varying, 'PRACTICE_USAGE'::character varying, 'PRACTICE_DEFINITION'::character varying, 'PRACTICE_GROUP'::character varying, 'PRACTICE_REPOSITORY'::character varying, 'CATALOG_PRACTICE'::character varying, 'CATALOG_GROUP'::character varying, 'WORKSPACE_INSTANCE_LLM_BUDGET'::character varying, 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET'::character varying, 'WORKSPACE_LLM_BUDGET'::character varying, 'WORKSPACE_BYO_LLM_BUDGET'::character varying, 'REVIEW_BATCH'::character varying, 'REVIEW_SCHEDULE'::character varying, 'FEEDBACK_DELIVERY_RECHECK'::character varying, 'WORKSPACE_LLM_CONNECTION'::character varying, 'WORKSPACE_LLM_MODEL'::character varying, 'TEAM_PROJECT'::character varying, 'WORKSPACE_SUPPORT_RESOURCES'::character varying, 'TEAM_WORK_RETENTION'::character varying, 'TEAM_PROJECT_WORK_END'::character varying, 'PROJECT_SELECTION'::character varying, 'STOPPED_PROJECT_WORK'::character varying, 'MENTORING_PLAN'::character varying, 'MEMBER_CONNECTION'::character varying, 'REPOSITORY_CONNECTION'::character varying])::text[]))),
+    CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'MENTORING_PLAN', 'PROJECT_SELECTION', 'MEMBER_CONNECTION', 'REPOSITORY_CONNECTION', 'STOPPED_PROJECT_WORK', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'WORKSPACE_SUPPORT_RESOURCES', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL')),
     CONSTRAINT ck_config_audit_event_scope CHECK ((((entity_type)::text = 'PROVIDER_RESOURCE_RELEASE'::text) OR (((entity_type)::text = ANY (ARRAY[('CATALOG_PRACTICE'::character varying)::text, ('CATALOG_GROUP'::character varying)::text])) AND (workspace_id IS NULL)) OR (((entity_type)::text <> 'CATALOG_PRACTICE'::text) AND (workspace_id IS NOT NULL))))
 );
 
@@ -7085,7 +7085,7 @@ CREATE TABLE public.person_data_request (
 CREATE TABLE public.person_quiet (
     workspace_id bigint NOT NULL,
     account_id bigint NOT NULL,
-    moment_id uuid NOT NULL
+    moment_id uuid NOT NULL UNIQUE
 );
 
 CREATE VIEW public.person_view WITH (security_invoker='true') AS
@@ -7899,7 +7899,7 @@ CREATE TABLE public.review_schedule (
     cadence character varying(16) DEFAULT 'DAILY'::character varying NOT NULL,
     lookback_days integer NOT NULL,
     enabled boolean DEFAULT true NOT NULL,
-    moment_id uuid NOT NULL,
+    moment_id uuid NOT NULL UNIQUE,
     last_run_at timestamp with time zone,
     created_by_account_id bigint,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -13242,7 +13242,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER app_server BEFORE INSERT OR UPDATE OF organization_id,workspace_id,server_id ON public.integration_app
+CREATE TRIGGER app_server AFTER INSERT OR UPDATE OF organization_id,workspace_id,server_id ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 CREATE FUNCTION public.check_login_app() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -13256,7 +13256,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER login_app BEFORE INSERT OR UPDATE ON public.login_provider
+CREATE TRIGGER login_app AFTER INSERT OR UPDATE ON public.login_provider
     FOR EACH ROW EXECUTE FUNCTION public.check_login_app();
 
 CREATE TABLE public.emergency_access (
@@ -13601,12 +13601,12 @@ BEGIN
     RAISE EXCEPTION 'The integration owner and server cannot change.' USING ERRCODE='23503';
 END $$;
 
-CREATE TRIGGER keep_server_owner BEFORE UPDATE ON public.integration_server
+CREATE TRIGGER keep_server_owner AFTER UPDATE ON public.integration_server
     FOR EACH ROW WHEN ((OLD.organization_id, OLD.workspace_id, OLD.id, OLD.type, OLD.server_url)
         IS DISTINCT FROM (NEW.organization_id, NEW.workspace_id, NEW.id, NEW.type, NEW.server_url))
     EXECUTE FUNCTION public.keep_integration_owner();
 
-CREATE TRIGGER keep_app_owner BEFORE UPDATE ON public.integration_app
+CREATE TRIGGER keep_app_owner AFTER UPDATE ON public.integration_app
     FOR EACH ROW WHEN ((OLD.organization_id, OLD.workspace_id, OLD.server_id, OLD.type, OLD.server_url)
         IS DISTINCT FROM (NEW.organization_id, NEW.workspace_id, NEW.server_id, NEW.type, NEW.server_url))
     EXECUTE FUNCTION public.keep_integration_owner();

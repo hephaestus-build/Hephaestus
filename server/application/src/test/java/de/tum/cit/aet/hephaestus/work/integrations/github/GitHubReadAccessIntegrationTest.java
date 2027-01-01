@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -79,9 +78,6 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ScmItemReferences references;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private SqlReadMeasurement reads;

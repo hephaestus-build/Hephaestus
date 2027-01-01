@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -78,9 +77,6 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private PullRequestRepository pullRequestRepository;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private SharedEventRecorder events;

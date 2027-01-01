@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
@@ -99,9 +98,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder eventListener;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private IssueEvidenceVersion issueVersions;

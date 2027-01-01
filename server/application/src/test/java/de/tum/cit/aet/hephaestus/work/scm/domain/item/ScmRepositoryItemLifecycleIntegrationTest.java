@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.connect;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.place;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.work;
@@ -26,7 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -111,8 +110,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    @Autowired
-    private ItemRepository items;
 
     @Autowired
     private ApplicationEventPublisher publisher;
@@ -715,7 +712,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         monitor.connectionId(),
                         List.of(fixture.repository().id())))
                 : () -> assign(pullId, fixture.repository());
-        Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), WorkspaceTestFixtures.sourceId(fixture.workspace().getId()), holder);
+        Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), monitor.connectionId(), holder);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : sync);
         var second = CompletableFuture.runAsync(
@@ -1098,12 +1095,13 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     void shouldListNoStoredChangeUnderARepositoryThatEndsMeanwhile(boolean endFirst) throws Exception {
         var fixture = fixture(IdentityProviderType.GITHUB);
         long issueId = mirroredIssue(fixture.repository(), 1, false);
-        reconcile(monitor(fixture.workspace(), fixture.repository()), fixture.repository());
+        var monitor = monitor(fixture.workspace(), fixture.repository());
+        reconcile(monitor, fixture.repository());
         long holder = repositoryItemId(fixture);
         long item = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
         assertThat(named(item)).isEqualTo("#1 Mirrored issue");
         Runnable change = () -> jdbc.update("UPDATE github.issue SET title='Newer title' WHERE id=?", issueId);
-        Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), WorkspaceTestFixtures.sourceId(fixture.workspace().getId()), holder);
+        Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), monitor.connectionId(), holder);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : change);
         var second = CompletableFuture.runAsync(
