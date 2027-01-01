@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SendPlaces {
-    private final DeclaredActions actions;
     private final WorkItems work;
     private final RegisteredItemLabels labels;
 
@@ -31,23 +32,19 @@ public class SendPlaces {
      * tool did not confirm the comment. Empty when the tool has nothing of it.
      */
     @Transactional(readOnly = true)
-    public Optional<ExternalDelivery> of(long workspaceId, long itemId, String key) {
-        // A removal writes no comment. What it takes away has a send of its own.
-        if (DeclaredActions.takesBack(key)) return Optional.empty();
-        var action = actions.find(workspaceId, key).orElse(null);
-        if (action == null) return Optional.empty();
-        return switch (action.outcome()) {
+    public Optional<ExternalDelivery> of(
+            long workspaceId, long itemId, String key, Intent.Kind kind, Intent.State state, @Nullable String receipt) {
+        if (kind == Intent.Kind.TAKE_BACK) return Optional.empty();
+        return switch (state) {
             case CONFIRMED -> {
                 String url = url(workspaceId, itemId);
-                yield Optional.of(new ExternalDelivery(
-                        workspaceId, url.isEmpty() ? action.tool() + " " + action.nativeId() : url));
+                yield Optional.of(new ExternalDelivery(workspaceId, url.isEmpty() ? Objects.requireNonNull(receipt) : url));
             }
-            case PENDING, UNCERTAIN -> Optional.of(unchecked(workspaceId, itemId, key));
-            case FAILED, NOT_ATTEMPTED, REMOVED, UNDONE -> Optional.empty();
+            case ATTEMPTING, UNCERTAIN -> Optional.of(unchecked(workspaceId, itemId, key));
+            case SAVED, FAILED, NOT_ATTEMPTED -> Optional.empty();
         };
     }
 
-    /** The page of the request reads this form: it says that a comment may be on the work, and links the work. */
     private ExternalDelivery unchecked(long workspaceId, long itemId, String key) {
         String url = url(workspaceId, itemId);
         return new ExternalDelivery(workspaceId, "feedback-copy:" + key + (url.isEmpty() ? "" : "?on=" + url));

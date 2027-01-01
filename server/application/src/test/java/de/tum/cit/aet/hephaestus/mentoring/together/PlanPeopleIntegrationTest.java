@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
@@ -10,13 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
-import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
-import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
-import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposal;
-import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposed;
-import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
@@ -24,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -84,11 +79,6 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
-    @Autowired
-    private DeclaredActions declared;
-
-    @Autowired
-    private ConnectionRepository connections;
 
     private long ws;
     private long item;
@@ -372,7 +362,6 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldTakeOnlyTheNameOfAPersonWhoConfirmedACommentAboutSomebodyElse() {
         review(found(P1, People.person(maya)));
         assertThat(send("w1", key(P1, maya, Place.WORK))).isInstanceOf(Done.class);
-        proposeOnTheTool("w1");
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");
         sends.settle(ws, item, "w1", jonas, true);
@@ -564,23 +553,25 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         words));
     }
 
-    /** The outbox has an action for the send, so the send has a place outside Hephaestus. */
-    private void proposeOnTheTool(String key) {
-        SilentModeRows.turnOff(fixtureSql);
-        long connection = Objects.requireNonNull(
-                connections.saveAndFlush(StampIntegration.connection(ws)).getId());
-        assertThat(declared.propose(new Proposal(
-                        new Target(ws, connection, StampIntegration.WIDGET, "widget-1"),
-                        StampIntegration.TOOL,
-                        StampIntegration.STAMP,
-                        Account.APP,
-                        null,
-                        Map.of("text", "Seen"),
-                        List.of(),
-                        text -> "record of " + text,
-                        key,
-                        Instant.now())))
-                .isInstanceOf(Proposed.Accepted.class);
+    @Test
+    void shouldStopIfTheCommentIsConfirmedAfterTheErasureSelection() {
+        review(found(P1, People.person(maya)));
+        assertThat(send("w1", key(P1, maya, Place.WORK))).isInstanceOf(Done.class);
+        var person = new PersonScope(maya, List.of(), List.of());
+        var store = sendStore();
+        var before = Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(maya);
+            return store.select(person);
+        }));
+        assertThat(store.externalDeliveries(before)).isEmpty();
+        sends.attempt(ws, item, "w1");
+        assertThatThrownBy(() -> removalsOutside(maya)).isInstanceOf(PersonDataCopyUnresolved.class);
+        sends.receipt(ws, item, "w1", "comment-1", List.of());
+        assertThatThrownBy(() -> transactions.executeWithoutResult(_ -> {
+            owners.ofJob(maya);
+            store.erase(before, person);
+        })).isInstanceOf(PersonDataSelectionIncomplete.class);
+        assertThat(removalsOutside(maya)).hasSize(1);
     }
 
     private List<ExternalDelivery> removalsOutside(long account) {
