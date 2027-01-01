@@ -67,9 +67,8 @@ public class WorkspaceController {
     @PutMapping("/status/erasure")
     @Operation(
             summary = "Set the erasure date of a closed workspace",
-            description = "An owner confirms that the closed workspace may be erased 30 days from now, unless the"
-                    + " GitHub App is installed again on its organization first. A repeated confirmation keeps the"
-                    + " first date.")
+            description = "An owner confirms that the closed workspace may be erased 30 days from now. A"
+                    + " repeated confirmation keeps the first date.")
     @ApiResponse(
             responseCode = "200",
             description = "Erasure date set",
@@ -93,8 +92,8 @@ public class WorkspaceController {
     @DeleteMapping("/status/erasure")
     @Operation(
             summary = "Cancel the erasure of a closed workspace",
-            description = "An owner keeps the closed workspace. It stays closed until the GitHub App is installed again"
-                    + " on its organization, or until it is deleted.")
+            description = "An owner keeps the closed workspace. It stays closed until an owner deletes"
+                    + " it or sets a new erasure date and that date comes.")
     @ApiResponse(
             responseCode = "200",
             description = "Erasure cancelled, or no erasure date was set",
