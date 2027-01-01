@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -336,10 +338,10 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var start = new CountDownLatch(1);
         try (var threads = Executors.newFixedThreadPool(3)) {
             var saves = List.of("Read twice.", "Read twice.", "Read again.").stream()
-                    .map(prompt -> threads.submit(() -> {
+                    .map(prompt -> threads.submit(OrganizationJobs.captureCall(() -> {
                         start.await();
                         return packages.save(workspace, "hand-off", files(prompt), null);
-                    }))
+                    })))
                     .toList();
             start.countDown();
             assertThat(saves.get(0).get())
@@ -433,9 +435,11 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long workspace(String suffix) {
         var owner = persistUser("workflow-owner-" + suffix);
-        return Objects.requireNonNull(
+        long workspace = Objects.requireNonNull(
                 createWorkspace("workflow-" + suffix, "Workflows", "workflow-org", AccountType.ORG, owner)
                         .getId());
+        WorkFixtures.active(workspace, KIND);
+        return workspace;
     }
 
     private Practice practice(long workspace, String slug) {

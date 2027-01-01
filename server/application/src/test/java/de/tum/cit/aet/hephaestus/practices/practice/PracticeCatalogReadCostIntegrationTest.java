@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -56,6 +58,7 @@ class PracticeCatalogReadCostIntegrationTest extends AbstractWorkspaceIntegratio
     void setUpCatalog() {
         workspace =
                 createWorkspace("catalog-cost", "Catalog", "catalog-cost-org", AccountType.ORG, persistUser("admin"));
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         create(workspace, 0);
         create(workspace, 1);
         var other = createWorkspace(
@@ -64,6 +67,7 @@ class PracticeCatalogReadCostIntegrationTest extends AbstractWorkspaceIntegratio
                 "catalog-other-org",
                 AccountType.ORG,
                 persistUser("catalog-other-owner"));
+        WorkFixtures.active(other.getId(), new ItemKind("github.pull_request"));
         foreign = create(other, 99);
     }
 

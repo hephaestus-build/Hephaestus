@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -92,6 +94,7 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
         var workspace =
                 createWorkspace("delete-group", "Groups", "delete-group-org", AccountType.ORG, persistUser("admin"));
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        WorkFixtures.active(ctx.id(), new ItemKind("github.pull_request"));
         PracticeSettingsFixtures.automaticWithWorkCopy(ctx.id());
         var group = groupService.createGroup(ctx, "focus", new GroupAttributes("Focus", null, null, null, null), true);
         String uri = "/workspaces/" + ctx.slug() + "/practice-groups/focus";
@@ -158,6 +161,7 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldMoveAGroupWithoutAppendingADefinitionVersion() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("wire-group", "Groups", "wire-group-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "grouped-definition",

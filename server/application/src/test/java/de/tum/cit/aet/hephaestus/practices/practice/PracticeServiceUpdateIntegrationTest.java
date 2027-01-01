@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -32,6 +34,7 @@ class PracticeServiceUpdateIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldRejectAStaleVersionWithoutAppendingAnotherVersion() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("edit-stale", "Edits", "edit-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "edit-practice",

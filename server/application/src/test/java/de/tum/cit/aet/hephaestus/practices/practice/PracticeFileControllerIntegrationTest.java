@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -44,6 +46,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldDownloadThePracticeFolderAndCheckItBackAsValid() throws IOException {
         var owner = persistUser("admin");
         var workspace = createWorkspace("files-roundtrip", "Files", "files-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "files-definition",
@@ -67,6 +70,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldDownloadThePackageOfAPracticeAndCheckThatItFits() throws IOException {
         var owner = persistUser("admin");
         var workspace = createWorkspace("files-package", "Files", "files-package-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "names-issue",

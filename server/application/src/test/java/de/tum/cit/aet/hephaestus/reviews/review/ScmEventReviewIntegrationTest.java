@@ -6003,6 +6003,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.script(),
                 original.commentAtPlace(),
                 original.guidance());
+        WorkFixtures.active(workspace.getId(), kind);
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "event-test", PracticeKind.of(kind), definition, null, 0, account));
         var pull = pulls.open(fixture.provider().getType(), fixture.repository(), 3, fixture.author());
