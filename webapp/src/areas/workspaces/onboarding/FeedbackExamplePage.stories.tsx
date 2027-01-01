@@ -78,7 +78,7 @@ export const GitLab = meta.story({
 	args: {
 		example: feedbackExample(new Date(STORY_NOW), [
 			{
-				kind: "scm.pull_request",
+				kind: "gitlab.merge_request",
 				provider: "GITLAB",
 				name: { one: "merge request", many: "merge requests" },
 			},
