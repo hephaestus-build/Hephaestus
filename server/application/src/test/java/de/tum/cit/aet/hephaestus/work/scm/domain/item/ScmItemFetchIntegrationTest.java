@@ -336,13 +336,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         List.of())));
         var pinned = pin(item);
 
-        assertThat(sources.fetchMissing(pinned)).isTrue();
+        assertThat(OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.fetchMissing(pinned))).isTrue();
 
         assertThat(issues.findById(StoredWorkFixtures.mirrorId(item))
                         .orElseThrow()
                         .getDiscussionsUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
-        assertThat(sources.fetchMissing(pinned)).isFalse();
+        assertThat(OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.fetchMissing(pinned))).isFalse();
         assertThat(transactionAtProvider).containsExactly(false);
     }
 
@@ -394,8 +394,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                     .thenAnswer(call ->
                             application.forConnection(item.workspaceId(), grant, call.<Duration>getArgument(2)));
 
-            assertThat(discussionReader()
-                            .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)
+            assertThat(OrganizationJobs.workspace(item.workspaceId())
+                            .call(() -> discussionReader()
+                                    .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target))
                             .outcome())
                     .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
             assertThat(gitLab.getRequestCount()).isEqualTo(2);
@@ -473,8 +474,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                 .call(() -> issueSync.processFromSync(
                                         synced, ProcessingContext.forSync(item.workspaceId(), fixture.project()))),
                         "for no key update"),
-                Tx.running(() -> discussionReader()
-                        .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)));
+                Tx.running(() -> OrganizationJobs.workspace(item.workspaceId())
+                        .call(() -> discussionReader()
+                                .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target))));
 
         assertThat(check.secondWaited()).as("the reader waits for the issue").isTrue();
         assertThat(check.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
@@ -496,8 +498,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         for (var target : List.of(issue, pull))
             for (long connection : List.of(other.connectionId(), owner.connectionId()))
-                assertThat(discussionReader()
-                                .read(other.workspaceId(), connection, target)
+                assertThat(OrganizationJobs.workspace(other.workspaceId())
+                                .call(() -> discussionReader().read(other.workspaceId(), connection, target))
                                 .outcome())
                         .isEqualTo(ScmDiscussionSource.Outcome.NOT_ADMITTED);
 
@@ -626,6 +628,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 item,
                 mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(Map.of("project", projectData), List.of())));
+        if (mergeRequest) mirrorHolds(true);
         sources.fetchMissing(pin(item));
         assertThat(transactionAtProvider).containsExactly(false);
 
