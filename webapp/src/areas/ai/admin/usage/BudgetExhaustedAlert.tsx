@@ -120,7 +120,7 @@ function PauseAction({
 					params={{ workspaceSlug }}
 					className={buttonVariants({ variant: "outline", size: "sm", className: "mt-2" })}
 				>
-					Adjust cap
+					Change provider cap
 				</Link>
 			);
 		}
@@ -136,7 +136,7 @@ function PauseAction({
 					</Link>
 				)}
 				<Button variant="outline" size="sm" onClick={onEditOwnProviderCap}>
-					Adjust cap
+					Change provider cap
 				</Button>
 			</div>
 		);

@@ -211,7 +211,7 @@ describe("WorkspaceLlmUsagePage", () => {
 
 			const banner = screen.getByText("Your provider cap is reached").closest("[role='alert']");
 			assert(banner instanceof HTMLElement, "Provider pause banner not found");
-			const adjust = within(banner).getByRole("button", { name: "Adjust cap" });
+			const adjust = within(banner).getByRole("button", { name: "Change provider cap" });
 
 			fireEvent.click(adjust);
 
