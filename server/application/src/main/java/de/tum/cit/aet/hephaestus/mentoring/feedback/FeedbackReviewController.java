@@ -3,10 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -31,12 +27,10 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -49,7 +43,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Validated
 public class FeedbackReviewController {
     private final FeedbackReadService reader;
-    private final FeedbackStoreService store;
     private final CheckReaders readers;
 
     private ReviewFeedbackDetailDTO read(long workspaceId, UUID feedbackId) {
@@ -101,44 +94,5 @@ public class FeedbackReviewController {
     @Operation(operationId = "getReviewFeedback")
     public ReviewFeedbackDetailDTO detail(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
         return read(workspace.id(), feedbackId);
-    }
-
-    @AuditExempt(reason = "Retry retains the physical write fences and send attempt history")
-    @RateLimited(RateLimit.START_WORK)
-    @PostMapping("/feedback/{feedbackId}/retry")
-    @Operation(operationId = "retryFeedback")
-    @ApiResponse(responseCode = "202", description = "Feedback retry accepted")
-    public ResponseEntity<ReviewFeedbackDetailDTO> retry(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        reader.requireShown(workspace.id(), feedbackId);
-        store.retry(
-                workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(read(workspace.id(), feedbackId));
-    }
-
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "FEEDBACK_DELIVERY_RECHECK")
-    @RateLimited(RateLimit.START_WORK)
-    @PostMapping("/feedback/{feedbackId}/recheck")
-    @Operation(operationId = "recheckFeedbackDelivery")
-    @ApiResponse(responseCode = "202", description = "Feedback delivery recheck accepted")
-    public ResponseEntity<ReviewFeedbackDetailDTO> recheck(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        reader.requireShown(workspace.id(), feedbackId);
-        store.recheck(
-                workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(read(workspace.id(), feedbackId));
-    }
-
-    @GetMapping("/{reviewId}/feedback-checks")
-    @ApiResponse(responseCode = "200", description = "The review's feedback checks")
-    @ApiResponse(
-            responseCode = "410",
-            description = "Evidence no longer available",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "listReviewFeedbackChecks")
-    public List<FeedbackCheckDTO> checks(WorkspaceContext workspace, @PathVariable UUID reviewId) {
-        return reader.reviewChecks(
-                workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

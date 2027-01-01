@@ -65,7 +65,6 @@ import {
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
 import {
-	deniedFeedbackCheck,
 	itemTrace,
 	itemRef,
 	reviewItem,
@@ -2038,10 +2037,6 @@ function decisionsOf(spec: FeedbackSpec): FeedbackDecision[] {
 	}));
 }
 
-export function feedbackDecisions(feedbackId: string): FeedbackDecision[] {
-	return decisionsOf(feedbackSpec(feedbackId).item);
-}
-
 const ALLOWED_FACTS: FeedbackCheckFacts = {
 	inScope: true,
 	modelAllowed: true,
@@ -3136,14 +3131,6 @@ export function itemTraceOf(review: ReviewSummary): ItemTrace {
 			entry.review === null ? entry : { ...entry, review: ref },
 		),
 	};
-}
-
-export function reviewFeedbackChecksOf(review: ReviewSummary): FeedbackCheck[] {
-	const own = allFeedbackSpecs
-		.filter(({ review: owner }) => owner.id === review.id)
-		.flatMap(({ item }) => checksOf(item));
-	const end = review.completedAt ?? review.createdAt;
-	return [...own, { ...deniedFeedbackCheck, checkedAt: new Date(end.getTime() + 30_000) }];
 }
 
 export const mergedPullRequestFacts: ItemFacts = {
