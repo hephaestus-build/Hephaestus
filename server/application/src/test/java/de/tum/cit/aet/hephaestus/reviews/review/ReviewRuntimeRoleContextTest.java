@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
@@ -94,7 +95,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             CheckSourceAuthorization.class,
             WorkItems.class,
             WorkReads.class,
-            ReviewMemberRepository.class,
+            WorkspaceMemberships.class,
             RegisteredItemLabels.class,
             ItemDescriptorRegistry.class,
             AccountReferenceService.class,

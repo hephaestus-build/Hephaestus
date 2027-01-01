@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,6 +10,9 @@ public interface WorkspaceMemberships {
 
     /** The accounts with a current membership in the workspace, hidden members included. */
     List<Long> currentAccountIds(long workspaceId);
+
+    /** The requested accounts that joined this workspace, including former members. */
+    List<Long> accountIdsEverJoined(long workspaceId, Collection<Long> ids);
 
     long accountIdForUser(long scmUserId);
 

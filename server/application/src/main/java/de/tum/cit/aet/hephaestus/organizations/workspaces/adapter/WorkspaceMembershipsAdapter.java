@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -45,6 +46,11 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships, Worksp
     @Override
     public List<Long> currentAccountIds(long workspaceId) {
         return memberships.findCurrentAccountIds(workspaceId);
+    }
+
+    @Override
+    public List<Long> accountIdsEverJoined(long workspaceId, Collection<Long> ids) {
+        return memberships.findAccountIdsEverJoined(workspaceId, ids);
     }
 
     @Override

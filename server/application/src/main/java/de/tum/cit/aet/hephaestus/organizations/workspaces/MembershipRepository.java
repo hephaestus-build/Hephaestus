@@ -106,6 +106,12 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Long> findAccountIdsEverJoined(@Param("workspaceId") long workspaceId);
 
     @Query(
+            value = "SELECT account_id FROM membership WHERE workspace_id=:workspaceId AND account_id IN (:ids)"
+                    + " AND joined_at IS NOT NULL",
+            nativeQuery = true)
+    List<Long> findAccountIdsEverJoined(long workspaceId, Collection<Long> ids);
+
+    @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
 
