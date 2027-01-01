@@ -56,17 +56,16 @@ public class SessionDeliveries {
         if (!wake.routed()) return Optional.of(input.put("effect", "WAKE"));
         long item = Long.parseLong(wake.session().substring("shared:".length()));
         return jdbc.sql("""
-                SELECT n.delivery FROM item_news n
+                SELECT n.delivery,n.n FROM item_news n
                 JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
                 WHERE n.workspace_id=? AND n.item_id=? AND n.news_id=? AND n.delivery_id=?
                   AND i.removed_at IS NULL AND i.acting_connection_id=(n.delivery->>'connection')::bigint
                   AND n.decided_at IS NULL
                 """)
                 .params(wake.workspaceId(), item, wake.cause(), wake.id())
-                .query(String.class)
-                .optional()
-                .map(raw -> {
-                    var stored = Objects.requireNonNull(json.readValue(raw, Input.class));
+                .query((row, index) -> {
+                    input.put("seen", row.getLong(2)).put("item", Long.toString(item));
+                    var stored = Objects.requireNonNull(json.readValue(row.getString(1), Input.class));
                     input.put("effect", stored.effect().name());
                     if (stored.version() != null) input.put("version", stored.version());
                     if (stored.message() != null) input.put("message", stored.message());
@@ -74,7 +73,20 @@ public class SessionDeliveries {
                     if (stored.thread() != null) input.put("thread", stored.thread());
                     input.set("findings", json.valueToTree(stored.findings()));
                     return input;
-                });
+                })
+                .optional();
+    }
+
+    public Optional<String> question(
+            long workspace, long item, long connection, UUID id, String message, String thread, String version) {
+        return jdbc.sql("""
+            SELECT news_id FROM item_news WHERE workspace_id=? AND item_id=? AND delivery_id=?
+            AND (delivery->>'connection')::bigint=? AND delivery->>'message'=? AND delivery->>'thread'=? AND delivery->>'version'=?
+            AND delivery->>'effect' IN ('TURN','CLARIFY','RECHECK') AND decided_at IS NULL FOR UPDATE
+            """)
+                .params(workspace, item, id, connection, message, thread, version)
+                .query(String.class)
+                .optional();
     }
 
     public boolean decided(long workspace, long item, UUID id, Instant at) {

@@ -95,7 +95,8 @@ class WorkDoorTest extends BaseUnitTest {
             mock(FeedbackDecisions.class),
             boards,
             mock(OwnerScope.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(SessionComments.class));
 
     private final UUID review = UUID.randomUUID();
     private final EntryKey entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);

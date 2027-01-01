@@ -141,6 +141,25 @@ public class IntegrationActions implements ActionAdapter {
                 .toList();
     }
 
+    public boolean installed(String provider) {
+        return providers.stream().anyMatch(p -> p.provider().equals(provider));
+    }
+
+    public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
+        return provider(client.principal()).current(client, item, thread);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Location> original(Principal owner, String item, String key) {
+        return rows.confirmed(
+                        owner.workspace(), "integration:" + owner.workspace() + ":" + owner.connection() + ":do:" + key)
+                .map(value -> mapper.readValue(value, Receipt.class))
+                .filter(r -> owner.equals(r.source().owner())
+                        && item.equals(r.source().item())
+                        && r.parts().size() == 1)
+                .map(r -> r.parts().getFirst().location());
+    }
+
     private ActionDispatcher.Provider provider(Principal owner) {
         return providers.stream()
                 .filter(p -> p.provider().equals(owner.integration()))

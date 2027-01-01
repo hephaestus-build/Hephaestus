@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -121,7 +122,17 @@ class WorkCallbacks implements SessionCallbacks {
             // The tool can answer slowly, so no transaction stays open meanwhile.
             transactions.executeWithoutResult(status -> hold(workspace, session));
             work.refresh(workspace, item(session));
+            var thread = body.path("request").path("action").path("input").path("thread");
+            var snapshot = work.current(
+                    workspace, item(session), thread.isString() ? Optional.of(thread.asString()) : Optional.empty());
+            if (snapshot.isPresent())
+                return ScopedValue.where(OnWork.CURRENT, snapshot.orElseThrow())
+                        .call(() -> invokeSession(workspace, session, op, body));
         }
+        return invokeSession(workspace, session, op, body);
+    }
+
+    private JsonNode invokeSession(long workspace, String session, String op, JsonNode body) {
         return calls.invoke(
                 new SessionCalls.Caller(
                         workspace, session, () -> hold(workspace, session).go(), _ -> {
