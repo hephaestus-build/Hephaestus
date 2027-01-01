@@ -755,13 +755,41 @@ await test("compare the issue date only if every commit is dated", async () => {
 	}
 });
 await test("each question problem and example must start with the target author's own turn", async () => {
-	const own = page("question", "Where should I look?");
-	const reply = page("answer", "In settings.", "peer");
+	const own = {
+		...page("question", "Where should I look?"),
+		byline: {
+			providerId: "chat",
+			subject: "U1",
+			accountId: "author",
+			time: "2026-01-01T10:00:00Z",
+			version: "first",
+		},
+	};
+	const reply = {
+		...page("answer", "In settings.", "peer"),
+		byline: {
+			providerId: "chat",
+			subject: "U2",
+			accountId: "peer",
+			time: "2026-01-01T10:00:01Z",
+			version: "second",
+		},
+	};
 	const discussion = [own, reply];
 	const pass = await run(questions, { messages: discussion });
 	assert.deepEqual(pass.calls.at(-1)?.pages, discussion);
 	assert.deepEqual(pass.calls.at(-1)?.focus, discussion.map(quote));
-	const missing = await run(questions, { messages: [reply] });
+	assert.match(pass.calls.at(-1)?.prompt ?? "", /wrote messages 1\./u);
+	for (const incomplete of [
+		[page("question", own.text), reply],
+		[own, { ...own, byline: { ...own.byline, version: "edited" } }],
+		[own, { ...reply, byline: { ...reply.byline, time: "" } }],
+	]) {
+		const result = await run(questions, { messages: incomplete });
+		assert.equal(result.outcome, "partial");
+		assert.equal(result.calls.length, 0);
+	}
+	const missing = await run(questions, { messages: [{ ...reply, author: "author" }] });
 	assert.equal(missing.outcome, "partial");
 	for (const bad of [
 		verdict(reply, true),
