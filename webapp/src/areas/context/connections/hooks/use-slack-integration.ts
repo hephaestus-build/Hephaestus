@@ -20,7 +20,10 @@ import {
 	type DisconnectTarget,
 	disconnectTargetOf,
 } from "@/areas/context/connections/lib/disconnect-target";
-import { liveConnectionId, selectedConnection } from "@/areas/context/connections/lib/live-connection";
+import {
+	liveConnectionId,
+	selectedConnection,
+} from "@/areas/context/connections/lib/live-connection";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

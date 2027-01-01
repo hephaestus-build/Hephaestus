@@ -8,7 +8,11 @@ import {
 import type { ProviderOrigin, Tool } from "@/api/types.gen";
 import { periodUtcDays } from "@/areas/context/queries/activity/activity-period";
 import { codeReviewsOf } from "@/areas/context/queries/overview/code-reviews";
-import { MERGE_MEASURES, mergeTimeQuery, mergeTimesOf } from "@/areas/context/queries/overview/merge-times";
+import {
+	MERGE_MEASURES,
+	mergeTimeQuery,
+	mergeTimesOf,
+} from "@/areas/context/queries/overview/merge-times";
 import type { CountedType } from "@/areas/context/queries/overview/open-work";
 import type { OverviewCharts } from "@/areas/context/queries/overview/WorkOverview";
 import { yearQuery, yearsOf } from "@/areas/context/queries/overview/year-calendars";

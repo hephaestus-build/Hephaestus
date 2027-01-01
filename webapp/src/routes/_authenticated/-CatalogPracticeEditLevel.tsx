@@ -17,11 +17,11 @@ import {
 	updateCatalogPracticeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
+import type { ReleaseDecision } from "@/areas/learning/adoption/admin/PracticeReleaseReview";
+import { PracticeReleaseSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import { CatalogFormLevel } from "@/areas/learning/catalog/admin/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/areas/learning/catalog/admin/CatalogPracticeForm";
 import { UnsavedPracticeDraft } from "@/areas/learning/material/admin/unsaved-practice-draft";
-import type { ReleaseDecision } from "@/areas/learning/adoption/admin/PracticeReleaseReview";
-import { PracticeReleaseSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

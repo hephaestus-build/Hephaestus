@@ -10,13 +10,13 @@ import type {
 	PracticeSettings,
 	UpdateFeedbackSettingsRequest,
 } from "@/api/types.gen";
+import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
+import { WorkspaceFeedbackSendingSettings } from "@/areas/learning/adoption/admin/WorkspaceFeedbackSendingSettings";
 import {
 	type BulkReviewer,
 	MAX_REASON_LENGTH,
 	PEOPLE_REASON_HINT,
 } from "@/areas/learning/material/admin/reviewed-by";
-import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
-import { WorkspaceFeedbackSendingSettings } from "@/areas/learning/adoption/admin/WorkspaceFeedbackSendingSettings";
 import { PRACTICE_STATE_DEFS } from "@/areas/learning/vocabulary/practice-state-defs";
 import { useDetailLink } from "@/components/patterns/details/detail-link";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";

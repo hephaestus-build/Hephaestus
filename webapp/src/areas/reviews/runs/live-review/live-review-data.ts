@@ -6,6 +6,7 @@ import type {
 	RunEvent,
 	RunSummary,
 } from "@/api/types.gen";
+import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { runHistory, runReason, stepHistory } from "@/areas/reviews/workflows/admin/run-history";
 import {
 	stepName,
@@ -13,7 +14,6 @@ import {
 	type RunNode,
 	type WorkSpan,
 } from "@/areas/reviews/workflows/admin/workflow-graph";
-import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";

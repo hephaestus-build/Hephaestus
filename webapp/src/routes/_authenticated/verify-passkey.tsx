@@ -1,11 +1,11 @@
 import { createFileRoute, useCanGoBack, useLocation, useRouter } from "@tanstack/react-router";
 import { useRef } from "react";
 
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import {
 	PasskeyChallengePage,
 	type PasskeyChallengeState,
 } from "@/areas/accounts/signin/PasskeyChallengePage";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";

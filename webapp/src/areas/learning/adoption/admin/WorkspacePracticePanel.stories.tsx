@@ -2,8 +2,8 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { currentDefinition } from "@/lib/practice-definition";
 
-import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import { mockPractices, practiceScript } from "@/areas/learning/adoption/admin/fixtures";
+import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import { catalogOrigin, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

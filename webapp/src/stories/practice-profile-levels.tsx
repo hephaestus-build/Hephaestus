@@ -1,4 +1,7 @@
-import { composeGroupOverview, composeOverview } from "@/areas/mentoring/conversations/feedback/compose-overview";
+import {
+	composeGroupOverview,
+	composeOverview,
+} from "@/areas/mentoring/conversations/feedback/compose-overview";
 import type { PracticePattern } from "@/areas/mentoring/conversations/feedback/practice-pattern";
 import type { GroupLevel } from "@/areas/mentoring/conversations/feedback/PracticeGroupDetailDrawer";
 import { PracticePatternLine } from "@/areas/mentoring/conversations/feedback/PracticePatternLine";

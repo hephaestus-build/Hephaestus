@@ -6,6 +6,13 @@ import { useWorkOptions } from "@/lib/work-options";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
+import type { AdoptablePractice } from "@/areas/learning/adoption/admin/catalog-adoption";
+import { PracticeListSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
+import { WorkspaceAvailablePracticeList } from "@/areas/learning/adoption/admin/WorkspaceAvailablePracticeList";
+import {
+	type GroupDetails,
+	WorkspaceGroupDetailsDialog,
+} from "@/areas/learning/adoption/admin/WorkspaceGroupDetailsDialog";
 import {
 	type CatalogWorkType,
 	practiceKindFilters,
@@ -17,13 +24,6 @@ import {
 	SortableCatalogTree,
 	UNASSIGNED_CATALOG_BUCKET,
 } from "@/areas/learning/material/admin/SortableCatalogTree";
-import type { AdoptablePractice } from "@/areas/learning/adoption/admin/catalog-adoption";
-import { PracticeListSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
-import { WorkspaceAvailablePracticeList } from "@/areas/learning/adoption/admin/WorkspaceAvailablePracticeList";
-import {
-	type GroupDetails,
-	WorkspaceGroupDetailsDialog,
-} from "@/areas/learning/adoption/admin/WorkspaceGroupDetailsDialog";
 import { FeedbackModeBadge } from "@/areas/learning/vocabulary/FeedbackModeBadge";
 import { PRACTICE_STATE_DEFS } from "@/areas/learning/vocabulary/practice-state-defs";
 import { PROFILE_VISIBILITY_DEFS } from "@/areas/learning/vocabulary/profile-visibility-defs";

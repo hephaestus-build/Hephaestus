@@ -19,6 +19,7 @@ import {
 	setCatalogPracticeStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { Catalog, CatalogGroup, CatalogPractice } from "@/api/types.gen";
+import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import {
 	placeCatalogPractice,
 	reorderCatalogGroups,
@@ -34,7 +35,6 @@ import {
 	GUARDED_CATALOG_LEVEL_KINDS,
 } from "@/areas/learning/catalog/admin/catalog-search";
 import { CatalogPage } from "@/areas/learning/catalog/admin/CatalogPage";
-import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";

@@ -9,15 +9,12 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { Practice } from "@/api/types.gen";
 import {
-	type BulkReviewer,
-	withReviewer,
-} from "@/areas/learning/material/admin/reviewed-by";
-import {
 	practiceCatalogStructureScope,
 	upsertPractice,
 } from "@/areas/learning/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/areas/learning/hooks/practice-guidance-cache";
 import type { BulkProgress } from "@/areas/learning/hooks/use-practice-feedback-mode-mutations";
+import { type BulkReviewer, withReviewer } from "@/areas/learning/material/admin/reviewed-by";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 /** Whether the practice already has this reviewer, so the change leaves it as it is. */

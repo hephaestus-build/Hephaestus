@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { LoginPage } from "@/areas/accounts/signin/LoginPage";
 import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
+import { LoginPage } from "@/areas/accounts/signin/LoginPage";
 import { pageHead } from "@/lib/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { resolveCurrentUser } from "@/runtime/auth/guard";

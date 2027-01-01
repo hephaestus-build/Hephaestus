@@ -8,10 +8,10 @@ import {
 	getWorkItemOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse, WorkCheck, VisibleReference } from "@/api/types.gen";
-import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
-import { ProblemList } from "@/areas/reviews/findings/ProblemList";
 import { WorkHistory } from "@/areas/context/queries/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/context/queries/items/WorkItemDetails";
+import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
+import { ProblemList } from "@/areas/reviews/findings/ProblemList";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";

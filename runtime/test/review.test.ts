@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { admission, start, query, answers, verifyQuotes, read, pinnedRead } from "#src/platform/runtime/schema.ts";
+import {
+	admission,
+	start,
+	query,
+	answers,
+	verifyQuotes,
+	read,
+	pinnedRead,
+} from "#src/platform/runtime/schema.ts";
 
 export const pin = {
 	work: "work",

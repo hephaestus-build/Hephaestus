@@ -38,7 +38,6 @@ import type {
 	UpdatePracticeGroupRequest,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
-import { generateSlug } from "@/areas/learning/material/admin/constants";
 import {
 	type GroupAdoptionPreview,
 	parseAdoptablePractices,
@@ -80,6 +79,7 @@ import { refreshPracticeGuidance } from "@/areas/learning/hooks/practice-guidanc
 import { usePracticeCatalogMutations } from "@/areas/learning/hooks/use-practice-catalog-mutations";
 import { usePracticeCatalogReset } from "@/areas/learning/hooks/use-practice-catalog-reset";
 import { usePracticeEditor } from "@/areas/learning/hooks/use-practice-editor";
+import { generateSlug } from "@/areas/learning/material/admin/constants";
 import {
 	type DetailStackEntry,
 	detailStackKey,

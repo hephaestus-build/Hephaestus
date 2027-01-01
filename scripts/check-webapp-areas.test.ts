@@ -7,9 +7,9 @@ import { test } from "node:test";
 import { measure } from "./check-webapp-areas.ts";
 
 const guide = "areas/learning/guide/Guide.tsx";
-const profile = "areas/reviews/checks/history/Profile.tsx";
+const profile = "areas/profile/preferences/Profile.tsx";
 const editor = "areas/learning/admin/editor/Editor.tsx";
-const catalog = "areas/learning/catalog/admin/index.ts";
+const catalog = "areas/learning/admin/catalog/index.ts";
 const useGuide = 'import { Guide } from "@/areas/learning/guide/Guide";';
 
 function violations(files: Record<string, string>) {
@@ -33,7 +33,7 @@ void test("routes combine areas and features can import shared code and their ow
 			"areas/learning/hooks/use-guide.ts": "",
 			"components/ui/button.tsx": "",
 			[profile]: "",
-			"routes/index.tsx": `${useGuide}import "@/areas/reviews/checks/history/Profile";`,
+			"routes/index.tsx": `${useGuide}import "@/areas/profile/preferences/Profile";`,
 			"areas/.DS_Store": "",
 		}),
 		[],
@@ -46,10 +46,10 @@ void test("a dependency on another area is rejected in each form", () => {
 		'import type { Guide } from "@/areas/learning/guide/Guide";',
 		'const load = () => import("@/areas/learning/guide/Guide");',
 		'export { Guide } from "@/areas/learning/guide/Guide";',
-		'export * from "../../practices/guide/Guide";',
+		'export * from "../../learning/guide/Guide";',
 		'type Props = import ("@/areas/learning/guide/Guide").Props;',
-		'let guide: typeof import("../../practices/guide/Guide");',
-		'const load = () => import(/* @vite-ignore */ "../../practices/guide/Guide");',
+		'let guide: typeof import("../../learning/guide/Guide");',
+		'const load = () => import(/* @vite-ignore */ "../../learning/guide/Guide");',
 		"const load = () => import /* chunk */ (`@/areas/learning/guide/Guide`);",
 		'import "@/areas/learning/guide/Guide.js";',
 	]) {
@@ -96,7 +96,7 @@ void test("an index file, style sheet or image still has an owner", () => {
 			[svg]: "",
 			[catalog]: "",
 			[profile]:
-				'import "@/areas/learning/catalog/admin"; import "@/areas/learning/guide/guide.module.css"; import icon from "../../practices/guide/icon.svg?raw";',
+				'import "@/areas/learning/admin/catalog"; import "@/areas/learning/guide/guide.module.css"; import icon from "../../learning/guide/icon.svg?raw";',
 		}),
 		[catalog, css, svg].map((file) => `${profile} imports ${file}`),
 	);
@@ -104,12 +104,12 @@ void test("an index file, style sheet or image still has an owner", () => {
 
 void test("a production cycle can pass through several features, including two admin features", () => {
 	const useEditor = 'import "@/areas/learning/admin/editor/Editor";';
-	const useCatalog = 'import "@/areas/learning/catalog/admin";';
+	const useCatalog = 'import "@/areas/learning/admin/catalog";';
 	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useEditor }), [
-		"Circular dependency: practices/admin/editor -> practices/guide -> practices/admin/editor",
+		"Circular dependency: learning/admin/editor -> learning/guide -> learning/admin/editor",
 	]);
 	assert.deepEqual(violations({ [editor]: useGuide, [guide]: useCatalog, [catalog]: useEditor }), [
-		"Circular dependency: practices/admin/catalog -> practices/admin/editor -> practices/guide -> practices/admin/catalog",
+		"Circular dependency: learning/admin/catalog -> learning/admin/editor -> learning/guide -> learning/admin/catalog",
 	]);
 	assert.deepEqual(
 		violations({

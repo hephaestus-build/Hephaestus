@@ -18,12 +18,12 @@ import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
 } from "@/areas/operations/installation/admin/InstanceConfigurationReadinessCard";
+import { WorkspaceTotals } from "@/areas/operations/installation/admin/WorkspaceTotals";
 import {
 	InstanceReleaseCard,
 	type InstanceReleaseCardState,
 } from "@/areas/operations/releases/admin/InstanceReleaseCard";
 import { RecentAuthActivityCard } from "@/areas/platform/audit/admin/RecentAuthActivityCard";
-import { WorkspaceTotals } from "@/areas/operations/installation/admin/WorkspaceTotals";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { instanceAdminHead } from "@/lib/page-title";

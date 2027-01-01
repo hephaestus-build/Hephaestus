@@ -36,7 +36,7 @@ export const noFlatQueryProps = defineRule({
 			file === undefined ||
 			file.startsWith("ui/") ||
 			// An area's hooks and helpers are no more components than `src/hooks` and `src/lib` are.
-			/^areas\/[^/]+\/(?:hooks|lib)\//u.test(file) ||
+			/^areas\/(?:[^/]+\/){1,2}(?:hooks|lib)\//u.test(file) ||
 			/\.(?:test|stories)\.tsx?$/u.test(file)
 		) {
 			return {};

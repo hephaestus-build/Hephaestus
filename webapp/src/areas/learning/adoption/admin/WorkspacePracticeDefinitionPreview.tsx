@@ -4,7 +4,6 @@ import type {
 	PracticeDefinitionOptions,
 	WorkflowPackage,
 } from "@/api/types.gen";
-import { readSourceContent } from "@/areas/learning/material/admin/read-source-content";
 import {
 	appliesWhenLines,
 	fileExtensionsLine,
@@ -13,6 +12,7 @@ import {
 	READ_NEED_LABELS,
 	reviewedByLines,
 } from "@/areas/learning/adoption/admin/practice-definition-fields";
+import { readSourceContent } from "@/areas/learning/material/admin/read-source-content";
 import { PracticeGuideMarkdown } from "@/areas/learning/material/guidance/PracticeGuideMarkdown";
 import { PracticeIntro } from "@/areas/learning/material/guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/learning/vocabulary/about-role-labels";

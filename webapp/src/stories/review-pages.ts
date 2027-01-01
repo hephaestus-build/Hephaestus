@@ -88,7 +88,10 @@ export const reviewPages = [
 				"areas/organizations/membership/people/PeopleDirectory",
 				"People: find a person by name or account, or open an organization, a group or a team of a connected tool.",
 			],
-			["areas/organizations/membership/people/PersonPage", "One person: their connected accounts and roles."],
+			[
+				"areas/organizations/membership/people/PersonPage",
+				"One person: their connected accounts and roles.",
+			],
 			[
 				"areas/accounts/account/settings/SettingsDialog",
 				"The settings of the person, over the page that they are on.",
@@ -192,7 +195,10 @@ export const reviewPages = [
 				"areas/operations/installation/site/landing/LandingPage",
 				"The landing page: what Hephaestus is, how the feedback works and the questions that people ask.",
 			],
-			["areas/operations/installation/site/about/AboutPage", "What Hephaestus is, who makes it and how to take part."],
+			[
+				"areas/operations/installation/site/about/AboutPage",
+				"What Hephaestus is, who makes it and how to take part.",
+			],
 			["areas/accounts/signin/LoginPage", "Sign-in as a page of its own."],
 			[
 				"areas/accounts/signin/SigningInPage",
@@ -215,8 +221,14 @@ export const reviewPages = [
 				"Where the unsubscribe link of an email leads.",
 			],
 			["areas/operations/installation/site/PrivacyPage", "The privacy notice of the operator."],
-			["areas/operations/installation/site/ImprintPage", "Who runs this server, and how to reach them."],
-			["areas/operations/installation/site/AccessibilityPage", "The accessibility statement, and how to ask for help."],
+			[
+				"areas/operations/installation/site/ImprintPage",
+				"Who runs this server, and how to reach them.",
+			],
+			[
+				"areas/operations/installation/site/AccessibilityPage",
+				"The accessibility statement, and how to ask for help.",
+			],
 		],
 	},
 ] as const satisfies readonly {

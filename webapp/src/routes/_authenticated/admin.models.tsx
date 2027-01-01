@@ -47,6 +47,11 @@ import type {
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
+import {
+	type AdminLlmModelSaveBody,
+	AdminLlmModelSaveError,
+	saveAdminLlmModelSafely,
+} from "@/areas/ai/lib/admin-llm-model-save";
 import { AdminLlmConnectionFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionFormDialog";
 import { AdminLlmConnectionsTable } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionsTable";
 import { AdminLlmModelAccessDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelAccessDialog";
@@ -58,11 +63,6 @@ import {
 	type NewWorkspaceBudgetState,
 } from "@/areas/ai/models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
 import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
-import {
-	type AdminLlmModelSaveBody,
-	AdminLlmModelSaveError,
-	saveAdminLlmModelSafely,
-} from "@/areas/ai/lib/admin-llm-model-save";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";

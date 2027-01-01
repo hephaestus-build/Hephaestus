@@ -7,7 +7,11 @@ import {
 	CircleXIcon,
 	BanIcon,
 } from "lucide-react";
-import { connectionScope, scmSettings, type SyncSource } from "@/areas/context/connections/lib/settings";
+import {
+	connectionScope,
+	scmSettings,
+	type SyncSource,
+} from "@/areas/context/connections/lib/settings";
 import {
 	definitionFor,
 	type StatusDefs,

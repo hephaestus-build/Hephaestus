@@ -26,11 +26,11 @@ import {
 } from "react";
 import { AccountRef } from "@/integrations/items/AccountRef";
 
-import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
 import { passkeysSupported } from "@/areas/accounts/lib/passkey-support";
+import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { useConversationUnread } from "@/areas/mentoring/hooks/use-conversation-unread";
 import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";

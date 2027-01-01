@@ -25,7 +25,10 @@ import {
 	useConnectionSync,
 } from "@/areas/context/connections/hooks/use-connection-sync";
 import { disconnectTargetOf } from "@/areas/context/connections/lib/disconnect-target";
-import { liveConnectionId, selectedConnection } from "@/areas/context/connections/lib/live-connection";
+import {
+	liveConnectionId,
+	selectedConnection,
+} from "@/areas/context/connections/lib/live-connection";
 import { reviewReading } from "@/areas/context/connections/lib/review-reading";
 import {
 	connectionScope,

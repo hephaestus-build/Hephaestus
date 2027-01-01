@@ -21,6 +21,7 @@ import {
 	ReviewStopReasonSchema,
 	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
+import { REMOVAL_REASON_LABELS } from "@/areas/evaluation/studies/admin/research-labels";
 import { AUTHORS } from "@/areas/mentoring/conversations/timeline-rows";
 import {
 	CONFIGURATION_REQUIREMENT_DEFS,
@@ -30,11 +31,10 @@ import {
 	RELEASE_CHECK_FAILURE_LABELS,
 	RELEASE_CHECK_STATUS_DEFS,
 } from "@/areas/operations/releases/admin/release-check-status-defs";
-import { REMOVAL_REASON_LABELS } from "@/areas/evaluation/studies/admin/research-labels";
+import { WORKSPACE_STATUS_DEFS } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { ASSESSED_NOTHING } from "@/areas/reviews/runs/admin/lineage-story";
 import { REVIEW_COUNT } from "@/areas/reviews/runs/admin/review-outcomes";
 import { READY_FOR } from "@/areas/reviews/runs/admin/trace-verdict";
-import { WORKSPACE_STATUS_DEFS } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import {

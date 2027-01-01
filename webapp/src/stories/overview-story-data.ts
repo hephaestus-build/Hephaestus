@@ -1,4 +1,7 @@
-import type { OverviewMeasure, WorkOverviewData } from "@/areas/context/queries/overview/work-overview";
+import type {
+	OverviewMeasure,
+	WorkOverviewData,
+} from "@/areas/context/queries/overview/work-overview";
 import { adapters, byProvider } from "@/integrations/registry";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { capitalise } from "@/lib/text";

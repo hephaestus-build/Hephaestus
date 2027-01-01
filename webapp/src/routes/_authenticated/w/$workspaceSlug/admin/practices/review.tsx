@@ -66,8 +66,8 @@ import { usePracticeFeedbackModeMutations } from "@/areas/learning/hooks/use-pra
 import { usePracticeReviewSettingsMutation } from "@/areas/learning/hooks/use-practice-review-settings";
 import { usePracticeSettingsMutation } from "@/areas/learning/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/learning/hooks/use-review-readiness";
-import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
+import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";

@@ -7,9 +7,6 @@ import {
 	listLinkedIdentitiesQueryKey,
 	unlinkIdentityMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
-import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
-import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
 import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
 import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
@@ -19,6 +16,9 @@ import {
 	type LinkedAccountsSectionProps,
 } from "@/areas/accounts/account/settings/LinkedAccountsSection";
 import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
+import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
+import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
+import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { settingsAddress } from "@/lib/commands/settings-pages";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";

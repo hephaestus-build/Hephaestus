@@ -73,10 +73,7 @@ export const workflows = [
 				"Review sign-in access",
 				[
 					["Login providers", "accounts-signin-admin-loginproviderstable--default"],
-					[
-						"Disable a provider",
-						"accounts-signin-admin-loginproviderstable--confirm-disable",
-					],
+					["Disable a provider", "accounts-signin-admin-loginproviderstable--confirm-disable"],
 					["Audit details", "platform-audit-admin-configaudittable--row-detail"],
 				],
 			],
@@ -166,7 +163,7 @@ export const recipes = [
 			{ label: "Status badge", href: patternDocs("status", "StatusBadge") },
 			{
 				label: "Instance release",
-				href: "./?path=/docs/product-operations-installation-admin-instancereleasecard--docs",
+				href: "./?path=/docs/product-operations-releases-admin-instancereleasecard--docs",
 			},
 		],
 	},

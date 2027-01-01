@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { investigate } from "#src/reviews/runs/investigate.ts";
 import { purchase, invocation } from "#src/platform/runtime/models.ts";
 import { sha } from "#src/platform/runtime/transport.ts";
+import { investigate } from "#src/reviews/runs/investigate.ts";
 
 const endpoint = { model: "judge", url: "https://provider.invalid/v1/chat/completions" };
 const config = JSON.stringify({ "17/workspace:11": endpoint });

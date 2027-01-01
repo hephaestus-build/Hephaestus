@@ -17,9 +17,9 @@ import {
 	Mail,
 } from "lucide-react";
 import { useState } from "react";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { OrganizationsCard } from "@/areas/organizations/organization/admin/OrganizationsCard";
 import { useOrganizationSettings } from "@/areas/organizations/organization/hooks/use-organization-settings";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -50,33 +50,33 @@ import {
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { EmergencyStop, PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
-import {
-	InstanceOperatorStatementCard,
-	type InstanceOperatorStatementState,
-} from "@/areas/operations/installation/admin/InstanceOperatorStatementCard";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
 import { OperatingModeCard } from "@/areas/context/commands/admin/OperatingModeCard";
+import { InstanceEmailCard } from "@/areas/notifications/delivery/admin/InstanceEmailCard";
 import {
-	RestoreBarrierCard,
-	type RestoreBarrierView,
-	type RestoreChange,
-	type RestoreChangeOutcome,
-} from "@/areas/operations/recovery/admin/RestoreBarrierCard";
+	publicUsagePolicyOptions,
+	publicUsageSaved,
+} from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	PublicAddressCard,
 	type PublicAddressCardState,
 	type PublicAddressChange,
 	type PublicAddressChangeOutcome,
 } from "@/areas/operations/installation/admin/address/PublicAddressCard";
-import { InstanceEmailCard } from "@/areas/notifications/delivery/admin/InstanceEmailCard";
+import {
+	InstanceOperatorStatementCard,
+	type InstanceOperatorStatementState,
+} from "@/areas/operations/installation/admin/InstanceOperatorStatementCard";
 import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/installation/admin/InstancePublicUsageCard";
 import {
-	publicUsagePolicyOptions,
-	publicUsageSaved,
-} from "@/areas/operations/hooks/use-public-usage-published";
+	RestoreBarrierCard,
+	type RestoreBarrierView,
+	type RestoreChange,
+	type RestoreChangeOutcome,
+} from "@/areas/operations/recovery/admin/RestoreBarrierCard";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

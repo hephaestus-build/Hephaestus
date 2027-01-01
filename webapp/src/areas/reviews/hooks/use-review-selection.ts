@@ -10,10 +10,7 @@ import {
 
 import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
 import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
-import {
-	type RecordRef,
-	selectionRecord,
-} from "@/areas/reviews/runs/admin/review-layers";
+import { type RecordRef, selectionRecord } from "@/areas/reviews/runs/admin/review-layers";
 import type { ReviewScope } from "@/areas/reviews/runs/admin/review-scope";
 import {
 	type ReviewSelection,

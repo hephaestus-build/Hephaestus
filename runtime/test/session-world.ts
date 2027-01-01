@@ -18,8 +18,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import type { SubjectNow } from "#src/reviews/workflows/contract/session.ts";
 import type { Address } from "#src/mentoring/sessions/together/forms.ts";
+import type { SubjectNow } from "#src/reviews/workflows/contract/session.ts";
 import { Database, type Facts } from "./fake.ts";
 
 import { answered, Workers } from "./workers.ts";

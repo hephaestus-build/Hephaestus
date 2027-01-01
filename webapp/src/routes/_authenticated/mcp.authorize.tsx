@@ -7,13 +7,13 @@ import {
 	getMcpConsentRequestOptions,
 	refuseMcpConsentRequestMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import {
 	type McpAuthorizationError,
 	McpConsentPage,
 	type McpConsentPasskey,
 	type McpConsentState,
 } from "@/areas/accounts/signin/McpConsentPage";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import environment from "@/environment";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageTitle } from "@/lib/page-title";

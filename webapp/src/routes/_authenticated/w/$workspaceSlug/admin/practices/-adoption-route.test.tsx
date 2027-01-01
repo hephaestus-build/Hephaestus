@@ -11,11 +11,11 @@ import {
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
-import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import type {
 	AdoptablePractice,
 	PracticeAdoptionPreview,
 } from "@/areas/learning/adoption/admin/catalog-adoption";
+import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { commandList } from "@/lib/commands/command-list";
 import type { Wire } from "@/lib/dates";

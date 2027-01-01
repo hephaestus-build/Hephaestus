@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import type { LlmApiProtocol, WorkspaceLlmModel } from "@/api/types.gen";
-import { LlmModelToolChoiceStatus } from "@/areas/ai/models/admin/llm/LlmModelToolChoiceStatus";
 import { priceLabel } from "@/areas/ai/lib/llm-pricing";
+import { LlmModelToolChoiceStatus } from "@/areas/ai/models/admin/llm/LlmModelToolChoiceStatus";
 import { ModelReadinessStatus } from "@/areas/ai/vocabulary/ModelReadinessStatus";
 import { AiMark } from "@/components/icons/AiMark";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";

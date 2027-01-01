@@ -60,10 +60,7 @@ import {
 } from "@/mocks/fixtures/practice";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import {
-	REVIEW_RANGE_DEFS,
-	reviewRangeStart,
-} from "@/areas/reviews/runs/admin/review-range";
+import { REVIEW_RANGE_DEFS, reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
 import {
 	itemTrace,
 	itemRef,

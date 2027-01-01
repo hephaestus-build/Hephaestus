@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
 import { compile } from "@earendil-works/pi-schema";
+import { readText } from "#src/context/queries/reads.ts";
+import { workTools } from "#src/mentoring/sessions/session/reads.ts";
 import {
 	readSchemas,
 	readResults,
@@ -11,8 +13,6 @@ import {
 	type ReadName,
 	type ReadResult,
 } from "#src/reviews/workflows/contract/work.ts";
-import { readText } from "#src/context/queries/reads.ts";
-import { workTools } from "#src/mentoring/sessions/session/reads.ts";
 
 void test("the server and all callers use the same generated input schemas", () => {
 	const file = new URL(

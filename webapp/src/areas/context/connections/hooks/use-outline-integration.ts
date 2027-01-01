@@ -19,7 +19,10 @@ import type { OutlineConnectInput } from "@/areas/context/connections/admin/inte
 import { useConnectionCollections } from "@/areas/context/connections/hooks/use-connection-collections";
 import { useConnectionSync } from "@/areas/context/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/context/connections/lib/disconnect-target";
-import { selectedConnection, liveConnectionId } from "@/areas/context/connections/lib/live-connection";
+import {
+	selectedConnection,
+	liveConnectionId,
+} from "@/areas/context/connections/lib/live-connection";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

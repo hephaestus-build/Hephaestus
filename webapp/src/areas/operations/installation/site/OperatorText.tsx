@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
-import type { LegalContentState, LegalPageId } from "@/areas/operations/installation/site/lib/legal";
+import type {
+	LegalContentState,
+	LegalPageId,
+} from "@/areas/operations/installation/site/lib/legal";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

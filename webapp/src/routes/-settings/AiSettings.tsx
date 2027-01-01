@@ -6,12 +6,12 @@ import {
 	getPersonalAiReadinessQueryKey,
 	updateAccountAiChoiceMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
-import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
 import { BrowserAssistantSetting } from "@/areas/accounts/account/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
 import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
+import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
+import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";

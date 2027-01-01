@@ -1,6 +1,11 @@
 import { ACTIVITY_RANGE_DEFS } from "@/areas/context/queries/activity/activity-range";
 import { CHART_PRESETS } from "@/areas/context/queries/chart-level";
-import { filtersOf, filterText, narrow, type WorkQuery } from "@/areas/context/queries/work-address";
+import {
+	filtersOf,
+	filterText,
+	narrow,
+	type WorkQuery,
+} from "@/areas/context/queries/work-address";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 import type { TimeBucketSize } from "@/api/types.gen";

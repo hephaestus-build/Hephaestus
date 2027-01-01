@@ -8,13 +8,13 @@ import type {
 	WorkflowPackage,
 } from "@/api/types.gen";
 import {
-	PracticeGuideVersion,
-	PracticeVisualVersion,
-} from "@/areas/learning/material/admin/practice-guidance-version";
-import {
 	definitionFieldText,
 	readLines,
 } from "@/areas/learning/adoption/admin/practice-definition-fields";
+import {
+	PracticeGuideVersion,
+	PracticeVisualVersion,
+} from "@/areas/learning/material/admin/practice-guidance-version";
 import { aboutLabel } from "@/areas/learning/vocabulary/about-role-labels";
 import { humanizeToken } from "@/lib/humanize";
 

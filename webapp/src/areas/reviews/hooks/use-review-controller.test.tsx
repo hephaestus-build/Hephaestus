@@ -16,10 +16,7 @@ import {
 	reviewFeedback,
 	withheldReview,
 } from "@/areas/reviews/runs/admin/fixtures";
-import {
-	callJournal,
-	reviewCall,
-} from "@/areas/reviews/runs/admin/review-call-fixtures";
+import { callJournal, reviewCall } from "@/areas/reviews/runs/admin/review-call-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { server } from "@/mocks/server";
 

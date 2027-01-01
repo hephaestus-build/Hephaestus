@@ -8,10 +8,7 @@ import {
 	ReviewSelectionBar,
 	type ReviewSelectionName,
 } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
-import {
-	type ReviewSortItem,
-	ReviewSortSelect,
-} from "@/areas/reviews/runs/admin/ReviewSortSelect";
+import { type ReviewSortItem, ReviewSortSelect } from "@/areas/reviews/runs/admin/ReviewSortSelect";
 import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";

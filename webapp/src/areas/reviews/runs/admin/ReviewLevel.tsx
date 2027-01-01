@@ -13,10 +13,7 @@ import type {
 	ReviewUsage,
 	RunSummary,
 } from "@/api/types.gen";
-import {
-	FOUND_BY_DESCRIPTIONS,
-	FOUND_BY_LABELS,
-} from "@/areas/reviews/runs/trace/trace-format";
+import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/areas/reviews/runs/trace/trace-format";
 import {
 	PERSONAL_OUTCOMES,
 	PERSONAL_CALLS,

@@ -4,8 +4,8 @@ import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { LlmConnection } from "@/api/types.gen";
-import { LlmKeyRefusedAlert } from "@/areas/ai/models/admin/llm/LlmKeyRefusedAlert";
 import { PROVIDER_PRESET_LABELS, presetForConnection } from "@/areas/ai/lib/llm-provider-type";
+import { LlmKeyRefusedAlert } from "@/areas/ai/models/admin/llm/LlmKeyRefusedAlert";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
 import { EmptyState } from "@/components/patterns/status/EmptyState";

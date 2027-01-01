@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { linkAvailable, onboardingNames } from "@/areas/organizations/workspaces/lib/onboarding-links";
+import {
+	linkAvailable,
+	onboardingNames,
+} from "@/areas/organizations/workspaces/lib/onboarding-links";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";

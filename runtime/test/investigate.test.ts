@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WorkflowError } from "#src/platform/runtime/channel.ts";
-import type { Read, Target } from "#src/reviews/workflows/contract/review.ts";
-import { conversation, investigate } from "#src/reviews/runs/investigate.ts";
 import { answer, assess, read } from "#src/platform/runtime/schema.ts";
+import { conversation, investigate } from "#src/reviews/runs/investigate.ts";
+import type { Read, Target } from "#src/reviews/workflows/contract/review.ts";
 
 const pin = {
 	work: "work",

@@ -12,15 +12,15 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
-import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
-import { openRequiredLinks } from "@/areas/organizations/workspaces/lib/onboarding-links";
-import { workspaceReturnTo } from "@/areas/organizations/workspaces/lib/workspace-return-to";
 import {
 	type OnboardingAction,
 	type OnboardingSubmission,
 	type WorkspaceOnboardingPageProps,
 	WorkspaceOnboardingPage,
 } from "@/areas/organizations/membership/onboarding/WorkspaceOnboardingPage";
+import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
+import { openRequiredLinks } from "@/areas/organizations/workspaces/lib/onboarding-links";
+import { workspaceReturnTo } from "@/areas/organizations/workspaces/lib/workspace-return-to";
 import {
 	AI_CHOICE_WORDING_VERSION,
 	type MemberAiChoice,

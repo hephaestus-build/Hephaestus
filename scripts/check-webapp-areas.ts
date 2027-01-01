@@ -59,18 +59,31 @@ function toolOf(file: string, tools: Tools) {
 		: undefined;
 }
 
+/** Context holds three areas, each one folder down. Every other area is one folder. */
+function parts(file: string) {
+	const [tree, first = "", second = "", ...rest] = file.split("/");
+	return tree === "areas" && first === "context" && rest.length > 0
+		? [tree, `${first}/${second}`, ...rest]
+		: file.split("/");
+}
+
 // These trees compose work from multiple tools. Connection management, account
 // processing, operations and project links have their own provider-specific contracts.
 function sharedPresentation(file: string) {
 	if (/(?:^|[/.-])(?:stories|test|spec|fixtures?|gen)(?:[/.]|$)|-examples\.tsx?$/u.test(file)) {
 		return false;
 	}
-	const [tree, area, feature, admin] = file.split("/");
+	const [tree, area, ...folders] = parts(file);
+	const [feature, admin] =
+		area === "organizations" &&
+		["organization", "workspaces", "membership"].includes(folders[0] ?? "")
+			? folders.slice(1)
+			: folders;
 	if (tree === "areas") {
 		if (area === "site") {
 			return feature === "landing";
 		}
-		if (area === "workspaces") {
+		if (area === "organizations") {
 			if (feature === "admin") {
 				return admin === "onboarding" || admin === "members" || admin === "teams";
 			}
@@ -78,10 +91,17 @@ function sharedPresentation(file: string) {
 				return true;
 			}
 		}
-		if (area === "connections" || area === "accounts" || feature === "create-workspace") {
+		if (area === "context/connections" || area === "accounts" || feature === "create-workspace") {
 			return /(?:Search|Picker|Selector|Choice|OverviewCard|WorkspacePage)\.tsx$/u.test(file);
 		}
-		return area === "work" || area === "mentoring" || area === "reviews" || area === "practices";
+		return (
+			area === "context/queries" ||
+			area === "mentoring" ||
+			area === "profile" ||
+			area === "reviews" ||
+			area === "evaluation" ||
+			area === "learning"
+		);
 	}
 	if (tree === "routes") {
 		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(
@@ -134,14 +154,14 @@ function checkLayer(file: string) {
 
 /** Use the directory as the owner. Each admin feature has its own folder under admin. */
 function owner(file: string) {
-	const [tree, area, ...rest] = file.split("/");
+	const [tree, area, ...rest] = parts(file);
 	if (tree === "components") {
 		checkLayer(file);
 	}
 	if (tree !== "areas") {
 		return { area: "base" };
 	}
-	if (area === undefined || !areas.has(area) || rest.length === 0) {
+	if (area === undefined || !areas.has(area.split("/")[0] ?? "") || rest.length === 0) {
 		throw new Error(`${SOURCE}/${file}: unknown product area "${area ?? ""}".`);
 	}
 	const folders = rest.slice(0, -1);

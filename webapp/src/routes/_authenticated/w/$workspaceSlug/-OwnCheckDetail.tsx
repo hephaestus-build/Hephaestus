@@ -13,7 +13,10 @@ import {
 	ProblemFollowUp,
 	type ProblemFollowUpProps,
 } from "@/areas/reviews/checks/history/ProblemFollowUp";
-import { CheckDetailSkeleton, ReviewCheckDetails } from "@/areas/reviews/checks/history/ReviewCheckRow";
+import {
+	CheckDetailSkeleton,
+	ReviewCheckDetails,
+} from "@/areas/reviews/checks/history/ReviewCheckRow";
 import { checkLinkFilter } from "@/areas/reviews/checks/summary/check-filter";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";

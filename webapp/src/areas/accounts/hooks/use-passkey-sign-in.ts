@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { SignInButtonsProps } from "@/areas/accounts/signin/SignInButtons";
 import { passkeyPromptCanceled, passkeysSupported } from "@/areas/accounts/lib/passkey-support";
+import type { SignInButtonsProps } from "@/areas/accounts/signin/SignInButtons";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 /** Every page loads this hook, so the prompt and its schemas stay out of it until a passkey button shows. */

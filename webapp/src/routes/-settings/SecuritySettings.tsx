@@ -8,12 +8,12 @@ import {
 	revokeSessionMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { SessionView } from "@/api/types.gen";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
 import {
 	SessionsSection,
 	type SessionsSectionProps,
 } from "@/areas/accounts/account/settings/SessionsSection";
+import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { readRetry } from "@/lib/panel-state";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";

@@ -2,12 +2,12 @@ import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import type { CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
+import { PracticeDefinitionFieldValue } from "@/areas/learning/adoption/admin/PracticeDefinitionFieldValue";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,
 } from "@/areas/learning/material/admin/PracticeDefinitionForm";
 import { UnsavedPracticeDraft } from "@/areas/learning/material/admin/unsaved-practice-draft";
-import { PracticeDefinitionFieldValue } from "@/areas/learning/adoption/admin/PracticeDefinitionFieldValue";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";

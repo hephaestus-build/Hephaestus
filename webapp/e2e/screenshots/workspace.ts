@@ -31,14 +31,14 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { entry } from "@/areas/mentoring/conversations/fixtures";
+import { releaseProposal } from "@/areas/learning/adoption/admin/fixtures";
+import { buildFeedbackModeFixture } from "@/areas/learning/adoption/admin/practice-feedback-mode/fixtures";
 import {
 	catalogGroup,
 	catalogPractice,
 	catalogPracticeDefinition,
 } from "@/areas/learning/catalog/admin/fixtures";
-import { releaseProposal } from "@/areas/learning/adoption/admin/fixtures";
-import { buildFeedbackModeFixture } from "@/areas/learning/adoption/admin/practice-feedback-mode/fixtures";
+import { entry } from "@/areas/mentoring/conversations/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

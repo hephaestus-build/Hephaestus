@@ -37,8 +37,21 @@ import type {
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import { adminUsageReport, usageReport } from "@/areas/ai/usage/admin/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai/models/admin/workspace-llm/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai/usage/admin/fixtures";
+import {
+	feedbackSettings,
+	practiceSettings,
+	reviewBatch,
+	reviewSchedule,
+	reviewSettings,
+} from "@/areas/learning/adoption/admin/review/fixtures";
+import {
+	catalogGroup,
+	catalogPractice,
+	catalogPracticeDefinition,
+} from "@/areas/learning/catalog/admin/fixtures";
+import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import {
 	DRAFT_PLAN,
 	PLAN_SUMMARIES,
@@ -48,18 +61,9 @@ import {
 import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
 import { myReports } from "@/areas/operations/productfeedback/fixtures";
 import {
-	catalogGroup,
-	catalogPractice,
-	catalogPracticeDefinition,
-} from "@/areas/learning/catalog/admin/fixtures";
-import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
-import {
-	feedbackSettings,
-	practiceSettings,
-	reviewBatch,
-	reviewSchedule,
-	reviewSettings,
-} from "@/areas/learning/adoption/admin/review/fixtures";
+	mockMemberships,
+	mockTeams,
+} from "@/areas/organizations/membership/admin/members/fixtures";
 import {
 	deliveredByLocationCounts,
 	feedbackDetail,
@@ -78,7 +82,6 @@ import {
 	workspacePractices,
 } from "@/areas/reviews/runs/admin/fixtures";
 import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
-import { mockMemberships, mockTeams } from "@/areas/organizations/membership/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

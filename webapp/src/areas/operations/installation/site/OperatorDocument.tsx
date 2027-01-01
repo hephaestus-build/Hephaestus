@@ -11,7 +11,10 @@ import type {
 } from "react";
 import { defaultRemarkPlugins, Streamdown } from "streamdown";
 
-import { isSafeLegalHref, isSafeLegalImageSrc } from "@/areas/operations/installation/site/lib/legal";
+import {
+	isSafeLegalHref,
+	isSafeLegalImageSrc,
+} from "@/areas/operations/installation/site/lib/legal";
 import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
 import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { OutboundMark } from "@/components/ui/inline-link";

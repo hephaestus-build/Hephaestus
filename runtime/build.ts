@@ -5,8 +5,13 @@ import { z } from "zod";
 
 const workers = await build({
 	metafile: true,
-	entryPoints: ["src/platform/runtime/engine.ts", "src/reviews/workflows/loader.ts", "src/reviews/workflows/author.ts"],
+	entryPoints: [
+		"src/platform/runtime/engine.ts",
+		"src/reviews/workflows/loader.ts",
+		"src/reviews/workflows/author.ts",
+	],
 	outdir: "dist",
+	entryNames: "[name]",
 	bundle: true,
 	format: "esm",
 	platform: "neutral",

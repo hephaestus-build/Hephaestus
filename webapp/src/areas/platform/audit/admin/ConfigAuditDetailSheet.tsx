@@ -1,8 +1,5 @@
 import type { ConfigAuditEntryView } from "@/api/types.gen";
-import {
-	ELEVATION_DESCRIPTION,
-	ElevationBadge,
-} from "@/areas/platform/audit/admin/ElevationBadge";
+import { ELEVATION_DESCRIPTION, ElevationBadge } from "@/areas/platform/audit/admin/ElevationBadge";
 import { prettyJson } from "@/areas/platform/audit/admin/pretty-json";
 import { workspaceLabel } from "@/areas/platform/audit/admin/ref-label";
 import { formatTimestamp } from "@/areas/platform/audit/admin/time-format";

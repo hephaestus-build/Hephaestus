@@ -18,7 +18,10 @@ import {
 } from "@/areas/accounts/account/settings/ProductFeedbackSharingSetting";
 import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
 import { SessionsSection } from "@/areas/accounts/account/settings/SessionsSection";
-import { SettingsDialog, type SettingsDialogProps } from "@/areas/accounts/account/settings/SettingsDialog";
+import {
+	SettingsDialog,
+	type SettingsDialogProps,
+} from "@/areas/accounts/account/settings/SettingsDialog";
 import {
 	SettingsGroup,
 	SettingsRows,

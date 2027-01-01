@@ -31,10 +31,7 @@ import {
 	withheldReview,
 	workspacePractices,
 } from "@/areas/reviews/runs/admin/fixtures";
-import {
-	LINEAGE_REVIEW_ID,
-	storyLineage,
-} from "@/areas/reviews/runs/admin/lineage-fixtures";
+import { LINEAGE_REVIEW_ID, storyLineage } from "@/areas/reviews/runs/admin/lineage-fixtures";
 import {
 	agentCall,
 	failedCall,

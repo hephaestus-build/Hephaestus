@@ -39,7 +39,6 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
-import { currentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import {
 	ModelAssignmentsPage,
 	type BindingTarget,
@@ -53,6 +52,7 @@ import {
 	type ProviderTestResult,
 	WorkspaceLlmProviderPanel,
 } from "@/areas/ai/models/admin/workspace-llm/WorkspaceLlmProviderPanel";
+import { currentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,

@@ -3,11 +3,7 @@ import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import {
-	eventLabel,
-	reviewItem,
-	untouchedItemTrace,
-} from "@/areas/reviews/runs/trace/fixtures";
+import { eventLabel, reviewItem, untouchedItemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";

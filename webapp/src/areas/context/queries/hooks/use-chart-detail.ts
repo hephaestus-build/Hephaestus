@@ -16,7 +16,10 @@ import {
 } from "@/areas/context/queries/hooks/use-overview-counts";
 import { chartDetailOf, type ChartDetailData } from "@/areas/context/queries/overview/chart-detail";
 import { openWorkOfTypes } from "@/areas/context/queries/overview/open-work";
-import { type OverviewReads, overviewFromReads } from "@/areas/context/queries/overview/overview-reads";
+import {
+	type OverviewReads,
+	overviewFromReads,
+} from "@/areas/context/queries/overview/overview-reads";
 import { useNow } from "@/hooks/use-now";
 import { combineReadFailures, type PanelState } from "@/lib/panel-state";
 import { useWorkspaceTools } from "@/lib/workspace-tools";

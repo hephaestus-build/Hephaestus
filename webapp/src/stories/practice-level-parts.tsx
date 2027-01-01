@@ -1,12 +1,9 @@
 import type { Practice, PracticeStanding, CheckDetail, ReviewedPractice } from "@/api/types.gen";
-import type { PracticeLevelParts } from "@/areas/mentoring/conversations/feedback/PracticeGroupDetailDrawer";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/adoption/admin/WorkspacePracticeDefinitionPreview";
-import {
-	offersGuide,
-	PracticeGuidance,
-} from "@/areas/learning/material/guidance/PracticeGuidance";
+import { offersGuide, PracticeGuidance } from "@/areas/learning/material/guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/learning/material/guidance/PracticeGuidanceOnly";
 import type { PracticeGuidanceState } from "@/areas/learning/material/guidance/PracticeIntro";
+import type { PracticeLevelParts } from "@/areas/mentoring/conversations/feedback/PracticeGroupDetailDrawer";
 import { ReviewCheckDetails } from "@/areas/reviews/checks/history/ReviewCheckRow";
 import { changedCheckFilter } from "@/areas/reviews/checks/summary/check-filter";
 import { NEVER_APPLIED } from "@/areas/reviews/checks/summary/practice-folds";

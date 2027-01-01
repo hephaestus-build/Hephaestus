@@ -10,6 +10,7 @@ import type {
 	UpdateWorkspaceLlmModelRequest,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
+import type { FieldErrors, LlmModelFormField } from "@/areas/ai/lib/llm-form-validation";
 import {
 	workspaceModelCreateBodyOf,
 	workspaceModelUpdateBodyOf,
@@ -21,7 +22,6 @@ import {
 	validateModelFields,
 } from "@/areas/ai/models/admin/llm/LlmModelFields";
 import type { PriceModeValue } from "@/areas/ai/models/admin/llm/PriceModeEditor";
-import type { FieldErrors, LlmModelFormField } from "@/areas/ai/lib/llm-form-validation";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,

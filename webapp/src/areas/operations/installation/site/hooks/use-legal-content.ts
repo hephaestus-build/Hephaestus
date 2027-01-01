@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { LegalContentState, LegalPageId } from "@/areas/operations/installation/site/lib/legal";
+import type {
+	LegalContentState,
+	LegalPageId,
+} from "@/areas/operations/installation/site/lib/legal";
 import { resolveLegalContent } from "@/areas/operations/installation/site/lib/resolve-legal-content";
 import { docUrl } from "@/lib/docs-url";
 

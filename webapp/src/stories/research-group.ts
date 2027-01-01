@@ -1,4 +1,7 @@
-import type { DirectoryData, DirectoryEntry } from "@/areas/organizations/membership/people/PeopleDirectory";
+import type {
+	DirectoryData,
+	DirectoryEntry,
+} from "@/areas/organizations/membership/people/PeopleDirectory";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import type { Structure, StructureMembership } from "@/integrations/people/structure";
 import { structureView } from "@/integrations/people/structure-tree";

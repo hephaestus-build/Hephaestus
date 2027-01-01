@@ -2,10 +2,10 @@ import { type ReactNode, useId } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PracticeStanding, ProfileReview, CheckList } from "@/api/types.gen";
-import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/trace/trace-format";
 import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
 import type { ReviewEntry, ReviewFeedState } from "@/areas/reviews/checks/history/reviews";
 import { ReviewTimeline } from "@/areas/reviews/checks/history/ReviewTimeline";
+import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/trace/trace-format";
 import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

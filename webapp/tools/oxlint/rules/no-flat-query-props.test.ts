@@ -6,7 +6,7 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 	valid: [
 		{ filename, code: "type Props = {loading:boolean; saveFailed?:boolean}" },
 		{ filename: "src/hooks/use-query.ts", code: "type Query = {isError:boolean}" },
-		...["hooks/use-query.ts", "lib/query.ts"].map((file) => ({
+		...["hooks/use-query.ts", "lib/query.ts", "account/hooks/use-query.ts"].map((file) => ({
 			filename: `src/areas/accounts/${file}`,
 			code: "type Query = {isError:boolean}",
 		})),

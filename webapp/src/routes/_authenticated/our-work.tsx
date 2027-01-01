@@ -14,7 +14,11 @@ import {
 	saveOwnNote,
 } from "@/api/sdk.gen";
 import type { LearningGoal, Profile } from "@/api/types.gen";
-import { type ProfileText, type SavedText, wordsOf } from "@/areas/profile/preferences/profile-text";
+import {
+	type ProfileText,
+	type SavedText,
+	wordsOf,
+} from "@/areas/profile/preferences/profile-text";
 import { ProfileSettings, type ProfileState } from "@/areas/profile/preferences/ProfileSettings";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
@@ -29,7 +33,8 @@ import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/
 import type { Route as RootRoute } from "@/routes/__root";
 
 const ProfileTextDialog = lazy(async () => {
-	const { ProfileTextDialog: Dialog } = await import("@/areas/profile/preferences/ProfileTextDialog");
+	const { ProfileTextDialog: Dialog } =
+		await import("@/areas/profile/preferences/ProfileTextDialog");
 	return { default: Dialog };
 });
 

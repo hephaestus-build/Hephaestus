@@ -6,6 +6,7 @@ import type {
 	UpdateWorkspaceLlmConnectionRequest,
 	WorkspaceLlmConnection,
 } from "@/api/types.gen";
+import type { FieldErrors, LlmConnectionFormField } from "@/areas/ai/lib/llm-form-validation";
 import {
 	connectionCreateBodyOf,
 	connectionUpdateBodyOf,
@@ -16,7 +17,6 @@ import {
 	type LlmConnectionFieldsValue,
 	validateConnectionFields,
 } from "@/areas/ai/models/admin/llm/LlmConnectionFields";
-import type { FieldErrors, LlmConnectionFormField } from "@/areas/ai/lib/llm-form-validation";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {

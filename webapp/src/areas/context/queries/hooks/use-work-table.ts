@@ -3,7 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { getWorkCountsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ProviderOrigin } from "@/api/types.gen";
 import type { WorkQuestion } from "@/areas/context/queries/work-question";
-import { type CountedBy, groupsOfCounts, type WorkTableState } from "@/areas/context/queries/work-table";
+import {
+	type CountedBy,
+	groupsOfCounts,
+	type WorkTableState,
+} from "@/areas/context/queries/work-table";
 import { keepsLastRead, lastReadState, readRetry } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

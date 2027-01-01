@@ -1,9 +1,6 @@
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-	focusSwitchHistory,
-	isFocusSwitchStep,
-} from "@/areas/reviews/checks/focus/practice-focus";
+import { focusSwitchHistory, isFocusSwitchStep } from "@/areas/reviews/checks/focus/practice-focus";
 import { renderDetailStack } from "@/test/detail-stack-harness";
 
 import type { DetailStackOptions } from "@/components/patterns/details/drawer/use-detail-stack";

@@ -45,10 +45,7 @@ import {
 	workspaceMembers,
 	workspacePractices,
 } from "@/areas/reviews/runs/admin/fixtures";
-import {
-	type LineageKind,
-	reviewLineage,
-} from "@/areas/reviews/runs/admin/lineage-fixtures";
+import { type LineageKind, reviewLineage } from "@/areas/reviews/runs/admin/lineage-fixtures";
 
 const PAGE_SIZE = 25;
 

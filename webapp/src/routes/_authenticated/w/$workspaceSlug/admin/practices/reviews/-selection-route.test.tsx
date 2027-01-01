@@ -4,11 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseSearch } from "@/lib/router-search";
 
-import {
-	checkDetail,
-	reviewDetail,
-	reviews,
-} from "@/areas/reviews/runs/admin/fixtures";
+import { checkDetail, reviewDetail, reviews } from "@/areas/reviews/runs/admin/fixtures";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { deferred } from "@/test/async";

@@ -12,10 +12,7 @@ import {
 	practiceReviewOverview,
 	reviews,
 } from "@/areas/reviews/runs/admin/fixtures";
-import {
-	QUEUE_POLL_MS,
-	type QueueState,
-} from "@/areas/reviews/runs/admin/review-queue";
+import { QUEUE_POLL_MS, type QueueState } from "@/areas/reviews/runs/admin/review-queue";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { ObserverStub } from "@/test/observers";

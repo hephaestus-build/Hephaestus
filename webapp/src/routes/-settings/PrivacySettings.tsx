@@ -8,8 +8,6 @@ import {
 	updateProductFeedbackSharingMutation,
 	updateResearchConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { WORDING_VERSION } from "@/areas/accounts/signin/consent-wording-version";
-import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
 import { OperatorStatementSection } from "@/areas/accounts/account/settings/OperatorStatementSection";
 import {
 	hasProductFeedbackSharing,
@@ -19,6 +17,8 @@ import {
 import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
 import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
+import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
+import { WORDING_VERSION } from "@/areas/accounts/signin/consent-wording-version";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
