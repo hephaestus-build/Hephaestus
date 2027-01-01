@@ -78,7 +78,12 @@ Select **Include files** and paste a Figma design link, a FigJam board link or a
 A frame link includes the **whole file**, including its comments. A folder includes the files directly in it.
 Choose who can read them before you select **Include file** or **Include folder**.
 
-- **Everyone in this workspace** is the default. Members can open the files here even if they cannot open them in Figma. A shared review can use a linked design.
+- **Everyone in this workspace** is the default. Members can open the files here even if they cannot open them in Figma.
+  For shared replies and reviews elsewhere, Hephaestus checks who can read the original work.
+  Each reader must be a workspace member with access to the design.
+  Hephaestus skips the design in public repositories and Slack channels with guests or external members.
+  It also skips the design if it cannot verify who can read the reply.
+  The permissions for the original work still apply.
 - **Only members with confirmed Figma access** keeps the files out of shared reviews. Each member confirms access to each file.
 
 To let Hephaestus comment on shared files, select **Allow comments in Figma**.

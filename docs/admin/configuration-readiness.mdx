@@ -139,7 +139,9 @@ Use an account that can [create webhooks](https://developers.figma.com/docs/rest
    Select **Check connection** to see the name and file count. This check adds no files.
 5. Check the audience. A frame link includes the entire file. A folder includes its direct files and excludes subfolders.
    - **Everyone in this workspace** is the default. Members can read the files in Work even without access in Figma.
-     Shared reviews can use these files.
+     For shared replies and reviews elsewhere, Hephaestus checks who can read the original work.
+     Each reader must be a workspace member with access to the files.
+     See [where Hephaestus can use a design](../user/integrations#connect-figma).
    - **Only members with confirmed Figma access** requires each member to [confirm each file](../user/integrations#read-a-design).
      Confirmation lasts 15 minutes. Shared reviews cannot read these files.
 6. Select **Include file** or **Include folder**. Open **Work** and select **Figma** to verify the selection.
