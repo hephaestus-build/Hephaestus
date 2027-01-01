@@ -93,7 +93,7 @@ class ItemEvidenceTest {
     private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
     private final ItemRelations relations = mock();
-    private final Map<String, JsonNode> receipts = new HashMap<>();
+    private final Map<String, List<JsonNode>> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
@@ -170,23 +170,24 @@ class ItemEvidenceTest {
                             .createObjectNode()
                             .put("object", call.<UUID>getArgument(1).toString());
                     receipt.set("address", call.<JsonNode>getArgument(5).path("address"));
-                    receipts.put(call.getArgument(4), receipt);
+                    var entries = receipts.computeIfAbsent(call.getArgument(4), _ -> new ArrayList<>());
+                    if (!entries.contains(receipt)) entries.add(receipt);
                     return null;
                 })
                 .when(index)
                 .recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
         when(index.previous(eq(1L), anyString(), any())).thenAnswer(call -> {
             var requested = call.<JsonNode>getArgument(2);
-            return Optional.ofNullable(receipts.get(call.<String>getArgument(1)))
+            return receipts.getOrDefault(call.<String>getArgument(1), List.of()).stream()
                     .filter(row -> {
                         var saved = row.required("address");
                         return List.of("item", "kind", "part", "member").stream()
                                 .allMatch(field -> saved.path(field).equals(requested.path(field)));
-                    });
+                    })
+                    .findFirst();
         });
         when(index.reads(eq(1L), anyString()))
-                .thenAnswer(call -> Optional.ofNullable(receipts.get(call.<String>getArgument(1))).stream()
-                        .toList());
+                .thenAnswer(call -> List.copyOf(receipts.getOrDefault(call.<String>getArgument(1), List.of())));
     }
 
     @Test
@@ -426,7 +427,8 @@ class ItemEvidenceTest {
         assertThat(evidence.open(trace, ref)).isEqualTo(original);
         var finding = new Read(trace.reader(), UUID.randomUUID(), Owner.FINDING);
         var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
-        for (var destination : List.of(finding, saved)) {
+        assertThat(evidence.open(saved, ref)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        for (var destination : List.of(finding, new Read(saved.reader(), saved.cause(), Owner.CASE, true))) {
             assertThat(evidence.open(destination, ref)).isEqualTo(original);
             assertThat(evidence.references(destination)).containsExactly(ref);
         }
@@ -449,7 +451,8 @@ class ItemEvidenceTest {
                 objects);
         assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
         assertThat(later.open(finding, ref.address())).isEqualTo(original);
-        for (var destination : List.of(finding, saved)) {
+        assertThat(evidence.open(saved, ref)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        for (var destination : List.of(finding, new Read(saved.reader(), saved.cause(), Owner.CASE, true))) {
             assertThat(later.open(destination, ref)).isEqualTo(original);
             later.release(1, destination.owner(), destination.cause());
             verify(index).release(1, destination.owner().name(), destination.cause());

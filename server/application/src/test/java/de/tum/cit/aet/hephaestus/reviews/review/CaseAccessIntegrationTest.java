@@ -118,7 +118,6 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 pinned.version().value(),
                 now,
                 now.plusSeconds(600),
-                "1".repeat(64),
                 dependencies);
         transactions.run(() -> {
             owners.ofJob(account);
@@ -185,7 +184,6 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 "a".repeat(40),
                 capture.capturedAt(),
                 capture.expiresAt(),
-                capture.digest(),
                 dependencies);
         return transactions.read(() -> access.check(saved, false));
     }

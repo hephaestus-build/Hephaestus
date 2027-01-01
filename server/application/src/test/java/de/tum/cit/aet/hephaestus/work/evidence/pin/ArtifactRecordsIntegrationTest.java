@@ -114,11 +114,15 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.hold(left, id)).isFalse();
             var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
             var person = new PersonScope(contributor, List.of(), List.of());
-            assertThatThrownBy(() -> jdbc.queryForObject("SELECT count(*) FROM artifact WHERE id=?", Long.class, id))
+            assertThatThrownBy(() -> jdbc.queryForObject(
+                            "SELECT count(*) FROM artifact WHERE workspace_id=? AND id=?", Long.class, left, id))
                     .isInstanceOf(PermissionDeniedDataAccessException.class)
                     .hasMessageContaining("no workspace is bound");
             assertThatThrownBy(() -> jdbc.queryForObject(
-                            "SELECT count(*) FROM artifact_dependency WHERE artifact_id=?", Long.class, id))
+                            "SELECT count(*) FROM artifact_dependency WHERE workspace_id=? AND artifact_id=?",
+                            Long.class,
+                            left,
+                            id))
                     .isInstanceOf(PermissionDeniedDataAccessException.class)
                     .hasMessageContaining("no workspace is bound");
             transactions.executeWithoutResult(

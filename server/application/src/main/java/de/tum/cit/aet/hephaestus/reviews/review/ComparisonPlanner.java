@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -25,6 +24,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Plans each version on the stored work, with the rights that its owner has now. */
 @Component
@@ -32,10 +32,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ComparisonPlanner {
     private final WorkspaceQueries workspaces;
-    private final CaseFiles files;
     private final CaseRows cases;
     private final ReviewPlanner planner;
-    private final ReviewSourceReads reads;
+    private final JsonMapper json;
     private final RunModelRoutes routes;
     private final RunModelStarts prices;
     private final ReviewRuntimeQuery runtime;
@@ -49,27 +48,14 @@ class ComparisonPlanner {
             Set<SourceKind> sources,
             AdmittedRunModel model) {}
 
-    /** No source outside the saved set may be requested. */
     List<Selection> select(Capture capture, List<Long> versions) {
         long ws = capture.workspace();
         var workspace = workspaces.findById(ws).orElseThrow(AvailableCases::unknown);
-        var material = cases.material(capture);
-        ItemSnapshot pinned;
-        Set<SourceKind> saved;
-        if (material.isPresent()) {
-            pinned = material.orElseThrow().snapshot();
-            saved = material.orElseThrow().sources();
-        } else {
-            var source = files.read(ws, capture.account(), capture.id(), capture.digest())
-                    .source();
-            pinned = source.snapshot();
-            saved = source.manifest().sources().stream()
-                    .map(SourceCapture::kind)
-                    .collect(Collectors.toSet());
-        }
+        var pinned =
+                cases.material(capture).orElseThrow(AvailableCases::unknown).snapshot();
         if (!pinned.version().value().equals(capture.version())
                 || pinned.item().workspaceId() != ws
-                || pinned.item().itemId() != capture.item()) throw CaseFiles.incomplete();
+                || pinned.item().itemId() != capture.item()) throw AvailableCases.unknown();
         var selections = new ArrayList<Selection>();
         for (long version : versions) {
             var request = ReviewRequest.builder()
@@ -83,10 +69,11 @@ class ComparisonPlanner {
                     .practiceVersionId(version)
                     .build();
             var plan = planner.savedTrial(request, workspace, pinned);
-            var sources = reads.readKinds(pinned, plan.gatedDefinitions());
-            if (!saved.containsAll(sources))
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CASE_SOURCE_MISSING);
+            var sources = plan.gatedVersions().stream()
+                    .map(versionFacts -> json.treeToValue(versionFacts.definition(), PracticeDefinition.class))
+                    .flatMap(definition -> definition.reads().sources().stream())
+                    .map(read -> read.source())
+                    .collect(Collectors.toSet());
             var model = model(ws, plan.planned().getFirst().roles());
             selections.add(new Selection(request, workspace, pinned, plan, sources, model));
         }

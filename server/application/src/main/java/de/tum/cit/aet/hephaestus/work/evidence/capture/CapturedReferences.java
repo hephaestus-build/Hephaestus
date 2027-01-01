@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.capture;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -15,6 +16,16 @@ import org.jspecify.annotations.Nullable;
  */
 public final class CapturedReferences {
     private static final ScopedValue<CapturedReferences> CURRENT = ScopedValue.newInstance();
+    private final Set<PersonIdentity> writers = new HashSet<>();
+
+    public static void writer(PersonIdentity writer) {
+        if (CURRENT.isBound()) CURRENT.get().writers.add(writer);
+    }
+
+    public Set<PersonIdentity> writers() {
+        return Set.copyOf(writers);
+    }
+
     private final Set<Long> repositories = new HashSet<>();
     private final Set<Entry> entries = new HashSet<>();
 

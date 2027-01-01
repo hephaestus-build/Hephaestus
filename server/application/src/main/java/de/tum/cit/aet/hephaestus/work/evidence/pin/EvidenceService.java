@@ -99,6 +99,10 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 revision,
                 true);
         tools.saveCase(access, id, itemId, new ItemVersion(revision, null));
+        index.addPeopleOf(
+                access.workspaceId(),
+                UUID.fromString(pin.at("/manifest/id").asString()),
+                index.opened(access.workspaceId(), "CASE", id));
         return pin;
     }
 

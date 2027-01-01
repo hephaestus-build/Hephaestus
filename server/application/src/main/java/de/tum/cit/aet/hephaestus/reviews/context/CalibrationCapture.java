@@ -50,9 +50,6 @@ public class CalibrationCapture {
     @Column(name = "item_version", nullable = false, length = 1024)
     private String itemVersion;
 
-    @Column(nullable = false, length = 64)
-    private String digest;
-
     @Column(name = "captured_at", nullable = false)
     private Instant capturedAt;
 

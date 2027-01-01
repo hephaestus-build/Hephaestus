@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -226,6 +227,8 @@ class ItemEvidence implements WorkReads {
     public Result open(Read read, Reference reference) {
         if (parts == null) return new Unread(Gap.UNAVAILABLE);
         try (var _ = fence.capture()) {
+            if (read.saved() && !previous(read, reference.address()).equals(Optional.of(reference)))
+                return new Unread(Gap.UNAVAILABLE);
             return stored(read, reference, parts);
         } catch (SecurityException denied) {
             return new Unread(Gap.REFUSED);
@@ -259,6 +262,7 @@ class ItemEvidence implements WorkReads {
                 authority(read),
                 JSON.valueToTree(new Occurrence(reader.connectionId(), address)),
                 read.owner() == Owner.WORK ? reader.connectionId() : null);
+        if (read.saving()) body.writers().forEach(CapturedReferences::writer);
         return new Opened(reference, body.content(), body.gap(), body.image(), body.writers());
     }
 

@@ -21,7 +21,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
              c.id,c.workspace_id,c.account_id,c.item_id,c.item_version,c.captured_at,
              GREATEST(c.captured_at,(SELECT max(coalesce(r.completed_at,statement_timestamp())) FROM review r
                  WHERE r.workspace_id=c.workspace_id AND r.requested_by_id=c.account_id AND r.saved_case_id=c.id))
-                 AS last_activity,c.digest,CAST(c.dependencies AS text) AS dependencies
+                 AS last_activity,CAST(c.dependencies AS text) AS dependencies
             """;
 
     record CaptureRow(
@@ -32,7 +32,6 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             String itemVersion,
             Instant capturedAt,
             Instant lastActivity,
-            String digest,
             String dependencies) {}
 
     record Details(@Nullable String note, @Nullable Instant noteEditedAt) {}
@@ -46,7 +45,6 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             String itemVersion,
             Instant capturedAt,
             Instant lastActivity,
-            String digest,
             String dependencies,
             @Nullable String note,
             @Nullable Instant noteEditedAt) {
@@ -56,7 +54,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
 
         CaptureRow capture() {
             return new CaptureRow(
-                    id, workspaceId, accountId, itemId, itemVersion, capturedAt, lastActivity, digest, dependencies);
+                    id, workspaceId, accountId, itemId, itemVersion, capturedAt, lastActivity, dependencies);
         }
     }
 
@@ -69,9 +67,9 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
+            INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
             VALUES(:#{#row.id()},:#{#row.workspaceId()},:#{#row.accountId()},:#{#row.itemId()},:#{#row.itemVersion()},
-              :#{#row.capturedAt()},:#{#row.digest()},CAST(:#{#row.dependencies()} AS jsonb),
+              :#{#row.capturedAt()},CAST(:#{#row.dependencies()} AS jsonb),
               CAST(:note AS varchar),CASE WHEN CAST(:note AS varchar) IS NOT NULL THEN clock_timestamp() END)
             """)
     int insertCapture(@Param("row") CaptureRow row, @Param("note") @Nullable String note);

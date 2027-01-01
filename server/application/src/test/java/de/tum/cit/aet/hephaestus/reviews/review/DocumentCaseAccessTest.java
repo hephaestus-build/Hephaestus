@@ -42,15 +42,7 @@ class DocumentCaseAccessTest {
                 Set.of(),
                 List.of());
         var saved = new CaseAccess.Capture(
-                UUID.randomUUID(),
-                7L,
-                9L,
-                42L,
-                "version",
-                Instant.EPOCH,
-                Instant.EPOCH.plusSeconds(60),
-                "digest",
-                deps);
+                UUID.randomUUID(), 7L, 9L, 42L, "version", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), deps);
         for (var item : List.of(
                 new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 23L),
                 new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 21L),

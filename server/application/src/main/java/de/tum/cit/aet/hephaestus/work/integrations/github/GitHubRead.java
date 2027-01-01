@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
@@ -174,7 +175,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
-        return selected(access, address).map(row -> "github:" + row.repositoryId() + ":" + address.part());
+        return selected(access, address).map(row -> {
+            CapturedReferences.repository(row.repositoryId());
+            return "github:" + row.repositoryId() + ":" + address.part();
+        });
     }
 
     @Override

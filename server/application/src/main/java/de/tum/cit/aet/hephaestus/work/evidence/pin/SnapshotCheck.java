@@ -14,7 +14,7 @@ final class SnapshotCheck {
                 || snapshot.dependencies().isEmpty()
                 || snapshot.dependencies().stream().anyMatch(String::isBlank)
                 || snapshot.accounts().stream().anyMatch(id -> id <= 0)
-                || (snapshot.sections().isEmpty() && !access.authority().automaticReview())
+                || (snapshot.sections().isEmpty() && access.audience().equals("BOARD"))
                 || !snapshot.asOf().isBefore(snapshot.expiresAt())) throw EvidenceQuery.invalid();
         boolean board = access.audience().equals("BOARD");
         if (board && (access.accountId() <= 0 || !snapshot.accounts().contains(access.accountId())))
