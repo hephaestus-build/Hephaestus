@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +64,9 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
     @Spy
     private PassThroughTransactionTemplate transactions = new PassThroughTransactionTemplate();
 
+    @Mock
+    private OwnerScope owners;
+
     private GitLabProjectAdmission admission;
 
     @BeforeEach
@@ -77,7 +81,7 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
                 transactions,
                 mock(),
                 mock(),
-                new GitLabConnectionReads(stops, connected));
+                new GitLabConnectionReads(stops, connected), owners);
     }
 
     @Test
@@ -105,6 +109,7 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
         assertThat(admission.write(START, () -> WorkReadTarget.connectionId(WORKSPACE_ID)))
                 .contains(connection.connectionId());
         verify(fence).check();
+        verify(owners).keepWorkspaceJob(WORKSPACE_ID);
         assertThat(WorkReadTarget.connectionId(WORKSPACE_ID)).isNull();
         assertThatThrownBy(() ->
                         WorkReadTarget.withConnection(WORKSPACE_ID, 11L, () -> admission.write(START, () -> true)))

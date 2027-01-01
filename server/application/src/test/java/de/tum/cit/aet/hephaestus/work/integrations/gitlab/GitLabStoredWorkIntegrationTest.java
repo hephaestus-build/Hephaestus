@@ -50,7 +50,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldCaptureAnIssueWithItsNotesAtTheRevisionThatWasPinned() {
         var issue = issue(9, 1);
         note(issue, null, reviewer, "It fails twice.");
-        var pinned = sources.pin(item(ScmItemEvents.ISSUE, issue), null);
+        var pinned = sources.pin(item(ScmItemEvents.WORK_ITEM, issue), null);
         var kinds = Set.of(IssueContentSource.CORE, IssueContentSource.COMMENTS);
 
         var captured = capture(pinned, kinds);
@@ -69,7 +69,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         var change = mergeRequest(7, true);
         note(change, null, reviewer, "Please look at the names.");
         note(change, discussion(change), reviewer, "This name says nothing.");
-        var pinned = sources.pin(item(ScmItemEvents.PULL_REQUEST, change), null);
+        var pinned = sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null);
         var kinds = Set.of(
                 PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS, ReviewThreadContentSource.KIND);
 
@@ -91,7 +91,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         note(issue, null, reviewer, "One of two.");
 
         var captured =
-                capture(sources.pin(item(ScmItemEvents.ISSUE, issue), null), Set.of(IssueContentSource.COMMENTS));
+                capture(sources.pin(item(ScmItemEvents.WORK_ITEM, issue), null), Set.of(IssueContentSource.COMMENTS));
 
         assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.PARTIAL);
         assertThat(captured.captureLimitations())
@@ -103,7 +103,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         var change = mergeRequest(7, null);
 
         var captured = capture(
-                sources.pin(item(ScmItemEvents.PULL_REQUEST, change), null), Set.of(PullRequestContentSource.COMMENTS));
+                sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null), Set.of(PullRequestContentSource.COMMENTS));
 
         assertThat(captured.completeness())
                 .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.PARTIAL);
@@ -115,8 +115,8 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldCaptureNothingAfterTheWorkspaceStoppedTheProject(boolean change) {
         var item = change
-                ? item(ScmItemEvents.PULL_REQUEST, mergeRequest(7, true))
-                : item(ScmItemEvents.ISSUE, issue(9, 0));
+                ? item(ScmItemEvents.MERGE_REQUEST, mergeRequest(7, true))
+                : item(ScmItemEvents.WORK_ITEM, issue(9, 0));
         var pinned = sources.pin(item, null);
 
         jdbc.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", workspaceId);
@@ -132,7 +132,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         var issue = issue(9, 0);
         var change = mergeRequest(7, true);
         closes(change, issue);
-        var pinned = sources.pin(item(ScmItemEvents.ISSUE, issue), null);
+        var pinned = sources.pin(item(ScmItemEvents.WORK_ITEM, issue), null);
 
         jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", issue.getId());
 
@@ -205,7 +205,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         });
         assertThat(stored.present(workspaceId, change.getId(), decision)).isEqualTo(decision);
         assertThat(text(capture(
-                        sources.pin(item(ScmItemEvents.PULL_REQUEST, change), null),
+                        sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null),
                         Set.of(ReviewThreadContentSource.KIND))))
                 .contains("CHANGES_REQUESTED", reviewer.getLogin());
 
@@ -220,7 +220,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldAnswerNothingForWorkWithoutARowOfGitLab(boolean change) {
         GitLabWork work = change ? mergeRequest(7, true) : issue(9, 0);
         long id = work.getId();
-        var pinned = sources.pin(item(change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE, work), null);
+        var pinned = sources.pin(item(change ? ScmItemEvents.MERGE_REQUEST : ScmItemEvents.WORK_ITEM, work), null);
 
         jdbc.update("DELETE FROM gitlab." + (change ? "merge_request" : "issue") + " WHERE id = ?", id);
 

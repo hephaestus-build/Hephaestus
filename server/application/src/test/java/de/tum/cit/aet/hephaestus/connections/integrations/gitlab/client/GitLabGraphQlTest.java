@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -40,7 +42,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
-/** The GraphQL side of the client, over a GitLab that answers from a list and remembers who asked. */
+/* The GraphQL side of the client, over a GitLab that answers from a list and remembers who asked. */
 class GitLabGraphQlTest extends BaseUnitTest {
     private static final Duration LONGEST = Duration.ofSeconds(5);
     private static final String GITLAB = "https://gitlab.example.test";
@@ -57,9 +59,10 @@ class GitLabGraphQlTest extends BaseUnitTest {
     private final ConnectionProblemRecorder problems = mock(ConnectionProblemRecorder.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
-    /** The address and authorization of each request that reached GitLab, in order. */
+    /* The address and authorization of each request that reached GitLab, in order. */
     private final List<String> asked = new CopyOnWriteArrayList<>();
 
+    private final List<Boolean> absolute = new CopyOnWriteArrayList<>();
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
 
     private final GitLabClient calls = GitLabCallsFixture.calls(
@@ -68,10 +71,29 @@ class GitLabGraphQlTest extends BaseUnitTest {
             clock,
             meters,
             () -> WebClient.builder()
+                    .filter((request, next) -> {
+                        absolute.add(request.url().isAbsolute());
+                        return next.exchange(request);
+                    })
                     .exchangeFunction(request -> Mono.fromSupplier(() -> {
                         asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
                         return answers.isEmpty() ? answer(HttpStatus.OK, DATA).build() : answers.remove();
                     })));
+
+    @Test
+    void credentialHealthUsesTheOrganizationThatOpenedTheClient() {
+        var owner = new OrganizationContext(1, "one.example.org", true);
+        var other = new OrganizationContext(2, "two.example.org", false);
+        connect(token(10L, 0L, GITLAB, "stored"));
+        var client = owner.bind().call(() -> calls.ofWorkspace(1L).graphQl(LONGEST));
+        var observed = new CopyOnWriteArrayList<OrganizationContext>();
+        doAnswer(call -> {
+            OrganizationContext.current().ifPresent(observed::add);
+            return null;
+        }).when(problems).observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), false);
+        other.bind().run(() -> read(client, LABELS));
+        assertThat(observed).containsExactly(owner);
+    }
 
     @Test
     void shouldReadTheNextPageWithARenewedTokenAndNothingAfterAReconnect() {
@@ -84,6 +106,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         connect(token(10L, 1L, "https://other.example.test", "second"));
         assertEnds(client, LABELS, ConnectionEndedException.class);
 
+        assertThat(absolute).containsExactly(true, true);
         assertThat(asked).containsExactly(GITLAB + "/api/graphql Bearer first", GITLAB + "/api/graphql Bearer renewed");
         verify(problems).observeCredential(1L, grant(10L, 0L, "first"), clock.instant(), false);
         verify(problems).observeCredential(1L, grant(10L, 0L, "renewed"), clock.instant(), false);
@@ -113,7 +136,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(read(client, LABELS)).isNotNull();
     }
 
-    /** Only the second type reaches the client as an answer of GraphQL. */
+    /* Only the second type reaches the client as an answer of GraphQL. */
     @ParameterizedTest
     @ValueSource(strings = {"application/json", "application/graphql-response+json"})
     void shouldShareTheGeneralLimitWithRest(String type) {
@@ -193,7 +216,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertEnds(client, NOTE, ProviderReply.ThrottleException.class);
     }
 
-    /** The write may have happened, so its writer must read GitLab before it writes again. */
+    /* The write may have happened, so its writer must read GitLab before it writes again. */
     @Test
     void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
         var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, operation -> {});
@@ -210,7 +233,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(asked).as("the next call waits").hasSize(1);
     }
 
-    /** An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
+    /* An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
     @ParameterizedTest
     @CsvSource({"429, 5", "403, 0"})
     void shouldEndAWriteThatAStatusRefusedForALimit(int status, String remaining) {
@@ -226,7 +249,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         assertThat(asked).hasSize(1);
     }
 
-    /** GitLab also gives UNAUTHORIZED to a good token that may not see one thing. */
+    /* GitLab also gives UNAUTHORIZED to a good token that may not see one thing. */
     @ParameterizedTest
     @CsvSource({"200, UNAUTHENTICATED, true", "200, UNAUTHORIZED, false", "401, UNAUTHENTICATED, true"})
     void shouldReportTheStoredTokenOnlyWhenGitLabRefusesTheTokenItself(int status, String type, boolean refused) {

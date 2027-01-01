@@ -55,7 +55,7 @@ class FigmaReviewReaderTest {
                 new Access(2, 4, "review", "r", 1, "BOARD"),
                 new Access(1, 0, "review", "r", 1, "BOARD"),
                 new Access(1, 4, "review", "r", 1, "PERSONAL"),
-                new Access(1, 4, "mentor", "r", 1, "BOARD"))) {
+                new Access(1, 4, "personal", "r", 1, "BOARD"))) {
             assertThat(reader.authorize(access, item, revision)).isEmpty();
             assertThat(reader.read(access, pinned)).isEmpty();
         }

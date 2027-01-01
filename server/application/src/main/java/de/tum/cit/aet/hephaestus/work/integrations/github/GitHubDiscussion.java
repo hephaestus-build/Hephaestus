@@ -7,20 +7,18 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
+import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.context.annotation.Lazy;
@@ -33,102 +31,68 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class GitHubDiscussion {
     private final ConnectionClients clients;
     private final Removals removals;
+    private final GitHubSelection selection;
 
-    GitHubDiscussion(@Lazy ConnectionClients clients, Removals removals) {
+    GitHubDiscussion(@Lazy ConnectionClients clients, Removals removals, GitHubSelection selection) {
+        this.selection = selection;
         this.clients = clients;
         this.removals = removals;
     }
 
-    private record Entry(String member, String version, ItemContent.Part part, PersonIdentity writer) {}
-
-    private List<Entry> read(Work work, Address address) {
+    private ItemMembers read(Work work, Address address) {
+        var times = selection.times(work);
         var client = clients.open(work.receiver());
         boolean pull = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind());
         var subject = new Conversation(work.repository(), work.number(), pull, Optional.empty());
         var before = client.send(GitHubWorkRequests.REVISION, subject);
         if (!work.node().equals(before.node())) throw new SecurityException("The selected work changed");
         long server = client.principal().server();
-        var result = new ArrayList<Entry>();
+        var result = new ArrayList<Member>();
         for (boolean review : pull ? List.of(false, true) : List.of(false)) {
             var at = new Conversation(work.repository(), work.number(), review, Optional.empty());
             if (address.member().filter(m -> !m.startsWith(at.prefix())).isPresent()) continue;
             for (var message : client.send(GitHubRequests.MESSAGES, at)) {
                 String member = at.prefix() + message.id();
                 if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
-                if (message.id() <= 0
-                        || message.body() == null
-                        || message.user() == null
-                        || message.user().id() <= 0) continue;
+                if (message.id() <= 0 || message.body() == null || message.user() == null || message.user().id() <= 0)
+                    continue;
                 String author = Long.toString(message.user().id());
                 if (removals.isRemoved(server, author, null)) continue;
-                var version = new CanonicalDigest()
-                        .add(work.node())
-                        .add(member)
-                        .add(author)
-                        .addNullable(
-                                message.parent() == null
-                                        ? null
-                                        : message.parent().toString())
-                        .add(message.body())
-                        .hex();
-                result.add(new Entry(
-                        member,
-                        version,
-                        new ItemContent.Part(member, ItemContent.Kind.TEXT, message.body(), List.of()),
-                        new PersonIdentity(server, author, null)));
+                var writer = new PersonIdentity(server, author, null);
+                var fields = new ArrayList<ItemContent.Part>();
+                Member.field(fields, "thread", at.prefix() + (message.parent() == null ? message.id() : message.parent()));
+                Member.field(fields, "author", author);
+                if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
+                var dates = times.get(member);
+                if (dates != null) {
+                    Member.field(fields, "createdAt", dates.createdAt());
+                    Member.field(fields, "resolvedAt", dates.resolvedAt());
+                }
+                Member.field(fields, "body", message.body());
+                result.add(new Member(member, fields, Set.of(writer))
+                        .authored(writer, dates == null ? null : dates.createdAt()));
             }
         }
-        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) return List.of();
-        return result;
+        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");
+        return new ItemMembers(result, Optional.of(Gap.INCOMPLETE));
     }
 
     Answer open(Work work, Address address) {
-        if (address.member().isEmpty()) return Gap.UNSUPPORTED;
         try {
-            var matches = read(work, address);
-            if (matches.size() != 1) return Gap.UNAVAILABLE;
-            var entry = matches.getFirst();
-            if (address.version().filter(v -> !entry.version().equals(v)).isPresent()) return Gap.UNAVAILABLE;
-            return new Content(
-                    new ItemContent(work.id(), entry.version(), List.of(entry.part())),
-                    Set.of(entry.writer()),
-                    Optional.empty());
+            return read(work, address).open(address);
         } catch (RuntimeException failure) {
             return gap(failure);
         }
     }
 
     private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException
-                        || failure instanceof WebClientResponseException.Forbidden
-                        || failure instanceof WebClientResponseException.Unauthorized
-                ? Gap.REFUSED
-                : Gap.UNAVAILABLE;
+        return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
+                || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
     }
 
     Candidates search(Work work, Search search) {
-        var root = search.root();
-        var page = search.page();
         try {
-            String text = search.text().toLowerCase(Locale.ROOT);
-            var results = read(work, root).stream()
-                    .filter(entry -> root.version().map(entry.version()::equals).orElse(true))
-                    .filter(entry ->
-                            entry.part().content().toLowerCase(Locale.ROOT).contains(text))
-                    .skip(page.offset())
-                    .limit(page.limit() + 1L)
-                    .map(entry -> new Address(
-                            work.kind(),
-                            work.id(),
-                            "discussion",
-                            Optional.of(entry.member()),
-                            Optional.of(entry.version())))
-                    .toList();
-            var next = results.size() <= page.limit()
-                    ? Optional.<Page>empty()
-                    : Optional.of(new Page(page.offset() + page.limit(), page.limit()));
-            return new Candidates(
-                    results.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE), next, Optional.empty());
+            return read(work, search.root()).search(search);
         } catch (RuntimeException failure) {
             return new Candidates(List.of(), Optional.of(gap(failure)), Optional.empty(), Optional.empty());
         }

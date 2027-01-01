@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
@@ -34,6 +36,7 @@ import org.springframework.stereotype.Component;
 
 /** Handles the webhook of a note on an issue or a merge request. */
 @Component
+@ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventDTO> {
     private static final Logger log = LoggerFactory.getLogger(GitLabNoteEventHandler.class);
@@ -46,6 +49,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
     private final GitLabUserService userService;
     private final ApplicationEventPublisher events;
     private final MeterRegistry meters;
+    private final GitLabDeliveries deliveries;
 
     GitLabNoteEventHandler(
             GitLabNoteParents parents,
@@ -55,7 +59,8 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             GitLabWebhookContextResolver contextResolver,
             GitLabUserService userService,
             ApplicationEventPublisher events,
-            MeterRegistry meters) {
+            MeterRegistry meters, GitLabDeliveries deliveries) {
+        this.deliveries = deliveries;
         this.parents = parents;
         this.notes = notes;
         this.decisions = decisions;
@@ -84,6 +89,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
     @Override
     protected void handlePayload(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {
         writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
+        deliveries.note(delivery, event, attempt);
     }
 
     private void handleEvent(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {

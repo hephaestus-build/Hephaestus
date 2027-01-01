@@ -192,7 +192,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                                 scopeId,
                                 "gitlab.work_item",
                                 parent.getId(),
-                                ScmItemEvents.ISSUE_UPDATED.value()))
+                                ScmItemEvents.WORK_ITEM_UPDATED.value()))
                 .singleElement()
                 .isNotEqualTo("EXPIRED");
     }

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
@@ -187,10 +188,10 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             readFrom(facts(stored, head, true, null, base));
             receive(update(created.plusSeconds(10), attributes -> {}));
 
-            openings().assertReviewable("scm.pull_request.opened");
+            openings().assertReviewable("gitlab.merge_request.opened");
             assertThat(jdbc.queryForObject(
                             "SELECT item_version FROM item_event"
-                                    + " WHERE workspace_id = ? AND name = 'scm.pull_request.opened'",
+                                    + " WHERE workspace_id = ? AND name = 'gitlab.merge_request.opened'",
                             String.class,
                             workspaceId))
                     .isEqualTo(ScmVersion.pullRequest(
@@ -201,7 +202,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
                 attributes.put("oldrev", head);
                 head(attributes, NEXT_HEAD);
             }));
-            openings().assertReviewable("scm.pull_request.synchronized");
+            openings().assertReviewable("gitlab.merge_request.synchronized");
             openings().assertOpenings(true, 1);
         }
 
@@ -239,7 +240,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList(
                                     "SELECT state = 'EXPIRED' FROM review_occasion"
-                                            + " WHERE workspace_id = ? AND name = 'scm.pull_request.opened'",
+                                            + " WHERE workspace_id = ? AND name = 'gitlab.merge_request.opened'",
                                     Boolean.class,
                                     workspaceId))
                     .containsExactly(expired);
@@ -298,7 +299,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         }
 
         private OpeningAssertions openings() {
-            return new OpeningAssertions(jdbc, workspaceId);
+            return new OpeningAssertions(jdbc, workspaceId, "gitlab.merge_request", "gitlab.work_item");
         }
 
         /** A note arrives first, so it stores the work that it is about. */
@@ -921,7 +922,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
     private GitLabMergeRequestEventHandler handler(GitLabDiscussionSyncService discussionReader) {
         return new GitLabMergeRequestEventHandler(
-                processor, readiness, contexts, closingIssues, readinessReader, discussionReader, transactions);
+                processor, readiness, contexts, closingIssues, readinessReader, discussionReader, transactions, mock(GitLabDeliveries.class));
     }
 
     private GitLabDiscussionSyncService discussionSync(Supplier<ClientGraphQlResponse> answer) {

@@ -32,9 +32,9 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         + " WHERE id = ?",
                 change.getId());
 
-        var unread = rows.work(ScmItemEvents.PULL_REQUEST, change.getId()).orElseThrow();
+        var unread = rows.work(ScmItemEvents.MERGE_REQUEST, change.getId()).orElseThrow();
         jdbc.update("UPDATE gitlab.merge_request SET read_whole_at = now() WHERE id = ?", change.getId());
-        var read = rows.work(ScmItemEvents.PULL_REQUEST, change.getId()).orElseThrow();
+        var read = rows.work(ScmItemEvents.MERGE_REQUEST, change.getId()).orElseThrow();
 
         assertThat(unread.changedFiles()).isNull();
         assertThat(read.changedFiles()).isZero();
@@ -47,7 +47,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         ToolWorkRows.Work::mergeStatus)
                 .containsExactly(project.getPathWithNamespace(), "OPEN", "topic", "main", "conflict");
         assertThat(read.currentChecks()).hasToString("FAILURE");
-        assertThat(rows.work(ScmItemEvents.ISSUE, change.getId())).isEmpty();
+        assertThat(rows.work(ScmItemEvents.WORK_ITEM, change.getId())).isEmpty();
     }
 
     @Test
@@ -58,14 +58,14 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         jdbc.update("UPDATE gitlab.merge_request SET deleted_at = now() WHERE id = ?", deleted.getId());
         var shown = issue(3, 0);
 
-        assertThat(rows.work(ScmItemEvents.ISSUE, confidential.getId())).isEmpty();
-        assertThat(rows.work(ScmItemEvents.PULL_REQUEST, deleted.getId())).isEmpty();
-        assertThat(rows.work(ScmItemEvents.ISSUE, shown.getId())).isPresent();
+        assertThat(rows.work(ScmItemEvents.WORK_ITEM, confidential.getId())).isEmpty();
+        assertThat(rows.work(ScmItemEvents.MERGE_REQUEST, deleted.getId())).isEmpty();
+        assertThat(rows.work(ScmItemEvents.WORK_ITEM, shown.getId())).isPresent();
 
         erase(author);
 
-        assertThat(rows.work(ScmItemEvents.ISSUE, shown.getId())).isEmpty();
-        assertThat(rows.people(ScmItemEvents.ISSUE, shown.getId())).isEmpty();
+        assertThat(rows.work(ScmItemEvents.WORK_ITEM, shown.getId())).isEmpty();
+        assertThat(rows.people(ScmItemEvents.WORK_ITEM, shown.getId())).isEmpty();
     }
 
     @Test
@@ -110,7 +110,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 """, change.getId(), person().getId());
         erase(erased);
 
-        var history = rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 50);
+        var history = rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 50);
 
         assertThat(history)
                 .extracting(ToolWorkHistory.Event::kind, ToolWorkHistory.Event::body, ToolWorkHistory.Event::decision)
@@ -125,7 +125,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
                 .extracting(ToolWorkHistory.Event::threadId)
                 .containsExactly(theirs.getNativeId());
-        assertThat(rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 2))
+        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 2))
                 .isEqualTo(history.subList(0, 2));
     }
 

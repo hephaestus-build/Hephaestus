@@ -1,0 +1,6 @@
+query GetProjectJobVisibility($fullPath: ID!) {
+    project(fullPath: $fullPath) {
+        id
+        publicJobs
+    }
+}

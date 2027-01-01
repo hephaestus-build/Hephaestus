@@ -102,8 +102,8 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
         var closing =
                 new GitLabClosingIssues(mergeRequests, processor, new GitLabClosingIssueClient(gitlab), admission);
-        reader = new GitLabSourceReader(
-                activity, stored, mock(), sections, closing, new GitLabClosingInventory(gitlab), mapper);
+        reader =
+                new GitLabSourceReader(activity, stored, sections, closing, new GitLabClosingInventory(gitlab), mapper);
     }
 
     @Test
@@ -278,7 +278,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         issue.setState(GitLabIssue.State.CLOSED);
         issue.setClosedAt(MERGED);
         issue = issues.saveAndFlush(issue);
-        item(ScmItemEvents.ISSUE, issue);
+        item(ScmItemEvents.WORK_ITEM, issue);
         return issue;
     }
 
@@ -288,7 +288,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         change.setMergedAt(MERGED);
         change.setMergeUser(by);
         change = mergeRequests.saveAndFlush(change);
-        return items.pin(item(ScmItemEvents.PULL_REQUEST, change), null);
+        return items.pin(item(ScmItemEvents.MERGE_REQUEST, change), null);
     }
 
     private void gitLabCloses(GitLabIssue... closed) {

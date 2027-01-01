@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -10,6 +12,13 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -23,6 +32,7 @@ import org.springframework.context.annotation.Import;
 class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(Defaults.class)
+            .withBean(OrganizationJobs.class, () -> mock(OrganizationJobs.class))
             .withBean(CommitIdentityResolutionRepository.class, () -> mock(CommitIdentityResolutionRepository.class))
             .withBean(ProviderCredentialPauseRepository.class, () -> mock(ProviderCredentialPauseRepository.class))
             .withBean(ActiveConnections.class, () -> mock(ActiveConnections.class))
@@ -33,6 +43,34 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             .withBean(RepositoryScopeProvider.class, () -> mock(RepositoryScopeProvider.class))
             .withBean(StoredWorkReader.class, () -> mock(StoredWorkReader.class))
             .withBean(MeterRegistry.class, SimpleMeterRegistry::new);
+
+    @Test
+    void aggregatesTheActiveQueuesAfterStartupWithoutKeepingDepartedOrganizations() {
+        runner.run(context -> {
+            var job = context.getBean(CommitIdentityResolutionJob.class);
+            var organizations = context.getBean(OrganizationJobs.class);
+            var queue = context.getBean(CommitIdentityResolutionRepository.class);
+            var origins = context.getBean(IdentityProviderLookup.class);
+            var waiting = context.getBean(MeterRegistry.class)
+                    .get(ScmMetrics.COMMIT_IDENTITY_WAITING_FOR_CONNECTION).gauge();
+            verifyNoInteractions(queue);
+            var first = new OrganizationContext(1, "one.example.org", true);
+            var second = new OrganizationContext(2, "two.example.org", false);
+            when(organizations.active()).thenReturn(List.of(first, second)).thenReturn(List.of(second));
+            when(origins.requireByIds(Set.of(3L))).thenReturn(Map.of(3L, new IdentityProviderLookup.Provider(3, IdentityProviderType.GITLAB, "https://gitlab.example.org")));
+            var repository = mock(CommitIdentityResolutionRepository.PendingRepository.class);
+            when(repository.getProviderId()).thenReturn(3L);
+            when(repository.getRepositoryId()).thenReturn(4L);
+            when(repository.getNativeId()).thenReturn(5L);
+            when(repository.getEmails()).thenAnswer(call -> OrganizationJobs.requireCurrent().id() * 2);
+            when(queue.findPendingRepositories()).thenReturn(List.of(repository));
+            job.measureAtStartup();
+            assertThat(waiting.value()).isEqualTo(6);
+            job.run();
+            assertThat(waiting.value()).isEqualTo(4);
+            assertThat(OrganizationContext.current()).isEmpty();
+        });
+    }
 
     @Test
     void shouldEnableTheJobWithoutAnInstanceSwitch() {

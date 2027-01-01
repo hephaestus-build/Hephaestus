@@ -86,13 +86,6 @@ public final class ScmVersion {
                 .orElseThrow(() -> new IllegalArgumentException("Invalid SCM review version"));
     }
 
-    /** The reviewed commit that the text of a version names. The text also holds the base, so it needs no other field. */
-    public static Optional<String> headNamedBy(String revision) {
-        String[] fields = revision.split(":", -1);
-        return parse(new ItemVersion(revision, fields.length > 2 ? fields[2] : null))
-                .map(Parsed::head);
-    }
-
     public static ItemVersion ofContentDigest(@Nullable String... content) {
         return new ItemVersion("scm.content:v1:" + digest(content), null);
     }

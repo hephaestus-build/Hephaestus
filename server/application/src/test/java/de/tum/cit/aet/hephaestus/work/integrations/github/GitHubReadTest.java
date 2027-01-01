@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Author;
@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -34,7 +35,7 @@ class GitHubReadTest extends BaseUnitTest {
     private final Requests.Transport transport = mock();
     private final GitHubSubjects subjects = mock();
     private final GitHubIntegration configuration = new GitHubIntegration();
-    private final GitHubRead read = new GitHubRead(mock(), subjects, mock(), mock(), mock());
+    private final GitHubRead read = new GitHubRead(mock(), mock(), mock(), subjects, mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -92,48 +93,61 @@ class GitHubReadTest extends BaseUnitTest {
         var removals = mock(Removals.class);
         var selection = mock(GitHubSelection.class);
         ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
-        var provider = new GitHubRead(selection, subjects, mock(), new GitHubDiscussion(clients, removals), mock());
-        assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST))
-                        .independentVersions())
-                .contains("discussion");
+        var provider = new GitHubRead(mock(), mock(), selection, subjects, mock(), new GitHubDiscussion(clients, removals, selection), mock());
+        assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST)).independentVersions()).contains("discussion");
         var client = new Requests.ConnectionClient(OWNER, transport, configuration.reads());
         when(clients.open(OWNER)).thenReturn(client);
-        when(selection.one(access, "44", true))
-                .thenReturn(Optional.of(new GitHubSelection.Work(
-                        OWNER,
-                        "44",
-                        ItemKind.GITHUB_PULL_REQUEST,
-                        "node",
-                        PULL.repository(),
-                        PULL.number(),
-                        7,
-                        8,
-                        "head",
-                        "now",
-                        "Fix",
-                        "",
-                        Set.of())));
+        var work = new GitHubSelection.Work(OWNER, "44",
+                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
+        when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
+        when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
+        when(selection.times(work)).thenReturn(Map.of("review:6", new GitHubSelection.Times(Instant.EPOCH, null)));
+        var description = (ItemParts.Content) provider.open(access, work.address());
+        assertThat(description.value().parts()).extracting(part -> part.place())
+                .containsExactly("title", "body", "state", "createdAt");
+        assertThat(provider.open(access, work.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
         var root = new Message(5, new Author(42), "Check the test", null, null);
         var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L);
         var edit = new Message(6, new Author(7), "Changed", null, 5L);
-        when(transport.read(GitHubRequests.MESSAGES, PULL))
-                .thenReturn(List.of(root, reply))
-                .thenReturn(List.of(root, reply))
-                .thenReturn(List.of(root, edit));
-        var member = new ItemParts.Address(
-                ItemKind.GITHUB_PULL_REQUEST, "44", "discussion", Optional.of("review:6"), Optional.empty());
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, reply)).thenReturn(List.of(root, edit));
+        var member = new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "discussion",
+                Optional.of("review:6"), Optional.empty());
         var answer = (ItemParts.Content) provider.open(access, member);
-        assertThat(answer.value().parts())
-                .singleElement()
-                .satisfies(part -> assertThat(part.content()).isEqualTo(reply.body()));
+        assertThat(answer.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "createdAt", "body");
+        assertThat(answer.value().parts().getLast().content()).isEqualTo(reply.body());
+        assertThat(answer.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(answer.writers()).containsExactly(new PersonIdentity(3, "7", null));
         var pinned = member.at(answer.value().version());
-        assertThat(provider.query(access, new ItemParts.Search(member, "limit", new ItemParts.Page(0, 10)))
-                        .items())
+        assertThat(provider.query(access, new ItemParts.Search(member, "limit", new ItemParts.Page(0, 10))).items())
                 .containsExactly(pinned);
         assertThat(provider.open(access, pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(removals.isRemoved(3, "7", null)).thenReturn(true);
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+    }
+
+    @Test
+    void followsOnlyReferencesVisibleThroughTheSelectedConnection() {
+        var selection = mock(GitHubSelection.class);
+        var provider = new GitHubRead(mock(), mock(), selection, subjects, mock(), mock(), mock());
+        ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
+        var source = new GitHubSelection.Work(OWNER, "44",
+                ItemKind.GITHUB_PULL_REQUEST, "node", "group/app", 3, 7, 8, "head", "now",
+                "Fix #17", "Also GROUP/API#6, #17 and a hidden #88", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
+        var target = new GitHubSelection.Work(OWNER, "45",
+                ItemKind.GITHUB_ISSUE, "other", "group/app", 17, 8, 8, "now", "now", "Issue", "",
+                Set.of(), "OPEN", Instant.EPOCH, null, null, null, null);
+        when(selection.one(access, source.id(), false)).thenReturn(Optional.of(source));
+        when(selection.mentions(access, source, Set.of("group/app#17", "group/api#6", "group/app#88"), 0, 11))
+                .thenReturn(List.of(target));
+        var page = new ItemParts.Page(0, 10);
+        var result = provider.query(access, new ItemParts.Follow(source.address(), "mentions", false, page));
+        assertThat(result.items()).containsExactly(target.address());
+        assertThat(result.sourcePlaces()).containsOnlyKeys(target.address());
+        assertThat(result.sourcePlaces().get(target.address())).containsExactly("title", "body");
+        assertThat(result.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        var stale = provider.query(access, new ItemParts.Follow(source.address().at("before"), "mentions", false, page));
+        assertThat(stale.gap()).contains(ItemParts.Gap.UNAVAILABLE);
     }
 }

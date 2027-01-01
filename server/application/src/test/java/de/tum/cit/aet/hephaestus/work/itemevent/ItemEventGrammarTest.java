@@ -22,7 +22,7 @@ class ItemEventGrammarTest extends BaseUnitTest {
         assertThatThrownBy(() -> new ItemEventInput(
                         1,
                         2,
-                        new ItemEventName("scm.issue.updated"),
+                        new ItemEventName("github.issue.updated"),
                         "known-version",
                         Instant.EPOCH,
                         origin,
@@ -33,12 +33,12 @@ class ItemEventGrammarTest extends BaseUnitTest {
 
     @Test
     void shouldRejectAdditionalKindSegments() {
-        assertThatThrownBy(() -> new ItemKind("scm.pull_request.extra")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ItemKind("github.pull_request.extra")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void shouldRejectMissingEventSegment() {
-        assertThatThrownBy(() -> new ItemEventName("scm.pull_request")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ItemEventName("github.pull_request")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
