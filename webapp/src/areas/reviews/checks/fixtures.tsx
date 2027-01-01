@@ -15,13 +15,13 @@ export const DECISION = {
 			key: "met",
 			label: "Met",
 			description: "The description names the issue.",
-			interpretation: "STRENGTH",
+			interpretation: "MET",
 		},
 		{
 			key: "not-met",
 			label: "Not met",
 			description: "No issue is named, or the link leads elsewhere.",
-			interpretation: "PROBLEM",
+			interpretation: "NOT_MET",
 		},
 	],
 } as const satisfies Criterion;
@@ -33,18 +33,19 @@ export const RUBRIC = {
 			key: "clear",
 			label: "Clear",
 			description: "The comment names the change and gives the reason.",
-			interpretation: "STRENGTH",
+			interpretation: "MET",
 		},
 		{
 			key: "partly-clear",
 			label: "Partly clear",
 			description: "The comment names the change, and the reader must infer the reason.",
+			interpretation: "PARTLY_MET",
 		},
 		{
 			key: "unclear",
 			label: "Unclear",
 			description: "The reader cannot tell what to change.",
-			interpretation: "PROBLEM",
+			interpretation: "NOT_MET",
 		},
 	],
 } as const satisfies Criterion;

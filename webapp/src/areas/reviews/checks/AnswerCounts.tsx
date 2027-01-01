@@ -18,27 +18,39 @@ export interface AnswerCountsProps {
 	label: string;
 }
 
-const INTERPRETATION_FILL = { STRENGTH: "bg-success", PROBLEM: "bg-warning" } as const;
+const INTERPRETATION_FILL = {
+	MET: "bg-success",
+	PARTLY_MET: "bg-warning/40",
+	NOT_MET: "bg-warning",
+} as const;
 
-// The cool chart colours first: they stay apart from the two interpretation colours beside them.
-const PLAIN_FILLS = ["bg-chart-3", "bg-chart-5", "bg-chart-2", "bg-chart-1", "bg-chart-4"];
+/** An option without an interpretation says nothing about the work, so it has no colour. */
+const PLAIN_FILL = "bg-muted-foreground/40";
+
+/** `ShareBar` holds up to five parts. */
+const MOST_PARTS = 5;
 
 /**
- * Each answer with its count. An option with an interpretation takes its colour and its icon.
- * Every other option takes a colour that only tells it apart. Beyond those colours there is no bar.
+ * Each answer with its count, and with the icon that its badge has. A colour comes only from the
+ * interpretation of an option. The bar shows how much of the answers meets what the question expects,
+ * so a question without an interpretation has the counts and no bar.
  */
 export function AnswerCounts({ answers, label }: AnswerCountsProps) {
-	const plain = answers.filter(({ interpretation }) => interpretation === undefined);
-	if (plain.length > PLAIN_FILLS.length) {
+	if (
+		answers.length > MOST_PARTS ||
+		answers.every(({ interpretation }) => interpretation === undefined)
+	) {
 		return (
-			<ul
-				aria-label={label}
-				className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
-			>
-				{answers.map(({ key, label: name, count }) => (
-					<li key={key}>
-						<span className="font-medium text-foreground tabular-nums">{formatNumber(count)}</span>{" "}
-						{name}
+			<ul aria-label={label} className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+				{answers.map((answer) => (
+					<li key={answer.key} className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+						<OptionIcon option={answer} />
+						<span>
+							<span className="font-medium text-foreground tabular-nums">
+								{formatNumber(answer.count)}
+							</span>{" "}
+							{answer.label}
+						</span>
 					</li>
 				))}
 			</ul>
@@ -47,25 +59,22 @@ export function AnswerCounts({ answers, label }: AnswerCountsProps) {
 	return (
 		<ShareBar
 			label={label}
-			parts={answers.map((answer) => {
-				const { icon: Icon, badgeVariant } = optionDef(answer);
-				return {
-					key: answer.key,
-					label: answer.label,
-					value: answer.count,
-					fill:
-						answer.interpretation === undefined
-							? (PLAIN_FILLS[plain.indexOf(answer)] ?? "bg-muted-foreground")
-							: INTERPRETATION_FILL[answer.interpretation],
-					icon:
-						answer.interpretation === undefined ? undefined : (
-							<Icon
-								aria-hidden
-								className={cn("size-3.5 shrink-0", statusToneClass(badgeVariant))}
-							/>
-						),
-				};
-			})}
+			parts={answers.map((answer) => ({
+				key: answer.key,
+				label: answer.label,
+				value: answer.count,
+				fill:
+					answer.interpretation === undefined
+						? PLAIN_FILL
+						: INTERPRETATION_FILL[answer.interpretation],
+				icon: <OptionIcon option={answer} />,
+			}))}
 		/>
 	);
+}
+
+/** The icon of the badge of an option, in its tone. */
+function OptionIcon({ option }: { option: AnswerOption }) {
+	const { icon: Icon, badgeVariant } = optionDef(option);
+	return <Icon aria-hidden className={cn("size-3.5 shrink-0", statusToneClass(badgeVariant))} />;
 }

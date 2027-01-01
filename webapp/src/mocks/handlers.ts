@@ -18,6 +18,7 @@ import type {
 	PersonalAiReadiness,
 	Profile,
 	ProductFeedbackSharing,
+	ReviewAnswers,
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
@@ -140,6 +141,10 @@ export const handlers = [
 	),
 	reviewCallsHandler,
 	reviewTraceHandler,
+	// No question asked by default, so the page of a Review shows no answers.
+	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/answers", () =>
+		HttpResponse.json({ criteria: [], findings: [] } satisfies Wire<ReviewAnswers>),
+	),
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.
 	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),

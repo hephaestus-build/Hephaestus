@@ -23,6 +23,7 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { ReviewPlace } from "./-review-search";
+import { ReviewAnswersSection } from "./-ReviewAnswersSection";
 
 /** A review opens without the record of a check or step: the reader loads it by opening one. */
 const LiveReviewRecord = lazyRouteComponent(
@@ -70,8 +71,21 @@ export function LiveReviewContent({
 	);
 	const confirmAccess = useConfirmAccess(work.challenge !== undefined);
 
+	// The answers are complete when the review ends, so they are read again then.
+	const answers = (
+		<ReviewAnswersSection
+			key={live.state.status === "ready" ? live.state.review.state : undefined}
+			workspaceSlug={workspaceSlug}
+			reviewId={reviewId}
+		/>
+	);
 	if (live.absent) {
-		return fallback;
+		return (
+			<>
+				{fallback}
+				{answers}
+			</>
+		);
 	}
 	const { state, review, stoppable } = live;
 	const selected = state.status === "ready" ? selectionAt(state.review, place ?? kept) : undefined;
@@ -186,6 +200,7 @@ export function LiveReviewContent({
 					)
 				}
 			/>
+			{answers}
 			<ConfirmAccessDialog
 				open={work.challenge !== undefined}
 				onOpenChange={(open) => {

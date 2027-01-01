@@ -6,19 +6,11 @@ import {
 	Undo2Icon,
 } from "lucide-react";
 
+import type { DisputeAbout, DisputeDecision } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
-/** What the person disagrees with. A Check and a Finding each allow their own. */
-export type DisagreementAbout =
-	| "ANSWER"
-	| "CRITERION"
-	| "COVERAGE"
-	| "PERSON"
-	| "CLAIM"
-	| "EVIDENCE";
-
-/** After "disagreed with". */
-export const DISAGREEMENT_ABOUT: Record<DisagreementAbout, string> = {
+/** After "disputed". */
+export const DISPUTE_ABOUT: Record<DisputeAbout, string> = {
 	ANSWER: "the answer",
 	CRITERION: "the question",
 	COVERAGE: "what was looked at",
@@ -27,10 +19,10 @@ export const DISAGREEMENT_ABOUT: Record<DisagreementAbout, string> = {
 	EVIDENCE: "the evidence",
 };
 
-/** Where a disagreement with a Check or a Finding stands. A Check is corrected, never withdrawn. */
-export type DisagreementState = "OPEN" | "CORRECTED" | "WITHDRAWN" | "STANDS" | "CRITERION_UNCLEAR";
+/** Where a dispute with a Check or a Finding stands. A Check is corrected, never withdrawn. */
+export type DisputeState = "OPEN" | DisputeDecision;
 
-export const DISAGREEMENT_DEFS: StatusDefs<DisagreementState> = {
+export const DISPUTE_DEFS: StatusDefs<DisputeState> = {
 	OPEN: {
 		label: "Open",
 		icon: MessageCircleQuestionIcon,
@@ -41,8 +33,7 @@ export const DISAGREEMENT_DEFS: StatusDefs<DisagreementState> = {
 		label: "Corrected",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description:
-			"The disagreement was right. The record changed, and the earlier one no longer counts.",
+		description: "The dispute was right. The record changed, and the earlier one no longer counts.",
 	},
 	WITHDRAWN: {
 		label: "Withdrawn",

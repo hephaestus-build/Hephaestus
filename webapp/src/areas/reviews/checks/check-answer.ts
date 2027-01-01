@@ -3,15 +3,14 @@ import {
 	CircleDashedIcon,
 	CircleDotIcon,
 	CircleHelpIcon,
+	ContrastIcon,
 	RulerIcon,
 	WrenchIcon,
 } from "lucide-react";
 
+import type { Interpretation } from "@/api/types.gen";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { formatNumber } from "@/lib/numbers";
-
-/** How the author of a question said that an option reads. An option without one is neither. */
-export type AnswerInterpretation = "STRENGTH" | "PROBLEM";
 
 /** One answer that a criterion allows: the two of a decision, a level of a rubric, or a category. */
 export interface AnswerOption {
@@ -19,7 +18,8 @@ export interface AnswerOption {
 	label: string;
 	/** What the work shows at this option, in the words of the question. A rubric gives one for each level. */
 	description?: string;
-	interpretation?: AnswerInterpretation;
+	/** How the option stands to what the workspace expects. A question without an expectation has none. */
+	interpretation?: Interpretation;
 }
 
 /** A singular and a plural, for a count in a sentence. */
@@ -82,9 +82,10 @@ export const NO_ANSWER_DEFS: Record<NoAnswer, StatusDef> = {
 };
 
 const INTERPRETATION_LOOK = {
-	STRENGTH: { icon: CircleCheckIcon, badgeVariant: "success" },
-	PROBLEM: { icon: WrenchIcon, badgeVariant: "warning" },
-} as const satisfies Record<AnswerInterpretation, Pick<StatusDef, "icon" | "badgeVariant">>;
+	MET: { icon: CircleCheckIcon, badgeVariant: "success" },
+	PARTLY_MET: { icon: ContrastIcon, badgeVariant: "warning" },
+	NOT_MET: { icon: WrenchIcon, badgeVariant: "warning" },
+} as const satisfies Record<Interpretation, Pick<StatusDef, "icon" | "badgeVariant">>;
 
 const NEUTRAL_LOOK = { icon: CircleDotIcon, badgeVariant: "secondary" } as const;
 

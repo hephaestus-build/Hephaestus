@@ -5,20 +5,20 @@ import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { daysBefore } from "@/stories/story-clock";
 
-import { Disagreement } from "./Disagreement";
+import { DisputeRecord } from "./DisputeRecord";
 
 const NOTE = "The description does link the issue, in the last line: “Closes #1402”.";
 
 const meta = preview.meta({
-	component: Disagreement,
+	component: DisputeRecord,
 	parameters: { layout: "padded" },
-	args: { onDisagree: fn() },
+	args: { onDispute: fn() },
 });
 
 export const NotYet = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "I disagree" }));
-		await expect(args.onDisagree).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole("button", { name: "Dispute" }));
+		await expect(args.onDispute).toHaveBeenCalledOnce();
 	},
 });
 
@@ -26,7 +26,7 @@ export const Writing = meta.story({
 	args: {
 		children: (
 			<FeedbackResponseForm
-				name="Disagree with this Check"
+				name="Dispute this Check"
 				label="What is not right?"
 				placeholder="Say what the Check missed or got wrong"
 				submitLabel="Send"
@@ -37,21 +37,26 @@ export const Writing = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("form", { name: "Disagree with this Check" })).toBeVisible();
-		await expect(
-			canvas.getByText("Everyone who can read this work can read what you write here."),
-		).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "I disagree" })).not.toBeInTheDocument();
+		await expect(canvas.getByRole("form", { name: "Dispute this Check" })).toBeVisible();
+		await expect(canvas.getByText(/Everyone who can read this Review can see this/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Dispute" })).not.toBeInTheDocument();
 	},
 });
 
 export const Open = meta.story({
-	args: { state: "OPEN", note: NOTE, time: <ReviewDayTime at={daysBefore(1)} /> },
-	play: async ({ canvas }) => {
+	args: {
+		state: "OPEN",
+		note: NOTE,
+		time: <ReviewDayTime at={daysBefore(1)} />,
+		onWithdraw: fn(),
+	},
+	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Open")).toBeVisible();
 		await expect(canvas.getByText(/Until then, the record counts as before/u)).toBeVisible();
 		await expect(canvas.getByText("You wrote:")).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "I disagree" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Dispute" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Take back" }));
+		await expect(args.onWithdraw).toHaveBeenCalledOnce();
 	},
 });
 
@@ -63,14 +68,23 @@ export const AboutThePerson = meta.story({
 		note: "I only rebased this pull request. The change is Ada’s.",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("You disagreed with who is named:")).toBeVisible();
+		await expect(canvas.getByText("You disputed who is named:")).toBeVisible();
 	},
 });
 
 export const ByAnotherPerson = meta.story({
-	args: { state: "OPEN", author: "Ada Lovelace", note: NOTE, onDisagree: undefined },
+	args: { state: "OPEN", author: "Ada Lovelace", note: NOTE, onDispute: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Ada Lovelace wrote:")).toBeVisible();
+	},
+});
+
+/** A person can dispute without a reason. */
+export const WithoutReason = meta.story({
+	args: { state: "OPEN", author: "Ada Lovelace", about: "ANSWER", onDispute: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Ada Lovelace disputed the answer.")).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
 	},
 });
 

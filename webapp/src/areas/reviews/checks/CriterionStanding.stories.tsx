@@ -17,6 +17,7 @@ import {
 	subject,
 	time,
 } from "./fixtures";
+import { SubjectChecks } from "./SubjectChecks";
 
 const [clear, partlyClear, unclear] = RUBRIC.options;
 
@@ -142,35 +143,41 @@ export const WithTheChecksBehindIt = meta.story({
 	args: {
 		children: (
 			<div className="flex flex-col gap-3">
-				<CheckRecord
-					subject={subject}
-					time={time}
-					question={RUBRIC.question}
-					result={answered("rubric", clear)}
-					findings={
-						<FindingRecord
-							kind="STRENGTH"
-							headingLevel={5}
-							claim="Your comment on the cache names the change and the reason for it."
-							basis="the practice Clear review comments"
-							checks={1}
-							quotes={1}
-							evidence={commentEvidence}
-						/>
-					}
-				/>
-				<CheckRecord
-					subject={subject}
-					time={time}
-					question={RUBRIC.question}
-					result={answered("rubric", partlyClear)}
-				/>
+				<SubjectChecks subject={subject} headingLevel={4}>
+					<CheckRecord
+						headingLevel={5}
+						time={time}
+						question={RUBRIC.question}
+						result={answered("rubric", clear)}
+						findings={
+							<FindingRecord
+								kind="POSITIVE"
+								headingLevel={5}
+								claim="Your comment on the cache names the change and the reason for it."
+								basis="the practice Clear review comments"
+								answers={[{ question: RUBRIC.question, answer: clear.label }]}
+								evidence={commentEvidence}
+							/>
+						}
+					/>
+				</SubjectChecks>
+				<SubjectChecks subject={subject} headingLevel={4}>
+					<CheckRecord
+						headingLevel={5}
+						time={time}
+						question={RUBRIC.question}
+						result={answered("rubric", partlyClear)}
+					/>
+				</SubjectChecks>
 			</div>
 		),
 	},
 	play: async ({ canvas }) => {
+		// Two pieces of work, and the Finding of the first.
 		await expect(canvas.getAllByRole("article")).toHaveLength(3);
-		await expect(canvas.getByText("No Finding. This answer still counts.")).toBeVisible();
+		await expect(
+			canvas.getByText("Partly clear", { selector: "[data-slot=badge] *" }),
+		).toBeVisible();
 	},
 });
 
