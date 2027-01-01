@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.git;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @ConditionalOnServerRole
@@ -22,26 +24,30 @@ class GitCommitAuthors {
 
     record Authors(PersonIdentity primary, Set<PersonIdentity> all) {}
 
-    Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
+    @Transactional(readOnly = true)
+    public Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
         var authors = new HashMap<String, Authors>();
         var contributors = new HashMap<String, Set<PersonIdentity>>();
         var erased = new HashSet<String>();
         jdbc.sql("""
-                SELECT c.sha, c.authored_text_erased OR c.author_erased OR
+                SELECT gc.sha, gc.authored_text_erased OR gc.author_erased OR
                       public.person_identity_erased(u.provider_id,CAST(u.native_id AS text),'') AS erased,
-                      u.provider_id,u.native_id,u.id=c.author_id AS primary_author
-                FROM public.git_commit c
+                      u.provider_id,u.native_id,u.id=gc.author_id AS primary_author
+                FROM public.git_commit gc
                 JOIN LATERAL (
-                    SELECT c.author_id AS user_id UNION
-                    SELECT other.user_id FROM public.commit_contributor other WHERE other.commit_id=c.id
+                    SELECT gc.author_id AS user_id UNION
+                    SELECT other.user_id FROM public.commit_contributor other WHERE other.commit_id=gc.id
                 ) people ON true
                 JOIN public."user" u ON u.id=people.user_id
-                WHERE c.repository_id=? AND c.sha=ANY(?)
+                WHERE gc.repository_id=? AND gc.sha=ANY(?)
+                  AND EXISTS (SELECT 1\s""" + ScmItemQueryRepository.ROOTS + """
+                    WHERE root.workspace_id=? AND root.removed_at IS NULL AND place.id=gc.repository_id)
                 """)
                 .params(
                         key.repositoryId(),
                         new SqlArrayValue(
-                                "text", commits.stream().map(CommitDetails::sha).toArray()))
+                                "text", commits.stream().map(CommitDetails::sha).toArray()),
+                        key.workspaceId())
                 .query((row, index) -> {
                     String sha = row.getString("sha");
                     if (row.getBoolean("erased")) erased.add(sha);
