@@ -50,7 +50,21 @@ export const Quoted = meta.story({
 	args: { facts: { ...d.evidence, evidence: { ...d.evidence.evidence, quote: d.excerpt.quote } } },
 });
 export const Compact = meta.story({ args: { register: "compact" } });
-export const Removed = meta.story({ args: { to: { ...d.reference, availability: "REMOVED" } } });
+/** The document is gone from Outline. One sentence stands in place of the passage. */
+export const Removed = meta.story({
+	render: () => (
+		<div className="mx-auto max-w-2xl min-w-0 text-sm">
+			<ItemReference
+				to={{ ...d.reference, availability: "REMOVED" }}
+				level="evidence"
+				facts={d.evidence}
+			/>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Excerpt unavailable")).toBeVisible();
+	},
+});
 
 export const DocumentOnPhone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },

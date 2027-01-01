@@ -15,6 +15,10 @@ import { Sample } from "@/integrations/github/foundations/Samples";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import s from "@/integrations/github/foundations/Primer.module.css";
+
+const cited = referenceExample("evidence").to;
+const removed = typeof cited === "object" ? { ...cited, availability: "REMOVED" } : cited;
+
 /** Read the lines, comment or log that support a review. */
 const meta = preview.meta({
 	component: ItemReference,
@@ -39,6 +43,22 @@ export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
+	},
+});
+/** The pull request is gone from GitHub. One sentence stands in place of the lines. */
+export const Removed = meta.story({
+	args: { to: removed },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Excerpt unavailable")).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+/** The reader may not open the cited work. One sentence stands in its place, and it names no work. */
+export const NotOpenToTheReader = meta.story({
+	args: { to: { availability: "UNAVAILABLE" }, facts: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Work unavailable")).toBeVisible();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 export const Patch = meta.story({ render: () => <Sample ids={[242]} /> });

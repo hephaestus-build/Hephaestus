@@ -49,6 +49,18 @@ export const UnavailableAuthor = meta.story({
 		await expect(canvas.getByText(commentExample.facts.evidence.text)).toBeVisible();
 	},
 });
-export const Removed = meta.story({ args: { to: { ...snapshot.to, availability: "REMOVED" } } });
+/** The board is gone from Figma. One sentence stands in place of the excerpt. */
+export const Removed = meta.story({
+	render: () => (
+		<ItemReference
+			to={{ ...snapshot.to, availability: "REMOVED" }}
+			level="evidence"
+			facts={snapshot.facts}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Excerpt unavailable")).toBeVisible();
+	},
+});
 export const NoEvidence = meta.story({ args: { facts: {} } });
 export const Narrow = meta.story({ globals: { viewport: { value: "reflow" }, theme: "dark" } });
