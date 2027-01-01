@@ -130,12 +130,14 @@ class SessionComments {
         if (!client.principal().equals(current.owner())) return List.of();
         var confirmed = sends.confirmed(workspace, item);
         var result = new ArrayList<Comment>();
-        for (var edit : current.offers()) {
-            if (edit.operation() != Operation.EDIT) continue;
+        var reply = correction(current);
+        for (var offer : current.offers()) {
+            if (offer.operation() != Operation.EDIT && reply.filter(offer::equals).isEmpty()) continue;
             for (var intent : confirmed) {
-                var original = actions.confirmedMessage(current.owner(), Long.toString(item), edit.name(), intent.key())
+                var original = actions.confirmedMessage(current.owner(), Long.toString(item), offer.name(), intent.key())
                         .orElse(null);
-                if (original == null || original.findings().isEmpty()) continue;
+                if (original == null || original.findings().isEmpty()
+                        || !original.location().object().equals(intent.receipt())) continue;
                 actions.preview(client, original, current.seen())
                         .ifPresent(text -> result.add(new Comment(
                                 Objects.requireNonNull(intent.receipt()),
@@ -143,10 +145,10 @@ class SessionComments {
                                 original,
                                 intent,
                                 current.offers().stream()
-                                        .anyMatch(offer -> offer.name()
+                                        .anyMatch(action -> action.name()
                                                         .equals(original.source()
                                                                 .action())
-                                                && offer.reversible()))));
+                                                && action.reversible()))));
             }
         }
         return result;
