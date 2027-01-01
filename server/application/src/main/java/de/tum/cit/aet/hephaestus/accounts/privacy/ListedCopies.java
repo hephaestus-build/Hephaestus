@@ -142,27 +142,16 @@ final class ListedCopies {
      * whose provider write is unresolved is one of them.
      *
      * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
-     *
-     * <p>Once the reply step has passed, a line of unconfirmed answers is not one either, as in a pass: that step waited for
-     * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. The
-     * step can have passed in an earlier round or before an upgrade.
      */
     static List<ExternalDelivery> unconfirmed(
-            ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             List<ExternalDelivery> confirmed,
             Map<String, PersonDataSelection> selected,
             PersonDataRequest request) {
         var now = listed(registry, replies, selected, request.getId(), ListedCopies::withAnswer);
-        var replyRows = selected.get(SlackReplyDeletion.STORE);
-        // The rebuild takes the receipt of a step whose selection grew, and then names the added rows as unerased.
-        boolean repliesPassed =
-                PersonDataStoreReceipt.read(mapper, request.getCompletedJson()).containsKey(SlackReplyDeletion.STORE)
-                        || (replyRows != null && !replyRows.unerased().isEmpty());
         return PersonDataService.Snapshot.deliveries(now).stream()
                 .filter(copy -> !confirmed.contains(copy))
-                .filter(copy -> !repliesPassed || SlackReplyDeletion.unconfirmedDm(copy.locator()) == null)
                 .toList();
     }
 

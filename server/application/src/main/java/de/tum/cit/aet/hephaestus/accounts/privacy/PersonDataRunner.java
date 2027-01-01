@@ -212,7 +212,7 @@ final class PersonDataRunner {
                     // The rows that matched the person after the admission selected them (#6793).
                     var rebuilt =
                             PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-                    var found = ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r);
+                    var found = ListedCopies.unconfirmed(registry, replies, confirmed, rebuilt, r);
                     // A resolution that recovery replays covers a new copy.
                     boolean covered = recovery != null && recovery.resolution();
                     boolean starts = PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
@@ -272,21 +272,13 @@ final class PersonDataRunner {
                         // A send that was under way at the admission ends only now. No outbox runs during a
                         // recovery.
                         if (recovery == null) {
-                            int known = Objects.requireNonNull(frozen.get(store.store()))
-                                    .rows()
-                                    .size();
-                            // Once the step has passed, no send is under way. A later step's redaction drops the
-                            // outbox row of an answer that Slack refused, so nothing unconfirmed is added then.
-                            boolean passed = completed.containsKey(store.store());
-                            // While one is, its end can still change the count of its DM's line.
-                            for (var line : addReplies(r, frozen, scope(r), !passed && !sending))
+                            var before = frozen.get(store.store());
+                            // A pending delivery can still change the number of unconfirmed answers in its DM.
+                            for (var line : addReplies(r, frozen, scope(r), !sending))
                                 replies.recordUnconfirmed(id, line);
                             // A pass after a failure can find more replies. The step then settles again, so that
                             // the journal names them too.
-                            if (Objects.requireNonNull(frozen.get(store.store()))
-                                                    .rows()
-                                                    .size()
-                                            > known
+                            if (!Objects.equals(before, frozen.get(store.store()))
                                     && completed.remove(store.store()) != null)
                                 r.setCompletedJson(mapper.writeValueAsString(completed));
                         }

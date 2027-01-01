@@ -58,7 +58,7 @@ final class PersonDataSelectionRebuild {
                 continue;
             }
             var rows = store.store().equals(SlackReplyDeletion.STORE)
-                    ? replies(before.rows(), now.rows(), receipts.containsKey(store.store()))
+                    ? union(SlackReplyRows.withoutReplaced(before.rows(), now.rows()), now.rows())
                     : union(before.rows(), now.rows());
             // A live store erases its current matches on every pass and has no unerased rows. A store whose step has
             // not run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of
@@ -156,21 +156,6 @@ final class PersonDataSelectionRebuild {
                 .mapToObj(start -> scopes.resolve(
                         accountId, identities.subList(start, Math.min(start + group, identities.size()))))
                 .toList();
-    }
-
-    /**
-     * The frozen replies and the current ones, with one line for the unconfirmed answers of each DM. Once the step has
-     * passed, no send is under way, and a later step can have dropped the proof that Slack refused an answer. So no
-     * unconfirmed line is new then, as in a pass.
-     */
-    private static List<PersonDataSelection.RowKey> replies(
-            List<PersonDataSelection.RowKey> frozen, List<PersonDataSelection.RowKey> current, boolean passed) {
-        var now = passed
-                ? current.stream()
-                        .filter(row -> SlackReplyRows.unconfirmedDm(row) == null)
-                        .toList()
-                : current;
-        return union(SlackReplyRows.withoutReplaced(frozen, now), now);
     }
 
     private static <T> List<T> union(List<PersonScope> scopes, Function<PersonScope, List<T>> ids) {

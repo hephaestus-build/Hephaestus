@@ -1078,8 +1078,9 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
      * #5842: the administrator resolved an earlier unconfirmed answer of the DM at the admission. The one on its way
      * then ends unconfirmed too, so the DM's one line counts both, and the administrator is asked again.
      */
-    @Test
-    void shouldCountBothAnswersInOneLineWhenASecondOneEndsUnconfirmedInTheSameDm() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCountBothAnswersInOneLineWhenASecondOneEndsUnconfirmedInTheSameDm(boolean replyStepPassed) {
         Asked earlier = sending(CHANNEL, Duration.ofHours(2));
         unanswered(earlier);
         Asked onItsWay = sending(CHANNEL, Duration.ZERO);
@@ -1093,6 +1094,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly(
                         new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 1), CopyHandler.ADMINISTRATOR));
 
+        if (replyStepPassed) settledReplies(request);
         unanswered(onItsWay);
         personData.run(request);
 
@@ -1170,6 +1172,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.run(request);
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
+        if (confirmedLine) settledReplies(request);
         fixtureRows.update(
                 "UPDATE person_data_request SET selections_json=(selections_json::jsonb - 'llm_usage_event')::text WHERE id=?",
                 request);
@@ -1398,13 +1401,28 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                         CopyHandler.DELETE_FAILED));
     }
 
-    /** #5842: a later step failed after the replies were settled. The next pass still finds a reply confirmed since. */
     @Test
-    void shouldDeleteAnAnswerThatSlackConfirmsBetweenTwoPasses() {
+    void shouldFinishWithoutListingOrDeletingAnAnswerThatSlackRefusesBetweenPasses() {
+        Asked pending = sending(CHANNEL, Duration.ZERO);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         settledReplies(request);
-        Asked sent = answered(developer, CHANNEL);
+        refused(pending);
+
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(personData.get(request).copies()).isEmpty();
+        assertThat(deleted).isEmpty();
+    }
+
+    @Test
+    void shouldDeleteAnAnswerThatSlackConfirmsBetweenTwoPasses() {
+        Asked pending = sending(CHANNEL, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        settledReplies(request);
+        Asked sent = confirmed(pending);
 
         finishErasure(request);
 

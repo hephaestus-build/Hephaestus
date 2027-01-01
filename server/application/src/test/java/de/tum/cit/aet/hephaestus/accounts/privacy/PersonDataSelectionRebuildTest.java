@@ -258,9 +258,8 @@ class PersonDataSelectionRebuildTest {
         assertThat(rebuilt).isEqualTo(replies("slack:T1/D2?after=3.1&answers=1", "slack:T1/D1?after=1.1&answers=2"));
     }
 
-    /** After the step, a later step can have dropped the proof that Slack refused an answer, so no line is new. */
     @Test
-    void shouldAddNoUnconfirmedLineOnceTheStepOfTheRepliesHasPassed() {
+    void shouldReplaceTheUnconfirmedCountWhenAnotherDeliveryExpiresAfterTheReplyStep() {
         String reply = "slack:T1/D1/5.1?question=00000000-0000-0000-0000-000000000001";
         var rebuilt = rebuildReplies(
                 mapper.writeValueAsString(
@@ -268,7 +267,7 @@ class PersonDataSelectionRebuildTest {
                 replies("slack:T1/D1?after=1.1&answers=1"),
                 replies(reply, "slack:T1/D1?after=1.1&answers=2"));
 
-        assertThat(rebuilt).isEqualTo(replies("slack:T1/D1?after=1.1&answers=1", reply));
+        assertThat(rebuilt).isEqualTo(replies(reply, "slack:T1/D1?after=1.1&answers=2"));
     }
 
     private PersonDataSelection rebuildReplies(
