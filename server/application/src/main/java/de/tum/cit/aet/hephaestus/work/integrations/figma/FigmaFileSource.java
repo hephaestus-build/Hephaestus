@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
@@ -36,12 +35,10 @@ import tools.jackson.databind.ObjectMapper;
 
 /** The local version and its author select the practice. ItemParts reads the evidence on demand. */
 @Component
-@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
 class FigmaFileSource implements ItemSource, ItemSourceAccess {
-    private final OwnerScope owners;
     private final JdbcClient jdbc;
     private final ObjectMapper mapper;
 
@@ -84,7 +81,6 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
                 .distinct()
                 .toArray(Long[]::new);
         if (ids.length == 0) return Map.of();
-        owners.keepWorkspaceJob(workspace);
         var result = new HashMap<Long, Version>();
         jdbc.sql(FigmaFiles.COLUMNS
                         + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "

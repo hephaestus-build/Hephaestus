@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -19,10 +18,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 class FigmaConnectionDataErasure implements ConnectionDataErasure {
-    private final OwnerScope owners;
     private final JdbcClient jdbc;
     private final ItemImports imports;
     private final ConversationContextLocks context;
@@ -58,7 +55,6 @@ class FigmaConnectionDataErasure implements ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hold(WorkspaceConnectionRef ref) {
-        owners.keepWorkspaceJob(ref.workspaceId());
         jdbc.sql("SELECT id FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY id FOR UPDATE")
                 .params(ref.workspaceId(), ref.connectionId())
                 .query(UUID.class)
@@ -70,7 +66,6 @@ class FigmaConnectionDataErasure implements ConnectionDataErasure {
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
-        owners.keepWorkspaceJob(ref.workspaceId());
         files(ref).forEach(item -> imports.withdraw(ref, item));
         jdbc.sql("DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=?")
                 .params(ref.workspaceId(), ref.connectionId())

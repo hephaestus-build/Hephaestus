@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
@@ -34,11 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
-@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
-    private final OwnerScope owners;
     private final JdbcClient jdbc;
     private final ItemImports imports;
     private final FigmaRecovery recovery;
@@ -62,7 +59,6 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     @Transactional(readOnly = true)
     @Override
     public Map<UUID, String> selected(Receiver receiver) {
-        owners.keepWorkspaceJob(receiver.workspaceId());
         var scopes = new LinkedHashMap<UUID, String>();
         jdbc.sql("SELECT id,scope FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY id")
                 .params(receiver.workspaceId(), receiver.connectionId())
@@ -145,9 +141,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         var receiver = client.receiver();
         var subscription = recovery.subscription(receiver, selection, file.scope(), file.key());
         if (subscription.isEmpty()) return;
-        var check = Objects.requireNonNull(transactions.execute(status -> {
-            owners.keepWorkspaceJob(receiver.workspaceId());
-            return jdbc.sql("""
+        var check = Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
                 SELECT f.item_id,f.comments_checked_at,statement_timestamp(),f.reported_version
                 FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
@@ -159,8 +153,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
                         row.getTimestamp(2).toInstant(),
                         row.getTimestamp(3).toInstant(),
                         row.getString(4)))
-                .optional();
-        }));
+                .optional()));
         if (check.isEmpty()) return;
         var window = check.orElseThrow();
         var sink = subscription.orElseThrow();
@@ -171,9 +164,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
             if (!at.isBefore(window.since()) && at.isBefore(window.start()))
                 sink.comment(FigmaFileContent.required(message, "id"), at);
         }
-        transactions.executeWithoutResult(status -> {
-            owners.keepWorkspaceJob(receiver.workspaceId());
-            jdbc.sql("""
+        transactions.executeWithoutResult(status -> jdbc.sql("""
                 UPDATE figma.file SET comments_checked_at=?
                 WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND comments_checked_at=?
                 """)
@@ -184,13 +175,11 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
                         selection,
                         window.item(),
                         Timestamp.from(window.since()))
-                .update();
-        });
+                .update());
     }
 
     Saved save(ConnectionVersion version, WorkspaceConnectionRef source, UUID selection, File file) {
         long workspace = source.workspaceId();
-        owners.keepWorkspaceJob(workspace);
         long connection = source.connectionId();
         if (jdbc.sql(
                         "SELECT id FROM figma.selection WHERE workspace_id=? AND connection_id=? AND id=? AND scope=? FOR SHARE")
@@ -233,7 +222,6 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     }
 
     private void withdraw(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {
-        owners.keepWorkspaceJob(source.workspaceId());
         jdbc.sql("""
                 SELECT f.item_id FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
