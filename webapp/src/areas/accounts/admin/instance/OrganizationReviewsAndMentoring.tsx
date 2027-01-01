@@ -1,9 +1,6 @@
-import { Section } from "@/components/patterns/page/Section";
+import { SettingSwitch } from "@/components/patterns/forms/SettingField";
+import { SettingGroup, SettingSkeleton } from "@/components/patterns/forms/SettingGroup";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { LoadingRegion } from "@/components/ui/loading-region";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import type { PanelState } from "@/lib/panel-state";
 
 type OrganizationSwitch = "reviews" | "mentoring";
@@ -48,40 +45,33 @@ export function OrganizationReviewsAndMentoring({
 	onChange,
 }: OrganizationReviewsAndMentoringProps) {
 	return (
-		<Section
-			level={2}
+		<SettingGroup
 			title="Reviews and Mentoring"
 			description="Both switches apply to every workspace of this organization. Each workspace keeps its own settings for when a switch is on again."
+			aria-busy={settings.status === "loading" || undefined}
+			notice={
+				settings.status === "error" && (
+					<QueryErrorAlert
+						title="We could not load the switches of the organization"
+						{...settings}
+					/>
+				)
+			}
 		>
-			{settings.status === "loading" && (
-				<LoadingRegion label="Loading the switches of the organization…">
-					<Skeleton className="h-32 w-full" />
-				</LoadingRegion>
-			)}
-			{settings.status === "error" && (
-				<QueryErrorAlert title="We could not load the switches of the organization" {...settings} />
-			)}
-			{settings.status === "ready" && (
-				<div className="space-y-4">
-					{SWITCHES.map(({ which, label, description, confirm }) => (
-						<Field key={which} orientation="horizontal">
-							<FieldContent>
-								<FieldLabel>{label}</FieldLabel>
-								<FieldDescription>{description}</FieldDescription>
-							</FieldContent>
-							<Switch
-								data-agent-confirm={settings[which] ? confirm.off : confirm.on}
-								checked={settings[which]}
-								pending={saving !== undefined}
-								onCheckedChange={(enabled, details) => {
-									details.cancel();
-									onChange(which, enabled);
-								}}
-							/>
-						</Field>
-					))}
-				</div>
-			)}
-		</Section>
+			{settings.status === "loading" &&
+				SWITCHES.map(({ which }) => <SettingSkeleton key={which} />)}
+			{settings.status === "ready" &&
+				SWITCHES.map(({ which, label, description, confirm }) => (
+					<SettingSwitch
+						key={which}
+						label={label}
+						description={description}
+						checked={settings[which]}
+						pending={saving !== undefined}
+						onChange={(enabled) => onChange(which, enabled)}
+						data-agent-confirm={settings[which] ? confirm.off : confirm.on}
+					/>
+				))}
+		</SettingGroup>
 	);
 }
