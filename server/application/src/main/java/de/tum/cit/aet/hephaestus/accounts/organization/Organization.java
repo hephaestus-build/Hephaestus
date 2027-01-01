@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.organization;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.persistence.CheckConstraint;
@@ -30,8 +31,9 @@ import org.jspecify.annotations.Nullable;
                                 + "AND ((state = 'ERASING') = (erase_after IS NOT NULL))"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class Organization {
-    enum State implements Lifecycle<State> {
+public class Organization {
+    @ContinuingLifecycle("Erasure can be cancelled until the deadline. Completed erasure removes the organization.")
+    public enum State implements Lifecycle<State> {
         ACTIVE,
         SUSPENDED,
         ERASING;
