@@ -1,24 +1,15 @@
 import { z } from "zod";
-import type { Progress, RunEvent } from "#src/reviews/workflows/contract/graph.ts";
-import type {
-	Coverage,
-	Read,
-	PinnedRead,
-	Reason,
-	Version,
-	Query,
-} from "#src/reviews/workflows/contract/kit.ts";
-import { readNames } from "../../context/queries/reads.ts";
+import { readNames } from "#src/context/queries/reads.ts";
 import {
 	earlierStep,
 	inputOf,
 	replay,
 	requireInput,
 	samePath,
-} from "../../evaluation/runs/calibration/replay.ts";
-import { execute, WorkflowError, code } from "../../platform/runtime/channel.ts";
-import type { ImageInput } from "../../platform/runtime/images.ts";
-import { imageBudget, model } from "../../platform/runtime/models.ts";
+} from "#src/evaluation/runs/calibration/replay.ts";
+import { execute, WorkflowError, code } from "#src/platform/runtime/channel.ts";
+import type { ImageInput } from "#src/platform/runtime/images.ts";
+import { imageBudget, model } from "#src/platform/runtime/models.ts";
 import {
 	admission,
 	answers,
@@ -30,8 +21,17 @@ import {
 	quote,
 	equal,
 	type ReviewStart,
-} from "../../platform/runtime/schema.ts";
-import { type Host, imageInput, sha, policy } from "../../platform/runtime/transport.ts";
+} from "#src/platform/runtime/schema.ts";
+import { type Host, imageInput, sha, policy } from "#src/platform/runtime/transport.ts";
+import type { Progress, RunEvent } from "#src/reviews/workflows/contract/graph.ts";
+import type {
+	Coverage,
+	Read,
+	PinnedRead,
+	Reason,
+	Version,
+	Query,
+} from "#src/reviews/workflows/contract/kit.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { partsOf } from "./parts.ts";
 import { wait, selector } from "./signals.ts";

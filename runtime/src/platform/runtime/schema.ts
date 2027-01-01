@@ -1,5 +1,6 @@
 import { compile } from "@earendil-works/pi-schema";
 import { z } from "zod";
+import { readNames } from "#src/context/queries/reads.ts";
 import type { Runtime } from "#src/reviews/workflows/contract/boundary.ts";
 import type { Answer, Query, Quote, Read, Reason } from "#src/reviews/workflows/contract/review.ts";
 import {
@@ -10,7 +11,6 @@ import {
 	type ReadName,
 	type ReadResult,
 } from "#src/reviews/workflows/contract/work.ts";
-import { readNames } from "../../context/queries/reads.ts";
 
 export const id = z
 	.string()

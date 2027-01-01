@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { z } from "zod";
-import type { Kit, ReadName, Branch, Reason } from "#src/reviews/workflows/contract/kit.ts";
 import {
 	pin,
 	target as targetSchema,
@@ -12,8 +11,9 @@ import {
 	parseAnswer,
 	quote,
 	pinnedRead,
-} from "../../platform/runtime/schema.ts";
-import { design } from "../runs/design.ts";
+} from "#src/platform/runtime/schema.ts";
+import { design } from "#src/reviews/runs/design.ts";
+import type { Kit, ReadName, Branch, Reason } from "#src/reviews/workflows/contract/kit.ts";
 import workflow from "./workflow.js";
 
 const fallback = (value: unknown) => reason.safeParse(value).data ?? "WORKFLOW_FAILED";

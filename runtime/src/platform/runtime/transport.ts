@@ -1,9 +1,9 @@
 import type { WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
+import type { Calibration } from "#src/evaluation/runs/calibration/index.ts";
+import type { Session } from "#src/mentoring/sessions/session/session.ts";
 import type { Java } from "#src/reviews/workflows/contract/boundary.ts";
 import type { Reason } from "#src/reviews/workflows/contract/kit.ts";
-import type { Calibration } from "../../evaluation/runs/calibration/index.ts";
-import type { Session } from "../../mentoring/sessions/session/session.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
 import { stripImage, type ImageInput, type ImageRef } from "./images.ts";

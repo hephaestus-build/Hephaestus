@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { attribution, about } from "#src/context/queries/reads.ts";
+import { answer, faultsOf, problemSeverity, type Fault } from "#src/platform/runtime/schema.ts";
 import type { Read, Target } from "#src/reviews/workflows/contract/review.ts";
-import { attribution, about } from "../../context/queries/reads.ts";
-import { answer, faultsOf, problemSeverity, type Fault } from "../../platform/runtime/schema.ts";
 
 const head = z.object({
 	outcome: z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]),

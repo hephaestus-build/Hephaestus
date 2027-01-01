@@ -1,5 +1,5 @@
-import type { Target } from "../../reviews/workflows/contract/review.ts";
-import type { Byline, ReadName, ReadResult } from "../../reviews/workflows/contract/work.ts";
+import type { Target } from "#src/reviews/workflows/contract/review.ts";
+import type { Byline, ReadName, ReadResult } from "#src/reviews/workflows/contract/work.ts";
 
 // A script can match the account on the target. A model sees only the displayed attribution.
 export function about(subject: Target["about"]) {

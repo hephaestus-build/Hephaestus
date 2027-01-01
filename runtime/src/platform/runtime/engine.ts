@@ -1,10 +1,10 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
-import { receiveCalibration } from "../../evaluation/runs/calibration/index.ts";
-import { receiveSession } from "../../mentoring/sessions/session/session.ts";
-import { runReview } from "../../reviews/runs/review.ts";
-import { event as runEvent, reached } from "../../reviews/runs/signals.ts";
-import { draft } from "../../reviews/workflows/graph/draft.ts";
+import { receiveCalibration } from "#src/evaluation/runs/calibration/index.ts";
+import { receiveSession } from "#src/mentoring/sessions/session/session.ts";
+import { runReview } from "#src/reviews/runs/review.ts";
+import { event as runEvent, reached } from "#src/reviews/runs/signals.ts";
+import { draft } from "#src/reviews/workflows/graph/draft.ts";
 import { forget } from "./erasable.ts";
 import { refused } from "./registry.ts";
 import { id, start } from "./schema.ts";
@@ -217,6 +217,6 @@ export class Review extends WorkflowEntrypoint<Env, Assignment> {
 
 export default api;
 
-export { Calibration } from "../../evaluation/runs/calibration/index.ts";
+export { Calibration } from "#src/evaluation/runs/calibration/index.ts";
 export { Run } from "./registry.ts";
-export { Session } from "../../mentoring/sessions/session/session.ts";
+export { Session } from "#src/mentoring/sessions/session/session.ts";

@@ -1,4 +1,4 @@
-import type { Kit } from "../workflows/contract/kit.ts";
+import type { Kit } from "#src/reviews/workflows/contract/kit.ts";
 
 export const design: Kit["design"] = (result) => {
 	if (result.state !== "opened" || result.common !== "design" || result.part !== "content") {

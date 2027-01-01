@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { id, pin } from "../../platform/runtime/schema.ts";
-import { type Host, policy, sha } from "../../platform/runtime/transport.ts";
+import { id, pin } from "#src/platform/runtime/schema.ts";
+import { type Host, policy, sha } from "#src/platform/runtime/transport.ts";
 
 export const event = z.strictObject({
 	cause: z.strictObject({ id, source: id, at: z.iso.datetime() }),

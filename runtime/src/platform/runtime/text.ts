@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Java } from "../../reviews/workflows/contract/boundary.ts";
+import type { Java } from "#src/reviews/workflows/contract/boundary.ts";
 import { WorkflowError, code } from "./channel.ts";
 import { model } from "./models.ts";
 import type { TextStart } from "./schema.ts";
