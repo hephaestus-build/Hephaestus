@@ -85,7 +85,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
@@ -977,21 +977,25 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         address,
                         workspace.getId(),
                         ownerAccount);
-        var held = new HashSet<>(Set.of(ts));
+        var conversation = UUID.nameUUIDFromBytes(
+                (workspace.getId() + "/T-restore").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var place = UUID.nameUUIDFromBytes(
+                        (conversation + "/D-restore/" + ts).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString();
+        var held = new HashSet<>(Set.of(place));
         doAnswer(call -> {
                     assertThat(call.<String>getArgument(2)).isEqualTo("session:" + address);
                     var input = call.<JsonNode>getArgument(5).required("body");
                     assertThat(input.required("kind").asString()).isEqualTo("unsaid");
-                    assertThat(input.at("/surface/connection").asString()).isEqualTo("T-restore");
-                    assertThat(input.at("/surface/channel").asString()).isEqualTo("D-restore");
+                    assertThat(input.at("/surface/conversation").asString()).isEqualTo(conversation.toString());
+                    assertThat(input.at("/surface/place").asString()).isEqualTo(place);
                     held.remove(input.required("nativeId").asString());
                     return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
                 })
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
         var backup = Backup.of(jdbc, workspace.getId());
-        beans.getBean(SlackConversation.class)
-                .revise(workspace.getId(), new SlackConversation.Message("T-restore", "D-restore", ts), "", null, null);
+        beans.getBean(SlackDirectChanges.class).changed(workspace.getId(), "T-restore", "D-restore", ts, true);
         assertThat(held).isEmpty();
         var fact = jdbc.queryForMap(
                 "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
@@ -999,7 +1003,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 ts);
 
         backup.restore();
-        held.add(ts);
+        held.add(place);
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}

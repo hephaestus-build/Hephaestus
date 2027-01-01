@@ -118,7 +118,10 @@ public abstract class IntegrationEvents<E> implements EventHandler {
                         || source.event().kind() == Observation.Kind.MESSAGE_EDITED
                         || source.event().kind() == Observation.Kind.MESSAGE_REMOVED)
                     routing.direct(new Observation.DirectMessage(
-                            route.account().orElseThrow(), source, listen.direct(payload, source.event())));
+                            route.account().orElseThrow(),
+                            source,
+                            principal.team(),
+                            listen.direct(payload, source.event())));
             }
             transactions.executeWithoutResult(ignored -> steps.claimEvent());
             return new Answer.Done();

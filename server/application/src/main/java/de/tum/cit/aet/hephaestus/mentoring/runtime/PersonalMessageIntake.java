@@ -25,7 +25,13 @@ class PersonalMessageIntake {
         var source = delivery.source();
         var fact = source.event();
         var id = place.id().toString();
-        var surface = operations.input("tool").put("place", id);
+        var surface = operations
+                .input("tool")
+                .put("place", id)
+                .put(
+                        "conversation",
+                        PersonalMessagePlaces.conversation(delivery.workspaceId(), delivery.team())
+                                .toString());
         var at = fact.occurredAt().orElse(source.cause().at());
         var revision = place.removed() ? "deleted" : place.revision();
         ObjectNode input;

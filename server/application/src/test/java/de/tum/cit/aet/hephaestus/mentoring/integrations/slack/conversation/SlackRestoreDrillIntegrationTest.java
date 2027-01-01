@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies.Reply;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -66,10 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The restore barrier over an answer of a personal session in Slack. The session is outside the database: after a restore it asks
- * for the answer again with the same key, or answers the question anew when its own store was restored too.
- */
+/** Read a fixed Slack notice after a restore without sending a second copy. */
 class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "TRESTORE";
     private static final String DM = "DRESTORE";
@@ -83,7 +79,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ApplicationContext context;
 
     @Autowired
-    private SlackConversation personal;
+    private SlackNoticeActions notices;
 
     @Autowired
     private SlackMessageService slack;
@@ -311,15 +307,28 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertNeverPosted(id);
     }
 
-    /** The session answers the question, as its call does in the transaction that holds the person. */
     private UUID answer(String key) {
-        transactions.executeWithoutResult(status -> personal.reply(
-                workspace, account, new Reply("reply:4", key, TEAM, DM, question, null, "Start with the rename.")));
+        if (key.equals(ANSWER)) {
+            notices.reply(
+                    workspace,
+                    TEAM,
+                    "URESTORE",
+                    account,
+                    new SlackNotice(DM, null, question, "Please link your account.", false));
+        } else {
+            notices.reply(
+                    workspace,
+                    TEAM,
+                    "URESTORE",
+                    new SlackNotice(DM, null, question, "Here is where you can get help.", false),
+                    question);
+        }
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE workspace_id = ? AND idempotency_key LIKE ?",
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
                 UUID.class,
                 workspace,
-                "slack_notice:%:personal:" + account + ":" + key + ":" + account + "/4"));
+                "slack_notice:" + workspace + ":" + TEAM + ":" + DM + ":" + question
+                        + (key.equals(ANSWER) ? "" : ":support")));
     }
 
     private SlackMessageService.History place() {
@@ -335,7 +344,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         posted.setMetadata(SlackConversationPosts.noticeMetadata(DeliveryKeys.key(
                 Kind.NOTIFY,
                 workspace,
-                "slack:" + TEAM + ":" + DM + ":" + question + ":personal:" + account + ":" + key + ":" + account + "/4",
+                "slack:" + TEAM + ":" + DM + ":" + question + (key.equals(ANSWER) ? "" : ":support"),
                 DM)));
         history().thenAnswer(call -> {
             Predicate<Message> match = call.getArgument(2);

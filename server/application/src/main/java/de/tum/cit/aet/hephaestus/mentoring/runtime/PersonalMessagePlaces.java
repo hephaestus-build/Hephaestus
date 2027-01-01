@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.DirectMess
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
@@ -22,9 +23,33 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional
-class PersonalMessagePlaces {
+public class PersonalMessagePlaces {
     private final JdbcClient jdbc;
     private final OwnerScope owners;
+
+    /** A restore can replay a deletion after the address row itself has gone. */
+    static UUID conversation(long workspace, String team) {
+        return UUID.nameUUIDFromBytes((workspace + "/" + team).getBytes(StandardCharsets.UTF_8));
+    }
+
+    static UUID address(long workspace, String team, String channel, String stamp) {
+        return UUID.nameUUIDFromBytes(
+                (conversation(workspace, team) + "/" + channel + "/" + stamp).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A deletion without a sender still closes the address before a delayed answer can leave. */
+    public void withdraw(long workspace, String team, String channel, String stamp) {
+        owners.keepWorkspaceJob(workspace);
+        jdbc.sql("""
+                UPDATE personal_message_place SET removed=true
+                WHERE organization_id=current_organization() AND workspace_id=? AND id=? AND channel=? AND native_id=?
+                """)
+                .param(workspace)
+                .param(address(workspace, team, channel, stamp))
+                .param(channel)
+                .param(stamp)
+                .update();
+    }
 
     /** Only the verified inbox can allocate a place. A later delivery cannot change its recipient. */
     Optional<Place> remember(DirectMessage input) {
@@ -43,7 +68,11 @@ class PersonalMessagePlaces {
                   AND (excluded.removed OR (NOT stored.removed AND stored.revision<=excluded.revision))
                 RETURNING *
                 """)
-                .param(UUID.randomUUID())
+                .param(address(
+                        receiver.workspaceId(),
+                        input.team(),
+                        fact.thread().orElseThrow(),
+                        fact.message().orElseThrow()))
                 .param(receiver.workspaceId())
                 .param(input.accountId())
                 .param(receiver.connectionId())

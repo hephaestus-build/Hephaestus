@@ -59,8 +59,8 @@ class IntegrationRoutingTest {
         var input = new Observation.DirectInput("Please explain the decision", false);
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
                 .forEach(route -> routing.direct(
-                        new Observation.DirectMessage(route.account().orElseThrow(), source, input)));
-        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, input));
+                        new Observation.DirectMessage(route.account().orElseThrow(), source, principal.team(), input)));
+        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, principal.team(), input));
         verifyNoInteractions(items);
     }
 

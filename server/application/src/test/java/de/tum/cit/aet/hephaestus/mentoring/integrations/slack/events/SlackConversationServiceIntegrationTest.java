@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.actions.action.ActionNames;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -51,7 +50,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmissi
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackReplyRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMembershipUnavailableException;
@@ -105,8 +103,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * What of a Slack direct message reaches the personal session of its sender, and what Hephaestus answers itself. {@link
- * SlackConversationIntegrationTest} has the way to the session and back.
+ * What of a Slack direct message reaches the personal session of its sender, and what Hephaestus answers itself.
  */
 class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -273,14 +270,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationWrites(teams, history, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
-                new SlackNoticeActions(
-                        actions,
-                        revisions,
-                        mapper,
-                        registry,
-                        mock(ActionNames.class),
-                        mock(SlackReplyRemovals.class),
-                        event -> {}),
+                new SlackNoticeActions(actions, revisions, mapper, registry),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,

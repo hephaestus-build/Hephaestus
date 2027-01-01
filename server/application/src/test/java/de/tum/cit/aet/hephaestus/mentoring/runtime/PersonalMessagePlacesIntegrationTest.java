@@ -1,21 +1,44 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -75,6 +98,83 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(places.find(workspace.getId(), owner, elsewhere.id())).contains(elsewhere);
     }
 
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Test
+    void shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage() {
+        String slug = "answer-" + System.nanoTime();
+        var workspace = createWorkspace(slug, "Personal messages", slug, AccountType.ORG, persistUser(slug + "-owner"));
+        long owner = ownerOf(workspace);
+        long other = persistAccount("Unrelated").getId();
+        long ws = workspace.getId();
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig("T1", "UBOT", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long id = connections.saveAndFlush(connection).getId();
+        var receiver = new Receiver(ws, id);
+        var place = places.remember(input(receiver, owner, "D1", "U1", "1", Kind.MESSAGE_ADDED))
+                .orElseThrow();
+        var otherPlace = places.remember(input(receiver, owner, "D2", "U1", "1", Kind.MESSAGE_ADDED))
+                .orElseThrow();
+
+        MessageTeams teams = mock();
+        AccountIdentityQuery identities = mock();
+        AccountMembershipQuery members = mock();
+        var token = new ConnectionFencingToken(id, IntegrationKind.SLACK, 1, 1);
+        when(teams.findUse(ws, id))
+                .thenReturn(new MessageUse(new MessageTeam(ws, "T1", "UBOT", token, Instant.EPOCH), false));
+        when(members.isActiveMember(ws, owner)).thenReturn(true);
+        var events = new SlackMessageEvents(teams, identities, members);
+        Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> provider = mock();
+        when(provider.provider()).thenReturn("slack");
+        when(provider.listen()).thenReturn(events);
+        ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
+        when(providers.stream()).thenAnswer(call -> Stream.of(provider));
+        ConnectionClients clients = mock();
+        Requests.Transport recording = mock();
+        when(recording.principal()).thenReturn(new Requests.Principal(ws, id, 5, "slack", "T1", "UBOT"));
+        when(clients.open(receiver)).thenReturn(new Requests.ConnectionClient(receiver, recording, Set.of()));
+        var writes = new ArrayList<String>();
+        when(recording.change(any(), any())).thenAnswer(call -> {
+            Requests.Change<?, ?> operation = call.getArgument(0);
+            SlackRequests.Write write = call.getArgument(1);
+            write.guard().requireAllowed(operation.operation());
+            assertThat(write.thread()).isEqualTo(new SlackRequests.Direct("D1", null));
+            writes.add(operation.operation() + "/" + write.stamp());
+            return new SlackRequests.Result(true, "1790000002.000002");
+        });
+        var replies = new SessionReplies(clients, providers, places, transactions);
+        var body = JsonNodeFactory.instance
+                .objectNode()
+                .put("message", UUID.randomUUID().toString())
+                .put("key", "original")
+                .put("text", "Check the pull request.");
+        var to =
+                body.putObject("to").put("kind", "tool").put("place", place.id().toString());
+        assertThat(replies.reply(ws, other, body).path("state").asString()).isEqualTo("refused");
+        when(identities.resolveActiveAccountId(5L, "U1", "T1")).thenReturn(Optional.empty());
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("refused");
+        when(identities.resolveActiveAccountId(5L, "U1", "T1")).thenReturn(Optional.of(other));
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("refused");
+        assertThat(writes).isEmpty();
+        when(identities.resolveActiveAccountId(5L, "U1", "T1")).thenReturn(Optional.of(owner));
+        to.put("channel", "D2");
+        assertThatThrownBy(() -> replies.reply(ws, owner, body)).isInstanceOf(IllegalArgumentException.class);
+        to.remove("channel");
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
+        to.put("place", otherPlace.id().toString());
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("refused");
+        to.put("place", place.id().toString());
+        body.put("key", "edit").put("text", "Check the review.");
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
+        body.put("key", "remove").remove("text");
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
+        replies.reply(ws, owner, body);
+        assertThat(writes)
+                .containsExactly("chat.postMessage/", "chat.update/1790000002.000002", "chat.delete/1790000002.000002");
+    }
+
     private static Observation.DirectMessage input(
             Receiver receiver, long account, String channel, String user, String revision, Kind kind) {
         var fact = new Observation(
@@ -93,6 +193,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         return new Observation.DirectMessage(
                 account,
                 new Observation.Observed(cause, Optional.of("1"), fact),
+                "T1",
                 new Observation.DirectInput("Body stays in the inbox", false));
     }
 }
