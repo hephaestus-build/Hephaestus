@@ -1,20 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Anchor;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.COMMENT;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.CREATE;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Comment;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Create;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DELETE;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DOCUMENT;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Delete;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.REACT;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.RESOLVE;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Reaction;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UNREACT;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UNRESOLVE;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UPDATE;
+
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Anchor;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Comment;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Create;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Delete;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Reaction;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Update;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Action;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Edit;
@@ -30,8 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Reversib
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.ReversibleAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.UndoResult;
-
-import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
@@ -79,11 +79,16 @@ public class OutlineActions {
                                 (input, state) -> Post.from(input))),
                 new Act<>(
                         Operation.EDIT,
-                        new Edit<>("outline.edit", Correction.class, Absence.INCONCLUSIVE, new Corrections(), reply),
+                        new Edit<>(
+                                "outline.edit",
+                                Correction.class,
+                                Absence.INCONCLUSIVE,
+                                new Corrections(),
+                                Set.of(reply, comment)),
                         Set.of(UPDATE),
                         Set.of(),
                         new Usage<>(
-                                "Correct a reply that Hephaestus wrote. Keep the link to the document.",
+                                "Correct a comment or reply that Hephaestus wrote. Keep the link to the document.",
                                 (input, state) -> new Correction((ActionInput.Edit) input))),
                 new Act<>(
                         Operation.REACT,
@@ -237,6 +242,13 @@ public class OutlineActions {
         @Override
         public FindResult find(Action<Post, ConnectionClient> action) {
             return (FindResult) verify(action.client(), action.target(), commentId(action.marker()));
+        }
+
+        @Override
+        public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+            return own(client, address, UUID.fromString(location.object()))
+                    .filter(row -> location.equals(location(row)))
+                    .map(Comment::text);
         }
 
         @Override

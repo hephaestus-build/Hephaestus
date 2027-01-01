@@ -149,7 +149,7 @@ class ActionContractTest {
                 return Failure.UNKNOWN;
             }
         };
-        var edit = new Edit<>("correct", Correction.class, Absence.INCONCLUSIVE, handler, Star.BINDING);
+        var edit = new Edit<>("correct", Correction.class, Absence.INCONCLUSIVE, handler, Set.of(Star.BINDING));
         var actions = new ActionDispatcher(
                 List.of(
                         Notebook.ACTIONS.getFirst(),
