@@ -2125,6 +2125,57 @@ export const ChangePracticeStateRequestSchema = {
 	required: ["state"],
 } as const;
 
+export const ChangeReviewSchema = {
+	type: "object",
+	properties: {
+		event: {
+			type: "string",
+		},
+		explanation: {
+			$ref: "#/components/schemas/Label",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		reason: {
+			$ref: "#/components/schemas/ChangeReviewReason",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		seenAt: {
+			type: "string",
+			format: "date-time",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+		title: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+		},
+	},
+} as const;
+
+export const ChangeReviewReasonSchema = {
+	type: "string",
+	enum: [
+		"REVIEWS_OFF",
+		"NO_MATCHING_PRACTICE",
+		"AUTHOR_NOT_MEMBER",
+		"OUT_OF_SCOPE",
+		"BOT",
+		"ALREADY_CURRENT",
+		"WAITING",
+		"UNAVAILABLE",
+		"WITHHELD",
+	],
+} as const;
+
 export const ChannelEndingSchema = {
 	type: "object",
 	description: "What the end of a channel removes and keeps",
@@ -11623,6 +11674,15 @@ export const LabelParamSchema = {
 		},
 	},
 	required: ["type"],
+} as const;
+
+export const LastChangeReviewSchema = {
+	type: "object",
+	properties: {
+		change: {
+			$ref: "#/components/schemas/ChangeReview",
+		},
+	},
 } as const;
 
 export const LastEmailSchema = {

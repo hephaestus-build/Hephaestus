@@ -381,6 +381,7 @@ export const accountHandlers = [
 			...linkedIdentities,
 			{
 				id: 3,
+				serverId: 14,
 				providerType: "SLACK",
 				use: "LINK_ONLY",
 				reference: exampleWireReference({

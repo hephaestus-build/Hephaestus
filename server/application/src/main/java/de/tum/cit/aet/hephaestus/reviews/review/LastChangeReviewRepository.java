@@ -9,8 +9,14 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 
 interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
-    record Decision(long itemId, Instant seenAt, String event,
-            @Nullable String occasion, @Nullable String state, @Nullable UUID reviewId, @Nullable String status) {}
+    record Decision(
+            long itemId,
+            Instant seenAt,
+            String event,
+            @Nullable String occasion,
+            @Nullable String state,
+            @Nullable UUID reviewId,
+            @Nullable String status) {}
 
     /** A change has one acting connection. The event, its decision and the review must describe the same version. */
     @NativeQuery("""

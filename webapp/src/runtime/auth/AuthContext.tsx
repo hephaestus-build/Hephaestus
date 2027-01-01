@@ -37,7 +37,6 @@ export interface AuthContextType {
 	getUserId: () => string | undefined;
 	getGitProviderId: () => string | undefined;
 	getUserProfilePictureUrl: () => string;
-	linkedProviders: { type: string; serverUrl?: string }[];
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -152,7 +151,6 @@ export function AuthProvider({ children, identifySession = true }: AuthProviderP
 		getUserId,
 		getGitProviderId,
 		getUserProfilePictureUrl,
-		linkedProviders: userProfile?.linkedProviders ?? [],
 	};
 
 	return <AuthContext value={value}>{children}</AuthContext>;

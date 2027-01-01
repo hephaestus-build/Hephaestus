@@ -8,6 +8,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { LinkedAccountsSection } from "./LinkedAccountsSection";
 
 const github: IdentityView = {
+	serverId: 11,
 	id: 1,
 	reference: exampleReference({
 		kind: "account",
@@ -29,6 +30,7 @@ const github: IdentityView = {
 const onlyGithub: IdentityView = { ...github, canDisconnect: false };
 
 const gitlab: IdentityView = {
+	serverId: 12,
 	id: 2,
 	reference: exampleReference({
 		kind: "account",
@@ -48,6 +50,7 @@ const gitlab: IdentityView = {
 };
 
 const outline: IdentityView = {
+	serverId: 13,
 	id: 3,
 	reference: exampleReference({
 		kind: "account",
@@ -66,6 +69,7 @@ const outline: IdentityView = {
 };
 
 const slack: IdentityView = {
+	serverId: 14,
 	id: 4,
 	reference: exampleReference({
 		kind: "account",
@@ -81,6 +85,7 @@ const slack: IdentityView = {
 };
 
 const githubProvider: IdentityProviderView = {
+	serverId: 11,
 	registrationId: "github",
 	baseUrl: "https://github.com",
 	displayName: "GitHub",
@@ -88,6 +93,7 @@ const githubProvider: IdentityProviderView = {
 	use: "SIGN_IN",
 };
 const gitlabProvider: IdentityProviderView = {
+	serverId: 12,
 	registrationId: "gitlab",
 	displayName: "GitLab",
 	providerType: "GITLAB",
@@ -95,6 +101,7 @@ const gitlabProvider: IdentityProviderView = {
 	baseUrl: "https://gitlab.com",
 };
 const lrzGitlabProvider: IdentityProviderView = {
+	serverId: 112,
 	registrationId: "gitlab-lrz",
 	displayName: "LRZ GitLab",
 	providerType: "GITLAB",
@@ -102,12 +109,8 @@ const lrzGitlabProvider: IdentityProviderView = {
 	baseUrl: "https://gitlab.lrz.de",
 };
 
-const githubLinked = { type: "GITHUB", serverUrl: "https://github.com" };
-const gitlabLinked = { type: "GITLAB", serverUrl: "https://gitlab.com" };
-const outlineLinked = { type: "OUTLINE", serverUrl: "https://outline.acme.test" };
-// An instance can run SEVERAL Outline deployments (unique on type + base URL), so Outline is a LIST
-// of providers, never a single `find(...)` match — each unconnected one gets its own CTA.
 const outlineProvider: IdentityProviderView = {
+	serverId: 13,
 	registrationId: "outline-acme",
 	displayName: "ACME Outline",
 	providerType: "OUTLINE",
@@ -115,6 +118,7 @@ const outlineProvider: IdentityProviderView = {
 	baseUrl: "https://outline.acme.test",
 };
 const secondOutlineProvider: IdentityProviderView = {
+	serverId: 113,
 	registrationId: "outline-research",
 	displayName: "Research Outline",
 	providerType: "OUTLINE",
@@ -143,7 +147,6 @@ const meta = preview.meta({
 		onUnlink: fn(),
 		identities: [github, gitlab],
 		providers: [githubProvider, gitlabProvider],
-		linkedProviders: [githubLinked, gitlabLinked],
 	},
 });
 
@@ -176,7 +179,6 @@ export const MultipleIdentities = meta.story({
 	args: {
 		identities: [github, gitlab, outline],
 		providers: [githubProvider, gitlabProvider, outlineProvider],
-		linkedProviders: [githubLinked, gitlabLinked, outlineLinked],
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Outline");
@@ -207,7 +209,7 @@ export const MultipleIdentities = meta.story({
 
 /** The last sign-in method shows why you cannot disconnect it. */
 export const SingleIdentity = meta.story({
-	args: { identities: [onlyGithub], providers: [githubProvider], linkedProviders: [githubLinked] },
+	args: { identities: [onlyGithub], providers: [githubProvider] },
 	play: async ({ args, canvas }) => {
 		// The lockout reason is always-visible text (not a disabled button), so SR/keyboard users
 		// can read why disconnect is unavailable. No other sign-in account is offered to connect.
@@ -224,7 +226,6 @@ export const OnlySignInBesideLinkOnly = meta.story({
 	args: {
 		identities: [onlyGithub, slack, outline],
 		providers: [githubProvider],
-		linkedProviders: [githubLinked, outlineLinked],
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText(/no other account to sign in with/u)).toBeVisible();
@@ -252,6 +253,7 @@ export const UnknownIdentity = meta.story({
 			onlyGithub,
 			{
 				id: 8,
+				serverId: 18,
 				providerType: "RETIRED",
 				reference: { availability: "UNAVAILABLE" },
 				canDisconnect: true,
@@ -260,7 +262,6 @@ export const UnknownIdentity = meta.story({
 			},
 		],
 		providers: [githubProvider],
-		linkedProviders: [githubLinked],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Disconnect The Octocat/u })).toBeNull();
@@ -275,7 +276,7 @@ export const UnknownIdentity = meta.story({
 
 /** Connect GitLab before you disconnect GitHub, your only sign-in method. */
 export const WithLinkableProvider = meta.story({
-	args: { identities: [onlyGithub], linkedProviders: [githubLinked] },
+	args: { identities: [onlyGithub] },
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: /connect gitlab/iu });
 		await expect(
@@ -290,7 +291,6 @@ export const WithLinkableProvider = meta.story({
 export const UnavailableSignInProvider = meta.story({
 	args: {
 		identities: [onlyGithub],
-		linkedProviders: [githubLinked],
 		providers: [githubProvider, { ...gitlabProvider, registrationId: "" }],
 	},
 	play: async ({ canvas }) => {
@@ -308,7 +308,13 @@ export const ConnectFigma = meta.story({
 	args: {
 		identities: [onlyGithub],
 		providers: [
-			{ registrationId: "figma", providerType: "FIGMA", use: "SIGN_IN", displayName: "Figma" },
+			{
+				serverId: 16,
+				registrationId: "figma",
+				providerType: "FIGMA",
+				use: "SIGN_IN",
+				displayName: "Figma",
+			},
 		],
 	},
 	play: async ({ args, canvas }) => {
@@ -323,6 +329,7 @@ export const OnlyFigma = meta.story({
 		identities: [
 			{
 				id: 5,
+				serverId: 16,
 				providerType: "FIGMA",
 				reference: exampleReference({
 					kind: "account",
@@ -352,6 +359,7 @@ export const ConnectedFigma = meta.story({
 			github,
 			{
 				id: 5,
+				serverId: 16,
 				reference: exampleReference({
 					kind: "account",
 					id: "5",
@@ -393,8 +401,7 @@ export const OutlineConnectCTA = meta.story({
 
 export const WorkspaceGitHub = meta.story({
 	args: {
-		identities: [{ ...github, use: "LINK_ONLY" }],
-		linkedProviders: [],
+		identities: [{ ...github, serverId: 111, use: "LINK_ONLY" }],
 		providers: [githubProvider],
 	},
 	play: async ({ canvas, args }) => {
@@ -412,6 +419,7 @@ export const GitHubEnterprise = meta.story({
 			{
 				...githubProvider,
 				registrationId: "engineering",
+				serverId: 211,
 				baseUrl: "https://github.engineering.test",
 				displayName: "Engineering GitHub",
 			},
@@ -438,7 +446,6 @@ export const OneOutlineOfTwoConnected = meta.story({
 	args: {
 		identities: [github, gitlab, outline],
 		providers: [githubProvider, gitlabProvider, outlineProvider, secondOutlineProvider],
-		linkedProviders: [githubLinked, gitlabLinked, outlineLinked],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Research Outline")).toBeVisible();
@@ -447,6 +454,7 @@ export const OneOutlineOfTwoConnected = meta.story({
 });
 
 const schoolLogin: IdentityView = {
+	serverId: 15,
 	id: 5,
 	reference: exampleReference({
 		kind: "account",
@@ -464,6 +472,7 @@ const schoolLogin: IdentityView = {
 };
 // Two realms on one host are two issuers, so the server sends each issuer with its path.
 const schoolLoginProvider: IdentityProviderView = {
+	serverId: 15,
 	registrationId: "school",
 	displayName: "School Login",
 	providerType: "OIDC",
@@ -471,20 +480,19 @@ const schoolLoginProvider: IdentityProviderView = {
 	baseUrl: "https://login.school.test/realms/students",
 };
 const staffLoginProvider: IdentityProviderView = {
+	serverId: 115,
 	registrationId: "school-staff",
 	displayName: "Staff Login",
 	providerType: "OIDC",
 	use: "SIGN_IN",
 	baseUrl: "https://login.school.test/realms/staff",
 };
-const schoolLoginLinked = { type: "OIDC", serverUrl: "https://login.school.test/realms/students" };
 
 /** Single sign-on lets you disconnect GitHub. Another realm on the same host remains available. */
 export const SingleSignOnBesideGitHub = meta.story({
 	args: {
 		identities: [github, schoolLogin],
 		providers: [githubProvider, schoolLoginProvider, staffLoginProvider],
-		linkedProviders: [githubLinked, schoolLoginLinked],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /^Disconnect The Octocat/u })).toBeVisible();
@@ -501,6 +509,7 @@ export const SingleSignOnWithoutItsProvider = meta.story({
 			github,
 			{
 				id: 5,
+				serverId: 15,
 				providerType: "OIDC",
 				reference: exampleReference({
 					kind: "account",
@@ -514,7 +523,6 @@ export const SingleSignOnWithoutItsProvider = meta.story({
 			},
 		],
 		providers: [githubProvider],
-		linkedProviders: [githubLinked, schoolLoginLinked],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(schoolLogin.subject)).toBeNull();
@@ -527,7 +535,6 @@ export const OnlySingleSignOn = meta.story({
 	args: {
 		identities: [{ ...schoolLogin, canDisconnect: false }],
 		providers: [schoolLoginProvider],
-		linkedProviders: [schoolLoginLinked],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/connect another one|no other account/u)).toBeVisible();
@@ -542,7 +549,7 @@ export const Disconnecting = meta.story({
 
 /** With no connected accounts, the page still lists available providers. */
 export const Empty = meta.story({
-	args: { identities: [], linkedProviders: [] },
+	args: { identities: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Connect GitHub" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Disconnect/u })).toBeNull();
@@ -569,7 +576,6 @@ export const ErrorState = meta.story({
 		},
 		identities: [],
 		providers: [],
-		linkedProviders: [],
 	},
 	play: async ({ args, canvas }) => {
 		canvas.getByText(/we could not load your connected accounts/iu);

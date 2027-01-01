@@ -18,11 +18,11 @@ import type { PanelState } from "@/lib/panel-state";
 
 interface ConnectionReviewsProps {
 	source: "GitHub" | "GitLab";
-	reading: "empty" | "waiting" | "ready" | "unavailable";
+	reading: "loading" | "empty" | "waiting" | "ready" | "unavailable";
 	permission: PanelState<{ enabled: boolean; reviewsEnabled: boolean }>;
 	saving?: "allow" | "private";
 	onChange: (enabled: boolean) => void;
-	latest: PanelState<{
+	latest?: PanelState<{
 		change?: {
 			title: string;
 			url?: string;
@@ -46,6 +46,7 @@ export function ConnectionReviews({
 	const entries = source === "GitHub" ? "repositories" : "projects";
 	const changeName = source === "GitHub" ? "pull request" : "merge request";
 	const readingStatus = {
+		loading: "Checking what Hephaestus can read…",
 		empty: source === "GitHub" ? "Choose repositories to review." : "Choose projects to review.",
 		waiting: "Waiting for the first sync.",
 		ready: "Ready to read",
@@ -98,7 +99,7 @@ export function ConnectionReviews({
 					)}
 				{permission.status === "ready" &&
 					permission.reviewsEnabled &&
-					(reading !== "empty" || permission.enabled) && (
+					((reading !== "empty" && reading !== "loading") || permission.enabled) && (
 						<Field orientation="horizontal">
 							<FieldContent>
 								<FieldLabel>May Hephaestus comment in these {entries}?</FieldLabel>
@@ -118,20 +119,18 @@ export function ConnectionReviews({
 							/>
 						</Field>
 					)}
-				{latest.status === "loading" && (
+				{latest?.status === "loading" && (
 					<LoadingRegion label={`Loading the latest ${changeName}…`}>
 						<Skeleton className="h-16 w-full" />
 					</LoadingRegion>
 				)}
-				{latest.status === "error" && (
+				{latest?.status === "error" && (
 					<QueryErrorAlert title={`We could not load the latest ${changeName}`} {...latest} />
 				)}
-				{latest.status === "ready" && latest.change === undefined && reading === "ready" && (
-					<p className="text-sm text-muted-foreground">
-						Hephaestus hasn’t seen a {changeName} yet.
-					</p>
+				{latest?.status === "ready" && latest.change === undefined && reading === "ready" && (
+					<p className="text-sm text-muted-foreground">No {changeName} is available to show.</p>
 				)}
-				{latest.status === "ready" && latest.change !== undefined && (
+				{latest?.status === "ready" && latest.change !== undefined && (
 					<Item variant="outline">
 						<ItemContent>
 							<ItemDescription>
