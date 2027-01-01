@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -57,6 +58,11 @@ public class LoginProviderClientRegistrationRepository
 
     private record Built(String version, ClientRegistration registration) {}
 
+    private String callback() {
+        return OrganizationContext.publicAddress(java.net.URI.create(callbackBase))
+                .toString();
+    }
+
     private final Cache<String, Built> cache = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(60))
             .maximumSize(256)
@@ -94,7 +100,12 @@ public class LoginProviderClientRegistrationRepository
     private Optional<ClientRegistration> registrationOf(LoginProvider provider) {
         String version = provider.registrationVersion();
         Built built = cache.getIfPresent(provider.getRegistrationId());
-        if (built != null && built.version().equals(version)) return Optional.of(built.registration());
+        if (built != null
+                && built.version().equals(version)
+                && built.registration()
+                        .getRedirectUri()
+                        .equals(callback() + "/login/oauth2/code/" + provider.getRegistrationId()))
+            return Optional.of(built.registration());
         Optional<ClientRegistration> registration = toRegistration(provider, version);
         registration.ifPresent(value -> cache.put(provider.getRegistrationId(), new Built(version, value)));
         return registration;
@@ -161,7 +172,7 @@ public class LoginProviderClientRegistrationRepository
                 .clientSecret(provider.clientSecret(secrets))
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .redirectUri(callbackBase + "/login/oauth2/code/" + provider.getRegistrationId())
+                .redirectUri(callback() + "/login/oauth2/code/" + provider.getRegistrationId())
                 .scope(provider.getScopes().trim().split("\\s+"))
                 .userNameAttributeName("id")
                 .clientName(provider.getDisplayName());
