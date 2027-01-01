@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
@@ -34,13 +33,15 @@ class SendPlacesTest extends BaseUnitTest {
     void shouldLinkTheWorkOfACommentThatIsThere() {
         onGitHub();
 
-        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, Intent.State.CONFIRMED, "issue:1")).contains(new ExternalDelivery(WS, URL));
+        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, Intent.State.CONFIRMED, "issue:1"))
+                .contains(new ExternalDelivery(WS, URL));
     }
 
     @Test
     void shouldNameTheCommentWhenTheWorkHasNoAddressAnyMore() {
 
-        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, Intent.State.CONFIRMED, "issue:1")).contains(new ExternalDelivery(WS, "issue:1"));
+        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, Intent.State.CONFIRMED, "issue:1"))
+                .contains(new ExternalDelivery(WS, "issue:1"));
     }
 
     @ParameterizedTest
@@ -50,7 +51,8 @@ class SendPlacesTest extends BaseUnitTest {
     void shouldSayThatACommentMayBeThereWhileNobodyKnows(Intent.State outcome) {
         onGitHub();
 
-        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, outcome, null)).contains(new ExternalDelivery(WS, "feedback-copy:w1?on=" + URL));
+        assertThat(places.of(WS, ITEM, "w1", Intent.Kind.TELL, outcome, null))
+                .contains(new ExternalDelivery(WS, "feedback-copy:w1?on=" + URL));
     }
 
     @ParameterizedTest
@@ -64,7 +66,8 @@ class SendPlacesTest extends BaseUnitTest {
 
     @Test
     void shouldNotListARemovalAsAnotherComment() {
-        assertThat(places.of(WS, ITEM, "undo", Intent.Kind.TAKE_BACK, Intent.State.CONFIRMED, "issue:1")).isEmpty();
+        assertThat(places.of(WS, ITEM, "undo", Intent.Kind.TAKE_BACK, Intent.State.CONFIRMED, "issue:1"))
+                .isEmpty();
     }
 
     private void onGitHub() {

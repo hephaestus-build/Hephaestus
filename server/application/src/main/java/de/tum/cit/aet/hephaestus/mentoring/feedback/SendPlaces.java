@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +38,8 @@ public class SendPlaces {
         return switch (state) {
             case CONFIRMED -> {
                 String url = url(workspaceId, itemId);
-                yield Optional.of(new ExternalDelivery(workspaceId, url.isEmpty() ? Objects.requireNonNull(receipt) : url));
+                yield Optional.of(
+                        new ExternalDelivery(workspaceId, url.isEmpty() ? Objects.requireNonNull(receipt) : url));
             }
             case ATTEMPTING, UNCERTAIN -> Optional.of(unchecked(workspaceId, itemId, key));
             case SAVED, FAILED, NOT_ATTEMPTED -> Optional.empty();

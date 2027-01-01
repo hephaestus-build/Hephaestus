@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.SendPlaces;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashSet;
@@ -191,7 +191,8 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
             if (!row.required("only_settled").asBoolean()) {
                 values.put("state", row.required("state").asString());
                 values.put("kind", row.required("kind").asString());
-                if (row.hasNonNull("receipt")) values.put("receipt", row.required("receipt").asString());
+                if (row.hasNonNull("receipt"))
+                    values.put("receipt", row.required("receipt").asString());
             }
             return new PersonDataSelection.RowKey(values);
         }
@@ -216,13 +217,18 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 var kind = Intent.Kind.valueOf(Objects.requireNonNull(row.get("kind")));
                 var state = Intent.State.valueOf(Objects.requireNonNull(row.get("state")));
                 if (kind == Intent.Kind.TELL && state == Intent.State.ATTEMPTING) pending = true;
-                places.of(Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
+                places.of(
+                                Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
                                 Long.parseLong(Objects.requireNonNull(row.get("item_id"))),
-                                Objects.requireNonNull(row.get("intent_key")), kind, state, row.get("receipt"))
+                                Objects.requireNonNull(row.get("intent_key")),
+                                kind,
+                                state,
+                                row.get("receipt"))
                         .ifPresent(deliveries::add);
             }
             if (pending)
-                throw new PersonDataCopyUnresolved("A comment is still being sent. Wait for the result, then resume erasure.",
+                throw new PersonDataCopyUnresolved(
+                        "A comment is still being sent. Wait for the result, then resume erasure.",
                         List.copyOf(deliveries));
             return List.copyOf(deliveries);
         }

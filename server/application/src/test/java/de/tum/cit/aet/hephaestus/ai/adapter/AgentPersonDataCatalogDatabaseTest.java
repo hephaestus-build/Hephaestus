@@ -60,7 +60,8 @@ import tools.jackson.databind.json.JsonMapper;
 class AgentPersonDataCatalogDatabaseTest {
     private static SourceItems sources(NamedParameterJdbcTemplate jdbc) {
         var client = JdbcClient.create(jdbc);
-        return new SourceItemsAdapter(client, new OutlineDocumentImportsAdapter(client), new SlackThreadImports(client));
+        return new SourceItemsAdapter(
+                client, new OutlineDocumentImportsAdapter(client), new SlackThreadImports(client));
     }
 
     /** The request in the history fixture has a review that is no longer selected. Select it through the same connection. */

@@ -38,8 +38,11 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
     public void erase(String change, String... words) {
         for (var section : stores.records(frozen)) {
             var selected = Objects.requireNonNull(frozen.selections().get(section.name()));
-            assertThat(section.value().size()).as(section.name()).isEqualTo(selected.rows().size());
-            if (section.name().equals(change)) assertThat(section.value().toString()).contains(words);
+            assertThat(section.value().size())
+                    .as(section.name())
+                    .isEqualTo(selected.rows().size());
+            if (section.name().equals(change))
+                assertThat(section.value().toString()).contains(words);
         }
         for (String name : frozen.selections().keySet()) {
             var selected = Objects.requireNonNull(frozen.selections().get(name));

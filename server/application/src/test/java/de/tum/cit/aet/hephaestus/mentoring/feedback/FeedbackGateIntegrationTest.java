@@ -135,7 +135,12 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .orElseThrow()
                 .getValue();
         return new WorkDeclarations.Declaration(
-                "github", kind, parts, Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION), Set.of(), Set.of());
+                "github",
+                kind,
+                parts,
+                Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION),
+                Set.of(),
+                Set.of());
     }
 
     private void supportOnWorkFeedback() {
@@ -526,7 +531,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         "42",
                         null)
                 .itemId());
-        fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var issue = declaration(selectedKind);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, issue));
         fixtureRows.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);

@@ -27,7 +27,8 @@ public class LinkedIntegrationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Unlink removes only the account's disabled identity across all its workspaces in this organization")
+    @WorkspaceAgnostic(
+            "Unlink removes only the account's disabled identity across all its workspaces in this organization")
     public void delete(long identityId) {
         if (deletes.isEmpty()) return;
         String link = jdbc.queryForObject("""

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
@@ -78,7 +78,6 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
-
 
     private long ws;
     private long item;
@@ -571,9 +570,10 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> removalsOutside(maya)).isInstanceOf(PersonDataCopyUnresolved.class);
         sends.receipt(ws, item, "w1", "comment-1", List.of());
         assertThatThrownBy(() -> transactions.executeWithoutResult(_ -> {
-            owners.ofJob(maya);
-            store.erase(before, person);
-        })).isInstanceOf(PersonDataSelectionIncomplete.class);
+                    owners.ofJob(maya);
+                    store.erase(before, person);
+                }))
+                .isInstanceOf(PersonDataSelectionIncomplete.class);
         assertThat(removalsOutside(maya)).hasSize(1);
     }
 
