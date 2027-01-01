@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -29,6 +30,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -172,6 +176,21 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         when(routing.facts(any(), eq(client.principal()), any()))
                 .thenReturn(new EventRouter.Facts(
                         true, true, false, false, false, false, false, Optional.empty(), Set.of(), Set.of()));
+        var readers = mock(ItemReaders.class);
+        PartReads<?> shared = mock();
+        var body = new ItemParts.Address("outline.document", "17", "body", Optional.empty(), Optional.of("3"));
+        var address =
+                new ItemParts.Address("outline.document", "17", "comments", Optional.of(QUESTION), Optional.empty());
+        when(readers.shared(1, 5, "outline.document", "17")).thenReturn(new ItemReaders.Destination(shared, body));
+        when(shared.open(address))
+                .thenReturn(new ItemParts.Content(
+                        new ItemContent(
+                                "17",
+                                "discussion",
+                                List.of(new ItemContent.Part(
+                                        QUESTION, ItemContent.Kind.TEXT, "Why this lock?", List.of()))),
+                        Set.of(),
+                        Optional.empty()));
         var handler = new OutlineWebhookEventHandler(
                 integration,
                 JsonMapper.shared(),
@@ -180,7 +199,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                 source,
                 sync,
                 mock(),
-                new OutlineObservations(documents, clients));
+                new OutlineObservations(documents, clients, readers));
         wiki.row(QUESTION)
                 .put(
                         "data",
@@ -225,6 +244,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         assertThat(route.to()).isEqualTo(EventRouter.Destination.SHARED);
         assertThat(route.source().event().thread()).contains(QUESTION);
         assertThat(route.source().event().version()).contains("3");
+        assertThat(route.source().event().messageAddress()).contains(address.at("discussion"));
         assertThat(wiki.writes).isEmpty();
     }
 

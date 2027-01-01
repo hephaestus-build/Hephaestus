@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
@@ -123,8 +124,18 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
             """.formatted(event).getBytes(StandardCharsets.UTF_8);
         var stored = mapper.readTree(deriver.contentToStore(body));
         assertThat(deriver.read(stored, "route").about()).containsExactly("document:d");
+        Optional<ItemParts.Address> comment = kind == Observation.Kind.MESSAGE_REMOVED
+                ? Optional.empty()
+                : Optional.of(new ItemParts.Address(
+                        "outline.document", "72", "comments", Optional.of("c"), Optional.of("discussion")));
         var delivery = new OutlineWebhookEvents.Delivery(
-                stored, 72, 4, Observation.Actor.PERSON, Optional.of("writer"), Observation.Address.REPLY_TO_US);
+                stored,
+                72,
+                4,
+                Observation.Actor.PERSON,
+                Optional.of("writer"),
+                Observation.Address.REPLY_TO_US,
+                comment);
         var observations = new OutlineWebhookEvents().translate(delivery);
         assertThat(observations)
                 .containsExactly(new Observation(
@@ -138,7 +149,8 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                         Observation.Actor.PERSON,
                         Optional.of("writer"),
                         Optional.empty(),
-                        Observation.Address.REPLY_TO_US));
+                        Observation.Address.REPLY_TO_US,
+                        comment));
     }
 
     @Test

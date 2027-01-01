@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.contract.outline;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
@@ -64,7 +65,13 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
 
     /** The verified inbox keeps no author or comment body. Resolve the writer and parent on the selected document. */
     public record Delivery(
-            JsonNode event, long itemId, long revision, Actor actor, Optional<String> subject, Address address)
+            JsonNode event,
+            long itemId,
+            long revision,
+            Actor actor,
+            Optional<String> subject,
+            Address address,
+            Optional<ItemParts.Address> messageAddress)
             implements Payload {
         public Delivery {
             if (itemId < 1 || revision < 0) throw new IllegalArgumentException("Expected a Work item");
@@ -112,7 +119,8 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
                 delivery.actor(),
                 delivery.subject(),
                 time(root.path("createdAt")),
-                delivery.address()));
+                delivery.address(),
+                delivery.messageAddress()));
     }
 
     private static Optional<String> reference(JsonNode value) {
