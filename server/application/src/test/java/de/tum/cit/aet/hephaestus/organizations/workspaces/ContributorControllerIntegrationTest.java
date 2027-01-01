@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.operations.contributors.ContributorDTO;
+import de.tum.cit.aet.hephaestus.context.queries.ContributorDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;

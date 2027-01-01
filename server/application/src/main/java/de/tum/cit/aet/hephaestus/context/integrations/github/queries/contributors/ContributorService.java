@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.integrations.github.contributors;
+package de.tum.cit.aet.hephaestus.context.integrations.github.queries.contributors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -7,8 +7,8 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
-import de.tum.cit.aet.hephaestus.operations.contributors.ContributorDTO;
-import de.tum.cit.aet.hephaestus.operations.contributors.ProjectContributors;
+import de.tum.cit.aet.hephaestus.context.queries.ContributorDTO;
+import de.tum.cit.aet.hephaestus.context.queries.ProjectContributors;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -119,7 +119,7 @@ public class ContributorService implements ProjectContributors {
             var contributors = github.get()
                     .read(
                             LONGEST,
-                            ContributorDTO.GitHubContributorResponse[].class,
+                            GitHubContributorResponse[].class,
                             "/repos/{owner}/{repo}/contributors?per_page=100",
                             OWNER,
                             repository)
@@ -139,7 +139,7 @@ public class ContributorService implements ProjectContributors {
             Set.of("semantic-release-bot", "dependabot[bot]", "github-actions[bot]", "renovate[bot]");
 
     private void safelyAddContributor(
-            Names names, ContributorDTO.GitHubContributorResponse contributor, Map<Long, ContributorDTO> accumulator) {
+            Names names, GitHubContributorResponse contributor, Map<Long, ContributorDTO> accumulator) {
         try {
             String login = contributor.login();
             if (login != null && EXCLUDED_LOGINS.contains(login.toLowerCase(Locale.ROOT))) {
@@ -197,6 +197,28 @@ public class ContributorService implements ProjectContributors {
                         e.getClass().getSimpleName());
                 return null;
             }
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record GitHubContributorResponse(
+            @JsonProperty("id") Long id,
+            @JsonProperty("login") String login,
+            @JsonProperty("avatar_url") String avatarUrl,
+            @JsonProperty("html_url") String htmlUrl,
+            @JsonProperty("contributions") int contributions) {
+        /**
+         * Converts to ContributorDTO with full name from user API.
+         * Falls back to login if name is not available.
+         */
+        ContributorDTO toContributorDTO(@Nullable String fullName) {
+            return new ContributorDTO(
+                    id,
+                    login,
+                    fullName != null && !fullName.isBlank() ? fullName : login,
+                    avatarUrl,
+                    htmlUrl,
+                    contributions);
         }
     }
 

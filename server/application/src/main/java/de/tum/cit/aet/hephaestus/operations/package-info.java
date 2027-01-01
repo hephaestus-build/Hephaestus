@@ -13,7 +13,7 @@
             "ai::drafts",
             "context::action",
             "context::contract",
-            "context::github",
+            "context::items",
             "context::integrations",
             "context::spi",
             "learning::contract",
