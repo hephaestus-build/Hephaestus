@@ -30,8 +30,8 @@ export const currentUser: CurrentUserView = {
 	identityProvider: "GITHUB",
 	gitProviderId: "583231",
 	linkedProviders: [
-		{ type: "GITHUB", serverUrl: "https://github.com" },
-		{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" },
+		{ serverId: 11, type: "GITHUB", serverUrl: "https://github.com" },
+		{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" },
 	],
 	consent: { completed: true, noticeVersion: WORDING_VERSION, participateInResearch: false },
 };
@@ -40,6 +40,7 @@ export const identityProviders: IdentityProviderView[] = [
 	{
 		registrationId: "github",
 		displayName: "GitHub",
+		serverId: 11,
 		providerType: "GITHUB",
 		use: "SIGN_IN",
 		baseUrl: "https://github.com",
@@ -47,6 +48,7 @@ export const identityProviders: IdentityProviderView[] = [
 	{
 		registrationId: "gitlab",
 		displayName: "GitLab",
+		serverId: 12,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
 		baseUrl: "https://gitlab.lrz.de",
@@ -56,6 +58,7 @@ export const identityProviders: IdentityProviderView[] = [
 export const linkedIdentities: Wire<IdentityView>[] = [
 	{
 		id: 1,
+		serverId: 11,
 		providerType: "GITHUB",
 		use: "SIGN_IN",
 		canDisconnect: true,
@@ -74,6 +77,7 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 	},
 	{
 		id: 2,
+		serverId: 12,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
 		canDisconnect: true,
