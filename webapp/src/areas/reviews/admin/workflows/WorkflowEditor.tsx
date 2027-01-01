@@ -15,8 +15,10 @@ import {
 import { useEffect, useEffectEvent, useRef } from "react";
 
 class LineError extends WidgetType {
-	constructor(readonly text: string) {
+	readonly text: string;
+	constructor(text: string) {
 		super();
+		this.text = text;
 	}
 
 	override toDOM() {
@@ -32,7 +34,9 @@ const markError = StateEffect.define<DecorationSet>();
 const errors = StateField.define<DecorationSet>({
 	create: () => Decoration.none,
 	update(value, change) {
-		if (change.docChanged) return Decoration.none;
+		if (change.docChanged) {
+			return Decoration.none;
+		}
 		return change.effects.find((effect) => effect.is(markError))?.value ?? value;
 	},
 	provide: (field) => EditorView.decorations.from(field),
@@ -112,7 +116,9 @@ export function WorkflowEditor({
 	}, [selection]);
 	useEffect(() => {
 		const view = editor.current;
-		if (!editable || !view) return;
+		if (!editable || !view) {
+			return;
+		}
 		if (!diagnostic || diagnostic.line < 1 || diagnostic.line > view.state.doc.lines) {
 			view.dispatch({ effects: markError.of(Decoration.none) });
 			return;
