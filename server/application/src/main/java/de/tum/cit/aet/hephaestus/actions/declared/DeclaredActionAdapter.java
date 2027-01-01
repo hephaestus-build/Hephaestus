@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,7 +139,8 @@ final class DeclaredActionAdapter implements ActionAdapter {
                     : new ActionResult.Cancelled(ActionStopReason.SILENCED);
         }
         try {
-            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            if (!prepared(workspaceId, payload, () -> attempt.fence().beginWrite()))
+                return new ActionResult.Abandoned();
         } catch (RuntimeException e) {
             // Nobody decided, for example because the workspace changes now. The performer was not called.
             undecided(e);
@@ -177,12 +179,20 @@ final class DeclaredActionAdapter implements ActionAdapter {
     /** A question that breaks off is a no for now: the performer takes its texts back, and a later attempt asks again. */
     private boolean mayPublish(long workspaceId, Payload payload, ActionAttempt attempt) {
         try {
-            return store.mayPublish(workspaceId, payload.key())
-                    && attempt.fence().beginWrite();
+            return prepared(
+                    workspaceId,
+                    payload,
+                    () -> store.mayPublish(workspaceId, payload.key())
+                            && attempt.fence().beginWrite());
         } catch (RuntimeException e) {
             undecided(e);
             return false;
         }
+    }
+
+    private boolean prepared(long workspaceId, Payload payload, BooleanSupplier fence) {
+        var scope = store.prepare(workspaceId, payload.key());
+        return scope.isPresent() ? scope.get().call(fence::getAsBoolean) : fence.getAsBoolean();
     }
 
     private void undecided(RuntimeException e) {

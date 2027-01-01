@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -54,6 +55,18 @@ public class CheckFreshness implements FreshnessRead {
             if (open == null) ACTIVE_READ.remove();
             else ACTIVE_READ.set(open);
         }
+    }
+
+    public ScopedValue.Carrier prepare(long workspaceId, Collection<UUID> ids) {
+        var pins = ids.isEmpty() ? List.<CheckPin>of() : checks.pins(workspaceId, ids);
+        return versions.prepare(pins.stream()
+                .filter(pin -> pin.revision() != null)
+                .map(pin -> new ReadVersions.Check(
+                        pin.access(workspaceId),
+                        pin.checkId(),
+                        pin.itemId(),
+                        new ItemVersion(Objects.requireNonNull(pin.revision()), pin.baseVersion())))
+                .toList());
     }
 
     /** The delivery check needs the cause of an old check, including when its item is gone. */

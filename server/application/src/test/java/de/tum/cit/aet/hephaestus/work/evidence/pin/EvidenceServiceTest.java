@@ -352,6 +352,24 @@ class EvidenceServiceTest {
         var version = new ItemVersion("a", null);
         when(tools.current(eq(reader), eq(check), eq(4L), eq(version), eq(operation), eq(RECORD)))
                 .thenReturn(current);
+        var checks = List.of(new ReadVersions.Check(reader, check, 4, version));
+        var delivery = evidence.prepare(checks);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            delivery.run(() -> {
+                assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+                assertThatThrownBy(() -> evidence.compare(owner, check, 4, version))
+                        .isInstanceOf(EvidenceUnavailable.class);
+                when(index.receipts(7, check)).thenReturn(List.of());
+                assertThatThrownBy(() -> evidence.compare(reader, check, 4, version))
+                        .isInstanceOf(EvidenceUnavailable.class);
+                when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+            });
+            assertThatThrownBy(() -> evidence.prepare(checks)).isInstanceOf(EvidenceUnavailable.class);
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
+        verify(tools).current(reader, check, 4, version, operation, RECORD);
         assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
         if (operation.equals("open")) current.put("version", "b");
         else
@@ -368,6 +386,17 @@ class EvidenceServiceTest {
         copies.clear();
         assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+    }
+
+    @Test
+    void retriesAReceiptReadFailureInsteadOfRefusingTheFinding() {
+        var check = UUID.randomUUID();
+        var input = new ReadVersions.Check(reader, check, 4, new ItemVersion("a", null));
+        when(index.receipts(7, check)).thenThrow(new EvidenceUnavailable()).thenReturn(List.of());
+        assertThatThrownBy(() -> evidence.prepare(List.of(input))).isInstanceOf(EvidenceUnavailable.class);
+        var retry = evidence.prepare(List.of(input));
+        assertThat(retry.call(() -> evidence.compare(reader, check, 4, input.revision())))
+                .isEqualTo(ReadVersions.State.SAME);
     }
 
     @Test

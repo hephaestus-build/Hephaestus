@@ -15,6 +15,11 @@ public interface ReadVersions {
         UNAVAILABLE
     }
 
+    record Check(PinnedSources.Access access, UUID id, long item, ItemVersion revision) {}
+
+    /** Compare before taking delivery locks. The transaction verifies the same review, revision and receipt set. */
+    ScopedValue.Carrier prepare(Collection<Check> checks);
+
     State compare(PinnedSources.Access access, UUID check, long item, ItemVersion revision);
 
     Set<SourceKind> currentSources(PinnedSources.Access access, UUID check, long item, ItemVersion revision);
