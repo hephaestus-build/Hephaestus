@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readAgain, type Unread } from "#src/session/away.ts";
+import { readAgain, type Unread } from "#src/session/unread.ts";
 
 const hour = 3_600_000;
 const limit = 24 * hour;

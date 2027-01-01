@@ -86,13 +86,13 @@ public class FigmaTransport implements ProviderTransport {
                 || team.isBlank()
                 || !(credential.orElseThrow() instanceof CredentialBundle.OAuthToken bearer)
                 || bearer.token().isBlank()
-                || !clock.instant().isBefore(bearer.expiresAt())) throw new Failure(REFUSED);
+                || !clock.instant().isBefore(bearer.expiresAt())) throw Failure.credential();
         var client = api.mutate()
                 .defaultHeaders(headers -> headers.setBearerAuth(bearer.token()))
                 .build();
         String limit = "figma:" + server + ":" + team;
-        var subject = readJson(client.get().uri("/v1/me"), limit).path("id");
-        if (!subject.isString() || !team.equals(subject.asString())) throw new Failure(REFUSED);
+        var subject = account(client, limit).path("id");
+        if (!subject.isString() || !team.equals(subject.asString())) throw Failure.credential();
         var owner = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team, team);
         return new Transport() {
             @Override
@@ -198,6 +198,15 @@ public class FigmaTransport implements ProviderTransport {
         };
     }
 
+    /** This address belongs to the token alone, so each refusal here is one of the token. */
+    private JsonNode account(WebClient client, String limit) {
+        try {
+            return readJson(client.get().uri("/v1/me"), limit);
+        } catch (Failure failed) {
+            throw failed.reason() == REFUSED ? Failure.credential() : failed;
+        }
+    }
+
     private byte[] image(WebClient client, String limit, Node node) {
         for (int attempt = 0; attempt < 2; attempt++) {
             var rendered = readJson(
@@ -265,13 +274,14 @@ public class FigmaTransport implements ProviderTransport {
                             return Mono.<byte[]>error(new ProviderReply.ThrottleException(until));
                         }
                         if (!response.statusCode().is2xxSuccessful())
-                            return Mono.<byte[]>error(new Failure(
+                            return Mono.<byte[]>error(
                                     switch (status) {
-                                        case 401, 403 -> REFUSED;
-                                        case 404, 410 -> MISSING;
-                                        case 413 -> TOO_LARGE;
-                                        default -> UNAVAILABLE;
-                                    }));
+                                        case 401 -> Failure.credential();
+                                        case 403 -> new Failure(REFUSED);
+                                        case 404, 410 -> new Failure(MISSING);
+                                        case 413 -> new Failure(TOO_LARGE);
+                                        default -> new Failure(UNAVAILABLE);
+                                    });
                         limits.accepted(limit, start);
                         return response.bodyToMono(byte[].class).defaultIfEmpty(new byte[0]);
                     })

@@ -312,7 +312,7 @@ record FigmaRead(
     private static void throwIfAway(RuntimeException failed) {
         if (failed instanceof ProviderReply.ThrottleException limited)
             throw new ItemParts.AwayException(limited.until(), limited);
-        if (failed instanceof Failure known && known.reason() == FigmaApi.Reason.UNAVAILABLE)
+        if (failed instanceof Failure known && (known.reason() == FigmaApi.Reason.UNAVAILABLE || known.ofCredential()))
             throw new ItemParts.AwayException(null, known);
     }
 

@@ -25,7 +25,7 @@ import type { Envelope, PlaceNews } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
 import { preferencesText } from "#src/together/render.ts";
-import { AwayError, readAgain, type Unread, waits } from "./away.ts";
+import { AwayError, waits } from "./away.ts";
 import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { news, offers, type Java } from "./java.ts";
@@ -33,6 +33,7 @@ import { addressed, destination, lostText, messageOf, newsText, told } from "./p
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
+import { readAgain, type Unread, UnreadError, unreadShape } from "./unread.ts";
 
 export const questionRequests = 6;
 const instructions = `${character}
@@ -77,6 +78,8 @@ interface Question {
 	stopped?: true;
 	// Asked again after the transcripts went. The answer can be on its way already.
 	again?: true;
+	// How long its tool was away before the transcripts went.
+	unread?: Unread | undefined;
 }
 // A question whose transcript goes before its answer.
 export interface Waiting {
@@ -96,6 +99,7 @@ const asking = z.object({
 	onItem: z.literal(true).optional(),
 	stopped: z.literal(true).optional(),
 	again: z.literal(true).optional(),
+	unread: unreadShape.optional(),
 }) satisfies z.ZodType<Question>;
 const admissions = defineDoc<{
 	requests: Record<string, { digest: string; position: TaskId }>;
@@ -153,13 +157,14 @@ function replyOffer({ offers: available }: z.infer<typeof offers>) {
 	return replies.length === 1 ? replies[0] : undefined;
 }
 
-async function question(java: Java, { item, address, cause, turn }: Question) {
+async function question(java: Java, { item, address, cause, turn }: Question, read: () => void) {
 	// A comment can have a version and a member independent of the item and reply destination.
 	const input = { item: `item:${item}`, ...address };
 	const result = await java.call("open", { input, cause, turn }, results.open);
 	if (result.state === "gap" && result.away === true) {
-		throw new Error("The tool gives no answer for the words of the question");
+		throw new UnreadError("The tool gives no answer for the words of the question");
 	}
+	read();
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||
@@ -228,17 +233,44 @@ async function reply(
 		return result.why === undefined ? result.reason : `${result.reason}. ${result.why}`;
 	}
 }
-const running = z.looseObject({ phase: z.string(), refused: z.unknown().optional() });
+const running = z.looseObject({
+	phase: z.string(),
+	refused: z.unknown().optional(),
+	unread: unreadShape.optional(),
+});
 const confirms = (checkpoint: unknown) => running.parse(checkpoint).phase === "confirm";
 // Why the answer did not go out, and what the news of the question said about its place.
 type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { why: string };
 // Unread: nobody could read the question in time, because its tool gave no answer.
 type Outcome = "admitted" | "refused" | "unanswered" | "unread";
 type Phase =
-	| { phase: "submit"; refused?: Refused; tries?: number; unread?: Unread }
+	| { phase: "submit"; refused?: Refused; tries?: number; unread?: Unread | undefined }
 	| { phase: "confirm"; outcome: Outcome }
 	| { phase: "settle"; action: string; signal: "end" | "repair" }
 	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
+type Submit = Extract<Phase, { phase: "submit" }>;
+// When a question is tried again, or nothing after the whole time without its tool.
+function later(
+	error: unknown,
+	{ refused, tries = 0, unread: failed }: Submit,
+	wordsRead: boolean,
+	{ id, now, limit }: { id: string; now: number; limit: number },
+): { due: number; checkpoint: Submit } | undefined {
+	const waiting = { phase: "submit", ...(refused === undefined ? {} : { refused }) } as const;
+	if (error instanceof UnreadError) {
+		const unread = readAgain(failed, now, limit);
+		return unread && { due: unread.due, checkpoint: { ...waiting, unread } };
+	}
+	const due = error instanceof AwayError ? error.until : now + waits(tries);
+	// A failure of the server says nothing about the tool, so its time does not count.
+	const unread = wordsRead ? undefined : failed && { ...failed, at: due, due };
+	// This can go on without an end, so an operator must see it.
+	if (!(error instanceof AwayError) && waits(tries) === waits(Infinity)) {
+		const name = error instanceof Error ? error.name : typeof error;
+		console.error(`The question ${id} still waits after ${String(tries + 1)} failures: ${name}`);
+	}
+	return { due, checkpoint: { ...waiting, unread, tries: tries + 1 } };
+}
 // The tasks that still hold a question. One that only confirms has its answer.
 const open = async (session: Harness) => {
 	const { tasks } = await session.inspect(cx);
@@ -249,6 +281,11 @@ const open = async (session: Harness) => {
 			room: record.conversationId,
 			input: asking.parse(record.input),
 			done: "checkpoint" in record.state && confirms(record.state.checkpoint),
+			// A task that has not started has it in its input.
+			unread:
+				"checkpoint" in record.state
+					? running.parse(record.state.checkpoint).unread
+					: asking.parse(record.input).unread,
 		}));
 };
 export function questions(
@@ -273,8 +310,8 @@ export function questions(
 	const confirm = defineTask<Question, Phase, Outcome>({
 		name: "session.question",
 		version: 1,
-		initial: ({ stopped }) =>
-			stopped === true ? { phase: "confirm", outcome: "unanswered" } : { phase: "submit" },
+		initial: ({ stopped, unread }) =>
+			stopped === true ? { phase: "confirm", outcome: "unanswered" } : { phase: "submit", unread },
 		phases: {
 			async submit(task, runtime, ctx) {
 				const room = await runtime.conversation(runtime.conversationId, ctx);
@@ -310,8 +347,9 @@ export function questions(
 						task.input.turn,
 						key,
 						async () => {
-							const found = await question(own, task.input);
-							words.read = true;
+							const found = await question(own, task.input, () => {
+								words.read = true;
+							});
 							// A repair goes on in the conversation that has heard it.
 							if (!found || repair) {
 								return found;
@@ -334,25 +372,20 @@ export function questions(
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
-						const { tries = 0, unread: failed } = task.state.checkpoint;
-						const waiting = refused === undefined ? {} : { refused };
-						if (words.read) {
-							const next = error instanceof AwayError ? error.until : runtime.now() + waits(tries);
-							return runtime.sleepUntil(
-								next,
-								{ phase: "submit", ...waiting, tries: tries + 1 },
-								ctx,
-							);
-						}
-						const unread = readAgain(failed, runtime.now(), wordsLimit);
-						if (unread === undefined) {
-							const outcome = repair ? "refused" : "unread";
-							return runtime.commit(
-								() => ({ status: "running", checkpoint: { phase: "confirm", outcome } }),
-								ctx,
-							);
-						}
-						return runtime.sleepUntil(unread.due, { phase: "submit", ...waiting, unread }, ctx);
+						const next = later(error, task.state.checkpoint, words.read, {
+							id: cause.id,
+							now: runtime.now(),
+							limit: wordsLimit,
+						});
+						return next === undefined
+							? runtime.commit(
+									() => ({
+										status: "running",
+										checkpoint: { phase: "confirm", outcome: repair ? "refused" : "unread" },
+									}),
+									ctx,
+								)
+							: runtime.sleepUntil(next.due, next.checkpoint, ctx);
 					}
 				}
 				if (opened === undefined) {
@@ -736,7 +769,7 @@ export function questions(
 			const receipts = { ...stored?.requests };
 			const waiting: Waiting[] = [];
 			const decidedOnly: Question[] = [];
-			for (const { id, input, done } of await open(session)) {
+			for (const { id, input, done, unread } of await open(session)) {
 				const index = Object.keys(receipts).find((key) => receipts[key]?.position === id);
 				const admitted = index === undefined ? undefined : receipts[index];
 				if (done || input.stopped === true) {
@@ -746,7 +779,11 @@ export function questions(
 					throw new Error("A question has no receipt");
 				} else {
 					Reflect.deleteProperty(receipts, index);
-					waiting.push({ index, digest: admitted.digest, input: { ...input, again: true } });
+					waiting.push({
+						index,
+						digest: admitted.digest,
+						input: { ...input, again: true, unread },
+					});
 				}
 			}
 			return {

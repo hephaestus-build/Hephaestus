@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
@@ -88,12 +90,20 @@ class FigmaMetadataTest {
         verifyNoInteractions(clients);
     }
 
-    /** A limit says nothing about a comment. Only a session asks for comments again, so only they report it. */
+    /**
+     * A limit or a refused token says nothing about a comment. Only a session asks for comments again, so only they
+     * report it.
+     */
     @Test
-    void aLimitOfFigmaIsNoAnswerAboutAComment() {
+    void onlyARefusalOfTheFileIsAnAnswerAboutAComment() {
         var source = new FigmaRead(files, clients, mock(), mock(), mock());
         when(files.item(any(), eq("9"))).thenReturn(Optional.of(file));
-        when(clients.open(any(Receiver.class))).thenThrow(new ProviderReply.ThrottleException(Instant.EPOCH));
+        when(clients.open(any(Receiver.class)))
+                .thenThrow(
+                        new ProviderReply.ThrottleException(Instant.EPOCH),
+                        Failure.credential(),
+                        new Failure(FigmaApi.Reason.REFUSED),
+                        new ProviderReply.ThrottleException(Instant.EPOCH));
         ItemReads.ItemAccess<Access> access = mock();
         when(access.parameters())
                 .thenReturn(new Access(
@@ -101,6 +111,8 @@ class FigmaMetadataTest {
                         new Request("SHARED", Set.of())));
         var comment = new Address("figma.file", "9", "comments", Optional.of("101"), Optional.of("v1"));
         assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
+        assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
+        assertThat(source.open(access, comment)).isEqualTo(Gap.REFUSED);
         var pages = new Address("figma.file", "9", "pages", Optional.empty(), Optional.empty());
         assertThat(source.open(access, pages)).isEqualTo(Gap.UNAVAILABLE);
     }

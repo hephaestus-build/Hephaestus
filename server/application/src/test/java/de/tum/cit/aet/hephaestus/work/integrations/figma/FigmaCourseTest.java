@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -75,6 +76,11 @@ class FigmaCourseTest {
     }
 
     private ConnectionClient connected() {
+        answer("{\"id\":\"writer\"}");
+        return connected(Instant.MAX);
+    }
+
+    private ConnectionClient connected(Instant expires) {
         var clock = Clock.systemUTC();
         var builder = WebClient.builder().exchangeFunction(request -> {
             calls.add(request);
@@ -82,7 +88,6 @@ class FigmaCourseTest {
         });
         var receiver = new Receiver(1, 2);
         var api = new FigmaTransport(builder, new ProviderLimits(clock), clock, json);
-        answer("{\"id\":\"writer\"}");
         var transport = api.bind(
                 receiver,
                 3,
@@ -90,8 +95,28 @@ class FigmaCourseTest {
                 "writer",
                 new ConnectionVersion(1, 1),
                 Set.of(),
-                Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", Instant.MAX)));
+                Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", expires)));
         return new ConnectionClient(receiver, transport, FigmaApi.READS);
+    }
+
+    /** Figma can answer a token that it does not accept with 403. Then only the address tells what it refused. */
+    @Test
+    void tellsARefusedTokenFromARefusedFile() {
+        var client = connected();
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertRefused(() -> client.send(FigmaApi.META, "abc123"), false);
+        replies.add(ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
+        assertRefused(() -> client.send(FigmaApi.META, "abc123"), true);
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertRefused(() -> connected(Instant.MAX), true);
+        assertRefused(() -> connected(Instant.EPOCH), true);
+    }
+
+    private static void assertRefused(ThrowingCallable call, boolean credential) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(FigmaApi.Failure.class, failure -> {
+            assertThat(failure.reason()).isEqualTo(FigmaApi.Reason.REFUSED);
+            assertThat(failure.ofCredential()).isEqualTo(credential);
+        });
     }
 
     @Test

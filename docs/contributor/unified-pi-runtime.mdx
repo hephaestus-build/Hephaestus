@@ -218,7 +218,12 @@ GitHub, GitLab and Figma then give one of two results:
 - The words are gone: somebody deleted or changed this comment, or Hephaestus cannot open it any more. The tool or the access check says so. The question ends.
 - The tool gives no answer now (`away` in the result of `open`). The question waits, and the session keeps its transcripts. The pauses grow to five minutes. After 24 hours the question ends without an answer. The person gets no message about it, because the message would come too late to help.
 
-The 24 hours start at the first read that fails, and a read that works ends them. Time in which the session is paused does not count, for example without a budget or in a closed workspace (`readAgain`).
+The 24 hours start at the first read that fails, and a read that works ends them. Only time without the tool counts (`readAgain`). Time in which the session is paused does not count, for example without a budget or in a closed workspace.
+
+A failure of the Hephaestus server does not count either. The question then waits without a limit, and the session asks the server again at least every five minutes. The runtime logs each of these late tries.
+If the session drops its transcripts meanwhile, the time without the tool stays with the question.
+A refused or expired credential says nothing about a comment, so the tool then counts as one that gives no answer.
+
 If the work changes while the server reads its comments, the list can miss a comment. The server then reads again, three times at most. After that, the tool counts as one that gives no answer.
 
 **People without a name.** GitHub and GitLab give the server an ID and no name for the writer of a comment.

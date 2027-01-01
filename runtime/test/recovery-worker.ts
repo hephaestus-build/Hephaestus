@@ -371,10 +371,14 @@ async function heard(
 		told: [...(await told(env, ...(since === undefined ? ["top"] : []), "other")), ...more],
 	});
 }
-// The server has no copy of the comment, and the tool gives no answer.
+// The server has no copy of the comment, and the tool gives no answer. Or the server itself fails.
 async function down(env: Env) {
 	const { tool } = await env.RECEIVER.getByName("test").inspect();
-	return tool?.at(-1)?.details === "away";
+	const mode = tool?.at(-1)?.details;
+	if (mode === "broken") {
+		throw new Error("The server failed");
+	}
+	return mode === "away";
 }
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const receiver = env.RECEIVER.getByName("test");

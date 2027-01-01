@@ -531,9 +531,9 @@ const edit = async (edited: string) => {
 	const response = await fetch(`http://127.0.0.1:${host.port}/edit?id=${edited}`);
 	assert.ok(response.ok);
 };
-// "away": the tool shows nothing. "stored" and "silent": the server has a copy of the question, and the earlier words
+// "away": the tool shows nothing. "broken": our own server fails. "stored" and "silent": the server has a copy of the question, and the earlier words
 // cannot be compared. Only "stored" says when the tool answers again.
-const tool = async (mode: "slow" | "away" | "stored" | "silent" | "other" | "works") => {
+const tool = async (mode: "slow" | "away" | "broken" | "stored" | "silent" | "other" | "works") => {
 	const response = await fetch(`http://127.0.0.1:${host.port}/tool?mode=${mode}`);
 	assert.ok(response.ok);
 };
@@ -649,6 +649,33 @@ for (const kind of ["told", "news", "provider", "reply"] as const) {
 }
 await tool("works");
 assert.equal(fromStart(await answerTo("beside")), false, "the earlier words stay for the next one");
+
+// Our own server fails for longer than a question waits for a tool. Nobody asked the tool, so the question stays.
+await tool("broken");
+const beforeBroken = state.parse(await request());
+const broken = await ask("beside");
+await wait("question", beforeBroken.question.length + 1);
+await delay(11_000);
+assert.equal(state.parse(await request()).done.length, beforeBroken.done.length);
+await tool("works");
+const afterBroken = await wait("done", beforeBroken.done.length + 1);
+assert.equal(afterBroken.done.at(-1)?.key, broken);
+assert.equal(afterBroken.reply.length, beforeBroken.reply.length + 1);
+
+// The transcripts go while the question waits for its tool. The time without the tool goes on.
+await answerTo("wide");
+await tool("away");
+const beforeDrop = state.parse(await request());
+const droppedFrom = Date.now();
+const dropped = await ask("beside");
+await wait("question", beforeDrop.question.length + 3);
+await remove();
+const afterDrop = await wait("done", beforeDrop.done.length + 1);
+assert.equal(afterDrop.done.at(-1)?.key, dropped);
+assert.equal(afterDrop.reply.length, beforeDrop.reply.length);
+assert.ok(Date.now() - droppedFrom < 13_000, "the time did not start again");
+assert.equal(await held("heron"), false, "the transcripts are gone");
+await tool("works");
 
 // The workspace is closed for longer than a question waits for a tool, and somebody edits an earlier message meanwhile.
 // The tool works. So the question starts without the old words, and the person gets the answer.

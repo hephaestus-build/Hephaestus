@@ -106,10 +106,25 @@ public final class FigmaApi {
     public static final class Failure extends RuntimeException {
         private static final long serialVersionUID = 1L;
         private final Reason reason;
+        private final boolean credential;
 
         public Failure(Reason reason) {
+            this(reason, false);
+        }
+
+        private Failure(Reason reason, boolean credential) {
             super(reason.name());
             this.reason = reason;
+            this.credential = credential;
+        }
+
+        /** Figma refused the token of the connection, or it expired. That says nothing about what was asked for. */
+        public static Failure credential() {
+            return new Failure(Reason.REFUSED, true);
+        }
+
+        public boolean ofCredential() {
+            return credential;
         }
 
         public Reason reason() {
