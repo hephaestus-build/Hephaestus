@@ -17,7 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Sign-in methods belong to the organization that the host selects")
 @Transactional(readOnly = true)
 public interface LoginProviderRepository extends JpaRepository<LoginProvider, Long> {
+    String AVAILABLE = """
+            p.app.disabledAt IS NULL AND (p.app.organizationId IS NOT NULL OR EXISTS
+                (SELECT 1 FROM IdentityProvider s WHERE s.id = p.serverId AND s.installationAppId = p.app.id))
+            """;
+
     @EntityGraph(attributePaths = "app")
+    @Query("SELECT p FROM LoginProvider p WHERE p.registrationId = :registrationId AND " + AVAILABLE)
     Optional<LoginProvider> findByRegistrationId(String registrationId);
 
     @Override
@@ -45,6 +51,7 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
 
     /** Enabled providers, ordered for a stable login-page display. */
     @EntityGraph(attributePaths = "app")
+    @Query("SELECT p FROM LoginProvider p WHERE p.enabled = true AND " + AVAILABLE + " ORDER BY p.displayName")
     List<LoginProvider> findByEnabledTrueOrderByDisplayNameAsc();
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
@@ -62,6 +69,6 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
 
     /** The row, share-locked until the caller's transaction ends, so no admin change commits meanwhile. */
     @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("SELECT p FROM LoginProvider p WHERE p.registrationId = :registrationId")
+    @Query("SELECT p FROM LoginProvider p WHERE p.registrationId = :registrationId AND " + AVAILABLE)
     Optional<LoginProvider> findByRegistrationIdForShare(@Param("registrationId") String registrationId);
 }
