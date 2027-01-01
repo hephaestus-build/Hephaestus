@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -74,6 +75,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ItemReaders readers;
 
     @Autowired
+    private ItemText text;
+
+    @Autowired
     private ItemRelations relations;
 
     @Autowired
@@ -139,9 +143,20 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
+        var body = new ItemParts.Find(change.kind().value(), "URL", page);
+        assertThat(view.find(body).items()).isEmpty();
+        var places = Map.of("title", "Restore the route", "body", "Read the route from the URL.");
+        transactions.executeWithoutResult(
+                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
         var candidates = view.find(find);
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
+        assertThat(view.find(body).items()).containsExactly(description);
+        transactions.executeWithoutResult(status -> text.clear(change, "description"));
+        assertThat(view.find(body).items()).isEmpty();
+        transactions.executeWithoutResult(
+                status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
+        assertThat(view.find(body).items()).containsExactly(description);
         assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
@@ -169,6 +184,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEmpty();
         listed(workspace, project);
         assertThat(view.find(find).items()).isEmpty();
+        assertThat(view.find(body).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
         assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
