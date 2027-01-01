@@ -110,7 +110,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 - **Build every HTTP client from the builder Spring injects** (`WebClient.Builder`, `RestClient.Builder`,
   `RestTemplateBuilder`), so the application's codecs, observation and customizers apply. Set the client's own
   connector, request factory or codecs on that builder. `OutboundEgressArchitectureTest` enforces it.
-- **Call a provider only through its client** in `context/connections/integrations/<tool>/client`: `ProviderClientsArchTest`.
+- **Use only the provider client** in `context/integrations/<tool>/connections/client`: `ProviderClientsArchTest`.
 - **Transactions follow [Transactions and side effects](../docs/contributor/transactions.mdx).** It owns the
   boundary, the after-commit, the network-call and the locking rules. `SpringCorrectnessArchitectureTest` enforces the ones a test can see.
 - **Keep proxied methods overridable.** Spring's class-based proxies and Hibernate entity proxies
@@ -118,7 +118,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
   values or a private calculation helper instead. Making the public method `final` can read
   uninitialized proxy fields rather than the target's state.
 - **Each tool has its own tables, in the PostgreSQL schema with its name**, such as `github.issue` and `gitlab.issue`.
-  The entities of GitHub and GitLab are in `context/entities/items/integrations/<tool>/`.
+  Find GitHub and GitLab entities in `context/integrations/<tool>/entities/`.
   Other code reads the work of a tool through an interface with one bean for each tool, such as `ToolStoredWork`.
   Write the schema in each native query: the table name alone does not say which tool is meant.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
@@ -194,7 +194,7 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 
 ## Webhook receiver
 
-`context/sync/webhook/` is the receive-side substrate.
+See `context/sync/webhook/`.
 `WebhookController` receives each delivery, at `/webhooks/{kind}` and at each address below it.
 `WebhookIngestPipeline` gives the path, the query, the headers and the body to the `WebhookSignatureVerifier` of that adapter.
 The verifier refuses each path that its provider does not use. It reads no database.

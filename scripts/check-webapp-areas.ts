@@ -94,14 +94,14 @@ function sharedPresentation(file: string) {
 		if (area === "context/connections" || area === "accounts" || feature === "create-workspace") {
 			return /(?:Search|Picker|Selector|Choice|OverviewCard|WorkspacePage)\.tsx$/u.test(file);
 		}
-		return (
-			area === "context/queries" ||
-			area === "mentoring" ||
-			area === "profile" ||
-			area === "reviews" ||
-			area === "evaluation" ||
-			area === "learning"
-		);
+		return [
+			"context/queries",
+			"mentoring",
+			"profile",
+			"reviews",
+			"evaluation",
+			"learning",
+		].includes(area ?? "");
 	}
 	if (tree === "routes") {
 		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(

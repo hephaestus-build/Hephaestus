@@ -149,7 +149,11 @@ function javaRedirects(
 	}
 	matches("path-alias", /["'](?:redirect|forward):(?:\/|https?:\/\/)/gu);
 	matches("path-alias", /\b(?:setStatus|status|valueOf)\(\s*30[178]\s*\)/gu);
-	if (!/\/(?:accounts\/auth|connections\/connection\/oauth)\//u.test(file)) {
+	if (
+		!/\/(?:accounts\/(?:auth\/web|signin\/oauth)|context\/connections\/connection\/oauth)\//u.test(
+			file,
+		)
+	) {
 		matches("path-alias", /(?:\.sendRedirect|new\s+RedirectView)\(\s*["']\//gu);
 	}
 }
@@ -188,7 +192,7 @@ export function findings(file: string, source: string, files: readonly string[] 
 			"config-alias",
 			/@(?:DeprecatedConfigurationProperty)\b|\b(?:new|import)\s+(?:[\w.]+\.)?ConfigurationPropertyNameAliases\b/gu,
 		);
-		if (!/\/work\/integrations\/(?:github|gitlab)\/jackson\//u.test(file)) {
+		if (!/\/context\/integrations\/(?:github|gitlab)\/entities\/items\/jackson\//u.test(file)) {
 			matches("config-alias", /@(?:JsonAlias)\b/gu);
 		}
 		matches(

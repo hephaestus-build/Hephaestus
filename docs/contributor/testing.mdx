@@ -318,7 +318,7 @@ When the fix ships, replace that check with the required result and update the g
 
 ### Record a webhook
 
-Reusable webhook JSON lives in `server/application/src/test/resources/github` and `…/gitlab`, named after the event it records. Load one with a `ClassPathResource`.
+Reusable webhook JSON lives in `server/application/src/test/resources/integrations/github` and `…/gitlab`, named after the event it records. Load one with a `ClassPathResource`.
 
 Available examples include `label.created`, `repository.created`, `create`, `push`, and more – consult the folder before recording new payloads.
 

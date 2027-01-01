@@ -16,7 +16,8 @@ const SOURCE_TREES = ["webapp/src", "extension/src"];
 const AREAS = "webapp/src/areas";
 const COMPONENT_TREES = [...SOURCE_TREES.map((tree) => `${tree}/components`), AREAS];
 /** An area's hooks fetch for its routes, as `src/hooks` does. */
-const isAreaLogic = (file: string) => /^webapp\/src\/areas\/[^/]+\/(?:hooks|lib)\//u.test(file);
+const isAreaLogic = (file: string) =>
+	/^webapp\/src\/areas\/(?:[^/]+\/){1,2}(?:site\/)?(?:hooks|lib)\//u.test(file);
 
 /** Modules that reach the network. `@/api/types.gen` is pure types and stays allowed everywhere. */
 const FETCHING_MODULES = [

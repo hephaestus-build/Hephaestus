@@ -72,10 +72,16 @@ await describe("route, server and docs redirects", async () => {
 	}
 	await it("permits login redirects only under the authentication and OAuth packages", () => {
 		const redirect = 'return new RedirectView("/login", false);';
-		for (const folder of ["accounts/auth", "context/connections/connection/oauth"]) {
+		for (const folder of [
+			"accounts/auth/web",
+			"accounts/signin/oauth",
+			"context/connections/connection/oauth",
+		]) {
 			assert.deepEqual(findings(server.replace("example", folder), redirect), []);
 		}
 		for (const folder of [
+			"accounts/auth",
+			"accounts/signin",
 			"accounts/access",
 			"context/connections/connection",
 			"core/auth",
