@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,8 +46,10 @@ class RecoveryManifestTest {
                  {"organizationId":2,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}},
                  {"organizationId":7,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}}]}
                 """);
-        assertThat(manifest.facts().get(2L).getFirst().entryId())
-                .isNotEqualTo(manifest.facts().get(7L).getFirst().entryId());
+        assertThat(Objects.requireNonNull(manifest.facts().get(2L)).getFirst().entryId())
+                .isNotEqualTo(Objects.requireNonNull(manifest.facts().get(7L))
+                        .getFirst()
+                        .entryId());
         assertRefused("""
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"organizationId":2,"kind":"ORGANIZATION_ERASED","refs":{"organizationId":7}}]}
@@ -65,7 +68,7 @@ class RecoveryManifestTest {
         assertThat(manifest.facts().get(1L))
                 .extracting(Replay::kind)
                 .containsExactly(PrivacyJournalKind.MEMBERSHIP_ENDED, PrivacyJournalKind.WORKSPACE_PURGED);
-        assertThat(manifest.facts().get(1L).getFirst().refs())
+        assertThat(Objects.requireNonNull(manifest.facts().get(1L)).getFirst().refs())
                 .isEqualTo(Map.of("workspaceId", 3L, "accountId", 57L, "endedBy", "ADMIN"));
     }
 

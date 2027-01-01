@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.nio.file.Files;
+import java.sql.Timestamp;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -77,7 +78,7 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
                 """);
         var postgres = PostgreSQLTestContainer.getInstance();
         String file = "/tmp/recovery-" + UUID.randomUUID() + ".dump";
-        var point = Objects.requireNonNull(rows.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class))
+        var point = Objects.requireNonNull(rows.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                 .toInstant();
         var dump =
                 postgres.execInContainer("pg_dump", "-U", postgres.getUsername(), "-Fc", "-f", file, "before_erasure");
