@@ -165,3 +165,27 @@ void test("only a complete candidate list can substantiate an empty search", () 
 	}
 	assert.equal(schema.safeParse({ ...result, receipt: { ...receipt, matches: 1 } }).success, false);
 });
+
+void test("an unresolved reference cannot establish that no work is linked", () => {
+	const follow = pinnedRead("follow");
+	const receipt = {
+		pin,
+		id: "r",
+		query: { op: "follow", item: pin.work, part: "description", relation: "links" },
+		scope: "links",
+		status: "partial",
+		omitted: [{ reason: "INCOMPLETE" }],
+		matches: 0,
+		total: null,
+		scanned: 0,
+	};
+	const result = { state: "candidates", items: [], gap: "unresolved" };
+	assert.ok(follow.safeParse({ receipt, result, pages: [] }).success);
+	assert.ok(
+		!follow.safeParse({
+			receipt: { ...receipt, status: "complete", omitted: [], total: 0 },
+			result: { ...result, completeAt: pin.revision },
+			pages: [],
+		}).success,
+	);
+});
