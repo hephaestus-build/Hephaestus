@@ -48,7 +48,6 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
         for (var item : items) {
             var preview = visible.get(item.itemId());
             if (item.workspaceId() != workspaceId
-                    || item.connectionId() == null
                     || preview == null
                     || !(preview.reference() instanceof ProviderReference.Visible reference)
                     || !reference.kind().equals(item.kind().value())
@@ -85,7 +84,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
             var kind = new ItemKind(row.item().getKind());
             long repositoryId = row.repository().id();
             // A reader who may read anything in a repository may see its name.
-            var connection = readers.getOrDefault(row.item().getRootId(), List.of()).stream()
+            var connection = readers.getOrDefault(row.item().getId(), List.of()).stream()
                     .filter(one -> {
                         var granted = granted(allowed, one, repositoryId);
                         return kind.isRepository() ? !granted.isEmpty() : granted.contains(feature(kind));

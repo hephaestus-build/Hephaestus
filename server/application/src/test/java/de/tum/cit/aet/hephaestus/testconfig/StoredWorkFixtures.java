@@ -78,10 +78,14 @@ public final class StoredWorkFixtures {
 
     /** Select a stored issue or change through the acting copy of its parent. */
     public static ItemRef selectWork(long workspace, long parent, long rowId) {
-        var jdbc = WorkspaceTestFixtures.monitorJdbc();
-        String table = workTable(jdbc, rowId);
+        return selectWork(workspace, acting(workspace, parent), parent, rowId);
+    }
+
+    public static ItemRef selectWork(long workspace, long connection, long parent, long rowId) {
+        String table = workTable(WorkspaceTestFixtures.monitorJdbc(), rowId);
         return selectChild(
                 workspace,
+                connection,
                 parent,
                 rowId,
                 table,
@@ -90,16 +94,26 @@ public final class StoredWorkFixtures {
 
     public static ItemRef selectReview(long workspace, long parent, long rowId) {
         return selectChild(
-                workspace, parent, rowId, "github.review", new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW));
+                workspace,
+                acting(workspace, parent),
+                parent,
+                rowId,
+                "github.review",
+                new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW));
     }
 
-    private static ItemRef selectChild(long workspace, long parent, long rowId, String table, ItemKind kind) {
+    private static long acting(long workspace, long parent) {
+        return Objects.requireNonNull(WorkspaceTestFixtures.monitorJdbc()
+                .queryForObject(
+                        "SELECT public.acting_connection(workspace_id,id) FROM item WHERE workspace_id=? AND id=?",
+                        Long.class,
+                        workspace,
+                        parent));
+    }
+
+    private static ItemRef selectChild(
+            long workspace, long connection, long parent, long rowId, String table, ItemKind kind) {
         var jdbc = WorkspaceTestFixtures.monitorJdbc();
-        long connection = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT public.acting_connection(workspace_id,id) FROM item WHERE workspace_id=? AND id=?",
-                Long.class,
-                workspace,
-                parent));
         String nativeId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT m.native_id FROM " + table + " m WHERE m.id=?", String.class, rowId));
         return WorkFixtures.supply(workspace, connection, kind, nativeId, parent);

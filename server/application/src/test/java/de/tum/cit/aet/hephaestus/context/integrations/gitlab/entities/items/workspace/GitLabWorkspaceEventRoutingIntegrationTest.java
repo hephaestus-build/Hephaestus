@@ -1373,7 +1373,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         connectProject(target, connection, project.getPathWithNamespace(), project.getNativeId());
         long root = StoredWorkFixtures.selectPlace(target.getId(), connection, project.getId())
                 .itemId();
-        return StoredWorkFixtures.selectWork(target.getId(), root, issue).itemId();
+        return StoredWorkFixtures.selectWork(target.getId(), connection, root, issue)
+                .itemId();
     }
 
     private void addWords(Workspace target, long item) {

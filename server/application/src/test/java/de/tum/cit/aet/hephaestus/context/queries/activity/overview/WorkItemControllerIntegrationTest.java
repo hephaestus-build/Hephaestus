@@ -637,6 +637,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         StoredWorkFixtures.connect(jdbc, space, two, shared);
         var root = StoredWorkFixtures.selectPlace(space, two, shared.id());
+        listed(workspace, one, shared);
+        listed(workspace, two, shared, reader);
+        // Only the repository has reached this connection so far.
+        get(workspace, "/items/" + first).expectStatus().isNotFound();
         String nativeId = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT native_id FROM item WHERE workspace_id=? AND id=?",
                 String.class,
@@ -648,7 +652,6 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(second).isEqualTo(first);
 
         listed(workspace, one, shared, reader);
-        listed(workspace, two, shared, reader);
         assertThat(ids(workspace)).containsExactly(first);
         var counts = body(workspace, "/counts?type=github.pull_request&by=type");
         assertThat(count(counts.get("total"))).isEqualTo(1);
@@ -787,7 +790,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         Place second = repository();
         Place closed = repository();
         for (Place place : List.of(shared, second, closed)) StoredWorkFixtures.connect(jdbc, space, two, place);
-        StoredWorkFixtures.selectPlace(space, two, shared.id());
+        var sharedRoot = StoredWorkFixtures.selectPlace(space, two, shared.id());
+        long sharedRow = StoredWorkFixtures.mirrorId(fixtureRows, space, Long.parseLong(inShared));
+        StoredWorkFixtures.selectWork(space, two, sharedRoot.itemId(), sharedRow);
         String inSecond = pull(workspace, second, reader, 3, "Second", opened, Map.of());
         String unreadable = pull(workspace, closed, reader, 4, "Unreadable", opened, Map.of());
         for (Place place : List.of(first, shared)) listed(workspace, one, place, reader);

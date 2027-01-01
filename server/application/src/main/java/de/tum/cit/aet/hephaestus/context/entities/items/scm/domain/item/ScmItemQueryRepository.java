@@ -353,11 +353,14 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             "SELECT place.id,c.connection_id " + ROOTS + " WHERE root.workspace_id=:workspaceId AND root.id=:itemId")
     List<RootReader> rootReaders(long workspaceId, long itemId);
 
-    record Reader(long itemId, long connectionId) {}
+    record Reader(long itemId, long connectionId, @Nullable Long parentId, long rootId) {}
 
     @NativeQuery("""
-        SELECT r.item_id,r.connection_id FROM item_connection r
-        WHERE r.workspace_id=:workspaceId AND r.item_id IN (:ids) ORDER BY r.item_id,r.connection_id
+        SELECT c.item_id,c.connection_id,c.parent_item_id,coalesce(parent.parent_item_id,c.parent_item_id,c.item_id)
+        FROM item_connection c
+        LEFT JOIN item_connection parent ON parent.workspace_id=c.workspace_id
+          AND parent.connection_id=c.connection_id AND parent.item_id=c.parent_item_id
+        WHERE c.workspace_id=:workspaceId AND c.item_id IN (:ids) ORDER BY c.item_id,c.connection_id
         """)
     List<Reader> readers(long workspaceId, List<Long> ids);
 
