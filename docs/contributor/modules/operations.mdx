@@ -5,7 +5,7 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-Main has this module with the name `operations`, and of the three packages only `research`. The work is in [#7490](https://github.com/hephaestus-build/Hephaestus/issues/7490).
+Main has the module `operations`, and of the three packages only `research`. The reports are in `productfeedback`. The work is in [#7490](https://github.com/hephaestus-build/Hephaestus/issues/7490).
 
 - Operations collects what leaves this installation for readers outside of it. It takes it back as far as that is possible.
 - It decides which number is public, if a dataset may leave, and if a report about Hephaestus may be public.
@@ -35,9 +35,9 @@ The web app is at the left border. At the right border is what each part asks of
 
 | Part | Package | What it decides |
 | --- | --- | --- |
-| **Public Pages** | `instance.pages` | What this installation shows to everybody: which count is shown, how it is rounded, and when it is hidden. |
-| **Research Exports** | `instance.research` | If a dataset may leave, who was in it, and when its copy outside is gone. |
-| **Product Reports** | `instance.reports` | If a report about Hephaestus may be public, and what happened to it. |
+| **Public Pages** | `operations.pages` | What this installation shows to everybody: which count is shown, how it is rounded, and when it is hidden. |
+| **Research Exports** | `operations.research` | If a dataset may leave, who was in it, and when its copy outside is gone. |
+| **Product Reports** | `operations.reports` | If a report about Hephaestus may be public, and what happened to it. |
 
 No interface joins two of these parts. They are in one module because each of them asks high modules, and no module calls them.
 
@@ -50,7 +50,7 @@ No interface joins two of these parts. They are in one module because each of th
 | Operations API | Anybody opens the page with the public numbers. An admin exports a dataset for a study. Ada reports a fault in Hephaestus. | **Yes** |
 | Reviews | Public Pages asks how much work was reviewed, and for how many people. | **Yes** |
 | Mentor Figures | A study needs the feedback of the people who agreed. | **Yes** |
-| Results | A study needs the results of the people who agreed, in one period. | **Yes**, with the name `ResearchResults` |
+| Results | A study needs the results of the people who agreed, in one period. | **Yes**, with the name `ResearchChecks` |
 | Practice Versions | If a practice is from the catalog, the dataset gives its name. If a workspace wrote it, the dataset does not. | **Yes** |
 | Work Items | The dataset says if a review was about a pull request, an issue or a document. It never has the text. | **Yes**. Operations asks Work for the item kinds |
 | Runs | A report needs a draft without names and secrets before it can be public. | **Changes** ([#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |

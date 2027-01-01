@@ -310,8 +310,7 @@ The sweep's summary counts these repositories, because a nightly warning for a s
 list, and a budget-exhausted pass tombstones nothing.
 
 The GitHub syncs of labels, milestones, teams, organization members and issue types also remove what a list omits.
-For labels and milestones, `GitHubReads` checks the repository ID on each page.
-For teams, organization members and issue types, `GitHubListedPage` checks the organization or team ID.
+`GitHubReads` checks on each page that GitHub still names the same repository, organization or team.
 The first page of the members is different: it also names the organization that they belong to.
 A page with another ID, or without `pageInfo.hasNextPage`, ends the list as incomplete.
 
@@ -333,8 +332,7 @@ The next team list that names it by its provider ID sets the organization.
 It keeps the row longer while a workspace with settings for the team has not finished a team sync since then.
 
 One connected GitLab group can contain another one, and then both list the same subgroups.
-The group that stored a team first keeps it while GitLab shows that group among the parents of the team.
-`GitLabTeamSyncService` compares the parents by ID. If GitLab does not show all of them, the team stays where it is.
+Each connection keeps its own row for a group, so neither connection changes the rows of the other one.
 GitLab leaves out a parent that the token cannot see. So a missing parent clears the stored one only for a top-level group.
 
 GitLab checks the project ID on every page of the issue and merge request listings.
@@ -481,7 +479,7 @@ A workspace purge includes all its connections and any rows without a connection
 Reviews first erases the results and feedback for the items that the connection imported.
 Then `ScmWorkspaceContentEraser` publishes `ScmMirrorErasedEvent` in its transaction.
 Work clears the evidence and activity for that import and retires its repository items.
-The Mentor signals a change to the conversation context.
+Mentoring signals a change to the conversation context.
 After Work removes the monitors, `UnusedRepositories` checks for remaining monitors and live repository items across all workspaces.
 If neither remains, it asks the tool to delete the repository.
 
@@ -835,7 +833,7 @@ project that requires no approval meets them with nobody approving. So the sync
 
 `GitLabMergeRequestReadiness` does not read `approvalsRequired`, because the Community Edition schema has no such field. A request for changes is
 attributed to a person only from the system note "requested changes" that names them
-(`GitLabReviewReconciler#recordSystemNote`). The `detailed_merge_status` embedded in a note webhook belongs to the merge
+(`GitLabReviewDecisions#record`). The `detailed_merge_status` embedded in a note webhook belongs to the merge
 request and is repeated on every note while anyone's request stands. A live note of that kind also dismisses its
 author's approval, because GitLab withdraws a reviewer's approval without a note or webhook of its own
 ([`update_reviewer_state_service.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/app/services/merge_requests/update_reviewer_state_service.rb)).
@@ -1131,7 +1129,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
 | Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDeletionSweep#tombstoneVanished` |
 | SCM erasure | `context.entities.items.scm.workspace.ScmWorkspaceContentEraser`, `context.entities.items.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
-| Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `DocumentLooksErasure`, `SlackSessionErasure` |
+| Erasure at the end of a connection | `ConnectionErasures`, `ConnectionCheckErasure`, `DocumentLooksErasure`, `SlackSessionErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
 | Monitor identity healing | `SyncTargetProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
 | Subject grammar | The `*SubjectKeyDeriver` of each provider, `context.sync.inbox.ProviderEvent` |

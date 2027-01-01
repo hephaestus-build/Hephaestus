@@ -1,11 +1,12 @@
 ---
 title: The ten modules
-description: The target for the modules of the server. Which module decides what, which module uses which, and what main has today.
+description: The design for ten modules of the server, and the package on main that holds the code of each.
 page_type: explanation
 ---
 
-The server has ten modules.
-These pages show the target. They do not describe the code on main today.
+These pages show a design for ten modules. They do not describe the code on main today.
+On main, the server has twelve modules with other names. [What main has today](#what-main-has-today) says where the code of each module is.
+
 [System design § Module borders](../system-design.mdx#module-borders) says how main is packaged and which tests hold the borders.
 [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) has the decision, the rules for the borders and the reasons.
 The work is in [#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479).
@@ -57,7 +58,7 @@ The platform is not a module. It holds the technical mechanisms, and it depends 
 
 1. Ada pushes to a pull request. Connections receives the event, and Work stores what changed.
 2. Reviews hears it. It asks Practices for the questions, Work for the evidence and AI for a run. Then it stores the results.
-3. The Mentor hears that the review ended, writes the feedback and gives it to Actions.
+3. Mentoring hears that the review ended, writes the feedback and gives it to Actions.
 4. Actions asks Connections for the access and writes one comment.
 
 ## How to read the page of a module
@@ -83,8 +84,22 @@ Only the pages of Accounts and Workspaces show them.
 
 ## What main has today
 
-- `ModulithVerificationTest` checks ten modules. `target-modules.tsv` gives each package its module in the target.
-- The trials of practices are the package `evaluation.calibration`.
+- The server on main has twelve modules. Each is one package directly below `de.tum.cit.aet.hephaestus`, and `ModulithVerificationTest` checks them.
+- `target-modules.tsv` gives each package, and some single classes, a module of the design:
+
+| Module of the design | Most of its code on main |
+| --- | --- |
+| Accounts | `accounts`, `organizations.organization` |
+| Workspaces | `organizations` |
+| Connections | `context.connections`, `context.sync.inbox`, `context.sync.webhook` |
+| Actions | `context.commands`, `notifications` |
+| AI | `ai` |
+| Work | The rest of `context` |
+| Practices | `learning` |
+| Reviews | `reviews`, `evaluation` |
+| Mentoring | `mentoring`, `profile` |
+| Operations | `operations` |
+
 - Some uses still point up. The files in `borders/` beside the map list them.
 - Of the packages in these pictures, main has those of Connections. Other modules have a few packages with the same name, and their pages name them.
 

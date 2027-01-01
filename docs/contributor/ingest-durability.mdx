@@ -204,7 +204,7 @@ A handler then updates what is stored and starts nothing that a person sees:
 - `SlackConversationService` neither answers nor stores a direct message.
 
 Work that a GitHub or GitLab sync finds has the same limit, also in the first sync and in the backfill of a repository.
-`ScmItemEventRecorder` measures it from the time of the act at the provider, not from the time of the read:
+`ItemEventService` measures it from the time of the act at the provider, not from the time of the read:
 
 | What the sync found | Time of the act |
 |---|---|
@@ -359,7 +359,7 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 | Handler | Atomic database steps and retry decision |
 | --- | --- |
 | GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | `EventSteps.claimEvent` claims one handler step with the writes and event publications in its transaction. User and label upserts commit separately and use natural keys. The inbox stores a delivery for each connection to the installation. |
-| GitLab member, project event, note, milestone, subgroup and issue handlers | The same handler boundary. Connections checks the route. Work reads the GitLab facts outside a transaction, also for a note that the Mentor handles. Its project discovery and monitor changes have separate atomic steps. |
+| GitLab member, project event, note, milestone, subgroup and issue handlers | The same handler boundary. Connections checks the route. Work reads the GitLab facts outside a transaction, also for a note that Mentoring handles. Its project discovery and monitor changes have separate atomic steps. |
 | GitHub pull request, status and check suite handlers | Claim the event write in their existing short transaction. Reconstruct processing context on retry, then finish check reads and per-pull-request refresh steps. |
 | GitHub review thread and GitLab pipeline handlers | Claim the event write in their own transaction. |
 | GitHub and GitLab push handlers | Claim webhook persistence and each commit-details write. A failed GitLab commit rolls back its step; the delivery retries after the other commits finish. Repository id and SHA identify each item. Check-run writes have their own step. JGit traversal and write callbacks execute on the dispatch thread. |
@@ -385,8 +385,8 @@ Do not carry an inbox step into a later job by thread-local context.
 
 | Listener | Boundary and retry decision |
 | --- | --- |
-| `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionResultErasure.onAccessEnded` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
-| `ReviewCommands` | Work stores a comment and publishes `ReviewCommandStored`. These `BEFORE_COMMIT` listeners of the Mentor request the review in the same transaction and inbox step. If one fails, the comment is not stored either, and the inbox runs the event again. Without the Mentor, Work stores the comment and no review starts. |
+| `ItemEventService`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionCheckErasure.onAccessEnded` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
+| `ReviewCommands` | Work stores a comment and publishes `ReviewCommandStored`. These `BEFORE_COMMIT` listeners of Mentoring request the review in the same transaction and inbox step. If one fails, the comment is not stored either, and the inbox runs the event again. Without Mentoring, Work stores the comment and no review starts. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It reads [commit metadata](./sync-lifecycle.mdx#github-commit-metadata). The next repository sync retries a missed read. |
 | `ConnectionUpkeep.onActivated` and `SlackChannelSyncRequest` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
 | `ConnectionActivityRecorder` | Invalidates local lookups after commit. This effect does not write provider state. |

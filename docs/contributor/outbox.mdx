@@ -264,7 +264,7 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 |---|---|
 | `FILE_ISSUE` that files a report | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
 | `FILE_ISSUE` that publishes a report | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
-| `REVIEW_COMMAND_REPLY` | the Mentor still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
+| `REVIEW_COMMAND_REPLY` | Mentoring still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_NOTICE` | Silent Mode is off |

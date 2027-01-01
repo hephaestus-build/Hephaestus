@@ -5,12 +5,12 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-Main has the module `actions`, but not yet the four packages. The work is in [#7484](https://github.com/hephaestus-build/Hephaestus/issues/7484).
+On main, this code is in `context.commands`, `context.connections.notices` and `notifications`. The work is in [#7484](https://github.com/hephaestus-build/Hephaestus/issues/7484).
 [Outbox](../outbox.mdx) describes what main does today.
 
 - Actions sends each message to the outside once, or somebody hears that it was not sent.
 - It decides if anything may leave now, which message goes next, if it arrived, and who gets an email.
-- The owner of a message decides what it says. This is mostly the Mentor. Connections decides which credential opens a tool.
+- The owner of a message decides what it says. This is mostly Mentoring. Connections decides which credential opens a tool.
 
 ## The four parts
 
@@ -55,7 +55,7 @@ The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work
 | --- | --- | --- |
 | Actions API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for silent mode, emails and connection notices. The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
 | Provider Write Guard | A copy of production starts from a backup. Connections asks before each write leaves. | **Yes** |
-| Messages | The Mentor wants one comment under a pull request. Just before the text is written, the Outbox asks the Mentor if it may still go. | **Yes** for the answer to a review command. **Changes** for the rest ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
+| Messages | Mentoring wants one comment under a pull request. Just before the text is written, the Outbox asks Mentoring if it may still go. | **Yes** for the answer to a review command. **Changes** for the rest ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Active Connections | GitHub refuses our credential. The comment waits and does not fail. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
 | Notices | The budget for AI is used up. AI opens one notice for the admins, and closes it when there is a new budget. | **Yes** for connections. Budget notices remain open ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)) |
 | Connection Events | GitHub refuses our credential, and the admins hear it once. | **Yes** |
@@ -76,23 +76,23 @@ These steps describe the target.
 
 **The server stops in the middle of a comment.**
 
-1. The Mentor stores its text. In the same transaction it says which comment it wants (*Messages*). Nothing has left yet.
-2. The Outbox takes the message. It asks if GitHub is connected (*Active Connections*) and if sending is open (*Sending Permission*). It asks the Mentor if the text may still go (*Messages*).
+1. Mentoring stores its text. In the same transaction it says which comment it wants (*Messages*). Nothing has left yet.
+2. The Outbox takes the message. It asks if GitHub is connected (*Active Connections*) and if sending is open (*Sending Permission*). It asks Mentoring if the text may still go (*Messages*).
 3. The Outbox stores that the comment may have been written. Only then the Tool Writer writes at GitHub (*Message Adapter*, *Provider Calls*). The server stops here.
 4. After the start, the Outbox writes nothing new. The Tool Writer looks for a comment with our mark.
-5. If the comment is there, the Outbox stores its place and tells the Mentor that it arrived. If a complete read does not find it, the message ends as unknown, and a person hears it (*Undelivered*).
+5. If the comment is there, the Outbox stores its place and tells Mentoring that it arrived. If a complete read does not find it, the message ends as unknown, and a person hears it (*Undelivered*).
 
 **GitHub refuses a credential.**
 
 1. Connections says it once (*Connection Events*). Notices opens one notice and wants one email for each admin (*Messages*).
 2. Twenty comments wait. They have one cause, so this makes no twenty notices.
 3. An admin gives a new credential. Connections says that it works again, and the notice closes.
-4. The Outbox asks the Mentor for each comment that waits if it is still right, and sends only those.
+4. The Outbox asks Mentoring for each comment that waits if it is still right, and sends only those.
 
 ## What still changes
 
-- A comment has one state in Actions and one in the Mentor. It gets one state ([#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
-- The classes that write in Slack and at pull requests move from the Mentor to the Tool Writer ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
+- A comment has one state in Actions and one in Mentoring. It gets one state ([#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
+- The classes that write in Slack and at pull requests move from Mentoring to the Tool Writer ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
 - Actions reads tables of Work to find the exact place of a comment. Work gives it instead ([#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)).
 
 ## Next steps

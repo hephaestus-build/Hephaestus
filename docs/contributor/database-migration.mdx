@@ -234,15 +234,13 @@ It also fails if a listed function has another owner or another search path, or 
 On a table with row-level security, `hephaestus_app` reads and changes only the rows of the owner that the transaction binds.
 A job that must reach the rows of many people uses an owner function, never a role that bypasses row-level security.
 
-- `mentoring_due_work` gives the due rows of one kind: kind, key, workspace, account and due time, oldest first.
-  The job then binds the account of each row with `OwnerScope.ofJob` and reads the row as its owner.
 - `person_row_sweep` changes or deletes rows of many people by one closed rule.
 
-Each branch of these functions tests its name as `work_kind = 'NAME'` or `rule = 'NAME'`.
-To add a kind or a rule:
+Each branch of this function tests its name as `rule = 'NAME'`.
+To add a rule:
 
 1. In a new change set, add its branch to the function with `CREATE OR REPLACE FUNCTION`.
-2. Add its constant to `DueWorkKind` or `RowSweepRule`.
+2. Add its constant to `RowSweepRule`.
 3. In its comment, name the work item that owns it and the tables that it uses.
 4. In each trigger that the branch fires, name the tables with the schema.
 5. If a sweep acts on a lifecycle decision, mark its `RowSweepRule` as requiring admission.

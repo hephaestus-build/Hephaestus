@@ -209,7 +209,7 @@ The [workflow guide](./write-a-workflow.mdx) owns the TypeScript API.
 
 ## Reading a practice from another module
 
-The Mentor, Reviews and Calibration use `Practices` in `learning.contract`.
+Mentoring, Reviews and Evaluation use `Practices` in `learning.contract`.
 
 `versions` gives the version that the review used.
 `practices` gives the practice as it is now, with its current version.
@@ -225,7 +225,7 @@ Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
 `bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
 
-The server role also provides `FeedbackPractices` for the Mentor and the research export.
+The server role also provides `FeedbackPractices` for Mentoring and the research export.
 `workspaceFeedbackMode` gives the default mode for the workspace.
 `feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
 `list` gives the practices that a conversation can use, in catalog order.
@@ -281,7 +281,6 @@ CI runs them before each change merges.
 They include these checks:
 
 - The catalog loader and the definition validator accept every bundled definition.
-- `ScmCapturedApplicabilityTest` has fixtures for each bundled Applies when gate. Its fixtures cover when the gate applies, does not apply, and cannot decide.
 - The database checks each current definition in `practice_definition_complete`. A new kind of Applies when condition changes that function in a new migration. Otherwise, installing the catalog refuses the definition, and creating a workspace fails.
 - A bundled gate that matches changed paths lists every path that could hold its subject. A gate that runs a practice too often costs one session. A gate that misses a path records a wrong Does not apply.
 - Each script with a table for each language has a fixture for each language in the table. Add a matching fixture when you add or change a language row. A file in another language does not show that the practice does not apply.

@@ -10,7 +10,7 @@ This page shows only what is different in the target. The work is in [#7278](htt
 
 - Connections knows which provider a workspace is connected to, and it keeps the credential. Every call to that provider gets its access here.
 - Every webhook enters here. Connections checks who sent it, stores the event once and hands it on.
-- Work and the Mentor decide what a pull request or a message means. Workspaces decides what a workspace is.
+- Work and Mentoring decide what a pull request or a message means. Workspaces decides what a workspace is.
 
 ## The picture
 
@@ -59,7 +59,7 @@ An interface that is not in this table is the same on main.
 | Connection Events | An admin connects GitLab, and Work starts to read. | **Yes** |
 | Provider Write Guard | A restored copy of the server runs in silent mode. It must not renew a token of the real server. | **Yes.** The renewal asks silent mode directly today |
 | Event Handling | Somebody opens a pull request. The inbox hands the event to Work. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501)). The sender and the subject become fields of the event |
-| Stored Events | An admin removes a Slack channel. The inbox erases what it still holds of it. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501), [#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). The Mentor asks today |
+| Stored Events | An admin removes a Slack channel. The inbox erases what it still holds of it. | **Yes** ([#7501](https://github.com/hephaestus-build/Hephaestus/issues/7501), [#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). Mentoring asks today |
 | Data Erasure | An admin disconnects Outline, and Work erases the documents. | **Yes** ([#7517](https://github.com/hephaestus-build/Hephaestus/issues/7517)). Each module gets a transaction of its own |
 | Provider Calls | Work reads a pull request. The client adds the token. | **Yes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
 
@@ -78,7 +78,7 @@ These steps describe the target.
 
 1. Connection ends the connection and requests the removal of the webhook in one transaction (*Cleanup Requests*). It tells the other modules (*Connection Events*). Now the server stops.
 2. After the start, the cleanup reads its own list. The adapter gets the credential that is kept for this (*Stored Credentials*), and GitLab deletes the webhook (*Resource Deletion*).
-3. Reviews, the Mentor and Work erase what came from GitLab (*Data Erasure*). Connection asks them again until nothing is left.
+3. Reviews, Mentoring and Work erase what came from GitLab (*Data Erasure*). Connection asks them again until nothing is left.
 
 ## The rules in the database
 

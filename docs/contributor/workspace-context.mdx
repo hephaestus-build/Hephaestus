@@ -467,7 +467,7 @@ not propagate Spring authentication or `CurrentScmIdentityHolder`. Tasks that ne
 actor must carry that identity separately.
 
 A question that the runtime answers needs no request identity.
-Each callback names the conversation and the person, and `MentorCallbacks` checks that the person may still use it.
+Each callback names the conversation and the person, and `PersonalCallbacks` checks that the person may still use it.
 The server finds a conversation by account, never by an SCM identity
 ([Conversation records](./unified-pi-runtime.mdx#owner-and-tenancy)).
 
@@ -491,7 +491,7 @@ When the check fails, do the same: the client opens a new stream, and the filter
   It does not apply the filter's rule that only the owner enters a personal space.
   It reads the account, the workspace and the membership, not the session token.
   It asks for no passkey and writes no elevation audit row.
-- For a stream of a person's own conversation, check the membership with `Members.tryHold` around each read, as `MentorOperations.request` does.
+- For a stream of a person's own conversation, check the membership before each read, as `ConversationStreams` does.
 
 ## Values kept in memory
 

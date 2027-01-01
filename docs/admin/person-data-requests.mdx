@@ -614,7 +614,7 @@ The query still lists the person, because the person stays erased.
 ### An old quote can hold a GitLab review ID of an erased person
 
 **Cause:** Before 1.0.0-rc.30, a practice review could copy a GitLab review ID after the erasure of the reviewer.
-The upgrade left quotes in practice results and their problems unchanged.
+The upgrade left quotes in Checks and their problems unchanged.
 The [personal-data map](./dsms/personal-data-map.mdx#old-gitlab-review-ids) lists the copies that can still hold an ID and when each expires.
 
 **Fix:** The server deletes the quotes with their results.
@@ -854,7 +854,7 @@ Its locator is `slack:<team>/<channel>?after=<ts>&answers=<count>`.
 A locator that ends with `&dm=unrecorded` names the direct message that the person uses now.
 The reply can be in an earlier one.
 
-A post of the mentor stops here in three cases:
+A post of Hephaestus stops here in three cases:
 
 - Slack refused its removal.
 - Its removal did not confirm within 24 hours of the request.

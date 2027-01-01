@@ -10,7 +10,7 @@ Main has the module `learning` with one package for each of the three parts. Not
 - Practices keeps what a team values: each practice with its question, its text for people, and its group.
 - It decides which practices are in use, and what a changed text means for old results.
 - It decides what an update of the catalog may change.
-- Reviews decides what the work shows about a practice. The Mentor decides what a person hears about it.
+- Reviews decides what the work shows about a practice. Mentoring decides what a person hears about it.
 
 [Practice catalog](../practice-catalog.mdx) describes the catalog on main.
 
@@ -47,7 +47,7 @@ The catalog belongs to the instance. The other two parts belong to a workspace.
 | Interface | A case that needs it | On main |
 | --- | --- | --- |
 | Practices API | An admin writes a practice and puts it in use. An admin takes a group from the catalog, and later sees what is new in it. | **Yes** |
-| Practice Versions | A review stores the version that it asked. Weeks later the Mentor shows the result with the name that the practice had then. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
+| Practice Versions | A review stores the version that it asked. Weeks later Mentoring shows the result with the name that the practice had then. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
 | Draft Erasure | An admin deletes a draft that was tried. Reviews deletes the trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `DraftErasure` has the call, and `evaluation.calibration` answers it today |
 | Workspace Events | Somebody creates a workspace, and it starts with the practices of the catalog. | **Yes** |
 | Evidence | An admin writes "review when a pull request is merged". Version refuses a moment that this kind of work does not have. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
@@ -75,7 +75,7 @@ These steps describe the target.
 ## What still changes
 
 - The parts use each other directly, also against the picture. Practice calls Catalog to show where a practice comes from and to reset it. Version reads the row of a practice, and the practices that Hephaestus ships ([#7487](https://github.com/hephaestus-build/Hephaestus/issues/7487)).
-- Reviews and the Mentor read rows and classes of Practices directly. They get values instead ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)).
+- Reviews and Mentoring read rows and classes of Practices directly. They get values instead ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)).
 - Settings of practices are in Workspaces. They go to Practices ([#7529](https://github.com/hephaestus-build/Hephaestus/issues/7529)).
 
 ## Next steps

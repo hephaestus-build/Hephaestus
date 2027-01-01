@@ -5,12 +5,12 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-Main has the module `ai`, and none of the five packages. The work is in [#7485](https://github.com/hephaestus-build/Hephaestus/issues/7485).
+Main has the module `ai`, and of the five packages only `models`. Main has no sandboxes: the [workflow runtime](../practice-review-runtime.mdx) runs the code of a review. The work is in [#7485](https://github.com/hephaestus-build/Hephaestus/issues/7485).
 [Practice review runtime](../practice-review-runtime.mdx) describes the runs on main.
 
 - AI gives each run a model, a budget and a sandbox. It tells the owner of the run how it ended.
 - It decides which model serves, who pays, which run is next, and if a call to a provider may leave.
-- The owner of a run decides what it is for, and if a person still wants it. The owner is Reviews, the Mentor or Operations.
+- The owner of a run decides what it is for, and if a person still wants it. The owner is Reviews, Mentoring or Operations.
 
 ## The five parts
 
@@ -60,8 +60,8 @@ The calls to a model and the start of a sandbox are at the right border. All oth
 | Model API | The agent asks the model a question. It knows only our address and a token for this attempt, never the API key. | **Yes** |
 | AI Provider API | The call leaves for the AI provider. | **Yes** |
 | Sandbox Runtime | A run needs a sandbox. Later the sandbox must go, and Kubernetes confirms that it is gone. | **Yes** |
-| Budget Room | The workspace pays, and its limit for the month is reached. Budgets says that there is no room until the first of the month. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Reviews and the Mentor ask today |
-| Model Choice | Runs asks for a model that this person allows, with a free place. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Reviews and the Mentor ask today |
+| Budget Room | The workspace pays, and its limit for the month is reached. Budgets says that there is no room until the first of the month. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Reviews and Mentoring ask today |
+| Model Choice | Runs asks for a model that this person allows, with a free place. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)). Reviews and Mentoring ask today |
 | Call Budget | Before a call leaves, Budgets reserves its highest price. The real price takes its place. | **Yes** |
 | Provider Access | Twenty runs want a model that takes five calls at once. Five get a place, and the others wait. | **Yes** |
 | Provider Check | An admin tests a model before anybody uses it. | **Yes** |
@@ -90,7 +90,7 @@ These steps describe the target.
 
 ## What still changes
 
-- Reviews and the Mentor ask for the model, the budget and the place themselves. Runs does this for every owner ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)).
+- Reviews and Mentoring ask for the model, the budget and the place themselves. Runs does this for every owner ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)).
 - Two limits of AI are in the table of the workspace. They go to Budgets ([#7180](https://github.com/hephaestus-build/Hephaestus/issues/7180)).
 - A table keeps an output until its owner has it. It is not built yet ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)).
 

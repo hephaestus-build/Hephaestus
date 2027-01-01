@@ -13,7 +13,7 @@ Hephaestus states no recovery-point or recovery-time objective. Rehearse a resto
 
 | Data | Recovery requirement |
 | --- | --- |
-| PostgreSQL | Preserve application state, encrypted provider credentials, JWT signing keys, practice results and delivery history. |
+| PostgreSQL | Preserve application state, encrypted provider credentials, JWT signing keys, Checks and delivery history. |
 | Encryption keys and configuration | Keep the keys and required Secret values outside the cluster as [Secret custody](./secret-custody#keep-the-required-keys-outside-the-cluster) describes. The database alone cannot recover encrypted values. |
 | Signed release lock and site values | Restore the release and configuration that match the database. Verify its chart and image digests. |
 | Platform recovery material | Keep the k3s token, datastore, manifests, certificates, and storage configuration as [Platform recovery material](#platform-recovery-material) describes. |

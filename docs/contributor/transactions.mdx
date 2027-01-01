@@ -422,28 +422,24 @@ Each of these takes a pair of locks against the table. Do not add one without it
 #### Erasure and the context fence
 
 - An eraser that changes what a workspace's turns read takes the context fence exclusively before it selects.
-- `DerivedResultEraser` refuses to erase without the fence, except for a retention.
+- `DerivedCheckEraser` refuses to erase without the fence, except for a retention.
   It locks every review of the erased work and cancels the open ones before it selects the results.
   So a result that commits first is selected, and a callback that comes later finds its review cancelled.
-  When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
+  When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedCheckEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- The commit of board feedback holds the captured versions before the results (`Results.holdForBoard`).
+- The commit of board feedback holds the captured versions before the results (`Checks.holdForBoard`).
   Each hold takes shared locks in ID order.
   `holdForBoard` also locks the results of the problems that the feedback names.
   A second statement checks the locked results for incorrect marks and loss of text.
 - The transaction that stores workflow feedback takes the shared copy fence before it locks the job and the review.
-  It holds every result that a text rests on before it writes the feedback (`Results.hold`).
+  It holds every result that a text rests on before it writes the feedback (`Checks.hold`).
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   It selects the support of a practice-page card before the hold, so one statement locks all the results.
-- A writer that can end more than one result first locks all of them in ID order in one statement.
-  A review locks the item before that (`ResultRepository.lockOpenInIdOrder`).
-  An item review locks every result of its item, also the ended ones, before it writes a result (`ResultRepository.lockOfItemInIdOrder`).
-  It can give an identity to a problem of an ended result, and the trigger function `touch_problem_parent` then changes that result.
-  The absorption of an account locks the reviews before that (`PracticesPrivacyRepository.lockAccountResults`).
-  An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
-  The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
-  Only the removal of a workspace deletes setups. It locks all results of the workspace (`WorkspaceFeedbackPurgeAdapter`) and deletes them before that (`PracticesWorkspacePurgeAdapter`).
+- Before an erasure or the retention deletes Checks, it locks all of them in ID order in one statement (`CheckRepository.lockInIdOrder`).
+  The statement also locks the other Checks of the same items and practices, because the deletion can write the time at which one was replaced.
+  The absorption of an account locks the Checks of both accounts before it moves them (`PracticesPrivacyRepository.lockAccountChecks`).
+  An update alone takes the Checks in no fixed order, and it can deadlock with a hold or with a deletion.
 - The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ReviewItemPersonDataStore`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.
@@ -493,12 +489,12 @@ Each of these takes a pair of locks against the table. Do not add one without it
 
   A workspace purge or a restore must finish in the caller's transaction.
   Call every `hold` before the fence, then erase all batches in the same order.
-  Two owners of derived rows go in their `@Order`: Reviews (place 11) before the Mentor (place 12).
+  Two owners of derived rows go in their `@Order`: Reviews (place 11) before Mentoring (place 12).
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.
 - A change that selects nothing, such as a paused channel, publishes its context change without the fence.
-- To admit the answer of a Mentor in Slack, the start of the write shares the lock of the connection and checks the person again.
+- To admit an answer of Hephaestus in Slack, the start of the write shares the lock of the connection and checks the person again.
   It locks the action last, and holds the locks until the transaction commits the start of the write.
 
 ### Advisory locks, waits and queues
