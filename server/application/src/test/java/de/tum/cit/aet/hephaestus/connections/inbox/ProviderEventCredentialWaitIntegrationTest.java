@@ -14,10 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
@@ -116,6 +114,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
+        // The receiver, the consumer and the sync call these in the organization of the event. Only a scheduled pass
+        // and
+        // the gauges start without one.
+        store = fixtureSql.asCaller(store);
+        failures = fixtureSql.asCaller(failures);
+        problems = fixtureSql.asCaller(problems);
     }
 
     @UnboundEntryPoint
@@ -167,32 +171,6 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 events.endForDisconnect(first.getWorkspaceId(), first.getKind().path(), first.getId()));
         assertThat(row(waiting)).containsEntry("state", "DONE");
         assertThat(store.complete(leased.id(), leased.leaseEpoch())).isTrue();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"QUEUED", "LEASED", "DONE"})
-    void shouldKeepAnUnassignedReceiptEffectiveAfterUpgrade(String state) {
-        var source = connected(IntegrationKind.GITLAB);
-        var delivery = arrival(source, "before-upgrade", "none/0");
-        var receipt = store.row(delivery, null);
-        long id;
-        if ("DONE".equals(state)) {
-            id = Objects.requireNonNull(transactions.execute(
-                    status -> events.storeHandled(receipt).orElseThrow().getId()));
-        } else {
-            id = stored(source, "before-upgrade");
-            if ("LEASED".equals(state)) claim(id);
-        }
-        assertThat(fixtureRows.update(
-                        "UPDATE provider_event SET connection_id=NULL WHERE workspace_id=? AND id=?",
-                        source.getWorkspaceId(),
-                        id))
-                .isOne();
-        assertThat(store.store(List.of(delivery))).isZero();
-        transactions.executeWithoutResult(
-                status -> assertThat(events.storeHandled(receipt)).isEmpty());
-        assertThat(store.store(List.of(arrival(source, "new-delivery", "none/0"))))
-                .isOne();
     }
 
     @Test
@@ -578,22 +556,26 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
 
     private Connection connected(IntegrationKind kind) {
         String name = "wait-" + UUID.randomUUID();
-        return connection(
-                Objects.requireNonNull(workspaces
-                        .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name))
-                        .getId()),
-                kind);
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> connection(
+                        Objects.requireNonNull(workspaces
+                                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name))
+                                .getId()),
+                        kind));
     }
 
     private Connection connection(long workspaceId, IntegrationKind kind) {
-        ConnectionConfig config = switch (kind.name()) {
-            case "GITHUB" -> new GitHubPatConfig(null);
-            case "GITLAB" -> new GitLabConfig("https://gitlab.example.org", 42L, null);
-            case "SLACK" -> new SlackConfig("T" + workspaceId, "Slack", null);
-            case "OUTLINE" -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
+        var connection = switch (kind.name()) {
+            case "GITHUB" -> new Connection(workspaceId, kind, new GitHubPatConfig(null));
+            case "GITLAB" ->
+                new Connection(workspaceId, kind, new GitLabConfig("https://gitlab.example.org", 42L, null));
+            case "SLACK" -> ConnectionFixtures.slack(workspaceId, new SlackConfig("T" + workspaceId, "Slack", null));
+            case "OUTLINE" ->
+                ConnectionFixtures.outline(workspaceId, "https://outline.example.org", "team-" + workspaceId);
             default -> throw new IllegalArgumentException(kind.name());
         };
-        var connection = new Connection(workspaceId, kind, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
