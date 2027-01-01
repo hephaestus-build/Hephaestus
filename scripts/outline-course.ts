@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import {
+	askCourseQuestion,
 	checkPrivateReviews,
 	configureCourse,
 	courseModelProbe,
@@ -31,8 +32,19 @@ const collection = {
 	permission: "read",
 	urlId: "operations",
 };
+const title = "Queue limits";
+const documentPath = "/doc/queue-limits-queueLimits";
 const example = {
-	title: "Queue limits",
+	title,
+	question: {
+		text: "When do we run the capacity rehearsal?",
+		filter: "capacity rehearsal",
+		kind: "outline.document",
+		part: "body",
+		title,
+		answer: "The capacity rehearsal starts on Thursday morning.",
+		link: origin + documentPath,
+	},
 	passage: "The default limit is ten.",
 	place: "The default limit is ten.",
 	explanation: "The limit protects the queue from a burst of requests.",
@@ -47,7 +59,7 @@ const document = {
 	collectionId: collection.id,
 	title: example.title,
 	urlId: "queueLimits",
-	url: "/doc/queue-limits-queueLimits",
+	url: documentPath,
 	createdAt,
 	publishedAt: createdAt,
 	updatedAt: createdAt,
@@ -55,7 +67,7 @@ const document = {
 	updatedBy: author,
 	collaboratorIds: [author.id],
 	revision: 1,
-	text: "Choose a limit for the queue.",
+	text: `Choose a limit for the queue.\n\n${example.question.answer}`,
 };
 let subscription: { id: string; name: string; url: string; events: readonly unknown[] } | undefined;
 let signingKey = "";
@@ -326,6 +338,7 @@ async function course() {
 		sources: ["docs.document.core"],
 		criteria: "Explain why the document recommends this fallback value.",
 	});
+	await askCourseQuestion(owner, place, example.question);
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await eventually("the Outline subscription", async () => (signingKey ? true : undefined));

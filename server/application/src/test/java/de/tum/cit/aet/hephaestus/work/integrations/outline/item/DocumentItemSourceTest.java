@@ -75,6 +75,24 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 permission);
     }
 
+    @Test
+    void labelsUseOnlyTheSelectedConnectionsOriginAndTheStoredDocumentSlug() {
+        var label = mock(OutlineDocumentRepository.DocumentLabel.class);
+        when(label.getId()).thenReturn(19L);
+        when(label.getConnectionId()).thenReturn(21L);
+        when(label.getTitle()).thenReturn("Queue limits");
+        when(label.getSlug()).thenReturn("plan-1").thenReturn("../other");
+        when(documents.bindings(7L, new Long[] {41L}))
+                .thenReturn(List.of(new OutlineDocumentRepository.Binding(19L, 41L, 21L)));
+        when(documents.findLabels(7L, List.of(19L))).thenReturn(List.of(label));
+        when(activeServers.active(7L)).thenReturn(List.of(connection));
+
+        var result = source.labels(7L, List.of(item)).get(41L);
+        assertThat(result.title()).isEqualTo("Queue limits");
+        assertThat(result.url()).isEqualTo("https://wiki.example.com/doc/plan-1");
+        assertThat(source.labels(7L, List.of(item)).get(41L).url()).isNull();
+    }
+
     private void owningDocument() {
         when(documents.mirrorId(item)).thenReturn(19L);
         when(documents.findAccess(7L, 19L))

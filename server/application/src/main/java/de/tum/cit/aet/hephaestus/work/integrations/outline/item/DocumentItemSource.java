@@ -123,6 +123,10 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 ids.put(new Document(row.connectionId(), row.id()), row.itemId());
         }
         if (ids.isEmpty()) return Map.of();
+        Map<Long, String> origins = new HashMap<>();
+        for (var server : activeServers.active(workspaceId)) {
+            if (server.serverUrl() != null) origins.put(server.connectionId(), server.serverUrl());
+        }
         Map<Long, ItemLabel> labels = new HashMap<>();
         for (var label : documents.findLabels(
                 workspaceId, ids.keySet().stream().map(Document::mirrorId).toList())) {
@@ -139,7 +143,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                             "document",
                             null,
                             label.getCollectionName(),
-                            null,
+                            OutlineLinks.document(origins.get(label.getConnectionId()), label.getSlug()),
                             IntegrationKind.OUTLINE));
         }
         return Map.copyOf(labels);

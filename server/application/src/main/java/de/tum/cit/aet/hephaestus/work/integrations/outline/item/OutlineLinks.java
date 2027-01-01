@@ -103,6 +103,12 @@ final class OutlineLinks {
         return Optional.of(new Destination(slug, revision.isPresent() ? "revisions" : "body", revision));
     }
 
+    static @Nullable String document(@Nullable String origin, @Nullable String slug) {
+        return slug != null && slug.matches("[\\p{L}\\p{N}_-]{1,512}") && origin != null
+                ? origin.replaceAll("/+$", "") + "/doc/" + slug
+                : null;
+    }
+
     static URI link(URI origin, @Nullable String slug, Address address) {
         if (slug == null || !slug.matches("[a-zA-Z0-9_~-]+"))
             throw new IllegalArgumentException("Invalid document slug");
