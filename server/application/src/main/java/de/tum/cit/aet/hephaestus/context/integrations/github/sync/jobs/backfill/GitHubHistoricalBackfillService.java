@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.sync.HistoricalBackfill;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -57,6 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -100,7 +102,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-public class GitHubHistoricalBackfillService {
+@Order(1)
+public class GitHubHistoricalBackfillService implements HistoricalBackfill {
 
     /** GraphQL query document name for historical issue sync (CREATED_AT DESC). */
     private static final String ISSUES_HISTORICAL_QUERY = "GetRepositoryIssuesHistorical";
@@ -192,6 +195,19 @@ public class GitHubHistoricalBackfillService {
      */
     public boolean isEnabled() {
         return syncSchedulerProperties.backfill().enabled();
+    }
+
+    @Override
+    public void runScheduledBatch() {
+        var result = runBackfillCycle();
+        if (result.repositoriesProcessed() > 0) {
+            log.info("Backfill cycle complete: repositoriesProcessed={}", result.repositoriesProcessed());
+        } else if (result.pendingRepositories() > 0) {
+            log.debug(
+                    "Backfill cycle complete: no work performed, pendingRepos={}, reason={}",
+                    result.pendingRepositories(),
+                    result.skipReason());
+        }
     }
 
     /**

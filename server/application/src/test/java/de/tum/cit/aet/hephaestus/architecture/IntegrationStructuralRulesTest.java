@@ -99,8 +99,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .as("Only the code of the same tool uses <module>.integrations.<tool>. Ask a port of the module, or let"
                         + " the tool declare it, and remove the line of a use you removed")
                 .containsExactlyInAnyOrder(
-                        "context.entities.items.scm.sync.backfill.HistoricalBackfillScheduler -> github",
-                        "context.entities.items.scm.sync.backfill.HistoricalBackfillScheduler -> gitlab",
                         "context.entities.items.scm.workspace.ManualRepositoryMonitorService -> gitlab",
                         "context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService -> github",
                         "context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService -> gitlab",

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.sync.HistoricalBackfill;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
@@ -37,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
 /**
@@ -52,8 +54,9 @@ import org.springframework.stereotype.Service;
  * Each cycle processes one batch per repository, respecting cooldowns between runs.
  */
 @Service
+@Order(2)
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabHistoricalBackfillService {
+public class GitLabHistoricalBackfillService implements HistoricalBackfill {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabHistoricalBackfillService.class);
     private static final Duration COOLDOWN_NORMAL = Duration.ofMinutes(5);
@@ -96,6 +99,14 @@ public class GitLabHistoricalBackfillService {
         this.mergeRequests = mergeRequests;
         this.issues = issues;
         this.admission = admission;
+    }
+
+    @Override
+    public void runScheduledBatch() {
+        int processed = runBackfillCycle();
+        if (processed > 0) {
+            log.info("GitLab backfill cycle complete: repositoriesProcessed={}", processed);
+        }
     }
 
     /**
