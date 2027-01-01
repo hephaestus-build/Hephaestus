@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
@@ -38,22 +38,19 @@ public class PersonBindings {
 
     private final PersonIdentityResolver identities;
     private final AccountMembershipWorkspaces memberships;
-    private final ItemIndexService items;
-    private final List<SourcePeople> sources;
+    private final SourceItems items;
     private final BoardReviewRequesters boardReviews;
     private final RecordedScmWork work;
 
     public PersonBindings(
             PersonIdentityResolver identities,
             AccountMembershipWorkspaces memberships,
-            ItemIndexService items,
-            List<SourcePeople> sources,
+            SourceItems items,
             BoardReviewRequesters boardReviews,
             RecordedScmWork work) {
         this.identities = identities;
         this.memberships = memberships;
         this.items = items;
-        this.sources = List.copyOf(sources);
         this.boardReviews = boardReviews;
         this.work = work;
     }
@@ -63,13 +60,14 @@ public class PersonBindings {
     }
 
     Map<String, Object> of(PersonScope person, ObjectMapper mapper) {
+        var matches = items.find(person.scmArtifactIds(),person.conversationIds(),person.outlineDocumentIds());
         var bindings = new HashMap<>(JdbcPersonDataStore.parameters(person, mapper));
         bindings.put(
                 "copies",
                 mapper.writeValueAsString(CapturedPersonDataContributor.copiedIdentities(person, identities)));
         bindings.put(
                 "activeWorkspaces",
-                new SqlArrayValue("bigint", activeWorkspaces(person).toArray()));
+                new SqlArrayValue("bigint", activeWorkspaces(person,matches).toArray()));
         bindings.put(
                 "boardReviews", new SqlArrayValue("uuid", boardReviews(person).toArray()));
         bindings.put(
@@ -86,7 +84,7 @@ public class PersonBindings {
                                 .map(PersonBindings::asWord)
                                 .toArray()));
         bindings.put(
-                "personItems", new SqlArrayValue("bigint", sourceItems(person).toArray()));
+                "personItems", new SqlArrayValue("bigint", matches.stream().filter(SourceItems.Match::direct).map(SourceItems.Match::itemId).toArray()));
         return bindings;
     }
 
@@ -114,36 +112,11 @@ public class PersonBindings {
         return "(^|[^a-z0-9])" + METACHARACTER.matcher(spaced).replaceAll("\\\\$0") + "s?($|[^a-z0-9])";
     }
 
-    private List<Long> activeWorkspaces(PersonScope person) {
+    private List<Long> activeWorkspaces(PersonScope person, List<SourceItems.Match> matches) {
         var workspaces = new TreeSet<Long>();
         Long account = person.accountId();
         if (account != null) workspaces.addAll(memberships.membershipWorkspaceIds(account));
-        for (var source : sources)
-            workspaces.addAll(items.workspacesWithSources(source.itemKinds(), sourceIds(source.scope(), person)));
+        matches.forEach(match -> workspaces.add(match.workspaceId()));
         return List.copyOf(workspaces);
-    }
-
-    /** The item of a document is found only with its connection, which the person's scope does not hold. */
-    private List<Long> sourceItems(PersonScope person) {
-        var found = new TreeSet<Long>();
-        for (var source : sources) {
-            var ids = sourceIds(source.scope(), person);
-            var wanted = source.itemKinds().stream()
-                    .flatMap(kind -> ids.stream().map(id -> new ItemIndexService.Source(kind, id)))
-                    .toList();
-            for (long workspace : items.workspacesWithSources(source.itemKinds(), ids))
-                found.addAll(items.idsOfSources(workspace, wanted).keySet());
-        }
-        return List.copyOf(found);
-    }
-
-    private static List<Long> sourceIds(PersonSourceScope scope, PersonScope person) {
-        return switch (scope) {
-            case SCM_SOURCES -> person.scmArtifactIds();
-            case CONVERSATIONS -> person.conversationIds();
-            case DOCUMENTS -> person.outlineDocumentIds();
-            // Hephaestus holds nothing about captured work, and the owner's membership names its workspace.
-            case CAPTURED_WORK -> List.of();
-        };
     }
 }

@@ -141,9 +141,8 @@ export function OutlineConnectCard({
 					/>
 					{!connected && (
 						<CardDescription>
-							Mirror Outline collections so that Hephaestus can use their design docs and decision
-							records in its answers. Use an API key of a dedicated bot user. After you connect, you
-							choose exactly which collections are mirrored.
+							Choose which collections to import after you connect. Each member links their Outline
+							account with OAuth so Hephaestus can check which documents they can read.
 						</CardDescription>
 					)}
 				</CardHeader>
@@ -241,7 +240,9 @@ export function OutlineConnectCard({
 										<PasswordInputToggle aria-label="Show API key" />
 									</PasswordInput>
 									<FieldDescription>
-										Create it in Outline under <em>Settings → API keys</em>.
+										In Outline, open <em>Settings → API keys</em> for a dedicated account. Give it
+										access to documents, comments and revisions. Hephaestus also needs to list
+										document users, collection members and group members to check access.
 									</FieldDescription>
 								</Field>
 

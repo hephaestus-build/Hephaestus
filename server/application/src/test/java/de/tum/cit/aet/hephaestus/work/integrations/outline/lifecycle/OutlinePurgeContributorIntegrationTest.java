@@ -56,16 +56,16 @@ class OutlinePurgeContributorIntegrationTest extends BaseIntegrationTest {
         long wsB = second.getId();
         var sourceA = OutlineTestFixtures.connection(connections, first);
         var sourceB = OutlineTestFixtures.connection(connections, second);
-        var a1 = repository.saveAndFlush(document(wsA, sourceA.getId(), "doc-a1"));
-        var a2 = repository.saveAndFlush(document(wsA, sourceA.getId(), "doc-a2"));
-        var b1 = repository.saveAndFlush(document(wsB, sourceB.getId(), "doc-b1"));
+        var a1 = databaseTestUtils.saveInWorkspace(wsA, repository, document(wsA, sourceA.getId(), "doc-a1"));
+        var a2 = databaseTestUtils.saveInWorkspace(wsA, repository, document(wsA, sourceA.getId(), "doc-a2"));
+        var b1 = databaseTestUtils.saveInWorkspace(wsB, repository, document(wsB, sourceB.getId(), "doc-b1"));
 
         // The production purge runs the contributor chain inside one transaction (WorkspacePurgeIntegrationTest →
         // workspaceLifecycleService.purgeWorkspace); mirror that boundary so the bulk delete has an active tx.
         transactionTemplate.executeWithoutResult(status -> contributor.deleteWorkspaceData(wsA));
 
-        assertThat(repository.findById(a1.getId())).isEmpty();
-        assertThat(repository.findById(a2.getId())).isEmpty();
-        assertThat(repository.findById(b1.getId())).isPresent();
+        assertThat(repository.findByWorkspaceIdAndId(wsA, a1.getId())).isEmpty();
+        assertThat(repository.findByWorkspaceIdAndId(wsA, a2.getId())).isEmpty();
+        assertThat(repository.findByWorkspaceIdAndId(wsB, b1.getId())).isPresent();
     }
 }

@@ -50,8 +50,6 @@ class OutlineRelations implements WorkRelations {
         for (var root : roots) {
             var item = root.item();
             if (item.workspaceId() == workspace
-                    && item.parentId() == null
-                    && item.sourceId() != null
                     && DocumentEvents.DOCUMENT.equals(item.kind())
                     && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                     && root.revision() != null) requested.put(item.itemId(), root);
@@ -79,7 +77,6 @@ class OutlineRelations implements WorkRelations {
                     || preview == null
                     || !confirmed.contains(link)
                     || !Objects.equals(root.item().connectionId(), link.connection())
-                    || !Objects.equals(root.item().sourceId(), link.rootDocument())
                     || !Long.toString(link.revision()).equals(root.revision())
                     || !root.reference().equals(current.reference())
                     || !Objects.equals(root.revision(), current.revision())

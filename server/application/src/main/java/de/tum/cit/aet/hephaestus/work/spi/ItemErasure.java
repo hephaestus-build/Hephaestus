@@ -16,14 +16,11 @@ import java.util.Collection;
  * <p>Work makes no call when a connection ends: each module then erases its own part as a {@code ConnectionDataErasure}.
  */
 public interface ItemErasure {
-    /**
-     * @param sourceIds the ids of the items' rows in Work's copy of the tool ({@link ItemRef#sourceId()}). A row can be
-     *     erased before it became an item, so a module that finds its data by the row must not look for an item first
-     */
-    void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason);
+    /** The caller resolves the selected workspace item IDs while it holds the provider rows. */
+    void erase(long workspaceId, ItemKind kind, Collection<Long> itemIds, Reason reason);
 
-    /** Local row numbers are meaningful only within the original connection. */
-    void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason);
+    /** The connection identifies the selected document copy. */
+    void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> itemIds, Reason reason);
 
     /** Why Work erases the items. */
     enum Reason {

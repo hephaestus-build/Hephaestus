@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -23,6 +22,8 @@ import org.springframework.data.repository.query.Param;
  * used by workspace teardown.
  */
 public interface OutlineCollectionRepository extends JpaRepository<OutlineCollection, Long> {
+    Optional<OutlineCollection> findByWorkspaceIdAndId(Long workspaceId, Long id);
+
     long deleteByWorkspaceId(Long workspaceId);
 
     long deleteByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
@@ -36,7 +37,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     @Query("""
             SELECT count(c) > 0 FROM OutlineCollection c
             WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId AND c.state = MirrorState.ENABLED
-              AND (c.readers.readersSyncedAt IS NULL OR c.readers.readersSyncedAt <= :since)
+              AND (c.readersSyncedAt IS NULL OR c.readersSyncedAt <= :since)
             """)
     boolean hasStaleReaders(
             @Param("workspaceId") long workspaceId,
@@ -105,10 +106,6 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("state") MirrorState state);
-
-    /** ENABLED rows still awaiting their first clean pass, for a job that reads only the sources that wait. */
-    List<OutlineCollection> findByWorkspaceIdAndStateAndSyncStatus(
-            Long workspaceId, MirrorState state, SyncStatus syncStatus);
 
     /**
      * Whether an ENABLED collection still awaits a clean pass. One whose last read failed is left out: its page shows the

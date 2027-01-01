@@ -454,7 +454,7 @@ public final class WorkspaceTestFixtures {
     }
 
     /** Reuse the transaction that saved a fixture. A separate owner connection cannot see an uncommitted grant. */
-    private static JdbcTemplate monitorJdbc() {
+    static JdbcTemplate monitorJdbc() {
         for (var resource : TransactionSynchronizationManager.getResourceMap().values()) {
             if (resource instanceof ConnectionHolder holder) {
                 return new JdbcTemplate(new SingleConnectionDataSource(holder.getConnection(), true));

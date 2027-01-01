@@ -64,21 +64,13 @@ class OutlineDocumentErasureTest {
     }
 
     @Test
-    void shouldKeepAnAnchorOnlyForOneExactOccurrenceInTheCurrentBody() {
-        assertThat(OutlineActivityService.uniqueAnchor("new passage", "passage"))
-                .isEqualTo("passage");
-        assertThat(OutlineActivityService.uniqueAnchor("new passage", "old")).isNull();
-        assertThat(OutlineActivityService.uniqueAnchor("aaa", "aa")).isNull();
-        assertThat(OutlineActivityService.uniqueAnchor(null, "old")).isNull();
-    }
-
-    @Test
     void shouldKeepTheRowOfADocumentThatOutlineDeleted() {
         ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
         ArgumentCaptor<Reason> reason = ArgumentCaptor.captor();
 
         when(documents.findAccess(WORKSPACE, 7))
-                .thenReturn(Optional.of(new OutlineDocumentAccess(WORKSPACE, 7, CONNECTION, null, null, null, null)));
+                .thenReturn(Optional.of(
+                        new OutlineDocumentAccess(WORKSPACE, 7, CONNECTION, null, null, new String[0], null)));
         erasure.deletedInOutline(WORKSPACE, 7);
 
         verify(module).eraseDocuments(eq(SOURCE), ids.capture(), reason.capture());

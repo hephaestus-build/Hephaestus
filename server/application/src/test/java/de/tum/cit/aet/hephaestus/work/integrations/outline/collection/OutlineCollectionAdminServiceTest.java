@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import java.util.List;
 import java.util.Map;
@@ -136,7 +138,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 OutlineClientFixture.content(access, outlineApiClient),
                 syncRuns,
                 eventPublisher,
-                journal);
+                journal,
+                mock(OutlineMembershipRepository.class),
+                mock(OwnerScope.class));
     }
 
     private OutlineCollection registeredRow(MirrorState state, SyncStatus syncStatus) {
@@ -353,7 +357,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         OutlineCollection row = registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE);
         when(collectionRepository.lockForRemoval(WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(7L));
-        when(collectionRepository.findById(7L)).thenReturn(Optional.of(row));
+        when(collectionRepository.findByWorkspaceIdAndId(WS, 7L)).thenReturn(Optional.of(row));
 
         // The admin saw an earlier registration, so the one that was made since stays.
         assertThatThrownBy(() -> service.delete(WS, CONNECTION_ID, COLLECTION_ID, "40"))

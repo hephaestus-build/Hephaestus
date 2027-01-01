@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.LinkedAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -73,13 +74,19 @@ public class OutlineReaders {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    public Map<String, Long> accounts(Server server, Collection<String> subjects) {
+    public Map<String, LinkedAccount> links(Server server, Collection<String> subjects) {
         var url = server.serverUrl();
         if (subjects.isEmpty() || url == null) return Map.of();
         return providers
                 .findProviderId("OUTLINE", url)
-                .map(provider -> identities.resolveActiveAccountIds(provider, subjects, server.providerTeamId()))
+                .map(provider -> identities.activeLinks(provider, subjects, server.providerTeamId()))
                 .orElseGet(Map::of);
+    }
+
+    public Map<String, Long> accounts(Server server, Collection<String> subjects) {
+        return links(server, subjects).entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        Entry::getKey, entry -> entry.getValue().accountId()));
     }
 
     public Set<String> teamSubjects(Server server, Collection<String> subjects, Set<Long> accounts) {
@@ -90,7 +97,8 @@ public class OutlineReaders {
                 .collect(Collectors.toSet());
     }
 
-    public record Reader(List<String> subjects, Instant since, Instant now, long lifecycle, long credential) {}
+    public record Reader(
+            List<String> subjects, List<Long> links, Instant since, Instant now, long lifecycle, long credential) {}
 
     public Optional<Reader> viewer(long workspaceId, long accountId, Server server) {
         String url = server.serverUrl();
@@ -110,7 +118,8 @@ public class OutlineReaders {
         var epoch = grant.get().grant();
         var provider = providers.findProviderId("OUTLINE", url);
         if (provider.isEmpty()) return Optional.empty();
-        var candidates = identities.activeLinksForAccount(accountId).stream()
+        var active = identities.activeLinksForAccount(accountId);
+        var candidates = active.stream()
                 .filter(link -> provider.get().equals(link.providerId()) && team.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .filter(subject -> !subject.isBlank())
@@ -122,10 +131,21 @@ public class OutlineReaders {
                 .toList();
         // This checks the linked subjects as well as the account, including restrictions on other links.
         if (!removals.removedAccounts(Set.of(accountId)).isEmpty()) return Optional.empty();
+        var links = active.stream()
+                .filter(link -> provider.get().equals(link.providerId())
+                        && team.equals(link.providerTeamId())
+                        && subjects.contains(link.providerUserKey()))
+                .map(AccountIdentityQuery.IdentityView::identityId)
+                .toList();
         var now = clock.instant();
         return subjects.isEmpty()
                 ? Optional.empty()
                 : Optional.of(new Reader(
-                        subjects, now.minus(MAX_AGE), now, epoch.lifecycleGeneration(), epoch.credentialGeneration()));
+                        subjects,
+                        links,
+                        now.minus(MAX_AGE),
+                        now,
+                        epoch.lifecycleGeneration(),
+                        epoch.credentialGeneration()));
     }
 }

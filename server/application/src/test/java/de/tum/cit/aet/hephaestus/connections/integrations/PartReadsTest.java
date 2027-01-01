@@ -36,8 +36,7 @@ class PartReadsTest implements ItemReads.Grants {
                                     "1",
                                     new Note("1", "book", "author", "see [2]", Instant.EPOCH, "v1", true),
                                     "2",
-                                    new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)),
-                            mock(NotebookTables.class));
+                                    new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)));
     private final PartReads<Visibility> reads = new PartReads<>(provider.integration(),
             this,
             "read");

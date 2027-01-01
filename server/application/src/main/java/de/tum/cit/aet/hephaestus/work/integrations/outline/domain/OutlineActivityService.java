@@ -4,20 +4,20 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /** The two bounded lists share the document lock, retention and version. Entity loads need neither list. */
 @Service
@@ -25,63 +25,104 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional(propagation = Propagation.MANDATORY)
 public class OutlineActivityService {
     private final OutlineActivityQueries queries;
-    private final ObjectMapper mapper;
+    private final JdbcTemplate jdbc;
 
     public void replace(
             Access grant,
             Selection selection,
             OutlineDocumentSnapshot doc,
+            long expectedVersion,
             Optional<List<Comment>> comments,
             Optional<List<Revision>> revisions) {
         if (doc.version() == null || (comments.isEmpty() && revisions.isEmpty())) return;
         long workspaceId = grant.workspaceId();
         long connection = grant.connectionId();
-        // confirmListed advanced the version once. Even a redaction between listing and lock invalidates this read.
-        var body = queries.lockBody(workspaceId, connection, selection, doc, doc.version() + 1);
+        var body = queries.lockBody(workspaceId, connection, selection, doc, expectedVersion);
         if (body.isEmpty()) return;
-        var discussion = comments.map(page -> {
-            var entries = new LinkedHashMap<String, Comment>();
-            for (var c : page) {
-                entries.put(
-                        c.id(),
-                        new Comment(
-                                c.id(),
-                                c.parent(),
-                                c.author(),
-                                c.createdAt(),
-                                c.updatedAt(),
-                                c.body(),
-                                uniqueAnchor(body.get(), c.anchor()),
-                                c.resolvedAt(),
-                                c.resolver()));
-            }
-            return encode(selection, doc, entries);
+        // An erasure can commit between the remote read and this lock. The author of a native id never changes.
+        // Only a new resolution can replace an erased resolver.
+        comments.ifPresent(page -> {
+            jdbc.update(
+                    """
+                DELETE FROM outline.comment
+                WHERE workspace_id=? AND connection_id=? AND document_id=? AND NOT (comment_id=ANY(?))
+                """,
+                    workspaceId,
+                    connection,
+                    doc.id(),
+                    new SqlArrayValue("varchar", page.stream().map(Comment::id).toArray()));
+            if (!page.isEmpty())
+                jdbc.batchUpdate(
+                        """
+                INSERT INTO outline.comment AS previous (workspace_id,connection_id,document_id,comment_id,parent_comment_id,
+                    author_subject,created_at,updated_at,body,anchor_text,resolved_at,resolver_subject,
+                    reader_registration,reader_generation,document_revision)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (workspace_id,connection_id,document_id,comment_id) DO UPDATE SET
+                    parent_comment_id=excluded.parent_comment_id,
+                    created_at=excluded.created_at, updated_at=excluded.updated_at, body=CASE WHEN previous.author_subject IS NOT NULL THEN excluded.body END,
+                    anchor_text=CASE WHEN previous.author_subject IS NOT NULL THEN excluded.anchor_text END, resolved_at=excluded.resolved_at,
+                    resolver_subject=CASE WHEN previous.resolved_at IS NOT DISTINCT FROM excluded.resolved_at THEN previous.resolver_subject ELSE excluded.resolver_subject END, reader_registration=excluded.reader_registration,
+                    reader_generation=excluded.reader_generation, document_revision=excluded.document_revision
+                """,
+                        page.stream()
+                                .map(c -> new Object[] {
+                                    workspaceId,
+                                    connection,
+                                    doc.id(),
+                                    c.id(),
+                                    c.parent(),
+                                    c.author(),
+                                    Timestamp.from(c.createdAt()),
+                                    Timestamp.from(c.updatedAt()),
+                                    c.body(),
+                                    OutlinePassage.locate(body.get(), c.anchor())
+                                            .map(OutlinePassage::text)
+                                            .orElse(null),
+                                    c.resolvedAt() == null ? null : Timestamp.from(c.resolvedAt()),
+                                    c.resolver(),
+                                    selection.registrationId(),
+                                    selection.generation(),
+                                    doc.outlineRevision()
+                                })
+                                .toList());
         });
-        var history = revisions.map(page -> {
-            var entries = new LinkedHashMap<String, Revision>();
-            page.forEach(revision -> entries.put(revision.id(), revision));
-            return encode(selection, doc, entries);
+        revisions.ifPresent(page -> {
+            jdbc.update(
+                    """
+                DELETE FROM outline.revision
+                WHERE workspace_id=? AND connection_id=? AND document_id=? AND NOT (revision_id=ANY(?))
+                """,
+                    workspaceId,
+                    connection,
+                    doc.id(),
+                    new SqlArrayValue("varchar", page.stream().map(Revision::id).toArray()));
+            if (!page.isEmpty())
+                jdbc.batchUpdate(
+                        """
+                INSERT INTO outline.revision (workspace_id,connection_id,document_id,revision_id,
+                    author_subject,created_at,reader_registration,reader_generation,document_revision)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (workspace_id,connection_id,document_id,revision_id) DO UPDATE SET
+                    created_at=excluded.created_at,
+                    reader_registration=excluded.reader_registration, reader_generation=excluded.reader_generation,
+                    document_revision=excluded.document_revision
+                """,
+                        page.stream()
+                                .map(r -> new Object[] {
+                                    workspaceId,
+                                    connection,
+                                    doc.id(),
+                                    r.id(),
+                                    r.author(),
+                                    Timestamp.from(r.createdAt()),
+                                    selection.registrationId(),
+                                    selection.generation(),
+                                    doc.outlineRevision()
+                                })
+                                .toList());
         });
-        queries.replace(
-                workspaceId, connection, doc.id(), doc.version() + 1, discussion.orElse(null), history.orElse(null));
-    }
-
-    private String encode(Selection selection, OutlineDocumentSnapshot doc, Map<String, ?> entries) {
-        return mapper.writeValueAsString(Map.of(
-                "registration",
-                selection.registrationId(),
-                "generation",
-                selection.generation(),
-                "revision",
-                Objects.requireNonNull(doc.outlineRevision()),
-                "entries",
-                entries));
-    }
-
-    static @Nullable String uniqueAnchor(@Nullable String body, @Nullable String anchor) {
-        if (body == null || anchor == null || anchor.isBlank()) return null;
-        int first = body.indexOf(anchor);
-        return first >= 0 && body.indexOf(anchor, first + 1) < 0 ? anchor : null;
+        queries.advance(workspaceId, connection, doc.id(), expectedVersion);
     }
 
     /** Only the dated fact and its authors. A reply requires the same document's live parent. */
@@ -108,9 +149,21 @@ public class OutlineActivityService {
         return queries.activity(workspaceId, connection, ids.toArray(Long[]::new));
     }
 
-    /** The tombstone write has already advanced the version under this same lock. */
     public void withdraw(long workspaceId, long connection, Collection<Long> ids) {
         if (ids.isEmpty()) return;
-        queries.withdraw(workspaceId, connection, ids.toArray(Long[]::new));
+        jdbc.update("""
+            DELETE FROM outline.document_collaborator
+            WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
+            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
+        jdbc.update("""
+            DELETE FROM outline.document_user
+            WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
+            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
+        jdbc.update("""
+            DELETE FROM outline.comment WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
+            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
+        jdbc.update("""
+            DELETE FROM outline.revision WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
+            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
     }
 }

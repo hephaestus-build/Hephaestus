@@ -69,6 +69,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -133,21 +134,23 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var item = fixture.item();
         long workspace = item.workspaceId();
         long account = fixture.collaboratorId();
-        var doc = documents.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        var doc = documents
+                .findByWorkspaceIdAndId(item.workspaceId(), Objects.requireNonNull(item.sourceId()))
+                .orElseThrow();
         var connection = connections.findById(doc.getConnectionId()).orElseThrow();
         var selection = new OutlineCollection();
         selection.setWorkspaceId(workspace);
         selection.setConnectionId(connection.getId());
         selection.setCollectionId(doc.getCollectionId());
         selection.setName("Design");
-        collections.saveAndFlush(selection);
+        databaseTestUtils.saveInWorkspace(workspace, collections, selection);
         var now = collections.databaseNow();
-        selection.recordTeamAccess(selection.selection(), now.minusSeconds(30), "read");
+        selection.recordAccess(selection.selection(), now.minusSeconds(30), "read");
         var listing = selection.selection();
         doc.setOutlineRevision(3L);
         doc.setPublishedAt(now.minusSeconds(90));
         doc.setOutlineUpdatedAt(now.minusSeconds(60));
-        documents.saveAndFlush(doc);
+        databaseTestUtils.saveInWorkspace(workspace, documents, doc);
         var pin = resolver.pin(item, null);
         var version = pin.version().value();
         var citation = new EvidenceReader.Citation(
@@ -161,19 +164,17 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 CanonicalDigest.sha256Hex("Complete document body"));
         var request = new EvidenceReader.Request(item, account, version, now, Map.of(), citation, false);
         var access = new Access(workspace, account, "mentor", "turn", 1, "PERSONAL");
-        assertThat(references.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
-        assertThat(selection.confirmReader(
-                        listing,
-                        "collaborator",
-                        connection.getLifecycleGeneration(),
-                        connection.getCredentialsGeneration()))
+        assertThat(references.readPassage(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
+        assertThat(selection.confirmAccess(
+                        listing, connection.getLifecycleGeneration(), connection.getCredentialsGeneration()))
                 .isTrue();
-        collections.saveAndFlush(selection);
+        databaseTestUtils.saveInWorkspace(workspace, collections, selection);
         assertThat(references.preview(workspace, account, List.of(item))).isEmpty();
         assertThat(documents.confirmListed(
                         workspace, connection.getId(), listing, new Long[] {doc.getId()}, new Long[] {doc.getVersion()
                         }))
                 .containsExactly(doc.getId());
+        OutlineTestFixtures.allow(jdbc, connection, doc, "collaborator");
         Objects.requireNonNull(entities).clear();
         var preview = Objects.requireNonNull(
                 references.preview(workspace, account, List.of(item)).get(item.itemId()));
@@ -186,7 +187,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                                 .isInstanceOfSatisfying(
                                         ProviderReference.VisiblePlace.class,
                                         place -> assertThat(place.title()).isEqualTo("Design")));
-        assertThat(references.read(request)).isInstanceOf(EvidencePiece.Passage.class);
+        assertThat(references.readPassage(request)).isInstanceOf(EvidencePiece.Passage.class);
         assertThat(operations.authorize(access, item, version)).isPresent();
         assertThat(operations.read(access, pin)).singleElement().satisfies(section -> {
             assertThat(section.scope()).isEqualTo("document");
@@ -197,12 +198,14 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 assertThat(entry.side()).isNull();
             });
         });
-        var paused = collections.findById(selection.getId()).orElseThrow();
+        var paused = collections
+                .findByWorkspaceIdAndId(selection.getWorkspaceId(), selection.getId())
+                .orElseThrow();
         paused.setState(OutlineCollection.MirrorState.PAUSED);
-        collections.saveAndFlush(paused);
+        databaseTestUtils.saveInWorkspace(workspace, collections, paused);
         assertThat(operations.authorize(access, item, version)).isEmpty();
         assertThat(references.preview(workspace, account, List.of(item))).isEmpty();
-        assertThat(references.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
+        assertThat(references.readPassage(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 
     @Test
@@ -210,10 +213,12 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = readableDocument("https://wiki.example.com");
         var pinned = resolver.pin(fixture.item(), null);
         var document = documents
-                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .findByWorkspaceIdAndId(
+                        fixture.item().workspaceId(),
+                        Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         document.setContentHash("changed-after-pin");
-        documents.saveAndFlush(document);
+        databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
 
         var rollbackOnly = new TransactionTemplate(transactions).execute(status -> {
             assertThatThrownBy(() -> resolver.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
@@ -223,7 +228,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(rollbackOnly).isFalse();
         Objects.requireNonNull(entities).clear();
         assertThat(documents
-                        .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                        .findByWorkspaceIdAndId(
+                                fixture.item().workspaceId(),
+                                Objects.requireNonNull(fixture.item().sourceId()))
                         .orElseThrow()
                         .getContentHash())
                 .isEqualTo("changed-after-pin");
@@ -233,7 +240,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     void shouldStopAsRemovedWorkWhenOutlineDeletedTheDocument() {
         var fixture = readableDocument("https://wiki.example.com");
         var document = documents
-                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .findByWorkspaceIdAndId(
+                        fixture.item().workspaceId(),
+                        Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         // A tombstone also drops the body and the people it names (ck_outline_document_tombstone).
         document.setDeletedAt(Instant.now());
@@ -241,8 +250,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setContentHash(null);
         document.setCreatedBySubject(null);
         document.setUpdatedBySubject(null);
-        document.setCollaboratorSubjects(null);
-        documents.saveAndFlush(document);
+        document.getCollaboratorSubjects().clear();
+        databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
 
         assertThatThrownBy(() -> resolver.pin(fixture.item(), null))
                 .isInstanceOfSatisfying(
@@ -270,7 +279,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var document = documents
-                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .findByWorkspaceIdAndId(
+                        fixture.item().workspaceId(),
+                        Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
 
@@ -486,7 +497,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(resolver.currentState(fixture.item())).as("%s", choice).isEqualTo(Map.of("state", "ACTIVE"));
         }
         jdbc.update(
-                "UPDATE outline.document SET archived_at=now() WHERE id=?",
+                "UPDATE outline.document SET archived_at=now() WHERE workspace_id=? AND id=?",
+                fixture.item().workspaceId(),
                 fixture.item().sourceId());
         Objects.requireNonNull(entities).clear();
         assertThat(resolver.currentState(fixture.item())).isEqualTo(Map.of("state", "ARCHIVED"));
@@ -494,36 +506,37 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     /** Staff read the answer to an event or a request from this code alone. */
     @ParameterizedTest
-    @CsvSource({"true", "false"})
-    void shouldRefuseADocumentForNoAiWithTheCodeOfALostConnection(boolean content) {
-        var refused = readableDocument("https://wiki.example.com");
-        var disconnected = readableDocument("https://wiki.example.com");
+    @CsvSource({"true,true", "false,true", "true,false", "false,false"})
+    void shouldRefuseADocumentForNoAiWithTheCodeOfALostConnection(boolean content, boolean disconnected) {
+        var fixture = readableDocument("https://wiki.example.com");
         Objects.requireNonNull(entities).flush();
-        if (!content) {
-            dropContent(refused);
-            dropContent(disconnected);
+        if (!content) dropContent(fixture);
+        if (disconnected) {
+            jdbc.update(
+                    "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=?",
+                    fixture.item().workspaceId());
+        } else {
+            choose(fixture.collaboratorId(), AiChoice.NO_AI);
         }
-        choose(refused.collaboratorId(), AiChoice.NO_AI);
-        jdbc.update(
-                "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=?",
-                disconnected.item().workspaceId());
         Objects.requireNonNull(entities).clear();
 
-        assertUnavailable(refused.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
-        assertUnavailable(disconnected.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
-        assertThatThrownBy(() -> resolver.currentState(disconnected.item()))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
+        assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        if (disconnected)
+            assertThatThrownBy(() -> resolver.currentState(fixture.item()))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
     }
 
     private void dropContent(ReadableDocument fixture) {
         jdbc.update(
-                "UPDATE outline.document SET body_markdown=NULL,content_hash=NULL WHERE id=?",
+                "UPDATE outline.document SET body_markdown=NULL,content_hash=NULL WHERE workspace_id=? AND id=?",
+                fixture.item().workspaceId(),
                 fixture.item().sourceId());
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void aContextualCollaboratorsNoAiChoiceStillLetsAHumanStandingCountTheDocument() {
         var fixture = readableDocument("https://wiki.example.com");
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
@@ -597,10 +610,12 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
         // The erasure takes the person off the document. The team's words stay readable to the AI.
         var document = documents
-                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .findByWorkspaceIdAndId(
+                        fixture.item().workspaceId(),
+                        Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
-        document.setCollaboratorSubjects(null);
-        documents.saveAndFlush(document);
+        document.getCollaboratorSubjects().clear();
+        databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isTrue();
         var captured = resolver.capture(resolver.pin(fixture.item(), null), request());
@@ -661,7 +676,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setCreatedBySubject("creator");
         document.setCreatedByName("Creator");
         document.setCollaboratorSubjects(List.of("collaborator"));
-        document = documents.saveAndFlush(document);
+        document = databaseTestUtils.saveInWorkspace(workspace.getId(), documents, document);
         var item = items.importRoot(
                 new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null),
                 connection.getId());
@@ -694,7 +709,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = readableDocument("https://wiki.example.com");
         var pinned = resolver.pin(fixture.item(), null);
         var document = documents
-                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .findByWorkspaceIdAndId(
+                        fixture.item().workspaceId(),
+                        Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         String alternateUrl = "https://WIKI.example.com:443/";
@@ -724,7 +741,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     void shouldNotPermitADocumentOfAFormerConnectionWhenAnApprovedConnectionFollows() {
         var fixture = readableDocument("https://unapproved.example.com");
         var document = documents
-                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .findByWorkspaceIdAndId(
+                        fixture.item().workspaceId(),
+                        Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
@@ -791,7 +810,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         collection.setCollectionId(collectionId);
         collection.setName(name);
         collection.setUrlId(urlId);
-        collections.save(collection);
+        databaseTestUtils.saveInWorkspace(workspaceId, collections, collection);
     }
 
     private OutlineDocument document(
@@ -809,7 +828,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         doc.setCollectionSlug(collectionSlug);
         doc.setSlug(documentId);
         doc.setTitle(title);
-        return documents.save(doc);
+        return databaseTestUtils.saveInWorkspace(workspaceId, documents, doc);
     }
 
     private void assertUnavailable(ItemRef item, ItemCaptureCode code) {

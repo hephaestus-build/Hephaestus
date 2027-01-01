@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.collection;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -58,6 +60,7 @@ import org.springframework.web.server.ResponseStatusException;
  * the wire.
  */
 @Service
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
@@ -78,6 +81,8 @@ public class OutlineCollectionAdminService {
     private final ApplicationEventPublisher eventPublisher;
 
     private final PrivacyJournal journal;
+    private final OutlineMembershipRepository memberships;
+    private final OwnerScope owners;
 
     private Access require(long workspaceId, long connectionId) {
         return access.access(workspaceId, connectionId)
@@ -122,6 +127,7 @@ public class OutlineCollectionAdminService {
         if (rows.isEmpty()) return;
         // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
         transactions.executeWithoutResult(status -> {
+            owners.keepWorkspaceJob(grant.workspaceId());
             if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant())))
                 throw new ConnectionEndedException(grant.workspaceId());
             collectionRepository.saveAll(rows);
@@ -170,6 +176,7 @@ public class OutlineCollectionAdminService {
         boolean changes = row.getState() != targetState;
         boolean resumes = changes && targetState == MirrorState.ENABLED;
         if (changes) {
+            if (!resumes) memberships.delete(row);
             row.setState(targetState);
             if (resumes) {
                 row.setSyncStatus(SyncStatus.PENDING);
@@ -203,7 +210,7 @@ public class OutlineCollectionAdminService {
         // The registration before the documents: a mirror write that shares it cannot add a row behind the removal.
         var row = collectionRepository
                 .lockForRemoval(workspaceId, grant.connectionId(), collectionId)
-                .flatMap(collectionRepository::findById)
+                .flatMap(id -> collectionRepository.findByWorkspaceIdAndId(workspaceId, id))
                 .orElse(null);
         if (row == null) {
             if (journal.confirmIfRecorded(null, PrivacyJournalKind.COLLECTION_ERASED, target)) return;
@@ -214,6 +221,7 @@ public class OutlineCollectionAdminService {
                     HttpStatus.CONFLICT,
                     "This collection was ended and included again after the list was loaded. Reload and try again.");
         }
+        memberships.delete(row);
         long erased = documentErasure.eraseCollection(workspaceId, grant.connectionId(), collectionId);
         collectionRepository.delete(row);
         journal.record(PrivacyJournalKind.COLLECTION_ERASED, target);

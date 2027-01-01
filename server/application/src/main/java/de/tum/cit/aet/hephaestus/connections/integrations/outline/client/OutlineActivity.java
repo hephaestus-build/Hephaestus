@@ -34,7 +34,7 @@ final class OutlineActivity {
     }
 
     static Optional<Comparison> compare(
-            OutlineApiClient client, Access access, String token, String reader, String document, UUID from, UUID to) {
+            OutlineApiClient client, Access access, String token, String document, UUID from, UUID to) {
         String url = client.resolveAndValidateServerUrl(access.serverUrl());
         var auth = client.post(url, token, "/api/auth.info", Map.of(), OutlineApiClient.AUTH_INFO);
         if (auth == null
@@ -43,7 +43,8 @@ final class OutlineActivity {
                 || !access.teamId().equals(auth.data().getTeam().getId())) return Optional.empty();
         var user = auth.data().getUser();
         if (user == null
-                || !reader.equals(user.getId())
+                || user.getId() == null
+                || user.getId().isBlank()
                 || user.getDeletedAt() != null
                 || !Boolean.FALSE.equals(user.getIsSuspended())) return Optional.empty();
         return switch (user.getRole()) {
