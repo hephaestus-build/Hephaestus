@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
@@ -41,7 +41,7 @@ public class ReviewClosure {
     private final ReviewFollowUp followUp;
     private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
-    private final ResultRepository results;
+    private final CheckRepository checks;
 
     void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
@@ -55,7 +55,7 @@ public class ReviewClosure {
         close(review, status, reason, at, false);
     }
 
-    /** @param completedAndSealed whether the review stored a result, so that a practice without one is no failed review */
+    /** @param completedAndSealed whether the review stored a check, so that a practice without one is no failed review */
     public void close(
             Review review,
             ReviewStatus status,
@@ -90,7 +90,7 @@ public class ReviewClosure {
         long workspace = review.getWorkspaceId();
         var id = review.getId();
         var people = new TreeSet<>(memberships.people(workspace, id));
-        var notMet = new HashSet<>(results.findPeopleOfNotMet(workspace, id));
+        var notMet = new HashSet<>(checks.findPeopleOfNotMet(workspace, id));
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,

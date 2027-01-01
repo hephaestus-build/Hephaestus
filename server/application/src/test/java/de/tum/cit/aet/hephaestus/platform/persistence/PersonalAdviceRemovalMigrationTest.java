@@ -39,7 +39,7 @@ class PersonalAdviceRemovalMigrationTest {
             "(id,workspace_id,person_account_id,advice_id,number,text,review_id,cited_count,source_count,written_at)"
                     + " VALUES(gen_random_uuid(),979801,979802,gen_random_uuid(),1,'text',gen_random_uuid(),1,1,now())",
             "practice_advice_source",
-            "(id,workspace_id,person_account_id,revision_id,result_id,cited,ordinal)"
+            "(id,workspace_id,person_account_id,revision_id,check_id,cited,ordinal)"
                     + " VALUES(gen_random_uuid(),979801,979802,gen_random_uuid(),gen_random_uuid(),true,0)",
             "practice_advice_receipt",
             "(advice_id,review_id,workspace_id,person_account_id,kind,content_digest,version,written_at)"

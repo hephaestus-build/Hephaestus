@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -25,7 +25,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** What stored feedback shows of its quotes before and after its reader loses access to the quoted pull request. */
 class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
-    /** Without the receipt of its capture a result shows no words. */
+    /** Without the receipt of its capture a check shows no words. */
     private static final HistoryCustody CAPTURED = new HistoryCustody(true, false, List.of(), List.of(), List.of());
 
     private static final String QUOTE = "changed();";
@@ -42,7 +42,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
 
     Scenario scenario;
     long workspace;
-    Result result;
+    ReviewCheck check;
 
     @BeforeEach
     void aResultOnAPullRequestThatItsPersonMayOpen(@Autowired MonitoredPullRequestData monitored) {
@@ -52,14 +52,14 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.sql("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_observation_at = statement_timestamp(), %s
+                    public_check_at = statement_timestamp(), %s
                 WHERE workspace_id = :ws
                 """.formatted(WITH_CURRENT_ACCESS))
                         .param("ws", workspace)
                         .update())
                 .isOne();
         var at = Instant.now();
-        result = data.operationalResultWithCustody(scenario, ResultOutcome.NOT_MET, at, at, "version-1", CAPTURED);
+        check = data.operationalResultWithCustody(scenario, CheckOutcome.NOT_MET, at, at, "version-1", CAPTURED);
     }
 
     @Test
@@ -76,7 +76,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         shouldKeepOnlyTheProseWithoutAccess(
                 "/practices/reviews/feedback",
                 "/practices/reviews/feedback/" + id,
-                "/practices/reviews/" + result.getReviewId() + "/trace",
+                "/practices/reviews/" + check.getReviewId() + "/trace",
                 "/practices/standings");
     }
 
@@ -96,22 +96,22 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
             """)
                 .param("id", id)
                 .param("ws", workspace)
-                .param("review", result.getReviewId())
-                .param("item", destination == FeedbackDestination.ON_WORK ? result.getItemId() : null)
-                .param("developer", result.getAboutAccountId())
+                .param("review", check.getReviewId())
+                .param("item", destination == FeedbackDestination.ON_WORK ? check.getItemId() : null)
+                .param("developer", check.getAboutAccountId())
                 .param("destination", destination.name())
                 .param("body", PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.")
-                .param("at", Timestamp.from(result.getRecordedAt()))
+                .param("at", Timestamp.from(check.getRecordedAt()))
                 .update();
         jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:result,:developer,0)
+            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
+            VALUES(:id,:ws,:feedback,:check,:developer,0)
             """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspace)
                 .param("feedback", id)
-                .param("result", result.getId())
-                .param("developer", result.getAboutAccountId())
+                .param("check", check.getId())
+                .param("developer", check.getAboutAccountId())
                 .update();
         return id;
     }
@@ -120,7 +120,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.sql(
                                 "UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
                                         + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
-                                        + " public_observation_at = NULL WHERE workspace_id = :ws")
+                                        + " public_check_at = NULL WHERE workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
                 .isOne();

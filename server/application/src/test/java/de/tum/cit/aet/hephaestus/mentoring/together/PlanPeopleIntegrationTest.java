@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -105,7 +105,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         + " RETURNING id",
                 Long.class,
                 ws));
-        work = Sessions.work(item);
+        work = Sessions.shared(item);
     }
 
     @Test
@@ -154,7 +154,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null);
         long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
         String before = People.toolAccount(unclaimed);
-        review(new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null));
+        review(new ProblemUpdate(P1, List.of(before, People.person(maya)), true, false, false, null, null));
         assertThat(send("w1", new EntryKey(P1, toldAsUnclaimed ? before : People.person(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
         sends.attempt(ws, item, "w1");
@@ -187,20 +187,18 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(textsOnTheItem())
                 .noneMatch(text -> text.contains(before))
-                .contains(Touch.briefing(People.person(maya)));
+                .contains(Touch.quiet(People.person(maya)));
     }
 
     @Test
     void shouldLeaveNothingOfAnErasedPersonAndKeepWhatTheOthersAreTold() {
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         review(found(P1, People.person(maya)), found(P2, People.person(jonas)), found(P3, People.toolAccount(maya)));
         assertThat(send("w1", key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)))
                 .isInstanceOf(Done.class);
         assertThat(send("w2", new EntryKey(P3, People.toolAccount(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
-        plans.advise(ws, item, "a1", mentor, maya, new ItemPlans.Word(Advice.Kind.WAIT, "She is away.", null, true));
         plans.quiet(ws, "q1", mentor, maya, Instant.now().plus(1, ChronoUnit.DAYS));
-        // The end of the Mentor would take its advice too, so only the row that says so is here.
         owner.update(
                 "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
@@ -235,7 +233,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .noneMatch(text -> text.contains("|" + maya + "|")
                         || text.contains(People.toolAccount(maya))
                         || text.contains(mentor)
-                        || text.contains("briefing:" + maya)
+                        || text.contains("quiet:" + maya)
                         || text.startsWith(maya + " wants"));
         assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
         assertThat(subjectsOf(mentor)).isEmpty();
@@ -453,12 +451,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return texts;
     }
 
-    private void review(Result... results) {
-        plans.reviewCompleted(ws, item, "review-1", "A", List.of(results));
+    private void review(ProblemUpdate... updates) {
+        plans.reviewCompleted(ws, item, "review-1", "A", List.of(updates));
     }
 
-    private static Result found(UUID problem, String person) {
-        return new Result(problem, List.of(person), true, false, false, null, null);
+    private static ProblemUpdate found(UUID problem, String person) {
+        return new ProblemUpdate(problem, List.of(person), true, false, false, null, null);
     }
 
     private Answer<Intent> send(String key, EntryKey... covers) {
@@ -474,7 +472,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         work,
                         Intent.Kind.TELL,
                         List.of(covers),
-                        List.of(Touch.briefing(covers[0].person())),
+                        List.of(Touch.quiet(covers[0].person())),
                         plans.picture(ws, item).n(),
                         String.join(". ", words.values()),
                         List.of(),
@@ -505,7 +503,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
         String before = People.toolAccount(unclaimed);
         review(
-                new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null),
+                new ProblemUpdate(P1, List.of(before, People.person(maya)), true, false, false, null, null),
                 found(P2, People.person(jonas)));
         assertThat(sendNotes(
                         "w1",

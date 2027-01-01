@@ -42,9 +42,9 @@ const facts = (): Facts => ({
 	},
 });
 const pr7: Ref = { kind: "item", id: "pr-7" };
-const work7: Address = "work:pr-7";
-const mayas: Address = "mentor:team/maya";
-const jonas: Address = "mentor:team/jonas";
+const work7: Address = "shared:pr-7";
+const mayas: Address = "personal:team/maya";
+const jonas: Address = "personal:team/jonas";
 const privateOf = (person: string): Source => ({
 	kind: "conversation",
 	id: `private-${person}`,
@@ -100,20 +100,6 @@ const noLeak = (db: Database) => {
 			}
 		}
 	}
-	// A point is handed to a session only while each of its readers may open what it rests on.
-	for (const item of Object.keys(db.facts.items)) {
-		const handed = [
-			...db.points(`work:${item}`),
-			...db.call("inbox", { session: `work:${item}` }).briefings.flatMap((one) => one.points),
-		];
-		for (const point of handed) {
-			for (const person of db.people({ item })) {
-				for (const source of point.sources) {
-					assert.equal(db.opens(person, source), true, `${person} on ${item} gets ${point.id}`);
-				}
-			}
-		}
-	}
 };
 const review = (db: Database) => {
 	db.reviewStarted("pr-7", "review-1:started");
@@ -128,118 +114,6 @@ const review = (db: Database) => {
 		},
 	]);
 };
-
-await test("words from a private conversation reach the work only with the person's release", () => {
-	const db = new Database(facts());
-	review(db);
-	const points = [
-		{
-			about: { person: "maya" },
-			when: "",
-			text: "First pull request in this repository. Explain the reason, not only the rule.",
-			sources: [],
-		},
-	];
-	const asked = db.call("brief", {
-		from: mayas,
-		to: work7,
-		conversation: privateOf("maya"),
-		points,
-	});
-	assert.equal(
-		db.call("person", { session: work7, item: "pr-7", person: "maya" }).points.length,
-		0,
-	);
-	if (asked.ok || asked.reason !== "notReleased") {
-		assert.fail("written without the person's release");
-	}
-	assert.equal(asked.proposal.person, "maya");
-	assert.equal(asked.proposal.briefing.points[0]?.text, points[0]?.text);
-	assert.deepEqual(asked.proposal.readers, { item: "pr-7" });
-
-	const before = db.call("look", { session: work7, matter: pr7 }).item?.n ?? 0;
-	db.call("release", { person: "maya", proposal: asked.proposal.id, answer: "work" });
-	const picture = db.call("person", { session: work7, item: "pr-7", person: "maya" });
-	assert.equal(picture.points[0]?.text, points[0]?.text);
-	assert.equal(
-		db.call("person", { session: work7, item: "pr-7", person: "jonas" }).points.length,
-		0,
-	);
-	assert.equal(db.call("inbox", { session: work7 }).briefings.length, 1);
-	noLeak(db);
-
-	// The briefing arrived after the work session read: a comment for Maya made before it does not pass.
-	const say = (key: string, seen: number) =>
-		db.call("say", {
-			item: "pr-7",
-			key,
-			by: work7,
-			kind: "tell",
-			covers: ["P1|maya|work"],
-			dependsOn: [],
-			seen,
-			text: "The retry has no test.",
-			words: { "P1|maya|work": "The retry has no test." },
-			action: { name: "comment", input: { text: "The retry has no test." } },
-		});
-	const refused = say("comment-1", before);
-	assert.equal(refused.ok, false);
-	assert.equal(db.comments.length, 0);
-	const passed = say("comment-2", db.call("look", { session: work7, matter: pr7 }).item?.n ?? 0);
-	assert.equal(passed.ok, true);
-	assert.equal(db.comments.length, 1);
-
-	// A changed text is a new question for the person. The same text is not.
-	const same = db.call("brief", {
-		from: mayas,
-		to: work7,
-		conversation: privateOf("maya"),
-		points,
-	});
-	assert.equal(same.ok, true);
-	const changed = db.call("brief", {
-		from: mayas,
-		to: work7,
-		conversation: privateOf("maya"),
-		points: [
-			{
-				...points[0],
-				about: { person: "maya" },
-				when: "",
-				sources: [],
-				text: "She is afraid of Jonas.",
-			},
-		],
-	});
-	assert.equal(changed.ok, false);
-
-	// The person takes it back. She sees what was written while it stood, and it is gone for the next text.
-	const back = db.call("release", { person: "maya", end: same.briefing.id });
-	assert.deepEqual(back.written, ["comment-2"]);
-	assert.equal(
-		db.call("person", { session: work7, item: "pr-7", person: "maya" }).points.length,
-		0,
-	);
-});
-
-await test("a point whose sources everybody on the work may open needs no release", () => {
-	const db = new Database(facts());
-	const answer = db.call("brief", {
-		from: mayas,
-		to: work7,
-		conversation: onWork,
-		points: [
-			{
-				about: { person: "maya" },
-				when: "while it is a draft",
-				text: "Asked for early feedback.",
-				sources: [pr7],
-			},
-		],
-	});
-	assert.equal(answer.ok, true);
-	noLeak(db);
-});
 
 await test("a text that a reader of the receiver may not open is not delivered, and the sender learns it", () => {
 	const db = new Database(facts());
@@ -337,7 +211,7 @@ await test("a newer notice replaces the unread older one; a question only when i
 await test("an open question is in the picture until it ends, and a second send is the first", () => {
 	const db = new Database(facts());
 	const question = draft(
-		[{ role: "mentors", of: pr7 }],
+		[{ role: "personal", of: pr7 }],
 		"Who can say why the retry has no limit?",
 		{
 			expects: "answer",
@@ -357,7 +231,7 @@ await test("an open question is in the picture until it ends, and a second send 
 	);
 
 	// A third session sees who has it. So does a restarted sender: the question is a row, not a memory.
-	const [open] = db.call("look", { session: "work:pr-9", matter: pr7 }).open;
+	const [open] = db.call("look", { session: "shared:pr-9", matter: pr7 }).open;
 	assert.equal(open?.message.id, first.id);
 	assert.equal(open.deliveries.length, 2);
 
@@ -503,7 +377,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		"P1|maya|work",
 		"P2|jonas|private",
 	]);
-	// The work session learns that a problem for Jonas only exists. No row that it reads has the words.
+	// The shared session learns that a problem for Jonas only exists. No row that it reads has the words.
 	assert.equal(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).personal, 1);
 	assert.equal(
 		JSON.stringify(db.call("look", { session: work7, matter: pr7 })).includes("review comments"),
@@ -537,7 +411,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		outcome: "said",
 		text: "Reasons.",
 	});
-	// What was said in private is not in the picture of Jonas that the work session gets.
+	// What was said in private is not in the picture of Jonas that the shared session gets.
 	assert.deepEqual(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).said, []);
 	// A text that rests on it reaches Jonas only.
 	const rests = draft([work7, jonas], "Jonas knows about his comments.", {
@@ -548,7 +422,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		["impossible", "waiting"],
 	);
 
-	// The work session says P1 on the work. Maya answers. The result is withdrawn after that.
+	// The shared session says P1 on the work. Maya answers. The result is withdrawn after that.
 	const n = db.call("look", { session: work7, matter: pr7 }).item?.n ?? 0;
 	const said = db.call("say", {
 		item: "pr-7",
@@ -596,75 +470,9 @@ await test("the review of an item: what each session gets, and what stays with o
 	);
 });
 
-await test("who knows: only what every reader of the asker may see", () => {
-	const db = new Database(facts());
-	db.call("know", {
-		session: "work:pr-9",
-		subject: "retry rule of the queue",
-		matters: [{ kind: "item", id: "pr-9" }],
-		readers: { item: "pr-9" },
-	});
-	db.call("know", {
-		session: jonas,
-		subject: "retry worries of Jonas",
-		matters: [],
-		readers: { people: ["jonas"] },
-	});
-	assert.deepEqual(
-		db.call("whoKnows", { session: work7, about: "retry" }).sessions.map((one) => one.session),
-		["work:pr-9"],
-	);
-	assert.equal(db.call("whoKnows", { session: jonas, about: "retry" }).sessions.length, 1);
-});
-
-await test("a joint conversation holds only what all its people may open", () => {
-	const db = new Database(facts());
-	const opened = db.call("open", {
-		by: work7,
-		members: [mayas, jonas],
-		question: "Split this pull request?",
-		matters: [pr7],
-	});
-	if (!opened.ok) {
-		assert.fail(opened.reason);
-	}
-	const conversation = opened.conversation.id;
-	const open = sent(
-		db,
-		work7,
-		onWork,
-		draft([], "Two parts: the retry and the queue.", { conversation }),
-	);
-	assert.deepEqual(
-		open.deliveries.map((one) => one.state),
-		["waiting", "waiting"],
-	);
-	const closed = sent(
-		db,
-		mayas,
-		privateOf("maya"),
-		draft([], "Maya does not want to split.", { conversation }),
-	);
-	assert.deepEqual(
-		closed.deliveries.map((one) => one.state),
-		["impossible", "impossible"],
-	);
-	db.call("close", { by: work7, conversation, text: "Split in two." });
-	assert.equal(db.conversations.get(conversation)?.result?.text, "Split in two.");
-	noLeak(db);
-});
-
-await test("a person leaves: their briefings end and nothing waits for their Mentor", () => {
+await test("a person leaves: nothing waits for their Mentor", () => {
 	const db = new Database(facts());
 	review(db);
-	db.call("brief", {
-		from: mayas,
-		to: work7,
-		conversation: onWork,
-		points: [
-			{ about: { person: "maya" }, when: "", text: "Asked for early feedback.", sources: [pr7] },
-		],
-	});
 	const question = sent(
 		db,
 		work7,
@@ -672,10 +480,6 @@ await test("a person leaves: their briefings end and nothing waits for their Men
 		draft([mayas], "Does Maya know the rule?", { expects: "answer" }),
 	);
 	db.erase("maya");
-	assert.equal(
-		db.call("person", { session: work7, item: "pr-7", person: "maya" }).points.length,
-		0,
-	);
 	assert.equal(db.deliveries.find((one) => one.message === question.id)?.state, "impossible");
 	const entry = db
 		.call("look", { session: work7, matter: pr7 })
@@ -683,65 +487,6 @@ await test("a person leaves: their briefings end and nothing waits for their Men
 	assert.equal(entry?.state, "closed");
 	const late = sent(db, work7, onWork, draft([mayas], "Still there?", { expects: "answer" }));
 	assert.equal(late.deliveries[0]?.state, "impossible");
-});
-
-await test("a point about a person goes with them, but not to readers who may not open what it rests on", () => {
-	const db = new Database(facts());
-	review(db);
-	const everywhere = { role: "work" as const, of: { kind: "workspace", id: "team" } };
-	const points = [
-		{ about: { person: "jonas" }, when: "", text: "Prefers short comments.", sources: [] },
-		{
-			about: { person: "jonas" },
-			when: "",
-			text: "Was asked on pull request 7 to give reasons.",
-			sources: [pr7],
-		},
-	];
-	const answer = db.call("brief", {
-		from: jonas,
-		to: everywhere,
-		conversation: { kind: "conversation", id: "team", readers: { workspace: "team" } },
-		points,
-	});
-	if (!answer.ok) {
-		assert.fail(answer.reason);
-	}
-	assert.deepEqual(
-		answer.withheld.map((one) => one.from),
-		["work:doc-3"],
-	);
-	const texts = (item: string) =>
-		db
-			.call("person", { session: `work:${item}`, item, person: "jonas" })
-			.points.map((point) => point.text);
-	assert.deepEqual(
-		texts("pr-7"),
-		points.map((point) => point.text),
-	);
-	assert.deepEqual(texts("doc-3"), ["Prefers short comments."]);
-	assert.equal(db.call("inbox", { session: "work:doc-3" }).briefings[0]?.points.length, 1);
-	noLeak(db);
-
-	// What Jonas should improve in his own reviews rests on a result for him only: never a point.
-	const own = db.call("brief", {
-		from: jonas,
-		to: everywhere,
-		conversation: { kind: "conversation", id: "team", readers: { workspace: "team" } },
-		points: [
-			{
-				about: { person: "jonas" },
-				when: "",
-				text: "Remind him to give reasons.",
-				sources: [{ kind: "problem", id: "P2" }],
-			},
-		],
-	});
-	assert.deepEqual(own, { ok: false, reason: "personal" });
-	assert.deepEqual(
-		texts("pr-7"),
-		points.map((point) => point.text),
-	);
 });
 
 await test("a question that was read and not answered stays owed", () => {
@@ -765,54 +510,9 @@ await test("a question that was read and not answered stays owed", () => {
 	assert.deepEqual(db.call("inbox", { session: mayas }).owed, []);
 });
 
-await test("a briefing about the item stops every text on it that was decided before", () => {
-	const db = new Database(facts());
-	review(db);
-	const seen = db.items.get("pr-7")?.n ?? 0;
-	const say = (key: string, at: number) =>
-		db.call("say", {
-			item: "pr-7",
-			key,
-			by: work7,
-			kind: "tell",
-			covers: ["P1|maya|work"],
-			dependsOn: [],
-			seen: at,
-			text: "The retry has no test.",
-			words: { "P1|maya|work": "The retry has no test." },
-			action: { name: "comment", input: { text: "The retry has no test." } },
-		});
-	const answer = db.call("brief", {
-		from: "workspace:team",
-		to: work7,
-		conversation: { kind: "conversation", id: "team", readers: { workspace: "team" } },
-		points: [{ about: { subject: pr7 }, when: "", text: "Look at retries closely.", sources: [] }],
-	});
-	assert.equal(answer.ok, true);
-	assert.equal(say("comment-1", seen).ok, false);
-	// It is in front of the work session when it writes to a person on the item.
-	assert.deepEqual(
-		db
-			.call("person", { session: work7, item: "pr-7", person: "maya" })
-			.points.map((point) => point.text),
-		["Look at retries closely."],
-	);
-	assert.equal(say("comment-2", db.items.get("pr-7")?.n ?? 0).ok, true);
-});
-
 await test("an erased person's words are in no row", () => {
 	const db = new Database(facts());
 	review(db);
-	const brief = (to: Address, text: string) =>
-		db.call("brief", {
-			from: mayas,
-			to,
-			conversation: privateOf("maya"),
-			points: [{ about: { person: "maya" }, when: "", text, sources: [] }],
-		});
-	brief(work7, "SECRET released");
-	db.call("release", { person: "maya", proposal: "proposal-1", answer: "work" });
-	brief("work:pr-9", "SECRET proposed");
 	const asked = sent(
 		db,
 		mayas,
@@ -840,16 +540,13 @@ await test("an erased person's words are in no row", () => {
 	const rows = () =>
 		JSON.stringify([
 			[...db.messages.values()],
-			[...db.briefings.values()],
-			[...db.proposals.values()],
 			db.call("person", { session: work7, item: "pr-7", person: "maya" }),
 		]);
-	for (const kept of ["released", "proposed", "question", "reaction"]) {
+	for (const kept of ["question", "reaction"]) {
 		assert.ok(rows().includes(`SECRET ${kept}`), kept);
 	}
 	db.erase("maya");
 	assert.doesNotMatch(rows(), /SECRET/u);
-	assert.equal(db.call("inbox", { session: work7 }).briefings[0]?.ended?.why, "person left");
 });
 
 await test("a tool account without a person gets an entry on the work and none in private", () => {
@@ -923,7 +620,7 @@ const tell = (db: Database, key: string, covers: string[], item = "pr-7") =>
 	db.call("say", {
 		item,
 		key,
-		by: `work:${item}`,
+		by: `shared:${item}`,
 		kind: "tell",
 		covers,
 		dependsOn: [],
@@ -933,7 +630,7 @@ const tell = (db: Database, key: string, covers: string[], item = "pr-7") =>
 		action: { name: "comment", input: { text: `About ${covers.join(" ")}` } },
 	});
 
-await test("one point has one voice, unless the person asks", () => {
+await test("private feedback leaves the work open and a person can ask about a comment", () => {
 	const db = new Database(facts());
 	review(db);
 	const take = (entry: string, more: { asked?: true } = {}) =>
@@ -950,9 +647,13 @@ await test("one point has one voice, unless the person asks", () => {
 		token: "m1",
 		entries: ["P1|maya|private"],
 	});
-	assert.partialDeepStrictEqual(tell(other, "w1", ["P1|maya|work"]), { ok: false, reason: "told" });
-	// The Mentor never answered: the work session can say it.
-	other.call("spoken", { item: "pr-7", mentor: mayas, token: "m1", outcome: "free" });
+	other.call("spoken", {
+		item: "pr-7",
+		mentor: mayas,
+		token: "m1",
+		outcome: "said",
+		text: "The retry has no test.",
+	});
 	assert.equal(tell(other, "w2", ["P1|maya|work"]).ok, true);
 });
 
@@ -967,7 +668,7 @@ await test("not now: every session holds back until the day, and something serio
 	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
 	// Also on work that she joins later.
 	const picture = personText(
-		db.call("person", { session: "work:pr-9", item: "pr-9", person: "maya" }),
+		db.call("person", { session: "shared:pr-9", item: "pr-9", person: "maya" }),
 	);
 	assert.match(picture, /They want quiet until 2027-01-04/u);
 	assert.partialDeepStrictEqual(tell(db, "w1", ["P1|maya|work"]), { ok: false, reason: "quiet" });
@@ -986,8 +687,14 @@ await test("not now: every session holds back until the day, and something serio
 		});
 	assert.partialDeepStrictEqual(taken({}), { ok: false, reason: "quiet" });
 	assert.equal(taken({ asked: true }).ok, true);
-	db.call("spoken", { item: "pr-7", mentor: mayas, token: "m1", outcome: "free" });
-	// A talk in private leaves the serious point open on the work, and the work session decides.
+	db.call("spoken", {
+		item: "pr-7",
+		mentor: mayas,
+		token: "m1",
+		outcome: "said",
+		text: "The retry has no test.",
+	});
+	// A talk in private leaves the serious point open on the work, and the shared session decides.
 	db.call("take", { item: "pr-7", mentor: mayas, token: "m2", entries: ["P2|maya|private"] });
 	const p2 = "P2|maya|work";
 	assert.equal(db.items.get("pr-7")?.entries[p2]?.state, "planned");
@@ -1023,7 +730,7 @@ await test("not now: every session holds back until the day, and something serio
 	assert.equal(tell(db, "w3", ["P1|maya|work"]).ok, true);
 });
 
-await test("a new work session knows what its author was asked and answered on other work", () => {
+await test("a new shared session knows what its author was asked and answered on other work", () => {
 	const db = new Database(facts());
 	db.reviewCompleted("pr-9", "review-9", "A", [
 		{ problem: "P9", people: ["maya"], state: "open", text: "Based on another branch" },
@@ -1037,7 +744,7 @@ await test("a new work session knows what its author was asked and answered on o
 	);
 	// What was said here is in the plan of this work, not in the list of other work.
 	assert.deepEqual(
-		db.call("person", { session: "work:pr-9", item: "pr-9", person: "maya" }).asked,
+		db.call("person", { session: "shared:pr-9", item: "pr-9", person: "maya" }).asked,
 		[],
 	);
 	assert.match(
@@ -1046,7 +753,7 @@ await test("a new work session knows what its author was asked and answered on o
 	);
 	// Tom reads the document and cannot open the pull request.
 	assert.deepEqual(
-		db.call("person", { session: "work:doc-3", item: "doc-3", person: "maya" }).asked,
+		db.call("person", { session: "shared:doc-3", item: "doc-3", person: "maya" }).asked,
 		[],
 	);
 });

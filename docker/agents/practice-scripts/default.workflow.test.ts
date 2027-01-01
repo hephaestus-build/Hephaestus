@@ -32,7 +32,7 @@ async function defaultReview(
 			lines.push(`${label} failed`);
 		},
 		save: async () => {
-			throw new Error("Unexpected result save.");
+			throw new Error("Unexpected check save.");
 		},
 		workflow: async () => {
 			throw new Error("Unexpected workflow call.");
@@ -58,7 +58,7 @@ void test("the default workflow judges two reviewers of one practice", async () 
 		],
 		sources: [],
 	} satisfies Practice;
-	const results = await defaultReview(practice, [], async (prompt) => {
+	const reviewChecks = await defaultReview(practice, [], async (prompt) => {
 		prompts.push(prompt);
 		return { outcome: "MET", reason: "The comment says what to change." };
 	});
@@ -76,7 +76,7 @@ void test("the default workflow judges two reviewers of one practice", async () 
 		assert.ok(prompt.includes(`${practice.text}\n\n## The reason field`));
 	}
 	assert.deepEqual(
-		results.map(({ practice: key, person }) => [key, person]),
+		reviewChecks.map(({ practice: key, person }) => [key, person]),
 		[
 			[practice.key, "a1"],
 			[practice.key, "b2"],
@@ -102,7 +102,7 @@ void test("notes that no agent chose from reach the judge", async () => {
 	const judged: unknown[] = [];
 	const lines: string[] = [];
 	let choices = 0;
-	const results = await defaultReview(
+	const reviewChecks = await defaultReview(
 		practice,
 		parts,
 		async (prompt, { label, phase, data } = {}) => {
@@ -130,7 +130,7 @@ void test("notes that no agent chose from reach the judge", async () => {
 		lines,
 	);
 
-	assert.equal(results.length, 1);
+	assert.equal(reviewChecks.length, 1);
 	const notes = JSON.stringify(judged);
 	for (let line = 8; line <= 14; line += 1) {
 		assert.ok(notes.includes(`"path":"second.md","line":${line},`), `note ${line} is gone`);

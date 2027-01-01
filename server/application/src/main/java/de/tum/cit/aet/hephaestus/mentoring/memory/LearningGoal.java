@@ -28,7 +28,7 @@ public class LearningGoal {
     @Schema(name = "LearningGoalStartedBy")
     enum StartedBy {
         PERSON,
-        MENTOR
+        HEPHAESTUS
     }
 
     @Schema(name = "LearningGoalState")

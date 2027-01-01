@@ -36,7 +36,7 @@ public class ReviewPersonalSources implements PersonalReviews {
             SELECT id FROM review WHERE requested_by_id=:account
             UNION SELECT r.id FROM review r JOIN review_person p
                 ON (p.review_id,p.workspace_id)=(r.id,r.workspace_id) WHERE p.account_id=:account
-            UNION SELECT r.id FROM review r JOIN result x
+            UNION SELECT r.id FROM review r JOIN review_check x
                 ON (x.review_id,x.workspace_id)=(r.id,r.workspace_id) WHERE x.about_account_id=:account
             UNION SELECT r.id FROM review r JOIN matches m
                 ON (m.workspace_id,m.item_id)=(r.workspace_id,r.item_id)

@@ -51,12 +51,12 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResol
 import de.tum.cit.aet.hephaestus.mentoring.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.Standing;
-import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.Standing;
+import de.tum.cit.aet.hephaestus.reviews.check.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
@@ -64,8 +64,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -110,10 +110,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The steps that settle a stored request to resolve a thread on the work, when the newest result no longer sees any
+ * The steps that settle a stored request to resolve a thread on the work, when the newest check no longer sees any
  * problem that the note cites. A person's change hands the thread to people for good.
  */
-class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class FeedbackThreadResolutionIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private static final String PERSON = "999";
 
     @Autowired
@@ -123,7 +123,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultRepository results;
+    CheckRepository checks;
 
     @Autowired
     FeedbackRepository feedback;
@@ -167,7 +167,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     JdbcTemplate jdbc;
 
     @Autowired
-    ThreadEvidence resultEvidence;
+    ThreadEvidence checkEvidence;
 
     @Autowired
     ObjectMapper mapper;
@@ -226,7 +226,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
                 .thenReturn(true);
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
-                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                .thenAnswer(call -> call.<Collection<CheckFacts>>getArgument(1).stream()
                         .map(facts -> facts.id())
                         .collect(Collectors.toSet()));
         target = new CommentTarget(
@@ -253,7 +253,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 resolutions,
                 copies,
                 feedback,
-                new FeedbackThreadPermission(resolutions, resultEvidence, visibility, basis, evidence, threadEvidence),
+                new FeedbackThreadPermission(resolutions, checkEvidence, visibility, basis, evidence, threadEvidence),
                 removals,
                 threadStates,
                 new FeedbackThreadMeters(registry),
@@ -275,10 +275,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldKeepAGitHubThreadResolvedWhenItsProblemComesBack() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("v1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
 
-        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("v2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var resolving = resolution(thread);
         assertThat(resolving.isResolved()).isTrue();
@@ -297,7 +297,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(humanControlled(thread)).isFalse();
 
         // The problem is back: the next review finds it again.
-        sealed("v3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed("v3", 10, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         assertThat(run(resolution(thread))).isEmpty();
         assertThat(provider.threads).containsEntry(thread, true);
         assertThat(provider.changes).containsExactly(thread);
@@ -313,9 +313,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     /** With a personal token the actor is a person. Their data request finds it also after they removed the link. */
     @Test
     void shouldExportAndClearTheActorOfARemovedLinkAndOfNobodyElse() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("v1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("v2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         long tokenOwner = linked(IdentityProviderType.GITHUB, Threads.BOT);
@@ -378,9 +378,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldOrderAThreadWriteAndAccountErasure(boolean erasureFirst) {
-        var first = sealed("a1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("a1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("a2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("a2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var pending = resolution(thread);
         var providerRow = identityProviders.saveAndFlush(
@@ -422,9 +422,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldEraseThePairedMessageWhenTheWorkspaceGoes() {
-        var first = sealed("w1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("w1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("w2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("w2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var pending = resolution(thread);
         long workspace = scenario.workspace().getId();
@@ -444,9 +444,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     @ParameterizedTest
     @ValueSource(strings = {"connection", "server", "account"})
     void shouldRetryBeforeTheFenceWhenTheConnectionNoLongerMatches(String mismatch) {
-        var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("c1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("c2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var now = switch (mismatch) {
             case "connection" ->
@@ -465,9 +465,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldReadAgainWithoutWritingWhenTheConnectionChangesAfterTheFence() {
-        var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("c1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("c2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         when(sources.findActive(anyLong(), anyLong()))
                 .thenReturn(Optional.of(
@@ -482,9 +482,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldRefreshThePlaceWithoutPinningTheWorkAgainAfterTheFence() {
-        var first = sealed("f1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("f1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("f2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("f2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         when(targets.resolve(any()))
                 .thenReturn(
@@ -498,9 +498,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldAbandonAShortLeaseAndKeepAnyEarlierWriteForReadback(boolean earlierWrite) {
-        var first = sealed("l1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("l1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("l2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("l2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var pending = resolution(thread);
         long workspace = scenario.workspace().getId();
@@ -533,9 +533,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldCountOnlyTheCommittedRefusalAfterAShortLease() {
-        var first = sealed("s1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("s1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("s2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("s2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         long workspace = scenario.workspace().getId();
         var pending = resolution(thread);
@@ -558,9 +558,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldReadBackAWriteWhoseAnswerWasLost() {
-        var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("c1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("c2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         provider.loseAnswer = true;
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
@@ -573,9 +573,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldHandAThreadToPeopleWhenAPersonResolvesItWhileHephaestusStillWaitsAndNeverReopenIt() {
-        var first = sealed("r1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("r1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("r2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var pending = resolution(thread);
         assertThat(pending.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
@@ -589,16 +589,16 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
 
         // The problem comes back, but the person owns the thread now.
-        sealed("r3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed("r3", 10, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
         assertThat(provider.changes).isEmpty();
     }
 
     @Test
     void shouldTakeTheThreadEventOfItsOwnWriteAsItsOwnEvenWhenItArrivesBeforeTheWriteIsConfirmed() {
-        var first = sealed("o1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("o1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("o2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("o2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         provider.during = () -> changed(thread, true, Threads.BOT);
 
@@ -609,9 +609,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldTakeAThreadEventWithoutAnActorAsAPersons() {
-        var first = sealed("n1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("n1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("n2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("n2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
 
@@ -623,9 +623,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldResolveAThreadAfterATransientReadFailure() {
-        var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("p1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("p2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -639,9 +639,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldNotResolveAThreadWhoseEvidenceNoLongerPermitsDelivery() {
-        var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("p1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("p2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         when(evidence.permitsAll(anyLong(), anyCollection(), any())).thenReturn(Set.of());
 
@@ -653,14 +653,14 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     /** The note itself does not rest on the proof, so the check must ask about the proof too. */
     @Test
     void shouldNotResolveAThreadWhenOnlyTheProofIsNotPermitted() {
-        var first = sealed("r1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("r1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         var proof = sealed(
-                "r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+                "r2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
-                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
-                        .map(ResultFacts::id)
+                .thenAnswer(call -> call.<Collection<CheckFacts>>getArgument(1).stream()
+                        .map(CheckFacts::id)
                         .filter(id -> !id.equals(proof))
                         .collect(Collectors.toSet()));
 
@@ -677,9 +677,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 new WorkspaceConnectionRef(kind, scenario.workspace().getId(), "https://provider.example.com", 1L),
                 target.version());
         provider.kind = kind;
-        var first = sealed("q1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("q1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("q2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("q2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         provider.replied.add(thread);
 
@@ -692,9 +692,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldNotResolveAThreadOfAnotherAccount() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("v1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("v2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         provider.otherAccount.add(thread);
 
@@ -707,9 +707,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldLiftTheRestoreBarrierWhenTheNoteOfAnAskIsGone() {
-        var first = sealed("r1", 40, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("r1", 40, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("r2", 30, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("r2", 30, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         String lane = "feedback-thread:" + resolution(thread).getId();
         ActionTestSupport.raiseBarrier(context);
@@ -735,12 +735,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldCountAResolveConfirmedByRestoreWithoutAWrite() {
-        var first = sealed("restore1", 40, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("restore1", 40, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed(
                 "restore2",
                 30,
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 c -> withProblems(c, List.of()),
                 cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
@@ -762,19 +762,19 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         resolutionId))
                 .containsExactly(true);
         assertThat(provider.changes).isEmpty();
-        sealed("restore3", 20, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed("restore3", 20, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         assertThat(copies.findClosedAsFixed(workspaceId, List.of(copyOf(thread))))
                 .containsExactly(copyOf(thread));
     }
 
     @Test
     void shouldHandAThreadToPeopleWhenItsWritingAccountReopensIt() {
-        var first = sealed("own1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("own1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed(
                 "own2",
                 20,
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 c -> withProblems(c, List.of()),
                 cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
@@ -789,9 +789,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldHandAThreadToPeopleWhenItFindsItResolvedByAPersonWithoutAnEvent() {
-        var first = sealed("t1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("t1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("t2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("t2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         provider.taken.add(thread);
 
@@ -809,15 +809,15 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
-        var first = sealed("g1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("g1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("g2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("g2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         assertThat(resolution(thread).getProvider()).isEqualTo(IntegrationKind.GITLAB);
         int generation = resolution(thread).getGeneration();
 
-        sealed("g3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed("g3", 10, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
 
         var kept = resolution(thread);
         assertThat(kept.isResolved()).isTrue();
@@ -833,15 +833,15 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldNotWriteWhenDeliveryPermissionEndsWhileTheAccountIsAsked() {
-        var first = sealed("e1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("e1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("e2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("e2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         // The plan finds the evidence permitted; the check just before the write no longer does.
         var checks = new AtomicInteger();
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
                 .thenAnswer(call -> checks.getAndIncrement() == 0
-                        ? call.<Collection<ResultFacts>>getArgument(1).stream()
+                        ? call.<Collection<CheckFacts>>getArgument(1).stream()
                                 .map(facts -> facts.id())
                                 .collect(Collectors.toSet())
                         : Set.of());
@@ -859,15 +859,15 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
-        var first = sealed("h1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("h1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed("h2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        sealed("h2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         provider.deferred.add(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.NotWritten.class);
 
         // The problem is back before the next attempt to resolve the thread.
-        sealed("h3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed("h3", 10, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
 
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
         assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.WITHDRAWN);
@@ -887,27 +887,27 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     @Test
     void shouldWithdrawAResolveWhenItsProofIsIncorrectBeforeTheWrite() {
         long workspaceId = scenario.workspace().getId();
-        var first = sealed("x1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("x1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         var proof = sealed(
-                "x2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+                "x2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var pending = resolution(thread);
         assertThat(pending.isResolved()).isTrue();
-        assertThat(resultEvidence.standing(workspaceId, problems(first)))
-                .extracting(Standing::resultId, Standing::state)
+        assertThat(checkEvidence.standing(workspaceId, problems(first)))
+                .extracting(Standing::checkId, Standing::state)
                 .containsExactly(tuple(proof, ProblemState.REPAIRED));
 
         // The event of this mark is still on its way. The problem is open again, and the resolve that waits must not
         // land.
         jdbc.update(
-                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                "INSERT INTO check_mark(id,workspace_id,check_id,kind,reason,created_by_id,created_at)"
                         + " VALUES (gen_random_uuid(),?,?,'INCORRECT','The fix is not there.',?,now())",
                 workspaceId,
                 proof,
                 developer);
-        assertThat(resultEvidence.standing(workspaceId, problems(first)))
-                .extracting(Standing::resultId, Standing::state)
+        assertThat(checkEvidence.standing(workspaceId, problems(first)))
+                .extracting(Standing::checkId, Standing::state)
                 .containsExactly(tuple(first, ProblemState.OPEN));
 
         assertThat(run(pending)).containsInstanceOf(ActionResult.Cancelled.class);
@@ -919,14 +919,14 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldReadNoThreadEvidenceFromAnotherWorkspace() {
         long workspaceId = scenario.workspace().getId();
         long otherWorkspaceId = data.inAnotherWorkspace(scenario).workspace().getId();
-        var first = sealed("y1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        var first = sealed("y1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         var proof = sealed(
-                "y2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+                "y2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         var copy = copies.findById(copyOf(thread)).orElseThrow();
         UUID feedbackId = copy.getFeedbackId();
-        UUID reviewId = results.findById(first).orElseThrow().getReviewId();
+        UUID reviewId = checks.findById(first).orElseThrow().getReviewId();
         var cited = threadEvidence.cited(workspaceId, reviewId, feedbackId, copy.getPosition());
         assertThat(cited).containsExactlyElementsOf(problems(first));
 
@@ -935,22 +935,22 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .id(FeedbackIds.basis(feedbackId, proof, null))
                 .workspaceId(workspaceId)
                 .feedbackId(feedbackId)
-                .resultId(proof)
+                .checkId(proof)
                 .developerId(developer)
                 .ordinal(cited.size())
                 .build());
-        assertThat(resultEvidence.basis(workspaceId, feedbackId))
-                .extracting(ResultFacts::id)
+        assertThat(checkEvidence.basis(workspaceId, feedbackId))
+                .extracting(CheckFacts::id)
                 .containsExactlyInAnyOrder(first, proof);
 
         // Real ids read in another workspace read as missing.
-        assertThat(resultEvidence.basis(otherWorkspaceId, feedbackId)).isEmpty();
-        assertThat(resultEvidence.deciding(workspaceId, List.of(first, proof)))
-                .extracting(ResultFacts::id)
+        assertThat(checkEvidence.basis(otherWorkspaceId, feedbackId)).isEmpty();
+        assertThat(checkEvidence.deciding(workspaceId, List.of(first, proof)))
+                .extracting(CheckFacts::id)
                 .containsExactlyInAnyOrder(first, proof);
-        assertThat(resultEvidence.deciding(otherWorkspaceId, List.of(first, proof)))
+        assertThat(checkEvidence.deciding(otherWorkspaceId, List.of(first, proof)))
                 .isEmpty();
-        assertThat(resultEvidence.standing(otherWorkspaceId, cited)).isEmpty();
+        assertThat(checkEvidence.standing(otherWorkspaceId, cited)).isEmpty();
         assertThat(threadEvidence.cited(otherWorkspaceId, reviewId, feedbackId, copy.getPosition()))
                 .isEmpty();
     }
@@ -958,8 +958,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     private UUID sealed(
             String version,
             int minutesAgo,
-            ResultOutcome outcome,
-            UnaryOperator<ResultCandidate> shaped,
+            CheckOutcome outcome,
+            UnaryOperator<CheckCandidate> shaped,
             CapturedTextProbe probe) {
         var pending =
                 admissions.pending(scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), developer, version);
@@ -968,8 +968,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         return admissions.admit(pending, probe, candidate).getFirst();
     }
 
-    private static ResultCandidate withProblems(ResultCandidate c, List<ProblemCandidate> problems) {
-        return new ResultCandidate(
+    private static CheckCandidate withProblems(CheckCandidate c, List<ProblemCandidate> problems) {
+        return new CheckCandidate(
                 c.practiceId(),
                 c.practiceVersionId(),
                 c.itemId(),
@@ -984,28 +984,28 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 problems);
     }
 
-    private List<UUID> problems(UUID result) {
+    private List<UUID> problems(UUID check) {
         return jdbc.query(
-                "SELECT problem_id FROM sighting WHERE result_id = ? AND seen ORDER BY position",
+                "SELECT problem_id FROM finding WHERE check_id = ? AND problem_id IS NOT NULL ORDER BY position",
                 (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
-                result);
+                check);
     }
 
     /** Posts a delivered note on the work whose composition cites {@code problems}, and returns its thread. */
-    private String note(UUID resultId, List<UUID> problems) {
+    private String note(UUID checkId, List<UUID> problems) {
         String thread = "PRRT_" + UUID.randomUUID();
-        postNote(resultId, problems, thread, "PRRC_" + UUID.randomUUID());
+        postNote(checkId, problems, thread, "PRRC_" + UUID.randomUUID());
         return thread;
     }
 
-    private UUID postNote(UUID resultId, List<UUID> problems, String thread, String externalRef) {
-        Result result = results.findById(resultId).orElseThrow();
+    private UUID postNote(UUID checkId, List<UUID> problems, String thread, String externalRef) {
+        ReviewCheck check = checks.findById(checkId).orElseThrow();
         long workspaceId = scenario.workspace().getId();
         var now = Instant.now();
         var row = feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
-                .reviewId(result.getReviewId())
+                .reviewId(check.getReviewId())
                 .itemKind(scenario.item().getKind().value())
                 .itemId(scenario.item().getId())
                 .developerId(developer)
@@ -1016,10 +1016,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .build());
         for (int index = 0; index < problems.size(); index++)
             basis.saveAndFlush(TextSource.builder()
-                    .id(FeedbackIds.basis(row.getId(), resultId, problems.get(index)))
+                    .id(FeedbackIds.basis(row.getId(), checkId, problems.get(index)))
                     .workspaceId(workspaceId)
                     .feedbackId(row.getId())
-                    .resultId(resultId)
+                    .checkId(checkId)
                     .problemId(problems.get(index))
                     .developerId(developer)
                     .ordinal(index)
@@ -1046,7 +1046,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .createdAt(now)
                 .build());
         var support = new ArrayList<Map<String, Object>>();
-        for (UUID problem : problems) support.add(Map.of("resultId", resultId, "problemId", problem));
+        for (UUID problem : problems) support.add(Map.of("checkId", checkId, "problemId", problem));
         String trace = mapper.writeValueAsString(Map.of(
                 "copies",
                 List.of(Map.of("kind", "LINE_NOTE", "position", 0, "basedOn", support)),
@@ -1056,7 +1056,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 UPDATE review SET checks = jsonb_set(checks, '{feedbackComposition}',
                   COALESCE(checks->'feedbackComposition', '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb))
                 WHERE id = ?
-                """, row.getId().toString(), trace, result.getReviewId());
+                """, row.getId().toString(), trace, check.getReviewId());
         return copyId;
     }
 

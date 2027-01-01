@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTabCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -52,7 +52,7 @@ public class ReviewSummaryController {
 
     private final ReviewSummaryQueryService queryService;
     private final ReviewService reviews;
-    private final ReviewResultQueryService results;
+    private final ReviewCheckQueryService checks;
     private final ReviewFeedbackTabCount feedback;
     private final TrialComparisons comparisons;
 
@@ -81,7 +81,7 @@ public class ReviewSummaryController {
 
     @GetMapping
     @Operation(
-            summary = "List practice reviews with result and feedback outcomes",
+            summary = "List practice reviews with check and feedback outcomes",
             description = "Reviews are ordered by when they were created, newest first unless sort is OLDEST."
                     + " queueState keeps the reviews that wait or run now, as the queue counts them.",
             operationId = "listReviews")
@@ -112,8 +112,8 @@ public class ReviewSummaryController {
         var problems = filter.problems();
         return new ReviewTabCountsDTO(
                 queryService.count(ws.id(), filter.reviews()),
-                results.countResults(ws.id(), filter.results()),
-                results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
+                checks.countChecks(ws.id(), filter.checks()),
+                checks.countProblems(ws.id(), problems.toCheckFilter(), problems.toProblemFilter()),
                 feedback.count(ws.id(), filter.feedback()));
     }
 }

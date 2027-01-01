@@ -44,7 +44,6 @@ class Together implements TogetherCalls {
         LOOK,
         PERSON,
         REMOVED,
-        ADVISE,
         TAKE,
         SPOKEN,
         SAY,
@@ -92,7 +91,6 @@ class Together implements TogetherCalls {
             case LOOK -> look(workspaceId, own(session, request, "session"), request.required("matter"));
             case PERSON -> person(workspaceId, own(session, request, "session"), request);
             case REMOVED -> removed(workspaceId, own(session, request, "session"), request);
-            case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
             case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
             case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);
             case SAY -> say(workspaceId, own(session, request, "by"), request, model);
@@ -154,8 +152,8 @@ class Together implements TogetherCalls {
 
     private ObjectNode inbox(long workspaceId, String session) {
         ObjectNode inbox = json.createObjectNode();
-        // Messages, tasks, briefings and proposals have no rows yet, so none can wait.
-        for (String empty : List.of("proposals", "messages", "owed", "ends", "tasks", "briefings")) {
+        // Messages and tasks have no rows yet, so none can wait.
+        for (String empty : List.of("messages", "owed", "ends", "tasks")) {
             inbox.putArray(empty);
         }
         ArrayNode news = inbox.putArray("news");
@@ -186,7 +184,7 @@ class Together implements TogetherCalls {
         return inbox;
     }
 
-    /** A work session follows its item. A Mentor follows the items whose plan has an entry for its person. */
+    /** A shared session follows its item. A Mentor follows the items whose plan has an entry for its person. */
     private List<SessionItemReadRepository.Followed> followed(long workspaceId, String session) {
         Long item = Sessions.itemOf(session);
         if (item != null) {
@@ -224,14 +222,14 @@ class Together implements TogetherCalls {
         Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
         // Only the session that writes on the work reads the words there. A Mentor gets them when it takes an entry.
-        PlanJson.write(item, plan, workspaceId, person == null ? work.view(workspaceId, itemId, plan) : null);
+        PlanJson.write(item, plan, person == null ? work.view(workspaceId, itemId, plan) : null);
         return picture;
     }
 
-    /** A person as the work session of an item sees them when it writes to them. */
+    /** A person as the shared session of an item sees them when it writes to them. */
     private ObjectNode person(long workspaceId, String session, JsonNode request) {
         long itemId = PlanJson.item(request.required("item"));
-        if (!Sessions.work(itemId).equals(session)) {
+        if (!Sessions.shared(itemId).equals(session)) {
             throw new SecurityException("denied");
         }
         String person = request.required("person").asString();
@@ -240,8 +238,6 @@ class Together implements TogetherCalls {
         plan.problems().stream().filter(Problem::personal).forEach(problem -> personal.add(problem.id()));
         ObjectNode picture = json.createObjectNode();
         picture.put("person", person);
-        // Briefings and the person's earlier work have no rows yet.
-        picture.putArray("points");
         Long account = People.account(person);
         Instant quietUntil = account == null ? null : plans.quietUntil(workspaceId, account);
         if (quietUntil != null) {
@@ -282,27 +278,6 @@ class Together implements TogetherCalls {
         return PlanJson.ok();
     }
 
-    private ObjectNode advise(long workspaceId, String mentor, JsonNode request) {
-        long itemId = PlanJson.item(request.required("item"));
-        requireOn(workspaceId, mentor, itemId);
-        // Allowances have no rows yet, so only the conversation itself can release the words.
-        boolean released = opens(
-                workspaceId,
-                json.createObjectNode().put("item", Long.toString(itemId)),
-                request.required("conversation"));
-        return PlanJson.answer(plans.advise(
-                workspaceId,
-                itemId,
-                request.required("key").asString(),
-                mentor,
-                person(workspaceId, mentor),
-                new ItemPlans.Word(
-                        Advice.Kind.valueOf(request.required("kind").asString().toUpperCase(Locale.ROOT)),
-                        PlanJson.text(request, "text"),
-                        PlanJson.text(request, "until"),
-                        released)));
-    }
-
     private ObjectNode take(long workspaceId, String mentor, JsonNode request) {
         long itemId = PlanJson.item(request.required("item"));
         requireOpen(workspaceId, mentor, itemId);
@@ -325,7 +300,7 @@ class Together implements TogetherCalls {
     }
 
     /**
-     * The words of each finding, as the person of the Mentor may read them now. The port gives only an observation
+     * The words of each finding, as the person of the Mentor may read them now. The port gives only a check
      * about this person whose sources a conversation may use. An entry without readable words is left out.
      */
     private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
@@ -335,8 +310,8 @@ class Together implements TogetherCalls {
                     .filter(one -> one.id().equals(key.problem()))
                     .findFirst()
                     .orElseThrow();
-            assessments.observationOfProblem(workspaceId, person, key.problem()).stream()
-                    .flatMap(observation -> observation.problems().stream())
+            assessments.checkOfProblem(workspaceId, person, key.problem()).stream()
+                    .flatMap(check -> check.problems().stream())
                     .filter(found -> found.problemId().equals(key.problem()))
                     .forEach(found -> {
                         ObjectNode one = evidence.addObject();
@@ -366,7 +341,7 @@ class Together implements TogetherCalls {
 
     private ObjectNode say(long workspaceId, String by, JsonNode request, @Nullable String model) {
         long itemId = PlanJson.item(request.required("item"));
-        if (!Sessions.work(itemId).equals(by)) {
+        if (!Sessions.shared(itemId).equals(by)) {
             throw new SecurityException("denied");
         }
         JsonNode action = request.required("action");
@@ -421,8 +396,7 @@ class Together implements TogetherCalls {
 
     private boolean opens(long workspaceId, JsonNode circle, JsonNode source) {
         String kind = source.path("kind").asString("");
-        if ("person".equals(kind) || "allowance".equals(kind)) {
-            // A person's own release of their words, or an allowance that released this text.
+        if ("person".equals(kind)) {
             return true;
         }
         JsonNode sourceReaders = source.get("readers");
@@ -459,9 +433,9 @@ class Together implements TogetherCalls {
         return circle.equals(wider);
     }
 
-    /** A work session is on its item. A Mentor is on an item whose plan has an entry for its person. */
+    /** A shared session is on its item. A Mentor is on an item whose plan has an entry for its person. */
     private void requireOn(long workspaceId, String session, long itemId) {
-        if (Sessions.work(itemId).equals(session)) {
+        if (Sessions.shared(itemId).equals(session)) {
             return;
         }
         Long person = Sessions.personOf(workspaceId, session);
@@ -482,7 +456,7 @@ class Together implements TogetherCalls {
         }
     }
 
-    /** Those of the items that the person of a Mentor may open now. Not known is no. A work session has no person. */
+    /** Those of the items that the person of a Mentor may open now. Not known is no. A shared session has no person. */
     private Set<Long> open(long workspaceId, String session, Set<Long> items) {
         Long person = Sessions.personOf(workspaceId, session);
         return person == null ? items : access.readableBy(workspaceId, person, items);

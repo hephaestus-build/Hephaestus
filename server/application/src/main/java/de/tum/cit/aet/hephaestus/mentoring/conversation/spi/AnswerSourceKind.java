@@ -9,8 +9,8 @@ public enum AnswerSourceKind {
     GOAL,
     /** A version of the person's work. */
     WORK_ITEM,
-    /** An observation of a practice review. */
-    OBSERVATION,
+    /** A check of a practice review. */
+    CHECK,
     /** Advice that Hephaestus gave the person. */
     ADVICE,
     /** A problem that a practice review found. */

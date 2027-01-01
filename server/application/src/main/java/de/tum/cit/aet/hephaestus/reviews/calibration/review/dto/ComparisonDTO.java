@@ -46,7 +46,7 @@ public record ComparisonDTO(
             var reason = trial.outcomeRemoved()
                     ? "REPORT_REMOVED"
                     : Objects.toString(trial.withheldReason(), stop == null ? null : stop.name());
-            if (reason == null && state.equals("incomplete")) reason = "NO_RESULT";
+            if (reason == null && state.equals("incomplete")) reason = "NO_CHECK";
             var elapsed = trial.completedAt() == null
                     ? null
                     : Duration.between(trial.createdAt(), trial.completedAt()).toSeconds();

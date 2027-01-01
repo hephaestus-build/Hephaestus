@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class WorkCallbacksTest {
-    private static final Binding SESSION = new Binding(11, "session:work:42", 0, 1, "OPERATIONAL");
+    private static final Binding SESSION = new Binding(11, "session:shared:42", 0, 1, "OPERATIONAL");
 
     private final JsonMapper json = new JsonMapper();
     private final Members members = mock(Members.class);
@@ -74,12 +74,12 @@ class WorkCallbacksTest {
     }
 
     private static Look look(@Nullable String revision, String root) {
-        return new Look(11, 42, "work:42", "call", revision, "Is the retry safe?", root);
+        return new Look(11, 42, "shared:42", "call", revision, "Is the retry safe?", root);
     }
 
     @BeforeEach
     void serve() {
-        when(questions.begin(11, "work:42", "call")).thenReturn(stands);
+        when(questions.begin(11, "shared:42", "call")).thenReturn(stands);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(EnumSet.allOf(DataHandlingTier.class)));
     }
 

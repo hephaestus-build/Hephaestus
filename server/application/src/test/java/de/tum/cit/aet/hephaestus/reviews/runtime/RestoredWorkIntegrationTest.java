@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmissi
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -40,7 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** A restored server starts no review and pays for no model call until an admin releases the emergency stop. */
-class RestoredWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private static final Instant RESTORE_POINT = Instant.parse("2026-01-01T00:00:00Z");
 
     @Autowired

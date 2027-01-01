@@ -6,7 +6,7 @@ import {
 	log,
 	parallel,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	z,
 	type AgentOptions,
@@ -29,7 +29,7 @@ async function judgeEach(
 	return perPerson([practice], async (_, person) =>
 		agent(`${judge(practice, person)}${prompt}`, {
 			...options,
-			schema: result,
+			schema: reviewCheck,
 			phase: "Judge",
 			label: person === null ? practice.name : `${practice.name}: ${person.name}`,
 		}),
@@ -99,6 +99,6 @@ async function check(practice: Practice) {
 }
 
 export default (async ({ practices }) => {
-	const results = await parallel(practices.map((practice) => async () => check(practice)));
-	return results.flatMap((some) => some ?? []);
+	const reviewChecks = await parallel(practices.map((practice) => async () => check(practice)));
+	return reviewChecks.flatMap((some) => some ?? []);
 }) satisfies Workflow;

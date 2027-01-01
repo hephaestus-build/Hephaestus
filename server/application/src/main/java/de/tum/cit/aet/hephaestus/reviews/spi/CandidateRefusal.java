@@ -10,7 +10,7 @@ public enum CandidateRefusal {
     MALFORMED_CANDIDATE("malformed_candidate"),
     OUTCOME_PROBLEM_MISMATCH("outcome_problem_mismatch"),
     WARRANT_OUTCOME_MISMATCH("warrant_outcome_mismatch"),
-    RESULT_CITATIONS_REQUIRED("result_citations_required"),
+    CHECK_CITATIONS_REQUIRED("result_citations_required"),
     MET_COVERAGE_INCOMPLETE("met_coverage_incomplete"),
     COVERAGE_INCONSISTENT("coverage_inconsistent"),
     EXAMPLE_OUTCOME_MISMATCH("example_outcome_mismatch"),

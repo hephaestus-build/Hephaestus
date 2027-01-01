@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -27,7 +27,7 @@ public record ReviewTraceFeedbackDTO(
         onPracticePage = List.copyOf(onPracticePage);
     }
 
-    /** Feedback on the reviewed work. {@code resultIds} can name a result of another review. */
+    /** Feedback on the reviewed work. {@code checkIds} can name a check of another review. */
     @Schema(name = "ReviewTraceFeedbackOnWork")
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record OnWork(
@@ -35,10 +35,10 @@ public record ReviewTraceFeedbackDTO(
             UUID id,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<UUID> resultIds,
+            List<UUID> checkIds,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            FeedbackOfResults.State state,
+            FeedbackOfChecks.State state,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
             Instant deliveredAt,
@@ -54,7 +54,7 @@ public record ReviewTraceFeedbackDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             List<Comment> comments) {
         public OnWork {
-            resultIds = List.copyOf(resultIds);
+            checkIds = List.copyOf(checkIds);
             comments = List.copyOf(comments);
         }
     }
@@ -66,9 +66,9 @@ public record ReviewTraceFeedbackDTO(
             UUID id,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<UUID> resultIds) {
+            List<UUID> checkIds) {
         public OnPracticePage {
-            resultIds = List.copyOf(resultIds);
+            checkIds = List.copyOf(checkIds);
         }
     }
 
@@ -76,10 +76,10 @@ public record ReviewTraceFeedbackDTO(
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Comment(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            FeedbackOfResults.Kind kind,
+            FeedbackOfChecks.Kind kind,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            FeedbackOfResults.CopyState state,
+            FeedbackOfChecks.CopyState state,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
             Instant postedAt,

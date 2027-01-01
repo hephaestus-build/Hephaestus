@@ -67,25 +67,25 @@ class SessionWakesTest {
     @Test
     void shouldRecordTheSessionBeforeItsFirstEventAndNameTheWakeByItsId() {
         answer("{\"ok\":true,\"value\":{\"position\":1}}");
-        var woken = new SessionWoken(11, "mentor:11/7");
+        var woken = new SessionWoken(11, "personal:11/7");
         wakes.wake(woken);
         var body = ArgumentCaptor.forClass(JsonNode.class);
         var order = inOrder(sessions, runtime);
-        order.verify(sessions).record(eq("mentor:11/7"), eq(11L), eq(7L), any());
+        order.verify(sessions).record(eq("personal:11/7"), eq(11L), eq(7L), any());
         order.verify(runtime)
                 .post(
                         eq("event"),
                         eq(11L),
-                        eq("session:mentor:11/7"),
+                        eq("session:personal:11/7"),
                         eq("system"),
                         eq(woken.id().toString()),
                         body.capture());
-        assertThat(body.getValue().required("to").asString()).isEqualTo("mentor:11/7");
+        assertThat(body.getValue().required("to").asString()).isEqualTo("personal:11/7");
         assertThat(body.getValue().at("/body/kind").asString()).isEqualTo("wake");
         assertThat(body.getValue().at("/cause/source").asString()).isEqualTo("event");
 
-        wakes.wake(new SessionWoken(11, "work:5"));
-        verify(sessions).record(eq("work:5"), eq(11L), isNull(), any());
+        wakes.wake(new SessionWoken(11, "shared:5"));
+        verify(sessions).record(eq("shared:5"), eq(11L), isNull(), any());
     }
 
     @Test
@@ -93,17 +93,17 @@ class SessionWakesTest {
         when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(false, true);
         when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.INACTIVE, WorkspaceLocks.Hold.BUSY);
         when(workspaces.holdActive(11)).thenReturn(false);
-        wakes.wake(new SessionWoken(11, "mentor:11/7"));
-        wakes.wake(new SessionWoken(11, "mentor:11/7"));
-        wakes.wake(new SessionWoken(11, "work:5"));
-        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "mentor:11/7")))
+        wakes.wake(new SessionWoken(11, "personal:11/7"));
+        wakes.wake(new SessionWoken(11, "personal:11/7"));
+        wakes.wake(new SessionWoken(11, "shared:5"));
+        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "personal:11/7")))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(runtime, sessions);
     }
 
     @Test
     void shouldRefuseASessionOfAnotherWorkspace() {
-        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "mentor:12/7")))
+        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "personal:12/7")))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(runtime, sessions);
     }
@@ -111,9 +111,9 @@ class SessionWakesTest {
     @Test
     void shouldStopForAnErasedSessionAndRepeatForABusyRuntime() {
         answer("{\"ok\":false,\"reason\":\"gone\"}");
-        assertThatCode(() -> wakes.wake(new SessionWoken(11, "work:5"))).doesNotThrowAnyException();
+        assertThatCode(() -> wakes.wake(new SessionWoken(11, "shared:5"))).doesNotThrowAnyException();
         answer("{\"ok\":false,\"reason\":\"unknown\"}");
-        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "work:5")))
+        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "shared:5")))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -122,7 +122,7 @@ class SessionWakesTest {
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
                 .when(absorption)
                 .check(11, 7);
-        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "mentor:11/7")))
+        assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "personal:11/7")))
                 .isInstanceOf(ResponseStatusException.class);
         verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
     }

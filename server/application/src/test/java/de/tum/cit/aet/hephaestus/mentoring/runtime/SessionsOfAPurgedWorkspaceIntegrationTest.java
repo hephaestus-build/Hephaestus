@@ -102,8 +102,8 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         workspace = scenario.workspace().getId();
         item = scenario.item().getId();
         person = Objects.requireNonNull(scenario.account().getId());
-        mentor = Sessions.mentor(workspace, person);
-        work = Sessions.work(item);
+        mentor = Sessions.personal(workspace, person);
+        work = Sessions.shared(item);
         owner.update(
                 "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?),(?,?,NULL)",
                 mentor,

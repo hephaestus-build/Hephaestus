@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import java.util.ArrayList;
@@ -29,7 +29,7 @@ class RuntimeWithdrawal {
     private final ReviewTermination termination;
     private final ConversationContextLocks context;
     private final PracticesPrivacyRepository rows;
-    private final DerivedResultEraser results;
+    private final DerivedCheckEraser checks;
     private final Optional<RuntimeControls> controls;
 
     @EventListener
@@ -58,7 +58,7 @@ class RuntimeWithdrawal {
                         && review.getStatus().isTerminal()) {
                     for (var link : links) {
                         if (link.historical() && link.reviewId().equals(review.getId())) {
-                            derived.addAll(rows.historicalResults(ws, review.getId(), link.manifestId()));
+                            derived.addAll(rows.historicalChecks(ws, review.getId(), link.manifestId()));
                             if (review.getKind() == ReviewKind.TRIAL) review.setReport(null);
                         }
                     }
@@ -74,8 +74,8 @@ class RuntimeWithdrawal {
             if (!expired) review.setRuntimeManifestId(null);
             if (review.getKind() == ReviewKind.TRIAL) review.setReport(null);
         }
-        if (withdrawn && !matched.isEmpty()) derived.addAll(rows.runtimeResults(ws, matched));
-        if (!derived.isEmpty()) results.erase(ws, derived, ResultErasureCause.WITHDRAWAL);
+        if (withdrawn && !matched.isEmpty()) derived.addAll(rows.runtimeChecks(ws, matched));
+        if (!derived.isEmpty()) checks.erase(ws, derived, CheckErasureCause.WITHDRAWAL);
         if (matched.isEmpty()) return;
         rows.clearRuntimeClosures(ws, matched);
         rows.deleteRuntimeEvents(ws, matched);

@@ -12,14 +12,14 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.adapter.CheckAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -40,7 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Which result of a practice, work and person holds, and what a later review does with it. */
+/** Which check of a practice, work and person holds, and what a later review does with it. */
 @Transactional
 class CurrentResultIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -50,13 +50,13 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultAdmission writer;
+    CheckAdmission writer;
 
     @Autowired
-    ResultRepository results;
+    CheckRepository checks;
 
     @Autowired
-    ResultAccountAbsorptionContributor absorption;
+    CheckAccountAbsorptionContributor absorption;
 
     @Autowired
     RowSweepAdmission admission;
@@ -100,7 +100,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSkipOnlyThePracticeWhoseReviewDigestAndWorkAreCurrent() {
-        var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
+        var earlier = data.check(s, CheckOutcome.MET, now.minusSeconds(20));
         var pinned = ItemFixtures.snapshot(
                         new ItemRef(ws, item(), s.item().getKind(), s.item().getSourceId(), null), Map.of())
                 .version(new ItemVersion(version(), null))
@@ -119,7 +119,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                 .extracting(PracticeFacts::id)
                 .containsExactly(practice());
         versions.append(
-                s.practice(), DefinitionTestFixtures.withCriteria(definition, "Show the expected result."), developer);
+                s.practice(), DefinitionTestFixtures.withCriteria(definition, "Show the expected check."), developer);
         assertThat(readiness.pending(pinned, occasion, selected(), current))
                 .extracting(PracticeFacts::id)
                 .containsExactly(practice());
@@ -133,8 +133,8 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                 .param("account", unclaimed.getId())
                 .update();
         var asUnclaimed = new Scenario(s.workspace(), unclaimed, s.practice(), s.item());
-        var older = data.result(asUnclaimed, ResultOutcome.MET, now.minusSeconds(30));
-        var newer = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
+        var older = data.check(asUnclaimed, CheckOutcome.MET, now.minusSeconds(30));
+        var newer = data.check(s, CheckOutcome.MET, now.minusSeconds(20));
 
         admission.admitAccountAbsorption(verifiedClaim(
                 developer, Objects.requireNonNull(unclaimed.getId()), new PersonIdentity(1, "roster-developer", null)));
@@ -143,14 +143,14 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         assertThat(replaced(older, newer)).containsExactly(older.getId());
     }
 
-    /** The result of a review of the work that was ordered at {@code orderedAt}, through its admission. */
-    private Result admitted(Instant orderedAt) {
+    /** The check of a review of the work that was ordered at {@code orderedAt}, through its admission. */
+    private ReviewCheck admitted(Instant orderedAt) {
         var pending = admissions.pending(s, orderedAt, developer, version(), ReviewOrigin.REQUEST);
         return writer.admit(
                         ws,
                         pending.review(),
-                        new ResultAdmission.Closed(
-                                admissions.candidate(pending, ResultOutcome.MET),
+                        new CheckAdmission.Closed(
+                                admissions.candidate(pending, CheckOutcome.MET),
                                 null,
                                 null,
                                 null,
@@ -158,12 +158,12 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 CapturedTextProbe.NONE),
                         Instant.now())
-                .result();
+                .check();
     }
 
-    /** The ones among the results that a newer one replaced. */
-    private List<UUID> replaced(Result... among) {
-        return results.findReplacedIds(ws, Stream.of(among).map(Result::getId).toArray(UUID[]::new));
+    /** The ones among the checks that a newer one replaced. */
+    private List<UUID> replaced(ReviewCheck... among) {
+        return checks.findReplacedIds(ws, Stream.of(among).map(ReviewCheck::getId).toArray(UUID[]::new));
     }
 
     /** The scenario's practice as a review selects it, read again so that it carries the current version. */

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -32,8 +33,10 @@ public class ReviewScheduler {
 
     private final ReviewScheduleRepository scheduleRepository;
     private final ReviewScheduleBatchOpener opener;
+    private final Clock clock;
 
-    public ReviewScheduler(ReviewScheduleRepository scheduleRepository, ReviewScheduleBatchOpener opener) {
+    public ReviewScheduler(ReviewScheduleRepository scheduleRepository, ReviewScheduleBatchOpener opener, Clock clock) {
+        this.clock = clock;
         this.scheduleRepository = scheduleRepository;
         this.opener = opener;
     }
@@ -41,8 +44,8 @@ public class ReviewScheduler {
     @Scheduled(fixedDelay = 5, initialDelay = 3, timeUnit = TimeUnit.MINUTES)
     @SchedulerLock(name = "review-schedule-scheduler", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     public void tick() {
-        Instant now = Instant.now();
-        Instant deadline = now.plus(TICK_BUDGET);
+        Instant now = clock.instant();
+        Instant deadline = Instant.now().plus(TICK_BUDGET);
         // A schedule that could not even be deferred stays due, so one read of it is the end of the work.
         Set<UUID> tried = new HashSet<>();
         List<ReviewSchedule> due;

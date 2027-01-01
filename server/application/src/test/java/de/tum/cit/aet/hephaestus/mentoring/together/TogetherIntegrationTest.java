@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.errorprone.annotations.FormatMethod;
 import com.google.errorprone.annotations.FormatString;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -73,13 +73,13 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Scenario scenario = monitored.of(data.scenario());
         ws = scenario.workspace().getId();
         long maya = Objects.requireNonNull(scenario.account().getId());
-        mentor = Sessions.mentor(ws, maya);
+        mentor = Sessions.personal(ws, maya);
         jonas = Objects.requireNonNull(data.member(ws).getId());
-        other = Sessions.mentor(ws, jonas);
+        other = Sessions.personal(ws, jonas);
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
         item = scenario.item().getId();
         openTheRepository();
-        work = Sessions.work(item);
+        work = Sessions.shared(item);
         String person = People.person(maya);
         onWork = new EntryKey(P1, person, Place.WORK).text();
         inPrivate = new EntryKey(P1, person, Place.PRIVATE).text();
@@ -88,7 +88,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-1",
                 "A",
-                List.of(new Result(P1, List.of(person), true, false, false, null, List.of("nightly"))));
+                List.of(new ProblemUpdate(P1, List.of(person), true, false, false, null, List.of("nightly"))));
     }
 
     @Test
@@ -182,7 +182,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
-    /** The Mentor saw a free point, and then the work session decided to tell it. One of the two tells it. */
+    /** The Mentor saw a free point, and then the shared session decided to tell it. One of the two tells it. */
     @Test
     void shouldRefuseAMentorThePointThatTheWorkSessionTookMeanwhile() {
         var telling = new Send(
@@ -204,8 +204,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}",
                                 item,
                                 mentor,
-                                inPrivate),
-                        "feedback_plan_advice"),
+                                inPrivate), "feedback_plan"),
                 Tx.running(() -> sends.send(ws, item, telling)));
 
         assertThat(met.second()).isInstanceOf(Answer.Done.class);
@@ -222,7 +221,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-2",
                 "A",
-                List.of(new Result(P2, List.of(person), true, true, false, null, List.of("reviewTone"))));
+                List.of(new ProblemUpdate(P2, List.of(person), true, true, false, null, List.of("reviewTone"))));
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
         assertThat(call(other, "look", look, other, item).toString()).contains(P2.toString(), "reviewTone");
@@ -271,7 +270,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .path("ok")
                         .asBoolean())
                 .isTrue();
-        assertThat(entry(onWork).path("elsewhere").asBoolean()).isTrue();
+        assertThat(entry(onWork).path("state").asString()).isEqualTo("planned");
         call(
                 mentor,
                 "spoken",
@@ -334,7 +333,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_observation_at = statement_timestamp(), %s
+                    public_check_at = statement_timestamp(), %s
                 WHERE workspace_id = ?
                 """.formatted(WITH_CURRENT_ACCESS), ws)).isOne();
     }
@@ -343,7 +342,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
                     proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,
-                    public_observation_at = NULL
+                    public_check_at = NULL
                 WHERE workspace_id = ?
                 """, ws)).isOne();
     }

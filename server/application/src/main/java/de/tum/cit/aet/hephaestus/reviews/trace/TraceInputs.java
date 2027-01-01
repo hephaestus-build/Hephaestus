@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -10,7 +10,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * @param results null when no review reached the practice, and for a personal review, whose results staff do not read
+ * @param checks null when no review reached the practice, and for a personal review, whose checks staff do not read
  */
 record TraceInputs(
         String practiceSlug,
@@ -21,8 +21,8 @@ record TraceInputs(
         @Nullable ReviewRefDTO review,
         @Nullable ReviewPractice assignment,
         @Nullable String candidateRefusal,
-        @Nullable List<Result> results) {
+        @Nullable List<ReviewCheck> checks) {
     public TraceInputs {
-        results = results == null ? null : List.copyOf(results);
+        checks = checks == null ? null : List.copyOf(checks);
     }
 }

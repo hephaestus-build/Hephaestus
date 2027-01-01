@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,13 +30,14 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.platform.logging.RequestCorrelationFilter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -70,7 +70,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -202,123 +201,22 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .containsExactly("deleted");
     }
 
+    @Autowired
+    private Expectations expectations;
+
     private OpenWork opens() {
         return AopTestUtils.getUltimateTargetObject(openWork);
     }
 
-    private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
-
-    private WebTestClient.ResponseSpec putExpected(Tried tried, UUID id, long admin, Map<String, String> body) {
-        return client.put()
-                .uri(EXPECTED, tried.slug(), id)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + admin))
-                .bodyValue(body)
-                .exchange();
-    }
-
-    private SavedCaseDTO setExpected(Tried tried, UUID id, ResultOutcome outcome) {
-        return Objects.requireNonNull(putExpected(tried, id, tried.admin(), Map.of("outcome", outcome.name()))
-                .expectStatus()
-                .isOk()
-                .expectBody(SavedCaseDTO.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
     @Test
-    void shouldKeepTheOriginalTimeUntilTheOwnerChangesOrClearsTheAnswer() throws Exception {
-        var tried = tried(Kind.DOCUMENT);
-        var saved = save(tried);
-        assertThat(saved.expected()).isNull();
-        var id = saved.caseRef();
-        var first =
-                Objects.requireNonNull(setExpected(tried, id, ResultOutcome.MET).expected());
-        assertThat(first.outcome()).isEqualTo(ResultOutcome.MET);
-        assertThat(first.setByAccountId()).isEqualTo(tried.admin());
-        assertThat(first.setAt()).isAfterOrEqualTo(saved.capturedAt());
-        assertThat(setExpected(tried, id, ResultOutcome.MET).expected()).isEqualTo(first);
-        var changed = Objects.requireNonNull(
-                setExpected(tried, id, ResultOutcome.NOT_MET).expected());
-        assertThat(changed.outcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(changed.setAt()).isAfter(first.setAt());
-        var act = PersonActFixture.self(tried.admin());
-        assertThat(cases.list(act, tried.workspace(), null, 10).content())
-                .extracting(SavedCaseDTO::expected)
-                .containsExactly(changed);
-        client.delete()
-                .uri(EXPECTED, tried.slug(), id)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.expected")
-                .hasJsonPath()
-                .jsonPath("$.expected")
-                .isEmpty();
-        assertThat(cases.list(act, tried.workspace(), null, 10)
-                        .content()
-                        .getFirst()
-                        .expected())
-                .isNull();
-    }
-
-    @Test
-    void shouldRefuseInvalidAnswersAndIncompleteRows() throws Exception {
+    void shouldPurgeAnExpiredCase() throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
-        for (var body :
-                List.of(Map.<String, String>of(), Map.of("outcome", "UNKNOWN"), Map.of("outcome", "A".repeat(4096)))) {
-            putExpected(tried, id, tried.admin(), body)
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        assertThatThrownBy(() -> owner.update("UPDATE calibration_capture SET expected_outcome='MET' WHERE id=?", id))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_calibration_capture_expected");
-        assertThatThrownBy(() -> owner.update("UPDATE calibration_capture SET expected_at=now() WHERE id=?", id))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_calibration_capture_expected");
-        setExpected(tried, id, ResultOutcome.DOES_NOT_APPLY);
-        var expected =
-                Objects.requireNonNull(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
-                        .content()
-                        .getFirst()
-                        .expected());
-        assertThat(expected.setByAccountId()).isEqualTo(tried.admin());
-        assertThat(expected.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
-        assertThat(expected.expectationVersion()).isEqualTo(expected.setAt().toString());
-    }
-
-    @Test
-    void shouldRefuseAnotherAdminAndRemoveTheAnswerAtExpiry(@Autowired WorkspaceRepository workspaces)
-            throws Exception {
-        var tried = tried(Kind.DOCUMENT);
-        var id = save(tried).caseRef();
-        var other = persistUser("other-" + System.nanoTime());
-        ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
-        long admin = claimed(accountId(other));
-        var answer = Map.of("outcome", "MET");
-        putExpected(tried, id, admin, answer).expectStatus().isNotFound().expectBody(Void.class);
-        setExpected(tried, id, ResultOutcome.COULD_NOT_DETERMINE);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 UPDATE calibration_capture SET captured_at=now()-interval '31 days',expires_at=now()-interval '1 day'
                 WHERE id=?
                 """, id);
-        putExpected(tried, id, tried.admin(), answer)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        client.delete()
-                .uri(EXPECTED, tried.slug(), id)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
         assertThat(storedCases(tried)).isOne();
         purge();
         assertThat(storedCases(tried)).isZero();
@@ -377,9 +275,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     private ChosenCase caseForAdoption(Tried tried) {
         var id = save(tried).caseRef();
-        var expected =
-                Objects.requireNonNull(setExpected(tried, id, ResultOutcome.MET).expected());
-        return new ChosenCase(id, expected.expectationVersion());
+        var key = new Expectations.Key(id, tried.practice().getId(), null, null);
+        long version = Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var saved = expectations.write(tried.workspace(), tried.admin(), key,
+                new Expectations.Answer(version, CheckOutcome.MET, "The decision is clear.", 0));
+        return new ChosenCase(id, Objects.requireNonNull(saved.current()).changedAt().toString());
     }
 
     private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved) {
@@ -405,13 +305,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private record Refusal(HttpHeaders headers, ObjectNode body) {}
 
     private Refusal refusedAdoption(WebTestClient browser, Tried tried, ChosenCase saved) {
-        var result = adoptBy(browser, tried, saved)
+        var check = adoptBy(browser, tried, saved)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(ObjectNode.class)
                 .returnResult();
-        var body = Objects.requireNonNull(result.getResponseBody());
-        var headers = HttpHeaders.copyOf(result.getResponseHeaders());
+        var body = Objects.requireNonNull(check.getResponseBody());
+        var headers = HttpHeaders.copyOf(check.getResponseHeaders());
         String trace = body.path("requestId").asString("");
         assertThat(trace).isNotBlank();
         assertThat(headers.get("X-Request-Id")).containsExactly(trace);
@@ -431,20 +331,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     }
 
     @Test
-    void shouldExportAndEraseTheAnswerWithItsOwner(
+    void shouldExportAndEraseTheCaseWithItsOwner(
             @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
-        setExpected(tried, id, ResultOutcome.NOT_MET);
         var person = new PersonScope(tried.admin(), List.of(), List.of());
         var store = store(captures, "calibration_capture");
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
-            assertThat(store.export(selection, person)).singleElement().satisfies(row -> {
-                assertThat(row.path("expected_outcome").asString()).isEqualTo("NOT_MET");
-                assertThat(row.path("expected_at").isString()).isTrue();
-            });
+            assertThat(store.export(selection, person)).singleElement().satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
             assertThat(store.erase(selection, person)).isOne();
         });
         assertThat(storedCases(tried)).isZero();

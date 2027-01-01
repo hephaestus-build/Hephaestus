@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentoring.basis.SourceRoute;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,14 +22,14 @@ import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Exactly one column owns a row. A citation has {@code feedback_id} and names a result and optionally a problem.
+ * Exactly one column owns a row. A citation has {@code feedback_id} and names a check and optionally a problem.
  * Other sources that the call read for a card have {@code composed_id}. An answer's reads have {@code basis_id}.
- * Only citations have {@code result_id}, even when a call or an answer read a result. The database derives
+ * Only citations have {@code check_id}, even when a call or an answer read a check. The database derives
  * the common source id from the typed keys. An answer keeps its external references after the source is deleted
  * so erasure can find the answer.
  */
 @Entity
-@RawObservationAccess
+@RawCheckAccess
 @Immutable
 @Table(
         name = "text_source",
@@ -46,7 +46,7 @@ import org.jspecify.annotations.Nullable;
         },
         indexes = {
             @Index(name = "idx_text_source_composed", columnList = "composed_id, workspace_id"),
-            @Index(name = "idx_text_source_result", columnList = "result_id, workspace_id"),
+            @Index(name = "idx_text_source_result", columnList = "check_id, workspace_id"),
             @Index(name = "idx_text_source_order", columnList = "feedback_id, ordinal, id"),
             @Index(name = "idx_text_source_entry", columnList = "entry_id, workspace_id"),
             @Index(name = "idx_text_source_source", columnList = "workspace_id, source_kind, source_id"),
@@ -56,82 +56,82 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 public class TextSource {
     @Id
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Enumerated(EnumType.STRING)
-    @ColumnDefault("'RESULT'")
+    @ColumnDefault("'CHECK'")
     @Column(name = "source_kind", length = 32, nullable = false)
     private SourceKind sourceKind;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "source_id", length = 64, nullable = false, insertable = false, updatable = false)
     private String sourceId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "source_revision", columnDefinition = "TEXT")
     private @Nullable String sourceRevision;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "basis_id")
     private @Nullable UUID basisId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "entry_id")
     private @Nullable UUID entryId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "turn_id")
     private @Nullable UUID turnId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "read_id", length = 64)
     private @Nullable String readId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "via", length = 16)
     private @Nullable SourceRoute via;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "file", length = 128)
     private @Nullable String file;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "composed_id")
     private @Nullable UUID composedId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "feedback_id")
     private @Nullable UUID feedbackId;
 
-    @RawObservationAccess.Metadata
-    @Column(name = "result_id")
-    private @Nullable UUID resultId;
+    @RawCheckAccess.Metadata
+    @Column(name = "check_id")
+    private @Nullable UUID checkId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "problem_id")
     private @Nullable UUID problemId;
 
     /**
-     * The trigger {@code text_source_one_audience} copies this and the two values below from the result of a citation
+     * The trigger {@code text_source_one_audience} copies this and the two values below from the check of a citation
      * and its review. The SQL of the staff list reads them. An instance that this transaction built does not have them.
      */
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "practice_id", insertable = false, updatable = false)
     private @Nullable Long practiceId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "review_id", insertable = false, updatable = false)
     private @Nullable UUID reviewId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "review_audience", length = 16, insertable = false, updatable = false)
     private @Nullable ReviewAudience reviewAudience;
@@ -139,7 +139,7 @@ public class TextSource {
     @Column(name = "person_account_id")
     private @Nullable Long developerId;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "ordinal")
     private @Nullable Integer ordinal;
 
@@ -149,16 +149,16 @@ public class TextSource {
             UUID id,
             long workspaceId,
             UUID feedbackId,
-            UUID resultId,
+            UUID checkId,
             @Nullable UUID problemId,
             long developerId,
             int ordinal) {
         this.id = id;
         this.workspaceId = workspaceId;
-        this.sourceKind = SourceKind.RESULT;
-        this.sourceId = resultId.toString();
+        this.sourceKind = SourceKind.CHECK;
+        this.sourceId = checkId.toString();
         this.feedbackId = feedbackId;
-        this.resultId = resultId;
+        this.checkId = checkId;
         this.problemId = problemId;
         this.developerId = developerId;
         this.ordinal = ordinal;
@@ -168,8 +168,8 @@ public class TextSource {
         return Objects.requireNonNull(feedbackId);
     }
 
-    public UUID getResultId() {
-        return Objects.requireNonNull(resultId);
+    public UUID getCheckId() {
+        return Objects.requireNonNull(checkId);
     }
 
     public int getOrdinal() {

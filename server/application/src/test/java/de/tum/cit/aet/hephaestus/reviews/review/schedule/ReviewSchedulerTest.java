@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -32,13 +33,14 @@ class ReviewSchedulerTest extends BaseUnitTest {
     private ReviewScheduleBatchOpener opener;
 
     private ReviewScheduler scheduler() {
-        return new ReviewScheduler(scheduleRepository, opener);
+        return new ReviewScheduler(scheduleRepository, opener, Clock.systemUTC());
     }
 
     /** Without a runtime no review could run, so no schedule opens one. */
     @Test
     void shouldRunWithTheRuntimeAndWithoutTheOldAgentSetting() {
         var server = new ApplicationContextRunner()
+                .withBean(Clock.class, Clock::systemUTC)
                 .withBean(ReviewScheduleRepository.class, () -> mock(ReviewScheduleRepository.class))
                 .withBean(ReviewScheduleBatchOpener.class, () -> mock(ReviewScheduleBatchOpener.class))
                 .withUserConfiguration(ReviewScheduler.class);

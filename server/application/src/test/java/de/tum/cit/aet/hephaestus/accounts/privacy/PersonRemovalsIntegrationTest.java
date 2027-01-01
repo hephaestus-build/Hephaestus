@@ -105,10 +105,10 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var result = UUID.randomUUID();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             status.setRollbackOnly();
-            assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).isEmpty();
+            assertThat(removals.held(Removals.Held.CHECK, Set.of(result))).isEmpty();
             holdResult(UUID.randomUUID(), result);
             // Only the caller's own connection sees a row before its commit.
-            assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).containsExactly(result);
+            assertThat(removals.held(Removals.Held.CHECK, Set.of(result))).containsExactly(result);
         });
     }
 
@@ -122,12 +122,12 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
             snapshot.executeWithoutResult(status -> {
-                assertThat(removals.heldInSnapshot(Removals.Held.RESULT, Set.of(result)))
+                assertThat(removals.heldInSnapshot(Removals.Held.CHECK, Set.of(result)))
                         .isEmpty();
                 other.executeWithoutResult(started -> holdResult(request, result));
-                assertThat(removals.heldInSnapshot(Removals.Held.RESULT, Set.of(result)))
+                assertThat(removals.heldInSnapshot(Removals.Held.CHECK, Set.of(result)))
                         .isEmpty();
-                assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).containsExactly(result);
+                assertThat(removals.held(Removals.Held.CHECK, Set.of(result))).containsExactly(result);
             });
         } finally {
             jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);

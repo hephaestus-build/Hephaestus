@@ -126,13 +126,13 @@ class ReviewPeopleMigrationTest {
                 CASE WHEN id::text LIKE '%14' THEN 'VERSION_UNAVAILABLE' END,'ITEM'
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
             INSERT INTO account(id,display_name,status) VALUES(978009,'Gone','DELETED');
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state,result_id,detail)
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state,check_id,detail)
             SELECT id,workspace_id,978004,item_id,item_kind,item_version,
                 CASE WHEN id::text LIKE '%12' THEN 'REUSED' ELSE 'STAGED' END,
                 CASE WHEN id::text LIKE '%12' THEN '00000000-0000-0000-0000-000000978021'::uuid END,
                 jsonb_build_object('developerId',CASE WHEN id::text LIKE '%15' THEN 978009 ELSE 978003 END)
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
-            UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000978021',
+            UPDATE review_item SET state='JUDGED',check_id='00000000-0000-0000-0000-000000978021',
                 detail='{"developerId":978003}' WHERE workspace_id=978001 AND state='LISTED';
             INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch,
                 reap_failures,reap_failed_at,reap_retry_at)
@@ -186,7 +186,7 @@ class ReviewPeopleMigrationTest {
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT v.status || '|' || v.stop_reason || '|' || r.outcome || '|' || (r.facts IS NULL)::text
                 || '|' || p.role || '|' || p.account_id
-            FROM review v JOIN result r ON (v.workspace_id,v.id)=(r.workspace_id,r.review_id)
+            FROM review v JOIN review_check r ON (v.workspace_id,v.id)=(r.workspace_id,r.review_id)
             JOIN review_person p ON (p.workspace_id,p.review_id)=(r.workspace_id,r.review_id)
             WHERE v.workspace_id=978001
             """))

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.PracticeProfileOverviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;

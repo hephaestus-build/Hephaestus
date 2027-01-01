@@ -41,9 +41,9 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	await person.json("POST", "/user/mentor-profile/goals", { words: texts.learningGoal });
-	await person.json("PUT", "/user/mentor-profile/preferences", { words: texts.preference });
-	await person.json("POST", "/user/mentor-profile/notes", { text: texts.note });
+	await person.json("POST", "/user/profile/goals", { words: texts.learningGoal });
+	await person.json("PUT", "/user/profile/preferences", { words: texts.preference });
+	await person.json("POST", "/user/profile/notes", { text: texts.note });
 	await storedRun(review.resultId, texts.run);
 	await person.json(
 		"PUT",
@@ -79,7 +79,7 @@ export async function twoPeople(
 		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("POST", "/user/mentor-profile/goals", { words: theirs.goal });
+	await colleague.json("POST", "/user/profile/goals", { words: theirs.goal });
 	await colleague.json("POST", `${place}/conversation/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,

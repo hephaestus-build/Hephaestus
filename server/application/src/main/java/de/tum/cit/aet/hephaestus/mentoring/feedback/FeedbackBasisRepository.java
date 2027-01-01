@@ -20,30 +20,30 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository$ReadRow(
-            b.feedbackId, b.resultId, b.problemId, b.ordinal)
+            b.feedbackId, b.checkId, b.problemId, b.ordinal)
         FROM TextSource b WHERE b.workspaceId = :workspaceId AND b.feedbackId IN :feedbackIds
         ORDER BY b.feedbackId, b.ordinal, b.id
         """)
     List<ReadRow> findReadRows(long workspaceId, Collection<UUID> feedbackIds);
 
-    record ReadRow(UUID feedbackId, UUID resultId, @Nullable UUID problemId, int ordinal) {}
+    record ReadRow(UUID feedbackId, UUID checkId, @Nullable UUID problemId, int ordinal) {}
 
     @Query("""
         SELECT DISTINCT s.problemId FROM TextSource b
-        JOIN Sighting s ON s.resultId = b.resultId AND s.workspaceId = b.workspaceId AND s.seen = true
+        JOIN Finding s ON s.checkId = b.checkId AND s.workspaceId = b.workspaceId AND s.problemId IS NOT NULL
             AND (b.problemId IS NULL OR b.problemId = s.problemId)
         WHERE b.workspaceId = :workspaceId AND b.feedbackId = :feedbackId
         """)
     List<UUID> findProblemIds(long workspaceId, UUID feedbackId);
 
-    /** The problems that a feedback states, in the order of their results: the rows of {@link #findProblemIds}. */
+    /** The problems that a feedback states, in the order of their checks: the rows of {@link #findProblemIds}. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository$StatedProblem(
             s.problemId, s.statement)
-        FROM Sighting s WHERE s.workspaceId = :workspaceId AND s.seen = true AND EXISTS (
+        FROM Finding s WHERE s.workspaceId = :workspaceId AND s.problemId IS NOT NULL AND EXISTS (
             SELECT 1 FROM TextSource b WHERE b.workspaceId = s.workspaceId AND b.feedbackId = :feedbackId
-                AND b.resultId = s.resultId AND (b.problemId IS NULL OR b.problemId = s.problemId))
-        ORDER BY s.resultId, s.position, s.problemId
+                AND b.checkId = s.checkId AND (b.problemId IS NULL OR b.problemId = s.problemId))
+        ORDER BY s.checkId, s.position, s.problemId
         """)
     List<StatedProblem> findStatedProblems(long workspaceId, UUID feedbackId);
 
@@ -51,20 +51,20 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     List<TextSource> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
 
-    List<TextSource> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);
+    List<TextSource> findByWorkspaceIdAndCheckId(long workspaceId, UUID checkId);
 
     /**
      * The pieces among {@code feedbackIds} with nothing left to say. A mark ends a private piece, which has one text. On
-     * reviewed work it ends only the copies that rest on the marked result, so such a piece ends with its last copy.
+     * reviewed work it ends only the copies that rest on the marked check, so such a piece ends with its last copy.
      */
     @Query(value = """
         SELECT DISTINCT b.feedback_id FROM text_source b
-          JOIN result_mark m ON m.result_id = b.result_id AND m.workspace_id = b.workspace_id
+          JOIN check_mark m ON m.check_id = b.check_id AND m.workspace_id = b.workspace_id
           JOIN feedback f ON f.id = b.feedback_id AND f.workspace_id = b.workspace_id
          WHERE b.feedback_id IN (:feedbackIds) AND b.workspace_id = :workspaceId
            AND m.kind = 'INCORRECT' AND m.removed_at IS NULL
            AND (f.destination <> 'ON_WORK' OR NOT EXISTS (SELECT 1 FROM feedback_copy c
-             WHERE c.workspace_id = b.workspace_id AND c.feedback_id = b.feedback_id AND NOT""" + FeedbackCopyRepository.RESTS_ON_INCORRECT_RESULT + "))", nativeQuery = true)
+             WHERE c.workspace_id = b.workspace_id AND c.feedback_id = b.feedback_id AND NOT""" + FeedbackCopyRepository.RESTS_ON_INCORRECT_CHECK + "))", nativeQuery = true)
     List<UUID> incorrectFeedbackIds(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
 
@@ -73,10 +73,10 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
     }
 
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=:workspaceId
-          AND m.result_id IN (:resultIds) AND m.kind='INCORRECT' AND m.removed_at IS NULL)
+        SELECT EXISTS(SELECT 1 FROM check_mark m WHERE m.workspace_id=:workspaceId
+          AND m.check_id IN (:checkIds) AND m.kind='INCORRECT' AND m.removed_at IS NULL)
         """, nativeQuery = true)
-    boolean hasIncorrectResults(@Param("workspaceId") long workspaceId, @Param("resultIds") Collection<UUID> resultIds);
+    boolean hasIncorrectChecks(@Param("workspaceId") long workspaceId, @Param("checkIds") Collection<UUID> checkIds);
 
     List<TextSource> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(long workspaceId, Collection<UUID> feedbackIds);
 

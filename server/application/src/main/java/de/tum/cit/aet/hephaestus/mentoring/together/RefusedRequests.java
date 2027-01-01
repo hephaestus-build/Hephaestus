@@ -85,7 +85,7 @@ public class RefusedRequests {
     }
 
     /**
-     * The number up to which the work session has read everything once it decided about the refused requests. Empty
+     * The number up to which the shared session has read everything once it decided about the refused requests. Empty
      * when other news waits for it, or the item has no news at all.
      */
     @Transactional(readOnly = true)
@@ -93,7 +93,7 @@ public class RefusedRequests {
         locks.bind(workspaceId);
         // Read first: news that arrives meanwhile has a higher number, so it stays unread.
         Optional<Long> head = numbers.read(workspaceId, itemId).map(ItemNumberRepository.Head::n);
-        String session = Sessions.work(itemId);
+        String session = Sessions.shared(itemId);
         List<News> unread = reads.unreadOfItem(workspaceId, session, itemId).stream()
                 .flatMap(followed -> locks.unread(workspaceId, itemId, session, followed.read()).stream())
                 .toList();

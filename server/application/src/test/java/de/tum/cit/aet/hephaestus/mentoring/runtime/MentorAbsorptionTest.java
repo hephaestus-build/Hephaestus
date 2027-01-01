@@ -42,7 +42,7 @@ class MentorAbsorptionTest {
         // Only the absorbed account had a session here. The account that stays has its row, so an erasure finds it.
         var row = mock(SessionRecord.class);
         when(row.getWorkspaceId()).thenReturn(11L);
-        when(row.getAddress()).thenReturn("mentor:11/7");
+        when(row.getAddress()).thenReturn("personal:11/7");
         when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(List.of(row));
         var history = new MentorHistory(
                 listener,
@@ -55,7 +55,7 @@ class MentorAbsorptionTest {
         when(sessions.copiesGone(7)).thenReturn("");
         assertThatThrownBy(() -> history.sections(7, new JsonMapper())).isInstanceOf(ResponseStatusException.class);
         history.eraseAccount(7);
-        assertThat(events).containsExactly(transfer, new MentorHistory.EraseSession(11, "mentor:11/7"));
+        assertThat(events).containsExactly(transfer, new MentorHistory.EraseSession(11, "personal:11/7"));
     }
 
     @Test
@@ -67,12 +67,12 @@ class MentorAbsorptionTest {
                 new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)), mock(EventPublicationStore.class));
         var json = new JsonMapper();
         var body = json.readTree("""
-                {"op":"absorb","generation":1,"owner":{"kind":"session","address":"mentor:11/7"},"source":"9"}
+                {"op":"absorb","generation":1,"owner":{"kind":"session","address":"personal:11/7"},"source":"9"}
                 """);
         var running = json.readTree("""
                 {"ok":true,"value":{"state":"running","progress":3}}
                 """);
-        when(runtime.post("control", 11, "session:mentor:11/7", "system", "absorb/9", body))
+        when(runtime.post("control", 11, "session:personal:11/7", "system", "absorb/9", body))
                 .thenReturn(running)
                 .thenReturn(running)
                 .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"))
@@ -80,9 +80,9 @@ class MentorAbsorptionTest {
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\"}}"));
         var transfer = new MentorAbsorption.Transfer(11, 9, 7);
         assertThatThrownBy(() -> listener.transfer(transfer)).isInstanceOf(IllegalStateException.class);
-        verify(runtime, times(2)).post("control", 11, "session:mentor:11/7", "system", "absorb/9", body);
+        verify(runtime, times(2)).post("control", 11, "session:personal:11/7", "system", "absorb/9", body);
         assertThatThrownBy(() -> listener.transfer(transfer)).isInstanceOf(IllegalStateException.class);
         listener.transfer(transfer);
-        verify(runtime, times(5)).post("control", 11, "session:mentor:11/7", "system", "absorb/9", body);
+        verify(runtime, times(5)).post("control", 11, "session:personal:11/7", "system", "absorb/9", body);
     }
 }

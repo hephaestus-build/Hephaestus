@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
-import { fixture, met, problem } from "./bundled-workflow-fixture.ts";
+import { fixture, met, finding } from "./bundled-workflow-fixture.ts";
 import { LEFT_OUT_MESSAGE } from "./lib/core/left-out.ts";
 
 const run = fixture("asks-answerable-questions");
@@ -35,8 +35,8 @@ const quote = (index: number) => ({
 	quote: messages[index]?.text,
 });
 
-void test("only the author's own question can lead a result, even with other turns as context", async () => {
-	const { results } = await run({
+void test("only the author's own question can lead a check, even with other turns as context", async () => {
+	const { reviewChecks } = await run({
 		...input,
 		reply(options, prompt) {
 			assert.deepEqual(z.object({ turns: z.array(z.json()) }).parse(options.data).turns, [
@@ -47,13 +47,13 @@ void test("only the author's own question can lead a result, even with other tur
 				? {
 						outcome: "NOT_MET",
 						reason: "The job is missing.",
-						problems: [{ ...problem, evidence: [quote(0), quote(2)] }],
+						findings: [{ ...finding, evidence: [quote(0), quote(2)] }],
 					}
 				: { ...met, evidence: [quote(2), quote(0)] };
 		},
 	});
 	assert.deepEqual(
-		results.map(({ person, outcome }) => [person, outcome]),
+		reviewChecks.map(({ person, outcome }) => [person, outcome]),
 		[
 			["a", "NOT_MET"],
 			["b", "MET"],
@@ -62,7 +62,7 @@ void test("only the author's own question can lead a result, even with other tur
 	const wrong = await run({ ...input, reply: () => ({ ...met, evidence: [quote(0)] }) });
 	assert.match(wrong.corrections[0] ?? "", /own turn/u);
 	assert.deepEqual(
-		wrong.results.map(({ person }) => person),
+		wrong.reviewChecks.map(({ person }) => person),
 		["a"],
 	);
 	const example = { evidence: quote(2), note: "You asked which job." };
@@ -75,7 +75,7 @@ void test("only the author's own question can lead a result, even with other tur
 		}),
 	});
 	assert.match(examples.corrections[0] ?? "", /own turn in the example/u);
-	assert.deepEqual(examples.results, [
+	assert.deepEqual(examples.reviewChecks, [
 		{
 			...met,
 			practice: "asks-answerable-questions",
@@ -101,7 +101,7 @@ void test("split reads restore turn order by the original paths and skip withhel
 		sources: ["slack.conversation.thread"],
 		characters: 100,
 	} as const;
-	const { results } = await run({
+	const { reviewChecks } = await run({
 		...input,
 		parts: [part, { ...part, title: "Context" }],
 		reply(options) {
@@ -119,7 +119,7 @@ void test("split reads restore turn order by the original paths and skip withhel
 		},
 	});
 	assert.deepEqual(
-		results.map(({ person }) => person),
+		reviewChecks.map(({ person }) => person),
 		["a"],
 	);
 });

@@ -9,6 +9,6 @@ public record ReviewLineageFilterParams(
         @NotNull LineageKind kind,
         @Nullable Long itemId,
         @Nullable UUID reviewId,
-        @Nullable UUID resultId,
+        @Nullable UUID checkId,
         @Nullable UUID problemId,
         @Nullable UUID feedbackId) {}

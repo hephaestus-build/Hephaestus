@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -59,7 +59,7 @@ class RunOutcomes {
     private final Clock clock;
     private final RuntimeControls controls;
     private final RuntimePayments payments;
-    private final RunAdmission results;
+    private final RunAdmission checks;
     private final EmergencyStop stop;
 
     @PersistenceContext
@@ -100,29 +100,29 @@ class RunOutcomes {
         if (!target.replay(hash)) {
             locked.active();
             var kind = text(body, "kind");
-            UUID result = null;
+            UUID check = null;
             String reason = null;
             var stored = (ObjectNode) body.deepCopy();
             if (target.getPerson() != null && locked.withheld().contains(target.getPerson())) {
                 reason = WITHHELD;
-                stored = withoutResult(target, reason);
-            } else if (kind.equals("result") || kind.equals("checked")) {
+                stored = withoutCheck(target, reason);
+            } else if (kind.equals("check") || kind.equals("checked")) {
                 var assignment = locked.assignment(target);
                 var unread = evidence.unread(assignment, body);
                 if (!unread.isEmpty()) {
                     log.atInfo()
                             .addKeyValue("event.name", "runtime.close.unread")
                             .addKeyValue("runtime.sections", String.join(",", unread))
-                            .log("Refused a result without a whole read of each section that the practice needs");
+                            .log("Refused a check without a whole read of each section that the practice needs");
                     throw new IllegalArgumentException("invalid");
                 }
-                if (kind.equals("result")) {
-                    result = results.admit(locked, target, evidence, body.path("judgment"));
-                    if (result != null) stored.remove("judgment");
+                if (kind.equals("check")) {
+                    check = checks.admit(locked, target, evidence, body.path("judgment"));
+                    if (check != null) stored.remove("judgment");
                 }
             } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
-            target.close(hash, stored, result, reason, clock.instant());
-            if (result == null) tellWithoutResult(review, target);
+            target.close(hash, stored, check, reason, clock.instant());
+            if (check == null) tellWithoutCheck(review, target);
             if (reason != null) unchecked(target, reason);
             if (locked.targets().stream().filter(target::sameWork).allMatch(t -> t.getClosedAt() != null))
                 items.lockAssignment(
@@ -144,9 +144,9 @@ class RunOutcomes {
             returned.put("kind", "unchecked").put("reason", WITHHELD);
             return object().put("kind", "official").set("closure", returned);
         }
-        var result = target.getResultId();
-        require(result != null || !"result".equals(text(body, "kind")), "gone");
-        if (result != null) returned.put("id", result.toString());
+        var check = target.getCheckId();
+        require(check != null || !"check".equals(text(body, "kind")), "gone");
+        if (check != null) returned.put("id", check.toString());
         return object().put("kind", "official").set("closure", returned);
     }
 
@@ -215,9 +215,9 @@ class RunOutcomes {
     private void gaps(Review review, List<ReviewTarget> selected, String reason) {
         for (var target : selected) {
             if (target.getClosedAt() != null) continue;
-            var body = withoutResult(target, reason);
+            var body = withoutCheck(target, reason);
             target.close(digest(body), body, null, reason, clock.instant());
-            tellWithoutResult(review, target);
+            tellWithoutCheck(review, target);
             unchecked(target, reason);
         }
         if (selected.isEmpty()) return;
@@ -231,7 +231,7 @@ class RunOutcomes {
                 .forEach(this::ended);
     }
 
-    private static ObjectNode withoutResult(ReviewTarget target, String reason) {
+    private static ObjectNode withoutCheck(ReviewTarget target, String reason) {
         var body = object().put("kind", "unchecked")
                 .put("target", target.getId().toString())
                 .put("reason", reason);
@@ -240,16 +240,16 @@ class RunOutcomes {
         return body;
     }
 
-    /** The admission tells a target with a result. A test tells nobody. */
-    private void tellWithoutResult(Review review, ReviewTarget target) {
+    /** The admission tells a target with a check. A test tells nobody. */
+    private void tellWithoutCheck(Review review, ReviewTarget target) {
         if (review.getKind() == ReviewKind.TRIAL) return;
-        events.publishEvent(new ResultsAdmitted(
+        events.publishEvent(new ChecksAdmitted(
                 target.getWorkspaceId(),
                 target.getItemId(),
                 target.getReviewId(),
                 target.getRunId(),
                 List.of(),
-                List.of(new ResultsAdmitted.WithoutResult(
+                List.of(new ChecksAdmitted.WithoutCheck(
                         target.getPracticeId(),
                         target.getPracticeVersionId(),
                         target.getPerson(),
@@ -265,10 +265,10 @@ class RunOutcomes {
                 .addKeyValue("runtime.run", target.getRunId())
                 .addKeyValue("practice.id", target.getPracticeId())
                 .addKeyValue("runtime.reason", reason)
-                .log("A practice ended without a result");
+                .log("A practice ended without a check");
     }
 
-    /** The run is done with a practice of an item when it closed each person of it, with or without a result. */
+    /** The run is done with a practice of an item when it closed each person of it, with or without a check. */
     private void ended(ReviewItem item) {
         if (item.getAttemptedAt() == null) item.setAttemptedAt(clock.instant());
     }
@@ -297,7 +297,7 @@ class RunOutcomes {
                         .distinct()
                         .toList();
                 String reason = switch (reasons.size()) {
-                    case 0 -> "NO_RESULT";
+                    case 0 -> "NO_CHECK";
                     case 1 -> Objects.requireNonNullElse(reasons.getFirst(), "CHECKED");
                     default -> "INCOMPLETE";
                 };
@@ -309,7 +309,7 @@ class RunOutcomes {
         boolean stopped = partial && startedBeforeStop(review);
         var status = stopped ? ReviewStatus.CANCELLED : partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
         var reason = stopped ? ReviewStopReason.EMERGENCY_STOP : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
-        closure.close(review, status, reason, clock.instant(), all.stream().anyMatch(t -> t.getResultId() != null));
+        closure.close(review, status, reason, clock.instant(), all.stream().anyMatch(t -> t.getCheckId() != null));
         var account = review.getRequestedById();
         if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
             events.publishEvent(new TrialFinished(

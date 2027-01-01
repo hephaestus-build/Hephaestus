@@ -47,5 +47,5 @@ public interface ReviewFeedbackCounts {
     Map<UUID, Counts> byReview(long workspaceId, Collection<UUID> reviewIds);
 
     /** The distinct feedback that rests on each result, per state. A result without feedback is absent. */
-    Map<UUID, Counts> byResult(long workspaceId, Collection<UUID> resultIds);
+    Map<UUID, Counts> byCheck(long workspaceId, Collection<UUID> checkIds);
 }

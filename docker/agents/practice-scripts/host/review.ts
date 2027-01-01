@@ -7,7 +7,7 @@ import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
 import { errorWith, workflowFailure } from "../lib/core/workflow-failure.ts";
 import type { Effort, Json, Person, Practice } from "../lib/workflow.ts";
-import { answerTo, feedbackPrompt, resultsOf, promptFor } from "./answers.ts";
+import { answerTo, feedbackPrompt, checksOf, promptFor } from "./answers.ts";
 import { hash, openCapture, type Capture } from "./capture.ts";
 import {
 	AttemptEndedError,
@@ -39,7 +39,7 @@ interface WorkFeedback {
 }
 
 function feedbackData(reader: Reader, onWork?: WorkFeedback) {
-	const base = { results: reader.results, said: reader.said };
+	const base = { reviewChecks: reader.reviewChecks, said: reader.said };
 	if (reader.place === "WORK") {
 		return { input: base, asked: base };
 	}
@@ -386,11 +386,11 @@ export const runReview: RunReview = async (input, outside) => {
 		};
 	}
 	async function save(value: Json, frame: Frame) {
-		const groups = Map.groupBy(resultsOf(value, frame.practices), (r) => r.practice);
-		for (const [key, results] of groups) {
+		const groups = Map.groupBy(checksOf(value, frame.practices), (r) => r.practice);
+		for (const [key, reviewChecks] of groups) {
 			signal.throwIfAborted();
 			try {
-				await server.save(key, { results, facts: reports.get(key) ?? (await facts(frame)) });
+				await server.save(key, { reviewChecks, facts: reports.get(key) ?? (await facts(frame)) });
 			} catch (error) {
 				if (endsAttempt(error) || signal.aborted) {
 					throw error;
@@ -486,7 +486,7 @@ export const runReview: RunReview = async (input, outside) => {
 				}
 				const value = await program(source, file, frame, args, message.signal);
 				if (schema === undefined) {
-					answer = json.parse(resultsOf(value, practices));
+					answer = json.parse(checksOf(value, practices));
 				} else {
 					const check = await message.check(value);
 					if (check.malformed !== undefined) {
@@ -508,7 +508,7 @@ export const runReview: RunReview = async (input, outside) => {
 			const report = await facts(frame);
 			const stored = await close({ answer, facts: report, tokens: frame.tokens });
 			if (!stored) {
-				throw new Error("The server returned no stored workflow result.");
+				throw new Error("The server returned no stored workflow check.");
 			}
 			remember(stored.facts ?? report);
 			return stored.value;
@@ -565,9 +565,9 @@ export const runReview: RunReview = async (input, outside) => {
 					switch (request.op) {
 						case "save": {
 							if (!root) {
-								throw new Error("Only review.ts can save results.");
+								throw new Error("Only review.ts can save checks.");
 							}
-							await save(request.results, frame);
+							await save(request.reviewChecks, frame);
 							return null;
 						}
 						case "workflow": {
@@ -763,7 +763,7 @@ export const runReview: RunReview = async (input, outside) => {
 					failure: failures.get(key) ??
 						(reports.has(key) ? undefined : reviewFrame.failed) ?? {
 							reason: "WORKFLOW_FAILED",
-							message: "The workflow gave no result for this practice",
+							message: "The workflow gave no check for this practice",
 						},
 				});
 			}

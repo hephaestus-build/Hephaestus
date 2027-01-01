@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.LookupPresence;
-import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -59,7 +59,7 @@ class FeedbackRecheckIntegrationTest extends AbstractFeedbackDeliveryIntegration
         sender.send(ws, feedbackId);
         var earlier = children().getFirst();
         if (restoreUnconfirmed) {
-            UUID firstMark = mark(supportingResult.getId());
+            UUID firstMark = mark(supportingCheck.getId());
             settleRetraction();
             remove(firstMark);
             PostgreSQLTestContainer.ownerJdbc()
@@ -69,7 +69,7 @@ class FeedbackRecheckIntegrationTest extends AbstractFeedbackDeliveryIntegration
         }
         provider.physical.remove(earlier.getId());
 
-        UUID mark = mark(supportingResult.getId());
+        UUID mark = mark(supportingCheck.getId());
         settleRetraction();
         assertThat(children().getFirst().shownState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(context.getBean(FeedbackReadService.class)
@@ -375,7 +375,7 @@ class FeedbackRecheckIntegrationTest extends AbstractFeedbackDeliveryIntegration
         settledPartialPackage(summary, note);
         var started = children().get(1);
         if (correction == Correction.WITHDRAWAL) withdraw();
-        else mark(supportingResult.getId());
+        else mark(supportingCheck.getId());
         // The retraction replaced the post, and waits until the started note is proved (ADR 0151 decision 2).
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
         assertThat(Boolean.TRUE.equals(new TransactionTemplate(transactionManager)

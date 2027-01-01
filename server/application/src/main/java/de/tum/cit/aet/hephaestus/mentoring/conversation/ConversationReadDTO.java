@@ -16,6 +16,6 @@ public record ConversationReadDTO(
 
         @Schema(
                 description =
-                        "Mentor session position of this read marker snapshot. Zero before the first event or outside the session.",
+                        "Personal session position of this read marker snapshot. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
         long position) {}

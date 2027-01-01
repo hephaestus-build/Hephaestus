@@ -74,8 +74,8 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
         return Map.of(
                 "derivedJobs",
                 new SqlArrayValue("uuid", scope.derivedJobIds().toArray()),
-                "derivedResults",
-                new SqlArrayValue("uuid", scope.derivedResultIds().toArray()),
+                "derivedChecks",
+                new SqlArrayValue("uuid", scope.derivedCheckIds().toArray()),
                 "users",
                 new SqlArrayValue("bigint", scope.userIds().toArray()),
                 "conversations",

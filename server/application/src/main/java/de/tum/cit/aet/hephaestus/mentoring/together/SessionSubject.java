@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * until it has confirmed, so the row need not wait.
  *
  * @param id names this change. The runtime takes a repeated delivery once.
- * @param session {@code mentor:<workspace>/<account>} or {@code work:<item>}
+ * @param session {@code personal:<workspace>/<account>} or {@code shared:<item>}
  * @param subject the account id of a person, or {@code tool:<id>} ({@link People})
  * @param now the person that the subject is from now on, or null when the session must erase what it holds
  */

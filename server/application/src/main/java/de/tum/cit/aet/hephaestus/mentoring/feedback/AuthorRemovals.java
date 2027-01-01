@@ -26,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Takes a comment of the work session off the work because the author of the work wants that. The server does it itself:
- * no session decides about it, and the work session reads it as news. The caller checks who asks.
+ * Takes a comment of the shared session off the work because the author of the work wants that. The server does it itself:
+ * no session decides about it, and the shared session reads it as news. The caller checks who asks.
  */
 @Service
 @ConditionalOnServerRole

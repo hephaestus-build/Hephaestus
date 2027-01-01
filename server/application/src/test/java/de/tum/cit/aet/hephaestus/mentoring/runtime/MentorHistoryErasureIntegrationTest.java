@@ -25,7 +25,7 @@ class MentorHistoryErasureIntegrationTest implements IdempotentListenerIntegrati
     @Override
     public Events<EraseSession> newEvents() {
         subject++;
-        return new Events<>(new EraseSession(11, "mentor:11/" + subject), new EraseSession(11, "work:" + subject));
+        return new Events<>(new EraseSession(11, "personal:11/" + subject), new EraseSession(11, "shared:" + subject));
     }
 
     @Override

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.HashSet;
@@ -35,8 +35,8 @@ class ResearchFeedbackRepositoryIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now().minusSeconds(3600);
         var expected = new HashSet<UUID>();
         for (int n = 0; n < 5; n++) {
-            var result = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
-            expected.add(written.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));
+            var check = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at);
+            expected.add(written.feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true));
         }
         var from = at.minusSeconds(600);
         var to = Instant.now().plusSeconds(600);

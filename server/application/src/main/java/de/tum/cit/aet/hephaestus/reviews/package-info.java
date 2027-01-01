@@ -20,6 +20,7 @@
             "accounts::mcp-spi",
             "accounts::people",
             "accounts::person-data",
+            "actions::action",
             "actions::spi",
             "ai",
             "ai::catalog",

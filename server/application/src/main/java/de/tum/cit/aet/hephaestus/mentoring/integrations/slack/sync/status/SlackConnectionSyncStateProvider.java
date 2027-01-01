@@ -62,7 +62,7 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
     @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         // webhookRegistered is null — "not tracked" — and not a derived TRUE. Every other integration
-        // reports an observation: GitHub the App installation (null for a PAT, which has no webhook of
+        // reports a check: GitHub the App installation (null for a PAT, which has no webhook of
         // ours), GitLab its stored hooks, Outline its stored subscription. Slack has no
         // equivalent fact to report: Events API subscriptions are declared once in the app manifest at
         // the *app* level, not created per installation, so no per-connection subscription id exists —

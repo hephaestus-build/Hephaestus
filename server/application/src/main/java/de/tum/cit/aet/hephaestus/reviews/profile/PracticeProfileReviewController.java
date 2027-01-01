@@ -29,14 +29,14 @@ public class PracticeProfileReviewController {
 
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping
-    @Operation(operationId = "listOwnReviews", summary = "List reviews with results about you")
+    @Operation(operationId = "listOwnReviews", summary = "List reviews with checks about you")
     public OffsetPageDTO<ProfileReviewDTO> list(WorkspaceContext ws, @ParameterObject OwnReviewListParams query) {
         return OffsetPageDTO.from(reviews.list(ws, query.filter(), query.pageable()));
     }
 
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}")
-    @Operation(operationId = "getOwnReview", summary = "Get your results from a review")
+    @Operation(operationId = "getOwnReview", summary = "Get your checks from a review")
     public ProfileReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {
         return reviews.get(ws, reviewId);
     }

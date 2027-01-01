@@ -12,13 +12,13 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.RecentFeedback;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -40,7 +40,7 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final FeedbackDecisionRepository decisions = mock(FeedbackDecisionRepository.class);
     private final PracticePageFeedbackBasis basis = mock(PracticePageFeedbackBasis.class);
-    private final ResultViewQuery views = mock(ResultViewQuery.class);
+    private final CheckViewQuery views = mock(CheckViewQuery.class);
     private final FeedbackResponseRepository responses = mock(FeedbackResponseRepository.class);
     private final PracticePageFeedbackService page = mock(PracticePageFeedbackService.class);
     private final ProfileFeedbackFacts facts =
@@ -78,7 +78,7 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         var open = piece(t.plusSeconds(5));
         var recent = List.of(byWork, byDeveloper, byPractice, tie, open);
         when(feedback.findReadablePracticePage(WS, List.of(ACCOUNT))).thenReturn(recent);
-        Map<UUID, List<ResultFacts>> shown = Map.of();
+        Map<UUID, List<CheckFacts>> shown = Map.of();
         when(basis.cardEvidence(WS, recent)).thenReturn(shown);
         // The developer answered before the practice changed; a changed practice has no work resolution.
         var changed = Map.of(byDeveloper.getId(), t.plusSeconds(300), byPractice.getId(), t.plusSeconds(400));

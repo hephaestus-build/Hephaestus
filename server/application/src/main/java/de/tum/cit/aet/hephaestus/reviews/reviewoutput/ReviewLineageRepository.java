@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.Collection;
@@ -11,10 +11,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-interface ReviewLineageRepository extends Repository<Result, UUID> {
+interface ReviewLineageRepository extends Repository<ReviewCheck, UUID> {
 
     @Query(value = """
-        SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId
+        SELECT r.id FROM review_check r WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId
         ORDER BY r.recorded_at DESC, r.id DESC LIMIT :limit
         """, nativeQuery = true)
     List<UUID> findResultsOfReview(
@@ -67,11 +67,11 @@ interface ReviewLineageRepository extends Repository<Result, UUID> {
     List<UUID> findFeedbackIdsOfReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     @Query(value = """
-        SELECT b.feedback_id AS "feedbackId", b.result_id AS "resultId", b.problem_id AS "problemId"
-        FROM text_source b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
-        WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds) AND\s""" + BoardAudience.STAFF_RESULT + """
-        GROUP BY b.feedback_id, b.result_id, b.problem_id
-        ORDER BY b.feedback_id, min(b.ordinal), b.result_id, b.problem_id
+        SELECT b.feedback_id AS "feedbackId", b.check_id AS "checkId", b.problem_id AS "problemId"
+        FROM text_source b JOIN review_check r ON r.id = b.check_id AND r.workspace_id = b.workspace_id
+        WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds) AND\s""" + BoardAudience.STAFF_CHECK + """
+        GROUP BY b.feedback_id, b.check_id, b.problem_id
+        ORDER BY b.feedback_id, min(b.ordinal), b.check_id, b.problem_id
         """, nativeQuery = true)
     List<BindingRow> findBindings(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
@@ -79,7 +79,7 @@ interface ReviewLineageRepository extends Repository<Result, UUID> {
     interface BindingRow {
         UUID getFeedbackId();
 
-        UUID getResultId();
+        UUID getCheckId();
 
         @Nullable
         UUID getProblemId();

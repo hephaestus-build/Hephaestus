@@ -4,8 +4,8 @@ Connections PayloadParsingException
 Connections RecordedConnections
 Connections SlackEventResources
 Reviews problem writes
-Reviews result writes
-Reviews result_mark writes
+Reviews review_check writes
+Reviews check_mark writes
 Reviews review writes
 Reviews review_batch writes
 Reviews review_item writes

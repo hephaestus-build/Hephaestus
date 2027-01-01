@@ -22,7 +22,7 @@ class TextSourceMigrationTest {
         PracticeMigrationFixture.upgradeBefore(database, "prod", MIGRATION);
         PracticeMigrationFixture.execute(database, PracticeMigrationFixture.withTheToolOfItems(database, sql("seed")));
         String exported = """
-            SELECT jsonb_build_array(id,workspace_id,feedback_id,person_account_id,result_id,problem_id,ordinal)::text
+            SELECT jsonb_build_array(id,workspace_id,feedback_id,person_account_id,check_id,problem_id,ordinal)::text
             FROM %s WHERE workspace_id=976801 AND person_account_id=976803 ORDER BY id
             """;
         var citations = PracticeMigrationFixture.column(database, exported.formatted("feedback_basis"));

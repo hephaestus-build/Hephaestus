@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ReviewWithholdings {
 
-    public static final String EARLIER_RESULT = "EARLIER_RESULT";
+    public static final String EARLIER_CHECK = "EARLIER_CHECK";
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
     public static final String BOT_REVIEWER = "BOT_REVIEWER";
@@ -43,7 +43,7 @@ public final class ReviewWithholdings {
     /** The submitted version that the assignment reads was withdrawn, erased or expired, or its item removed. */
     public static final String VERSION_UNAVAILABLE = "VERSION_UNAVAILABLE";
 
-    /** Admission could not confirm the custody of the copy that a result would cite. It is a failure, not a policy. */
+    /** Admission could not confirm the custody of the copy that a check would cite. It is a failure, not a policy. */
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
     /**

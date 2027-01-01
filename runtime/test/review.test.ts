@@ -118,7 +118,7 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 void test("an admission must identify the same target without disclosing recipients", () => {
 	const value = {
 		kind: "official",
-		closure: { ...assignment, target: "a", kind: "result", id: "result" },
+		closure: { ...assignment, target: "a", kind: "check", id: "check" },
 	};
 	const schema = admission("official", "rv", "r", "a");
 	assert.equal(schema.safeParse(value).success, true);

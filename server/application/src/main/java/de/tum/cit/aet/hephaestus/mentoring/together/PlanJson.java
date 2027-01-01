@@ -25,7 +25,7 @@ final class PlanJson {
     private PlanJson() {}
 
     /** The plan of an item as a session sees it. */
-    static void write(ObjectNode item, Picture plan, long workspaceId, OnWork.@Nullable View work) {
+    static void write(ObjectNode item, Picture plan, OnWork.@Nullable View work) {
         item.put("n", plan.n());
         item.put("revision", plan.revision());
         ArrayNode problems = item.putArray("problems");
@@ -55,16 +55,6 @@ final class PlanJson {
             putIfPresent(one, "blocked", work == null ? null : work.blocked().get(entry.key()));
             Entry.Because because = entry.because();
             putIfPresent(one, "because", because == null ? null : lower(because));
-        }
-        ArrayNode advice = item.putArray("advice");
-        for (Advice word : plan.advice()) {
-            ObjectNode one = advice.addObject();
-            one.put("mentor", Sessions.mentor(workspaceId, word.person()));
-            one.put("person", People.person(word.person()));
-            one.put("kind", lower(word.kind()));
-            putIfPresent(one, "text", word.text());
-            putIfPresent(one, "until", word.until());
-            one.put("n", word.n());
         }
     }
 

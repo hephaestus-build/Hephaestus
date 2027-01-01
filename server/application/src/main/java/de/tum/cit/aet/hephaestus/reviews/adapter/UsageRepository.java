@@ -16,7 +16,7 @@ interface UsageRepository extends Repository<Review, UUID> {
             SELECT count(DISTINCT res.workspace_id) AS workspaces,
                    count(DISTINCT res.about_account_id) AS people,
                    count(DISTINCT res.item_id) AS work
-            FROM result res
+            FROM review_check res
             JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
             WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND " + BoardAudience.REVIEW_V)
     Reviews.Usage count();

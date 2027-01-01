@@ -2,33 +2,8 @@
 // `fake.ts` implements it for the tests. Each operation is one transaction. An operation
 // on an item runs under the item's lock.
 
-import type {
-	Address,
-	Briefing,
-	Delivery,
-	End,
-	Id,
-	JointConversation,
-	Knows,
-	Message,
-	Point,
-	Proposal,
-	Ref,
-	Role,
-	Source,
-	Task,
-} from "./forms.ts";
-import type {
-	Advice,
-	Because,
-	Entry,
-	Intent,
-	News,
-	Placed,
-	Problem,
-	Refusal,
-	Touch,
-} from "./protocol.ts";
+import type { Address, Delivery, End, Id, Message, Ref, Role, Source, Task } from "./forms.ts";
+import type { Because, Entry, Intent, News, Placed, Problem, Refusal, Touch } from "./protocol.ts";
 
 interface Pair<I, O> {
 	request: I;
@@ -67,17 +42,14 @@ export interface Picture {
 		problems: (Problem & { finding?: Finding })[];
 		/** `blocked`: why this may not be said on the work now. Only the session that writes there gets it. */
 		entries: ({ key: string; blocked?: string } & Entry)[];
-		advice: Advice[];
 	};
 }
 /**
- * A person as a work session sees them when it writes to them. Computed for each call from
+ * A person as a shared session sees them when it writes to them. Computed for each call from
  * what the readers of the work may open. It is never stored.
  */
 export interface PersonPicture {
 	person: Id;
-	/** The briefing points about this person that apply now. */
-	points: Point[];
 	/** They want quiet until then. Only what is serious is written to them. Nobody learns why. */
 	quietUntil?: string;
 	/** What they were asked or told on other work, newest first, and what they answered. */
@@ -86,7 +58,7 @@ export interface PersonPicture {
 	said: { problem: Id; place: Entry["place"]; state: Entry["state"]; reaction?: string }[];
 	/** Their earlier work in the open, as far as the readers of this work may open it. */
 	history: { text: string; sources: Ref[] }[];
-	/** Problems that are for this person only. The work session learns that they exist, not what they say. */
+	/** Problems that are for this person only. The shared session learns that they exist, not what they say. */
 	personal: number;
 }
 /** Everything that is new for a session since it last read, in one answer. */
@@ -100,10 +72,6 @@ export interface Inbox {
 	tasks: Task[];
 	/** News on the items it follows, after the number it last read. */
 	news: { item: Id; n: number; revision: string; news: News[] }[];
-	/** Briefings for it whose version changed. */
-	briefings: Briefing[];
-	/** How the person answered the briefings that this session proposed. */
-	proposals: Proposal[];
 }
 /** A message as its sender writes it. An answer names the message it answers; the database adds the question. */
 export type Draft = Omit<Message, "id" | "to" | "at" | "from" | "answers"> & {
@@ -133,24 +101,6 @@ export interface Together {
 	end: Pair<
 		{ session: Address; message: Id; end: Extract<End, "declined">; reason: string },
 		{ ok: true }
-	>;
-	/**
-	 * Replace the briefing from one session to another. Points that have a private conversation
-	 * as a source need the person's allowance; without it the answer is a proposal for the person.
-	 * A point that rests on a problem that is for one person only is refused. A receiver gets a
-	 * point only while each of its readers may open the point's sources; `withheld` names the rest.
-	 */
-	brief: Pair<
-		{ from: Address; to: Address | Role; conversation: Source; points: Omit<Point, "id">[] },
-		| Done<{ briefing: Briefing; withheld: { point: Id; from: Address }[] }>
-		| { ok: false; reason: "notReleased"; proposal: Proposal }
-		| { ok: false; reason: "personal" }
-	>;
-	/** The person answers a proposal, or ends a briefing about them. */
-	release: Pair<
-		| { person: Id; proposal: Id; answer: "once" | "work" | "always" | "no" }
-		| { person: Id; end: Id },
-		{ ok: true; written: Id[] }
 	>;
 	/**
 	 * A person said "not now" to their Mentor. It holds for every session until the time comes or the
@@ -184,30 +134,6 @@ export interface Together {
 		Done<{ task: Task }> | (Refused<"notYours" | "stale" | "unknown"> & { owner?: Task["owner"] })
 	>;
 	follow: Pair<{ session: Address; subject: Ref; stop?: true }, { ok: true }>;
-	know: Pair<Knows, { ok: true }>;
-	whoKnows: Pair<
-		{ session: Address; about: string },
-		{ sessions: Pick<Knows, "session" | "subject" | "matters">[] }
-	>;
-	open: Pair<
-		{ by: Address; members: JointConversation["members"]; question: string; matters: Ref[] },
-		Done<{ conversation: JointConversation }> | Refused<"readers">
-	>;
-	close: Pair<{ by: Address | { person: Id }; conversation: Id; text: string }, { ok: true }>;
-
-	/** A Mentor's word after a review: a row in the plan, read with all others. */
-	advise: Pair<
-		{
-			item: Id;
-			key: string;
-			mentor: Address;
-			conversation: Source;
-			kind: Advice["kind"];
-			text?: string;
-			until?: string;
-		},
-		{ ok: true; n: number } | Refusal
-	>;
 	/** A Mentor takes private entries before it talks about them, and gets the evidence. */
 	take: Pair<
 		/** `asked`: the person asked about it in this turn. Without it, a point that is told on the work is refused. */
@@ -253,7 +179,7 @@ export interface Together {
 			/** 1 to 200 characters of `A-Z a-z 0-9 . _ : -`. It is also the key of the action. */
 			key: string;
 			by: Address;
-			/** A person in whose name a Mentor asked for it. The work session still decides and sends. */
+			/** A person in whose name a Mentor asked for it. The shared session still decides and sends. */
 			for?: Id;
 			kind: Intent["kind"];
 			covers: string[];

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +43,7 @@ class PracticeGroupReviewsControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void unknownGroupDoesNotExposeUnscopedReviews() {
-        data.result(scenario, ResultOutcome.MET, Instant.now());
+        data.check(scenario, CheckOutcome.MET, Instant.now());
         get("/practice-groups/foreign-group/reviews")
                 .expectStatus()
                 .isNotFound()

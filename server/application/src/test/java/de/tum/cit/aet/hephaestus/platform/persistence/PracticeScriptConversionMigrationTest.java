@@ -287,7 +287,7 @@ class PracticeScriptConversionMigrationTest {
                 """);
         String records = """
                 SELECT 'review' || to_jsonb(r)::text FROM review r
-                UNION ALL SELECT 'result' || to_jsonb(r)::text FROM result r
+                UNION ALL SELECT 'result' || to_jsonb(r)::text FROM review_check r
                 UNION ALL SELECT 'version' || to_jsonb(v)::text FROM practice_version v
                 """;
         var before = column(db, records);
@@ -297,7 +297,7 @@ class PracticeScriptConversionMigrationTest {
         assertThat(column(db, records)).containsAll(before);
         assertThat(column(db, """
                 SELECT DISTINCT concat_ws(':', later.workflow_version_id IS NOT NULL, later.meaning_key = earlier.meaning_key)
-                FROM result r
+                FROM review_check r
                 JOIN practice_version earlier ON earlier.workspace_id = r.workspace_id AND earlier.id = r.practice_version_id
                 JOIN practice p ON p.workspace_id = r.workspace_id AND p.id = r.practice_id
                 JOIN practice_version later ON later.workspace_id = p.workspace_id AND later.id = p.current_version_id

@@ -72,7 +72,7 @@ public record ConversationTurnDTO(
 
         @Schema(
                 description =
-                        "Mentor session position of the last change to this turn. Zero before the first event or outside the session.",
+                        "Personal session position of the last change to this turn. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
         long position) {
 

@@ -100,8 +100,8 @@ class FeedbackAudienceMigrationTest {
                     'id', '00000000-0000-0000-0000-00000098531' || n,
                     'audience', added.audience, 'version_kind', added.version_kind)) later
             WHERE open.id = '00000000-0000-0000-0000-000000985311';
-            INSERT INTO result
-            SELECT later.* FROM result seeded, generate_series(5, 6) n,
+            INSERT INTO review_check
+            SELECT later.* FROM review_check seeded, generate_series(5, 6) n,
                 jsonb_populate_record(seeded, jsonb_build_object(
                     'id', '00000000-0000-0000-0000-00000098532' || n,
                     'review_id', '00000000-0000-0000-0000-00000098531' || n,
@@ -126,7 +126,7 @@ class FeedbackAudienceMigrationTest {
     /** The seeded open feedback also rests on the seeded result {@code result}. */
     private static String source(int result) {
         return """
-            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
             VALUES (gen_random_uuid(),985300,'00000000-0000-0000-0000-000000985331',
                     '00000000-0000-0000-0000-00000098532%d',985300,0)
             """.formatted(result);

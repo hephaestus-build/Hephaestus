@@ -70,7 +70,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -175,7 +175,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private ConversationContextFence contextFence;
 
     @Autowired
-    private ResultRepository practiceResultRepository;
+    private CheckRepository practiceCheckRepository;
 
     @Autowired
     private FeedbackRepository feedbackRepository;
@@ -432,10 +432,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         SlackThreadTestSupport.BoundConversation u1Conv = seedBoundConversation(settledThreadId, u1MemberId);
-        UUID u1Obs = u1Conv.resultId();
+        UUID u1Obs = u1Conv.checkId();
         UUID u1Fb = u1Conv.feedbackId();
         SlackThreadTestSupport.BoundConversation u2Conv = seedBoundConversation(settledThreadId, u2MemberId);
-        UUID u2Obs = u2Conv.resultId();
+        UUID u2Obs = u2Conv.checkId();
         UUID u2Fb = u2Conv.feedbackId();
 
         var candidate = threadRepository
@@ -460,9 +460,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsAfter))
                 .isFalse();
         assertThat(participantIds(settledThreadId)).containsExactly(u2MemberId);
-        assertThat(practiceResultRepository.findById(u1Obs)).isEmpty();
+        assertThat(practiceCheckRepository.findById(u1Obs)).isEmpty();
         assertThat(feedbackRepository.findById(u1Fb)).isEmpty();
-        assertThat(practiceResultRepository.findById(u2Obs)).isPresent();
+        assertThat(practiceCheckRepository.findById(u2Obs)).isPresent();
         assertThat(feedbackRepository.findById(u2Fb)).isPresent();
 
         consentService.transition(workspaceId, C2, ConsentState.ACTIVE, "sibling active");
@@ -480,7 +480,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.REVOKED);
         assertThat(threadCount(C1)).isZero();
         assertThat(messageCount(C1)).isZero();
-        assertThat(practiceResultRepository.findById(u2Obs)).isEmpty();
+        assertThat(practiceCheckRepository.findById(u2Obs)).isEmpty();
         assertThat(feedbackRepository.findById(u2Fb)).isEmpty();
         assertThat(auditToStates(C1))
                 .containsExactly(
@@ -811,7 +811,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 assignments,
                 reviewItems,
                 items,
-                practiceResultRepository,
+                practiceCheckRepository,
                 feedbackRepository,
                 feedbackEvidenceRepository,
                 workspaceId,

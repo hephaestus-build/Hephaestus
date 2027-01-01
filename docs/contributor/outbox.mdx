@@ -27,7 +27,7 @@ The column `operation` says what such an action does: `POST`, `EDIT`, `READBACK`
 Each other kind has no operation.
 
 When a comment asks for a review and none starts, the server only keeps the reason in the plan of the work.
-The work session then decides by a fixed rule, without a model, whether the comment gets this reason as its answer.
+The shared session then decides by a fixed rule, without a model, whether the comment gets this reason as its answer.
 The answer is a `COMMENT` of the session.
 
 Only actions that an earlier version queued use `REVIEW_COMMAND_REPLY`.
@@ -193,7 +193,7 @@ Slack has no such purpose, so a started Slack post or notice of a suspended work
 An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 A purge refuses such a write before it ends a connection (`UnresolvedCopyPurgeGuard`), because the readback needs it.
 A purge also refuses while a declared action has a started write without an outcome (`DeclaredActionPurge`). The readback ends that wait.
-It also refuses while the comment of a work session is uncertain (`UnsettledSendPurgeGuard`).
+It also refuses while the comment of a shared session is uncertain (`UnsettledSendPurgeGuard`).
 The send is the only record of that comment, and the answer of a person ends the wait.
 
 A purge deletes the actions after the rows that they serve.
@@ -763,7 +763,7 @@ A proof of `State` that a complete read can refute also lets an absent effect wa
 - `find` and `on` read the outcome: `PENDING`, `CONFIRMED`, `FAILED`, `UNCERTAIN`, `NOT_ATTEMPTED`, `REMOVED` or `UNDONE`.
 - `written` returns what each action wrote or edited, and whether the tool declares its removal.
 - `takeBack` removes or undoes an own action for the server, also when the workspace's setting is off. After a removal that ended without a proof, the next call tries again under a new key.
-  `AuthorRemovals` calls it when the author of the work wants a comment removed. No session decides about that removal, and no news stops it. The work session reads the result as news.
+  `AuthorRemovals` calls it when the author of the work wants a comment removed. No session decides about that removal, and no news stops it. The shared session reads the result as news.
 - `forget` deletes the rows of the given keys. A later proposal under one of these keys is refused while the outbox still holds the key.
 
 The generic `DeclaredActionAdapter` carries out each proposed action. Before the one write, it asks the setting and the performer again.

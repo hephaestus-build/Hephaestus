@@ -19,10 +19,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps what became of a comment that asked for a review, as news of its work. The work session answers the comment, or
+ * Keeps what became of a comment that asked for a review, as news of its work. The shared session answers the comment, or
  * decides that it says nothing.
  *
- * <p>When no review started, this keeps only the fact and its reason, and sends nothing. The work session decides about
+ * <p>When no review started, this keeps only the fact and its reason, and sends nothing. The shared session decides about
  * it by a fixed rule and needs no model ({@link OnWork#answer}). Everybody who can read the work can read the answer, so
  * the reason names no private cause.
  */
@@ -48,7 +48,7 @@ class CommentRequests {
         }
     }
 
-    /** The review ended. When a comment requested it and has no answer yet, the work session learns that one is due. */
+    /** The review ended. When a comment requested it and has no answer yet, the shared session learns that one is due. */
     private void ended(long workspaceId, UUID reviewId) {
         var ended = reviews.endedForComment(workspaceId, reviewId).orElse(null);
         if (ended == null) return;

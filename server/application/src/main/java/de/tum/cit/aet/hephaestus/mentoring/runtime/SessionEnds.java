@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Instant;
@@ -27,7 +27,7 @@ final class SessionEnds {
             ForgetMessage.class,
             ForgetLooks.class,
             DeleteAgain.class,
-            ResultsErased.class,
+            ChecksErased.class,
             PersonWorkErased.class,
             ItemsErased.class,
             SessionSubject.class);
@@ -64,7 +64,7 @@ final class SessionEnds {
             case ForgetLooks one -> uncopy(one.from(), Objects.requireNonNullElse(one.to(), until), one.items());
             case PersonWorkErased one -> uncopy(one.since(), until, null);
             case ItemsErased one -> uncopy(one.since(), Objects.requireNonNullElse(one.to(), until), one.items());
-            case ResultsErased one -> uncopy(one.since(), until, one.items());
+            case ChecksErased one -> uncopy(one.since(), until, one.items());
             case SessionSubject one -> one.session().equals(address) ? List.of(subject(one, until)) : List.of();
             default -> throw new IllegalArgumentException("No session hears of " + event.getClass());
         };

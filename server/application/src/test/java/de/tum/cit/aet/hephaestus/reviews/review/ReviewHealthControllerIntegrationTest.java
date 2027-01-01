@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -41,7 +41,7 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         setRole(local, Membership.WorkspaceRole.ADMIN);
         setRole(other, Membership.WorkspaceRole.ADMIN);
         var since = Instant.now().minus(Duration.ofHours(2));
-        var waiting = data.result(other, ResultOutcome.MET, since, ReviewStatus.QUEUED);
+        var waiting = data.check(other, CheckOutcome.MET, since, ReviewStatus.QUEUED);
         data.run(waiting.getWorkspaceId(), waiting.getReviewId(), since, null, null);
 
         getHealth(local)

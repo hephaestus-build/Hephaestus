@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -33,7 +33,7 @@ class ReviewClosureTest {
             mock(ReviewFollowUp.class),
             mock(OffPracticeMilestones.class),
             ended,
-            mock(ResultRepository.class));
+            mock(CheckRepository.class));
 
     @Test
     void shouldNameTheItemAndTheCommentThatAskedForTheReviewThatEnds() {

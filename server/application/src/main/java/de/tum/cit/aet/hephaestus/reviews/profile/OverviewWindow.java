@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

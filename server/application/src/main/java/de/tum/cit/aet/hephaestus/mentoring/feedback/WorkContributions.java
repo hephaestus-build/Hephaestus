@@ -97,7 +97,7 @@ public interface WorkContributions {
      */
     sealed interface Source {}
 
-    record Point(UUID resultId, @Nullable UUID problemId) implements Source {}
+    record Point(UUID checkId, @Nullable UUID problemId) implements Source {}
 
     record Comment(long itemId, String nativeRef) implements Source {}
 

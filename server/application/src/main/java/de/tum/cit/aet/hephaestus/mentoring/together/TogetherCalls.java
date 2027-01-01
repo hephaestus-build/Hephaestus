@@ -7,8 +7,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * What a durable session asks of the rows that sessions share. The caller has checked the session and its person, and
- * calls in one transaction. A {@code session} is an address: {@code mentor:<workspace>/<account>} or
- * {@code work:<item>}.
+ * calls in one transaction. A {@code session} is an address: {@code personal:<workspace>/<account>} or
+ * {@code shared:<item>}.
  */
 public interface TogetherCalls {
     /** The operations that {@link #call} has. A session offers its model no tool for another one. */
@@ -35,7 +35,7 @@ public interface TogetherCalls {
      * The session read news and decided nothing, and it does not read that news again by itself. The plan of each item
      * says so.
      *
-     * @param items the items whose news a Mentor read; a work session has only its own item
+     * @param items the items whose news a Mentor read; a shared session has only its own item
      */
     void unfinished(long workspaceId, String session, String reason, List<String> items);
 }

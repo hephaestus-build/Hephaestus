@@ -22,7 +22,7 @@ await using world = new World({
 const { db } = world;
 const maya = world.mentor("7");
 const jonas = world.mentor("8");
-const work = "work:pr1" as const;
+const work = "shared:pr1" as const;
 const call = (name: string, args: object): Call => ({ name, arguments: args });
 const comment = z.object({ name: z.string(), input: z.object({ text: z.string() }) });
 const texts = () => db.comments.map((one) => comment.parse(one.action).input.text);
@@ -34,20 +34,6 @@ const look = call("look", { about: "item:pr1" });
 
 // The model of the test. It decides from what one request shows and from the rows of the
 // database, so the same request gets the same decision after a stop of the process.
-function onPreference({ results }: View): Call {
-	if (results.length === 0) {
-		return call("brief", {
-			to: "work of workspace:17",
-			points: [{ person: "7", text: "Ask one question before you explain." }],
-		});
-	}
-	return call("reply", {
-		text:
-			results[0]?.startsWith("Proposed, not written yet.") === true
-				? 'I would give this to whoever writes on your work: "Ask one question before you explain." Is that right?'
-				: "I'll keep that in mind on your pull requests.",
-	});
-}
 function onProblem(asked: string, { results }: View, person: string): Call | undefined {
 	if (asked.includes("retry problem")) {
 		return (
@@ -158,9 +144,6 @@ function mentorScript(view: View, person: string): Call {
 	if (asked === undefined) {
 		return onWake(view, person);
 	}
-	if (asked.includes("one question")) {
-		return onPreference(view);
-	}
 	if (asked.includes("my goal")) {
 		return onGoal(asked, view);
 	}
@@ -221,25 +204,16 @@ function onTask({ results }: View, request: string): Call {
 		][results.length] ?? call("end", { reason: "Took it over" })
 	);
 }
-function onPlan({ results }: View): Call {
+function onPlan(): Call {
 	const planned = plan().filter(([, one]) => one.place === "work" && one.state === "planned");
-	const told = planned.find(
-		([key, one]) =>
-			db.items.get("pr1")?.problems[one.problem]?.serious !== true &&
-			["saying", "said"].includes(entry(key.replace("|work", "|private"))?.state ?? ""),
-	);
-	if (told) {
-		return call("leave", { entry: told[0], reason: "Told in private" });
-	}
 	if (planned.length === 0) {
 		return call("end", { reason: "Decided" });
 	}
-	const question = results[0]?.includes("Ask one question") === true ? "A question first: " : "";
-	const text = `${question}${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
+	const text = `${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
 	return call("act", {
 		kind: "tell",
 		covers: planned.map(([key]) => key),
-		dependsOn: ["briefing:7"],
+		dependsOn: ["quiet:7"],
 		action: "comment",
 		input: JSON.stringify({ text }),
 		words: planned.map(([key, one]) => ({ entry: key, text: topics[one.problem] })),
@@ -261,7 +235,7 @@ function workScript(view: View): Call {
 				})
 			: call("end", { reason: "I wait" });
 	}
-	const request = /- (?<id>message-\d+) from mentor:17\/7[^\n]*Asks you to take this over/u.exec(
+	const request = /- (?<id>message-\d+) from personal:17\/7[^\n]*Asks you to take this over/u.exec(
 		input,
 	)?.groups?.id;
 	if (request !== undefined) {
@@ -304,7 +278,7 @@ function workScript(view: View): Call {
 					input: JSON.stringify({ thread: "t1", text: "Thank you. One point still holds." }),
 				});
 	}
-	return onPlan(view);
+	return onPlan();
 }
 let stopsWhenTaken = false;
 world.script = (view, owner) => {
@@ -342,19 +316,7 @@ const step = async (name: string, run: () => Promise<void>) => {
 	console.log(`ok ${name}`);
 };
 
-// Before A: Maya's preference becomes a briefing for the work, in words that she released.
-await step("briefing", async () => {
-	world.hold = (session) => session === work;
-	const shown = await ask(
-		"Please ask me one question before you explain. Use that on my pull requests.",
-	);
-	assert.match(shown ?? "", /Is that right\?/u);
-	const proposal = [...db.proposals.values()].find((one) => one.person === "7");
-	assert.ok(proposal?.state === "asked");
-	db.call("release", { person: "7", proposal: proposal.id, answer: "always" });
-	assert.equal(db.call("person", { session: work, item: "pr1", person: "7" }).points.length, 1);
-});
-
+world.hold = (session) => session === work;
 // A1 to A3 are Java's: the review of revision A closes with four problems.
 db.reviewStarted("pr1", "r1 started");
 db.reviewCompleted("pr1", "r1", "A", [
@@ -408,14 +370,14 @@ await step("A5 and A6", async () => {
 		db.reviewStarted("pr1", "r2 started");
 	});
 	world.hold = () => false;
-	await world.settled("the work session was refused and waits", work, maya, jonas);
+	await world.settled("the shared session was refused and waits", work, maya, jonas);
 	assert.equal(db.comments.length, 0);
-	assert.equal(entry("p1|7|work")?.state, "closed");
+	assert.equal(entry("p1|7|work")?.state, "planned");
 	assert.equal(entry("p2|7|work")?.state, "planned");
 	assert.deepEqual(Object.keys(db.items.get("pr1")?.intents ?? {}), []);
 	assert.deepEqual(
-		world.appears.filter((one) => one.startsWith("session:work:pr1|")),
-		["session:work:pr1|8"],
+		world.appears.filter((one) => one.startsWith("session:shared:pr1|")),
+		["session:shared:pr1|8"],
 	);
 });
 
@@ -433,7 +395,7 @@ await step("A7 and A8", async () => {
 	world.dieOn("say", "after", () => {
 		world.model = "two";
 	});
-	await world.settled("the work session proposed again", work, maya, jonas);
+	await world.settled("the shared session proposed again", work, maya, jonas);
 	assert.equal(db.comments.length, 0);
 	assert.equal(entry("p3|7|work")?.state, "saying");
 	assert.equal(entry("p2|7|work")?.state, "closed");
@@ -443,7 +405,7 @@ await step("A7 and A8", async () => {
 	db.flush();
 	await world.settled("the receipts arrived", work, maya, jonas);
 	assert.deepEqual(texts().toSorted(), [
-		"A question first: 1 point(s) need a look at revision B: the missing case.",
+		"2 point(s) need a look at revision B: retry, the missing case.",
 		"Thank you. One point still holds.",
 	]);
 	assert.equal(entry("p3|7|work")?.state, "said");
@@ -458,7 +420,7 @@ await step("A9", async () => {
 	await world.settled("all read", work, maya, jonas);
 	// The release in A8 gave every session a new transcript. It opened from the messages
 	// and the notes: what a tool answered in the old transcript is not in it.
-	const opened = world.prompts.findLast((one) => one.owner === "session:mentor:17/7")?.raw ?? "";
+	const opened = world.prompts.findLast((one) => one.owner === "session:personal:17/7")?.raw ?? "";
 	assert.match(opened, /Earlier in this conversation:/u);
 	assert.match(opened, /About the retry: The retry has no limit\./u);
 	assert.match(opened, /Maya asked about a retry without a limit/u);
@@ -485,7 +447,7 @@ await step("B1 to B3", async () => {
 await step("B4", async () => {
 	world.hold = () => false;
 	world.dieOn("review", "after");
-	await world.settled("the work session took it over", work, maya, jonas);
+	await world.settled("the shared session took it over", work, maya, jonas);
 	assert.equal(texts().filter((text) => text === "I will split this pull request.").length, 1);
 	assert.deepEqual([...world.looks.values()], [{ item: "pr1", question: "Is the retry right?" }]);
 	assert.deepEqual(world.elsewhere, ["place:repo"]);
@@ -509,7 +471,7 @@ await step("B5", async () => {
 			serious: true,
 		},
 	]);
-	// The Mentor takes it first. Because it is serious, the work session says it too.
+	// The Mentor takes it first. Because it is serious, the shared session says it too.
 	world.hold = (session) =>
 		session === work && !["saying", "said"].includes(entry("p4|7|private")?.state ?? "");
 	said += 1;
@@ -518,7 +480,7 @@ await step("B5", async () => {
 		await latest(),
 		"The retry repeats a request that is not safe to repeat. You met this before: In an earlier pull request Maya asked about a retry without a limit on her own.",
 	);
-	await world.settled("the work session answered on the item", work, maya, jonas);
+	await world.settled("the shared session answered on the item", work, maya, jonas);
 	assert.equal(entry("p4|7|work")?.state, "said");
 	assert.equal(entry("p4|7|private")?.state, "said");
 	world.hold = () => false;
@@ -554,12 +516,12 @@ await step("a serious finding is not left open in silence", async () => {
 	]);
 	// The process stops when the plan was read for the reminder. The same call is told again.
 	world.dieOn("look", "after");
-	await world.settled("the work session left it out with a reason", work, maya, jonas);
+	await world.settled("the shared session left it out with a reason", work, maya, jonas);
 	assert.equal(entry("p5|7|work")?.reason, "It is repaired in the next commit");
 });
 
 const onePoint = (revision: string, topic: string) =>
-	`A question first: 1 point(s) need a look at revision ${revision}: ${topic}.`;
+	`1 point(s) need a look at revision ${revision}: ${topic}.`;
 // One review has two runs. The first closes long before the second, and nobody waits for the second.
 await step("an early result is told while a slow run of the same review goes on", async () => {
 	const column = {
@@ -652,7 +614,9 @@ await step("a person corrects a note, and the note holds their words from then o
 	const after = z
 		.object({ messages: z.array(z.object({ role: z.string(), content: z.string() })) })
 		.parse(
-			JSON.parse(world.prompts.findLast((one) => one.owner === "session:mentor:17/7")?.raw ?? "{}"),
+			JSON.parse(
+				world.prompts.findLast((one) => one.owner === "session:personal:17/7")?.raw ?? "{}",
+			),
 		);
 	const old = /asked about a retry without a limit/u;
 	const now = after.messages.at(-1)?.content ?? "";
@@ -730,13 +694,13 @@ assert.ok(
 );
 // What is for one person only never reached another session's model.
 for (const { owner, raw } of world.prompts) {
-	if (owner !== "session:mentor:17/8") {
+	if (owner !== "session:personal:17/8") {
 		assert.ok(!raw.includes("Three review comments name no reason"), owner);
 		assert.ok(!raw.includes("The approval came before the checks"), owner);
 	}
-	if (owner !== "session:mentor:17/7") {
+	if (owner !== "session:personal:17/7") {
 		assert.ok(!raw.includes("Is my retry right") && !raw.includes("asked about a retry"), owner);
-		assert.ok(!raw.includes("Goal of session:mentor:17/7"), owner);
+		assert.ok(!raw.includes("Goal of session:personal:17/7"), owner);
 	}
 }
 console.log(

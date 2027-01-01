@@ -6,7 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Admits the judgment of one target: into the report of a test, or as the official result of a review. */
+/** Admits the judgment of one target: into the report of a test, or as the official check of a review. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
@@ -36,11 +36,11 @@ class RunAdmission {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final FeedbackModeQuery modes;
-    private final ResultAdmission admission;
+    private final CheckAdmission admission;
     private final JsonMapper json;
     private final Clock clock;
 
-    /** Returns the ID of the official result, or null for a test. The caller holds the locks of the run. */
+    /** Returns the ID of the official check, or null for a test. The caller holds the locks of the run. */
     @Nullable
     UUID admit(RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
         var review = locked.review();
@@ -73,7 +73,7 @@ class RunAdmission {
         var admitted = admission.admit(
                 ws,
                 review,
-                new ResultAdmission.Closed(
+                new CheckAdmission.Closed(
                         candidate,
                         target.getId(),
                         target.getRunId(),
@@ -82,7 +82,7 @@ class RunAdmission {
                         null,
                         evidence.captured()),
                 now);
-        var result = admitted.result();
+        var check = admitted.check();
         if (item.getState() == ReviewItemState.LISTED) item.judge();
         if (review.getAudience() == ReviewAudience.BOARD
                 && review.getOrigin() != ReviewOrigin.BACKFILL
@@ -93,6 +93,6 @@ class RunAdmission {
             if (producer.isEmpty()) require(reviews.pinBoardFeedback(ws, review.getId()) == 1, "stale");
             else require(producer.get().equals("BOARD"), "denied");
         }
-        return result.getId();
+        return check.getId();
     }
 }

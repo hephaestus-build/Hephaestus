@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaptureRow;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
@@ -66,18 +65,6 @@ class CaseRows {
         return store.material(c.workspace(), c.account(), c.id()).map(raw -> json.readValue(raw, Material.class));
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public Optional<String> expected(Capture c, Instant at) {
-        owners.ofJob(c.account());
-        return store.expected(c.workspace(), c.account(), c.id(), at);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public Optional<String> currentExpected(Capture c) {
-        owners.ofJob(c.account());
-        return store.currentExpected(c.workspace(), c.account(), c.id());
-    }
-
     record Listed(
             UUID id,
             Instant capturedAt,
@@ -98,14 +85,7 @@ class CaseRows {
                 capture.expiresAt(),
                 capture.dependencies().limitations(),
                 details.note(),
-                details.noteEditedAt(),
-                details.expectedOutcome() == null
-                        ? null
-                        : new SavedCaseDTO.ExpectedAnswerDTO(
-                                ResultOutcome.valueOf(details.expectedOutcome()),
-                                capture.account(),
-                                Objects.requireNonNull(details.expectedAt()),
-                                Objects.requireNonNull(details.expectedAt()).toString()));
+                details.noteEditedAt());
     }
 
     private static @Nullable String text(@Nullable String note) {
@@ -116,11 +96,7 @@ class CaseRows {
         store.updateNote(c.workspace(), c.account(), c.id(), text(note));
     }
 
-    void editExpected(Capture c, @Nullable ResultOutcome outcome) {
-        store.updateExpected(c.workspace(), c.account(), c.id(), outcome == null ? null : outcome.name());
-    }
-
-    /** The case with its note and expected answer, as only its owner sees it. */
+    /** The case with its note, as only its owner sees it. */
     Optional<Listed> saved(Capture capture) {
         return store.findDetails(capture.workspace(), capture.account(), capture.id())
                 .map(details -> new Listed(capture.id(), capture.capturedAt(), details, capture));

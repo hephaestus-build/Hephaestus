@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -31,7 +31,7 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
     private ReviewRepository reviews;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @Autowired
     private JdbcClient jdbc;
@@ -44,9 +44,9 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     private Scenario scm;
     private long ws;
-    private Result personal;
-    private Result operational;
-    private Result ofBoard;
+    private ReviewCheck personal;
+    private ReviewCheck operational;
+    private ReviewCheck ofBoard;
 
     @BeforeEach
     void setUp() {
@@ -55,11 +55,11 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         var rows = new BoardReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
-        personal = data.result(scm, ResultOutcome.NOT_MET, at);
-        operational = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.plusSeconds(1));
+        personal = data.check(scm, CheckOutcome.NOT_MET, at);
+        operational = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at.plusSeconds(1));
         rows.audience(operational.getReviewId(), ReviewAudience.OPERATIONAL);
         var board = data.onOtherWork(scm, new ItemKind("design.board"), BoardRows.board(ws));
-        ofBoard = data.result(board, ResultOutcome.NOT_MET, at.plusSeconds(2));
+        ofBoard = data.check(board, CheckOutcome.NOT_MET, at.plusSeconds(2));
         rows.asBoardReview(ofBoard.getReviewId());
     }
 
@@ -83,21 +83,21 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDropTheResultsOfABoardReview() {
-        var sql = jdbc.sql("SELECT r.id FROM result r WHERE r.workspace_id = :ws AND " + BoardAudience.RESULT)
+        var sql = jdbc.sql("SELECT r.id FROM review_check r WHERE r.workspace_id = :ws AND " + BoardAudience.CHECK)
                 .param("ws", ws)
                 .query(UUID.class)
                 .list();
 
         assertThat(sql).containsExactlyInAnyOrder(personal.getId(), operational.getId());
-        assertThat(results.findShown(ofBoard.getId(), ws)).isEmpty();
-        assertThat(results.findShown(personal.getId(), ws)).isPresent();
+        assertThat(checks.findShown(ofBoard.getId(), ws)).isEmpty();
+        assertThat(checks.findShown(personal.getId(), ws)).isPresent();
     }
 
     @Test
     void shouldReadEachFragmentThroughAnIndex() {
         long developer = Objects.requireNonNull(personal.getAboutAccountId());
-        var standings = reads.measure(() -> results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false));
-        var cohort = reads.measure(() -> results.developersSince(ws, Instant.EPOCH));
+        var standings = reads.measure(() -> checks.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false));
+        var cohort = reads.measure(() -> checks.developersSince(ws, Instant.EPOCH));
 
         assertThat(standings.value())
                 .extracting(row -> row.id())
@@ -107,7 +107,7 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
         assertThat(plans.fullScans(standings.sql())).isEmpty();
         assertThat(plans.fullScans(cohort.sql())).isEmpty();
         assertThat(plans.fullScans(List.of(
-                        "SELECT r.id FROM result r WHERE r.workspace_id = ? AND r.id = ? AND " + BoardAudience.RESULT,
+                        "SELECT r.id FROM review_check r WHERE r.workspace_id = ? AND r.id = ? AND " + BoardAudience.CHECK,
                         "SELECT f.id FROM feedback f WHERE f.workspace_id = ? AND f.id = ? AND "
                                 + BoardAudience.FEEDBACK_READABLE)))
                 .isEmpty();

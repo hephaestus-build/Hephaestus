@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the work session of an item can read and send there. The session decides, and only {@link #say} and
+ * What the shared session of an item can read and send there. The session decides, and only {@link #say} and
  * {@link #answer} send to the work of an item: no review and no plan does.
  */
 public interface OnWork {

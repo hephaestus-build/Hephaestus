@@ -1,6 +1,6 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { z } from "zod";
-import { CHANGES } from "../lib/result.ts";
+import { CHANGES } from "../lib/review-check.ts";
 
 import { ROLES, SOURCES, type Json } from "../lib/workflow.ts";
 import type { ReviewInput } from "./contract.ts";
@@ -116,7 +116,7 @@ export const begun = z.object({ id: z.string().min(1), answer: answered.optional
 const readerData = {
 	id: text,
 	person: text,
-	results: z.array(z.record(z.string(), z.json())),
+	reviewChecks: z.array(z.record(z.string(), z.json())),
 	said: z.array(z.object({ at: text, text })),
 };
 export const readers = z.array(

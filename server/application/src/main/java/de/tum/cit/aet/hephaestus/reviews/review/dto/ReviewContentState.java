@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
         description = "What this read shows of the review's content. HIDDEN: the review is of a board, which only the"
                 + " members who open that board read. This read shows its status, cost, and coverage by process"
                 + " state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day."
-                + " Its practices is empty and its results is null.")
+                + " Its practices is empty and its checks is null.")
 @OpenWireCode
 public enum ReviewContentState {
     SHOWN,

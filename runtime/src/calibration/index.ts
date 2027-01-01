@@ -48,7 +48,7 @@ interface RequestEntry {
 	newRun?: string;
 }
 // How often the model may use tools for one message of the admin. Without a limit, a session can call the model
-// without an end. The work sessions have the same limit.
+// without an end. The shared sessions have the same limit.
 const rounds = 40;
 const tooManySteps = `This message used ${rounds} steps without an answer, so it stopped. What it changed stays. Send a message to continue.`;
 function submissionState(status: string | undefined, entry: RequestEntry) {

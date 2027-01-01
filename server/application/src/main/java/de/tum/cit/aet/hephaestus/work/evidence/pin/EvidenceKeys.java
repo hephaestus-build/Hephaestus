@@ -31,7 +31,7 @@ final class EvidenceKeys {
     static String session(PinnedSources.Access access, JsonNode body) {
         var owner = switch (access.ownerKind()) {
             case "mentor" ->
-                Map.of("kind", "session", "address", "mentor:" + access.workspaceId() + "/" + access.ownerId());
+                Map.of("kind", "session", "address", "personal:" + access.workspaceId() + "/" + access.ownerId());
             case "calibration" -> Map.of("kind", "calibration", "id", access.ownerId());
             default -> throw new SecurityException();
         };

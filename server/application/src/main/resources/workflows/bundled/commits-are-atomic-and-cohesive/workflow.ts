@@ -6,8 +6,8 @@ import {
 	type Person,
 	type Practice,
 	type Workflow,
-	problem,
-	type Result,
+	finding,
+	type ReviewCheck,
 	work,
 	z,
 } from "@hephaestus/workflow";
@@ -19,7 +19,7 @@ export const meta = {
 
 const verdict = z.discriminatedUnion("says", [
 	z.object({ says: z.literal("COHESIVE"), evidence: z.array(evidence).min(1) }),
-	z.object({ says: z.literal("MIXED"), problem }),
+	z.object({ says: z.literal("MIXED"), finding }),
 	z.object({
 		says: z.literal("UNSURE"),
 		question: z.string().min(1),
@@ -27,7 +27,7 @@ const verdict = z.discriminatedUnion("says", [
 	}),
 ]);
 
-async function check(practice: Practice, person: Person | null): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<ReviewCheck> {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
 	const commits = await pr.commits({ excludeMerges: true });
@@ -59,14 +59,14 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 		facts,
 		{ phase: "Read each commit", data: { paths }, schema: verdict },
 	);
-	const problems = checked.flatMap(({ verdict: answer }) =>
-		answer.says === "MIXED" ? [answer.problem] : [],
+	const findings = checked.flatMap(({ verdict: answer }) =>
+		answer.says === "MIXED" ? [answer.finding] : [],
 	);
-	if (problems.length > 0) {
+	if (findings.length > 0) {
 		return {
 			outcome: "NOT_MET",
 			reason: "Some commits contain separate pieces of work.",
-			problems,
+			findings,
 		};
 	}
 	const open = checked.flatMap(({ verdict: answer }) =>

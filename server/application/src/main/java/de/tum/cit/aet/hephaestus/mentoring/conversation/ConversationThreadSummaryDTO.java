@@ -30,6 +30,6 @@ public record ConversationThreadSummaryDTO(
 
         @Schema(
                 description =
-                        "Mentor session position of the last change in this thread. Zero before the first event or outside the session.",
+                        "Personal session position of the last change in this thread. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
         long position) {}
