@@ -57,6 +57,8 @@ public interface ItemParts<A extends AccessParameters> {
         Optional<String> visibility(Address address);
 
         Answer open(Address address);
+
+        ImageRead image(Address address);
     }
 
     /** Independent parts, such as comments on a commit, fix their own version when first opened. */
@@ -255,12 +257,13 @@ public interface ItemParts<A extends AccessParameters> {
     sealed interface ImageRead permits Image, Gap {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Image(byte[] bytes) implements ImageRead {
-        public Image {
-            bytes = bytes.clone();
+    final class Image implements ImageRead {
+        private final byte[] bytes;
+
+        public Image(byte[] bytes) {
+            this.bytes = bytes.clone();
         }
 
-        @Override
         public byte[] bytes() {
             return bytes.clone();
         }
