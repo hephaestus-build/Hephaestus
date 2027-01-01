@@ -2,50 +2,26 @@ package de.tum.cit.aet.hephaestus.connections.integrations.figma.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reason;
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 record FigmaResources(ObjectProvider<RemovalCredentials> credentials, InstanceWebhooks instance, FigmaWebhookClient client)
-        implements HeldResources, ProviderResourceAdapter {
+        implements ProviderResourceAdapter {
     @Override public IntegrationKind kind() { return IntegrationKind.FIGMA; }
-    @Override public List<ProviderResource> of(ConnectionConfig config,@Nullable CredentialBundle credential) { return List.of(); }
-    @Override public List<ProviderResource> lessExact(ProviderResource resource) { return List.of(); }
-    @Override public boolean overlaps(ProviderResource owned,ProviderResource target) { return false; }
-    @Override public ProviderResource hook(ConnectionConfig config,WebhookSet set,WebhookSet.Hook hook) {
-        return new ProviderResource(kind(),FigmaApi.ORIGIN.toString(),ResourceType.SUBSCRIPTION,
-                Objects.requireNonNull(hook.subscription()),hook.nativeId(),hook.ownershipHash());
-    }
-
-    @Override public Optional<CredentialBundle> removalCredential(ProviderResource target,ConnectionConfig config,
-            Supplier<Optional<CredentialBundle>> stored) {
-        if (!kind().equals(target.kind()) || !FigmaApi.ORIGIN.toString().equals(target.origin()) || !(config instanceof FigmaConfig selected))
-            return Optional.empty();
-        return stored.get().filter(grant -> grant instanceof OAuthToken token && token.appId().equals(selected.oauthAppId()));
-    }
-
     @Override public Removal remove(ProviderResource resource,List<WorkspaceConnectionRef> owners,BooleanSupplier beforeDispatch) {
         if (resource.type()!=ResourceType.SUBSCRIPTION || resource.ownershipHash()==null
                 || !(credentials.getObject().removalCredential(resource,owners).orElse(null) instanceof OAuthToken token))

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaHeldResources;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -97,7 +98,7 @@ class FigmaSubscriptionsTest {
         RemovalCredentials tokens = mock();
         when(credentials.getObject()).thenReturn(tokens);
         var resources = new FigmaResources(credentials,instance,client);
-        var target = resources.hook(config,stored,removed);
+        var target = new FigmaHeldResources().hook(config,stored,removed);
         var owners = List.of(owner);
         when(tokens.removalCredential(target,owners)).thenReturn(Optional.of(grant));
         when(instance.isRemovable(ENDPOINT+"102")).thenReturn(true);

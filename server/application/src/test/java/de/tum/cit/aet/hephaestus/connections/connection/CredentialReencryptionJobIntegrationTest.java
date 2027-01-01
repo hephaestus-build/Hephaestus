@@ -96,7 +96,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
         long unreadable =
                 ConnectionFixtures.storeUnreadable(jdbc, connectionRepository, workspace.getId(), QUARANTINED_AT);
         try {
-            var context = EncryptionContext.forConnectionCredentials(workspace.getId(), "FIGMA", "unreadable");
+            var context = EncryptionContext.forConnectionCredentials(workspace.getId(), "RETIRED", "unreadable");
             jdbc.update(
                     "UPDATE connection SET credentials_encrypted = ?, credentials_key_version = 1"
                             + " WHERE workspace_id = ? AND id = ?",

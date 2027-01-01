@@ -39,10 +39,10 @@ class HeldResourcesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStartWithoutAnAnswerOfAKindThatCanHaveNoConnection() {
+    void shouldStartWithAnAnswerForEachConnectableKind() {
         var held = HeldResourcesFixture.ofEachKind(URLS);
 
-        assertThat(held).extracting(HeldResources::kind).doesNotContain(IntegrationKind.FIGMA);
+        assertThat(held).extracting(HeldResources::kind).contains(IntegrationKind.FIGMA);
         assertThatCode(() -> ConnectionResourcesFixture.resources(held)).doesNotThrowAnyException();
     }
 
