@@ -17,7 +17,8 @@ export interface NavigationPage {
 	/**
 	 * The page records something when it loads, such as a first read. The sentence says what: a
 	 * browser assistant asks the person with it before it follows a link to the page (ADR 0170
-	 * decisions 3 and 7). Every link to the page takes its mark from here.
+	 * decisions 3 and 7). The sidebar entry that opens the page, its tab and its result in Search take
+	 * their mark from here.
 	 */
 	loadWrites?: string;
 }
