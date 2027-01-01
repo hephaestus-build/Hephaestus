@@ -73,7 +73,7 @@ interface PurposeGroup {
 
 const REVIEWS_GROUP: PurposeGroup = {
 	title: "Reviews and conversations",
-	rule: "Practice reviews use one model: the first ready assignment of In-house, Cloud, then Not declared. Members who chose In-house get a review only from the In-house one. In a conversation, Cloud members get the Cloud assignment, or the In-house one when Cloud is not ready. In-house members get only the In-house one. Members who chose No AI get neither.",
+	rule: "Practice reviews use the first ready model of In-house, Cloud, then Not declared. A conversation uses the model that the member’s AI choice allows. Members who chose No AI get neither.",
 	purposes: MODEL_PURPOSES,
 };
 

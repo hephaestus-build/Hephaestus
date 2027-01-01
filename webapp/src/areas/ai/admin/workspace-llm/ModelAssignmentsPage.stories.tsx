@@ -499,6 +499,11 @@ export const DeepLinkedPurpose = meta.story({
 			await expect(top).toBeLessThan(window.innerHeight);
 			await expect(top).toBeGreaterThanOrEqual(0);
 		});
+		// The row says who each model answers, so the text above the table need not.
+		canvas.getByText(
+			"For members who chose In-house. Members who chose Cloud get it while no Cloud assignment is ready.",
+		);
+		canvas.getByText("For members who chose Cloud.");
 		await userEvent.click(conversations);
 		await expect(args.onFocusPurposeClosed).toHaveBeenCalledOnce();
 	},

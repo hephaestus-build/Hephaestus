@@ -299,7 +299,7 @@ function TierEditorHeading({ id, purpose, tier, readiness }: TierEditorHeadingPr
 					<TierIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
 					{label}
 				</h4>
-				<p className="text-sm text-muted-foreground">{bindingAudience(purpose, tier, label)}</p>
+				<p className="text-sm text-muted-foreground">{bindingAudience(purpose, tier)}</p>
 			</div>
 			{readiness && <StatusBadge def={BINDING_READINESS_DEFS[readiness]} />}
 		</div>
@@ -400,15 +400,14 @@ function RowActions({ bound, pendingWrite, forRow, onClear }: RowActionsProps) {
 	);
 }
 
-function bindingAudience(
-	purpose: BindingTarget["purpose"],
-	tier: DataHandlingTier,
-	tierLabel: string,
-): string {
+function bindingAudience(purpose: BindingTarget["purpose"], tier: DataHandlingTier): string {
 	if (purpose === "CONVERSATION") {
-		return tier === "UNDECLARED"
-			? "No member’s AI choice allows this assignment, so no conversation uses it."
-			: `For members whose AI choice allows ${tierLabel}.`;
+		if (tier === "UNDECLARED") {
+			return "No member’s AI choice allows this assignment, so no conversation uses it.";
+		}
+		return tier === "IN_HOUSE"
+			? "For members who chose In-house. Members who chose Cloud get it while no Cloud assignment is ready."
+			: "For members who chose Cloud.";
 	}
 	switch (tier) {
 		case "IN_HOUSE": {
