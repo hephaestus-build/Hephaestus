@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -42,6 +43,10 @@ public class SessionWakes {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void wake(SessionWoken woken) {
+        OrganizationJobs.workspace(woken.workspaceId()).run(() -> deliver(woken));
+    }
+
+    private void deliver(SessionWoken woken) {
         long workspace = woken.workspaceId();
         String session = woken.session();
         var person = person(workspace, session);

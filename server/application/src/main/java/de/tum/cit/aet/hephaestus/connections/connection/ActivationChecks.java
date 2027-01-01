@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ActivationCheck;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -20,8 +21,9 @@ class ActivationChecks {
     /** If the provider does not answer, the event publication registry delivers the event again. */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionLifecycleEvent.Activated event) {
-        checks.stream()
-                .filter(check -> check.kind().equals(event.kind()))
-                .forEach(check -> check.check(event.workspaceId(), event.connectionId()));
+        OrganizationJobs.workspace(event.workspaceId())
+                .run(() -> checks.stream()
+                        .filter(check -> check.kind().equals(event.kind()))
+                        .forEach(check -> check.check(event.workspaceId(), event.connectionId())));
     }
 }

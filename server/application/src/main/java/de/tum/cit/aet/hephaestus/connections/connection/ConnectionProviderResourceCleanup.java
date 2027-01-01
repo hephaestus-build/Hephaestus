@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -70,6 +71,10 @@ public class ConnectionProviderResourceCleanup {
 
     /** Runs {@code step} under the locks of a disconnected connection that still has something to remove. */
     private void withPendingCleanup(long id, long workspaceId, Consumer<Connection> step) {
+        OrganizationJobs.workspace(workspaceId).run(() -> pending(id, workspaceId, step));
+    }
+
+    private void pending(long id, long workspaceId, Consumer<Connection> step) {
         transactions.executeWithoutResult(status -> connections
                 .findByIdAndWorkspaceId(id, workspaceId)
                 .filter(ConnectionProviderResourceCleanup::isPending)
