@@ -170,6 +170,7 @@ enum TableScope {
                         "github.workspace_team",
                         "item",
                         "item_event",
+                        "item_event_change",
                         "agreed_moment",
                         "artifact_reference",
                         "artifact_trace",

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -17,6 +18,9 @@ import org.jspecify.annotations.Nullable;
  * @param providerTime when the provider dates work that no webhook named: what a sync found, or what a webhook showed
  *     beside its own event. It decides whether the work is too late for a review; null for any other work
  * @param part the part of the item that the occasion is about, such as one review; null for the item as a whole
+ * @param onBehalfOfUserId the person for whom the actor acted, such as the owner of a token that an app used; null if
+ *     the provider names nobody
+ * @param changes what the occasion changed, at most {@link #MAX_CHANGES}
  */
 public record ItemEventInput(
         long workspaceId,
@@ -31,7 +35,9 @@ public record ItemEventInput(
         @Nullable String evidence,
         @Nullable String sourceKey,
         @Nullable ProviderTime providerTime,
-        @Nullable Part part) {
+        @Nullable Part part,
+        @Nullable Long onBehalfOfUserId,
+        List<ItemEventChange> changes) {
     /** @param actedAt when the act happened at the provider, or null if the provider does not say */
     public record ProviderTime(@Nullable Instant actedAt) {}
 
@@ -58,6 +64,8 @@ public record ItemEventInput(
 
     /** The largest retained evidence, as UTF-8. A source does not retain a larger record and never truncates one. */
     public static final int MAX_EVIDENCE_BYTES = 1024 * 1024;
+
+    public static final int MAX_CHANGES = 1000;
 
     /** An occasion about the item as a whole. */
     public ItemEventInput(
@@ -86,7 +94,9 @@ public record ItemEventInput(
                 evidence,
                 sourceKey,
                 providerTime,
-                null);
+                null,
+                null,
+                List.of());
     }
 
     public ItemEventInput(
@@ -165,6 +175,7 @@ public record ItemEventInput(
     }
 
     public ItemEventInput {
+        changes = List.copyOf(changes);
         // A provider's occasion is found by its webhook or a sync; Hephaestus schedules only the follow-up of carried
         // practices, which no provider latency measure counts.
         if ((foundBy == FoundBy.SCHEDULE
@@ -177,6 +188,8 @@ public record ItemEventInput(
                 || (pendingFence != null && (pendingFence.isBlank() || pendingFence.length() > 1024))
                 || (actorUserId != null && actorUserId <= 0)
                 || (requestedById != null && requestedById <= 0)
+                || (onBehalfOfUserId != null && onBehalfOfUserId <= 0)
+                || changes.size() > MAX_CHANGES
                 || (evidence != null && !fits(evidence))
                 || (sourceKey != null && (sourceKey.isBlank() || sourceKey.length() > 512)))
             throw new IllegalArgumentException("Invalid item event");
@@ -197,7 +210,29 @@ public record ItemEventInput(
                 evidence,
                 sourceKey,
                 providerTime,
-                about);
+                about,
+                onBehalfOfUserId,
+                changes);
+    }
+
+    /** The same occasion, with what it changed and the person for whom the actor acted. */
+    public ItemEventInput changing(@Nullable Long actedForUserId, List<ItemEventChange> changed) {
+        return new ItemEventInput(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                pendingFence,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                evidence,
+                sourceKey,
+                providerTime,
+                part,
+                actedForUserId,
+                changed);
     }
 
     /** Whether {@code evidence} is a record core can retain: not blank and at most {@link #MAX_EVIDENCE_BYTES}. */

@@ -15,7 +15,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"item_event", "item_event_evidence", "item_event_requester"})
+@PersonDataStores({
+    "item_event",
+    "item_event_on_behalf_of",
+    "item_event_change",
+    "item_event_evidence",
+    "item_event_requester"
+})
 public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -34,6 +40,24 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "id,workspace_id,item_id,name,part_type,part_key,item_version,occurred_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
                         "id",
                         "actor_user_id=NULL"),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "item_event_on_behalf_of",
+                        "item_event",
+                        "t.on_behalf_of_user_id = ANY(:users)",
+                        "id,workspace_id,item_id,name,occurred_at,on_behalf_of_user_id",
+                        "id",
+                        "on_behalf_of_user_id=NULL"),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "item_event_change",
+                        "item_event_change",
+                        "t.user_id = ANY(:users)",
+                        "workspace_id,event_id,n,field,side,user_id",
+                        "workspace_id,event_id,n",
+                        "user_id=NULL"),
                 // Retained occasion evidence copies words and people beyond the actor. It is selected by every person
                 // it copied, by mirror user or by the native identity it keeps, so a person whose mirror row is gone
                 // is still found. The personal export lists the occasion, not the other people's words. Erasure

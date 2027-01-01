@@ -89,6 +89,7 @@ issued_jwt
 item
 item_connection
 item_event
+item_event_change
 item_news
 item_news_head
 item_relation

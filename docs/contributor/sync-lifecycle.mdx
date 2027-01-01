@@ -1004,7 +1004,7 @@ A read that is older than the stored read of the same commit changes nothing.
 A read that shows the same runs keeps the stored read and its time.
 The server stores at most 200 runs, cuts names to 200 characters and keeps links without user information or a query.
 
-When the stored runs change and every run of the head has ended, the server records the item event `scm.pull_request.checks_completed`.
+When the stored runs change and every run of the head has ended, the server records the item event `github.pull_request.checks_completed`.
 The event pins the same item version as the push, because the runs are not part of the version.
 
 The event's source key names the settled runs: the item, the head and a digest of the runs.
@@ -1017,6 +1017,7 @@ This is also true when the results match an earlier settling, as for a build tha
 The practices that select **Checks finished** then review it again.
 Its readiness edge also selects each practice that waits for the checks of the item ([readiness reasons](practice-review-glossary#readiness-reasons)).
 Every other item event keeps one event of a name per version.
+The declaration of the event says which of the two it is (`ItemEventDefinition.oncePerVersion`).
 
 Each read that records no completion logs why: the list is incomplete, a run has not finished, or the head has no rollup.
 Between scheduled syncs, the server reads again only when another suite or status of the head ends.

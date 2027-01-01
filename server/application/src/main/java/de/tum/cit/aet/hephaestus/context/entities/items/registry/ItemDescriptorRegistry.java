@@ -69,6 +69,14 @@ public class ItemDescriptorRegistry {
                 .orElse(OccasionKind.IMMEDIATE);
     }
 
+    /** Whether a version has at most one event of this name. So it is for a name that the kind does not declare. */
+    public boolean oncePerVersion(ItemKind kind, ItemEventName name) {
+        return descriptorFor(kind).stream()
+                .flatMap(item -> item.events().stream())
+                .filter(event -> event.name().equals(name))
+                .allMatch(ItemEventDefinition::oncePerVersion);
+    }
+
     public ReviewPart requireSource(SourceKind source) {
         return Optional.ofNullable(parts.get(source))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown source kind: " + source));

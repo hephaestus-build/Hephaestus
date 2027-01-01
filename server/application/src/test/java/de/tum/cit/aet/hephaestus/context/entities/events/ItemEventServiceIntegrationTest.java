@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvent
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange.Side;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
@@ -364,7 +366,9 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         null,
                         null,
                         null,
-                        null))
+                        null,
+                        null,
+                        true))
                 .isOne());
         assertThat(decisions.find(work.workspaceId(), id)).isEmpty();
         return id;
@@ -652,6 +656,160 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(pin(item, again, "fence-2")).isFalse();
         assertThat(service.find(item.workspaceId(), again).orElseThrow().stop())
                 .isEqualTo(ItemEventView.Stop.DUPLICATE_VERSION);
+    }
+
+    /** The checks event is the one that can repeat at a version. */
+    @Test
+    void shouldKeepBothRepeatedEventsAtOneVersionAndEachOnlyOnce() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var person = users.saveAndFlush(TestUserFactory.createUser(
+                733L,
+                "asked",
+                providers.saveAndFlush(new IdentityProvider(
+                        IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"))));
+        var first = keyed(item, "checks_completed", FoundBy.WEBHOOK, "ended-1")
+                .changing(
+                        person.getId(),
+                        List.of(
+                                ItemEventChange.value("status", Side.OLD, "running"),
+                                ItemEventChange.value("status", Side.NEW, "failed"),
+                                ItemEventChange.person("reviewer", Side.NEW, Objects.requireNonNull(person.getId())),
+                                ItemEventChange.item("issue", Side.NEW, item.itemId()),
+                                ItemEventChange.unknown("title", Side.NEW)));
+        var second = keyed(item, "checks_completed", FoundBy.WEBHOOK, "ended-2")
+                .changing(null, List.of(ItemEventChange.value("status", Side.NEW, "passed")));
+
+        var recorded = Stream.of(first, second).map(writer::record).toList();
+
+        assertThat(recorded).doesNotHaveDuplicates();
+        assertThat(Stream.of(first, second).map(writer::record)).containsExactlyElementsOf(recorded);
+        assertThat(changes(recorded.getFirst()))
+                .containsExactly(
+                        "1 status OLD running",
+                        "2 status NEW failed",
+                        "3 reviewer NEW person " + person.getId(),
+                        "4 issue NEW item " + item.itemId(),
+                        "5 title NEW -");
+        assertThat(changes(recorded.getLast())).containsExactly("1 status NEW passed");
+
+        // The account of the person at the provider goes. The events stay, without the person.
+        fixtureRows.update("DELETE FROM \"user\" WHERE id = ?", person.getId());
+        assertThat(changes(recorded.getFirst())).contains("3 reviewer NEW -");
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT on_behalf_of_user_id FROM item_event WHERE id = ?", Long.class, recorded.getFirst()))
+                .isNull();
+
+        service.forgetEvidence(item.workspaceId(), item.itemId());
+        assertThat(changes(recorded.getFirst()))
+                .as("the work left the source, so its words go too")
+                .containsExactly(
+                        "1 status OLD -",
+                        "2 status NEW -",
+                        "3 reviewer NEW -",
+                        "4 issue NEW item " + item.itemId(),
+                        "5 title NEW -");
+    }
+
+    @Test
+    void shouldPinTwoRepeatedEventsToOneVersion() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var name = new ItemEventName("github.pull_request.checks_completed");
+        var waiting = Stream.of("ended-1", "ended-2")
+                .map(key -> writer.record(new ItemEventInput(
+                        item.workspaceId(),
+                        item.itemId(),
+                        name,
+                        null,
+                        "fence",
+                        Instant.now(),
+                        FoundBy.WEBHOOK,
+                        null,
+                        null,
+                        null,
+                        key,
+                        null)))
+                .toList();
+
+        assertThat(waiting).doesNotHaveDuplicates();
+        for (var event : waiting)
+            assertThat(service.pin(
+                            item.workspaceId(),
+                            item.itemId(),
+                            new ItemEventService.Unresolved(event, name, "fence"),
+                            "pinned",
+                            null))
+                    .isTrue();
+    }
+
+    @Test
+    void shouldRefuseARepeatedEventWithoutItsOwnIdentity() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var unidentified = new ItemEventInput(
+                item.workspaceId(),
+                item.itemId(),
+                new ItemEventName("github.pull_request.checks_completed"),
+                "test-version",
+                Instant.now(),
+                FoundBy.WEBHOOK,
+                null,
+                null);
+
+        assertThatThrownBy(() -> writer.record(unidentified)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> fixtureRows.update("""
+                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, once_per_version)
+                VALUES (?, ?, ?, 'github.pull_request.checks_completed', 'test-version', now(), 'WEBHOOK', false)
+                """, UUID.randomUUID(), item.workspaceId(), item.itemId()))
+                .hasMessageContaining("ck_item_event_once_per_version");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "status, NEW, failed, 1, ck_item_event_change_content",
+                "status, BEFORE, -, -, character varying(3)",
+                "status, ALL, -, -, ck_item_event_change_side",
+                "Status, NEW, -, -, ck_item_event_change_field",
+            })
+    void shouldRefuseAnInvalidChange(
+            String field, String side, @Nullable String value, @Nullable Long person, String refusal) {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var event = writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "recorded"));
+
+        assertThatThrownBy(() -> fixtureRows.update("""
+                INSERT INTO item_event_change(workspace_id, event_id, n, field, side, value, user_id)
+                VALUES (?, ?, 1, ?, ?, ?, ?)
+                """, item.workspaceId(), event, field, side, value, person))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(refusal);
+    }
+
+    @Test
+    void shouldOnlyRemoveWhatARecordedEventChanged() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var event = writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "recorded")
+                .changing(null, List.of(ItemEventChange.value("label", Side.NEW, "bug"))));
+
+        for (String change : List.of("value = 'feature'", "side = 'OLD'", "field = 'state'"))
+            assertThatThrownBy(() -> fixtureRows.update(
+                            "UPDATE item_event_change SET " + change + " WHERE workspace_id = ? AND event_id = ?",
+                            item.workspaceId(),
+                            event))
+                    .hasMessageContaining("can only be removed");
+        assertThat(fixtureRows.update(
+                        "UPDATE item_event_change SET value = NULL WHERE workspace_id = ? AND event_id = ?",
+                        item.workspaceId(),
+                        event))
+                .isEqualTo(1);
+    }
+
+    private List<@Nullable String> changes(UUID event) {
+        return fixtureRows.queryForList(
+                "SELECT n || ' ' || field || ' ' || side || ' '"
+                        + " || coalesce(value, 'person ' || user_id, 'item ' || item_id, '-')"
+                        + " FROM item_event_change WHERE event_id = ? ORDER BY n",
+                String.class,
+                event);
     }
 
     private boolean pin(ItemRef item, UUID event, String fence) {

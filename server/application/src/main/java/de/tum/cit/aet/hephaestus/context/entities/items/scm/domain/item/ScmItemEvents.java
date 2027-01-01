@@ -90,6 +90,9 @@ public final class ScmItemEvents {
             WORK_ITEM_CLOSED,
             WORK_ITEM_DELETED);
 
+    // One event for each set of ended runs: a run again at the same commit ends again.
+    private static final Set<ItemEventName> AGAIN_AT_ONE_VERSION = Set.of(PULL_REQUEST_CHECKS_COMPLETED);
+
     private static final Map<ItemEventName, Signal> SIGNALS = Map.ofEntries(
             Map.entry(PULL_REQUEST_OPENED, Signal.OPENED), Map.entry(MERGE_REQUEST_OPENED, Signal.OPENED),
             Map.entry(ISSUE_OPENED, Signal.OPENED), Map.entry(WORK_ITEM_OPENED, Signal.OPENED),
@@ -111,7 +114,8 @@ public final class ScmItemEvents {
                 recommended,
                 bindable,
                 occasion(name),
-                SIGNALS.getOrDefault(name, Signal.OTHER));
+                SIGNALS.getOrDefault(name, Signal.OTHER),
+                !AGAIN_AT_ONE_VERSION.contains(name));
     }
 
     private static OccasionKind occasion(ItemEventName name) {

@@ -21,8 +21,8 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 // The changelog also holds two partial unique indexes, which JPA cannot express. uk_item_event_version: one event of a
-// name per version and part, except github.pull_request.checks_completed, which records one event per settled run set.
-// uk_item_event_source: one event of a name per source key and part.
+// name per version and part, if the event is once_per_version. uk_item_event_source: one event of a name per source key
+// and part. What an event changed is in item_event_change, which has no entity.
 @Entity
 @Table(
         name = "item_event",
@@ -91,6 +91,15 @@ public class ItemEvent {
     @Nullable
     @Column(name = "actor_user_id")
     private Long actorUserId;
+
+    /** The person for whom the actor acted. */
+    @Nullable
+    @Column(name = "on_behalf_of_user_id")
+    private Long onBehalfOfUserId;
+
+    /** Whether the kind declared at most one event of this name for each version, when the event was recorded. */
+    @Column(name = "once_per_version", nullable = false, updatable = false)
+    private boolean oncePerVersion;
 
     @Nullable
     @Column(name = "requested_by_id")

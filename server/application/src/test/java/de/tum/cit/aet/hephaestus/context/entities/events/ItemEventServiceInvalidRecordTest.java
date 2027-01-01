@@ -10,6 +10,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,8 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
     private final ItemEventRepository repository = mock(ItemEventRepository.class);
     private final ItemEventService events = new ItemEventService(
             repository,
+            mock(ItemEventChangeRepository.class),
+            new ItemDescriptorRegistry(List.of()),
             mock(ItemRepository.class),
             mock(ApplicationEventPublisher.class),
             MutableClock.atFixedInstant(),

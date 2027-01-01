@@ -167,6 +167,8 @@ final class ErasureOrder {
             new Step(CONNECTIONS, "connection_audit"),
             new Step(AI, "instance_llm_settings"),
             new Step(WORK, "item_event"),
+            new Step(WORK, "item_event_on_behalf_of"),
+            new Step(WORK, "item_event_change"),
             new Step(WORK, "item_event_evidence"),
             new Step(WORK, "item_event_requester"),
             new Step(DELIVERY, "notification_subscription"),

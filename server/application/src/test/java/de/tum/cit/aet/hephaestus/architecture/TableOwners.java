@@ -36,6 +36,7 @@ final class TableOwners {
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
             Map.entry("restore_barrier", "operations.recovery"),
             Map.entry("review_person", "reviews"),
+            Map.entry("item_event_change", "context"),
             Map.entry("git_repository", "context"),
             Map.entry("github.pull_request_commit", "context"),
             Map.entry("github.workspace_team", "context"),

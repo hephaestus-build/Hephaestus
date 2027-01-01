@@ -2517,8 +2517,9 @@ CREATE FUNCTION public.guard_item_event_facts() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF ROW(NEW.id,NEW.workspace_id,NEW.item_id,NEW.name,NEW.occurred_at,NEW.found_by,NEW.pending_fence,NEW.recorded_at,NEW.part_type,NEW.part_key)
-    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.item_id,OLD.name,OLD.occurred_at,OLD.found_by,OLD.pending_fence,OLD.recorded_at,OLD.part_type,OLD.part_key)
+ IF ROW(NEW.id,NEW.workspace_id,NEW.item_id,NEW.name,NEW.occurred_at,NEW.found_by,NEW.pending_fence,NEW.recorded_at,NEW.part_type,NEW.part_key,NEW.once_per_version)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.item_id,OLD.name,OLD.occurred_at,OLD.found_by,OLD.pending_fence,OLD.recorded_at,OLD.part_type,OLD.part_key,OLD.once_per_version)
+    OR (NEW.on_behalf_of_user_id IS NOT NULL AND NEW.on_behalf_of_user_id IS DISTINCT FROM OLD.on_behalf_of_user_id)
     OR (OLD.item_version IS NOT NULL AND NEW.item_version IS DISTINCT FROM OLD.item_version)
     OR (OLD.stop_reason IS NOT NULL AND NEW.stop_reason IS DISTINCT FROM OLD.stop_reason)
     OR (OLD.item_version IS NULL AND NEW.item_version IS NOT NULL
@@ -2831,6 +2832,9 @@ CREATE FUNCTION public.item_event_actor_skips_erased_user() RETURNS trigger
 BEGIN
     IF NEW.actor_user_id IS NOT NULL AND public.scm_user_erased(NEW.actor_user_id) THEN
         NEW.actor_user_id := NULL;
+    END IF;
+    IF NEW.on_behalf_of_user_id IS NOT NULL AND public.scm_user_erased(NEW.on_behalf_of_user_id) THEN
+        NEW.on_behalf_of_user_id := NULL;
     END IF;
     RETURN NEW;
 END
@@ -6634,6 +6638,9 @@ CREATE TABLE public.item_event (
     recorded_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     part_type character varying(64),
     part_key text,
+    on_behalf_of_user_id bigint,
+    once_per_version boolean DEFAULT true NOT NULL,
+    CONSTRAINT ck_item_event_once_per_version CHECK (once_per_version OR (source_key IS NOT NULL)),
     CONSTRAINT ck_item_event_evidence_shape CHECK (((evidence IS NULL) OR (jsonb_typeof(evidence) = 'object'::text))),
     CONSTRAINT ck_item_event_found_by CHECK (((found_by)::text = ANY (ARRAY[('WEBHOOK'::character varying)::text, ('SYNC'::character varying)::text, ('REQUEST'::character varying)::text, ('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text]))),
     CONSTRAINT ck_item_event_name CHECK (((name)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
@@ -10091,6 +10098,8 @@ CREATE INDEX idx_identity_active_identifier ON public.identity USING btree (serv
 
 CREATE INDEX idx_item_event_actor_user_id ON public.item_event USING btree (actor_user_id);
 
+CREATE INDEX idx_item_event_on_behalf_of_user_id ON public.item_event USING btree (on_behalf_of_user_id);
+
 CREATE INDEX idx_item_event_age ON public.item_event USING btree (occurred_at, id);
 
 CREATE INDEX idx_item_event_pin ON public.item_event USING btree (pin_due_at, id) WHERE (pin_due_at IS NOT NULL);
@@ -10437,7 +10446,7 @@ CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (org
 
 CREATE UNIQUE INDEX uk_item_event_source ON public.item_event USING btree (workspace_id, item_id, name, source_key, part_type, part_key) NULLS NOT DISTINCT WHERE (source_key IS NOT NULL);
 
-CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version, part_type, part_key) NULLS NOT DISTINCT WHERE ((item_version IS NOT NULL) AND ((name)::text <> 'github.pull_request.checks_completed'::text));
+CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version, part_type, part_key) NULLS NOT DISTINCT WHERE ((item_version IS NOT NULL) AND once_per_version);
 
 CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person USING btree (plan_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
 
@@ -10925,7 +10934,7 @@ ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
 
 CREATE TRIGGER trg_issued_jwt_browser_session BEFORE INSERT ON public.issued_jwt FOR EACH ROW EXECUTE FUNCTION public.issued_jwt_browser_session();
 
-CREATE TRIGGER trg_item_event_actor_skips_erased_user BEFORE INSERT OR UPDATE OF actor_user_id ON public.item_event FOR EACH ROW EXECUTE FUNCTION public.item_event_actor_skips_erased_user();
+CREATE TRIGGER trg_item_event_actor_skips_erased_user BEFORE INSERT OR UPDATE OF actor_user_id, on_behalf_of_user_id ON public.item_event FOR EACH ROW EXECUTE FUNCTION public.item_event_actor_skips_erased_user();
 
 ALTER TABLE public.item_event ENABLE ALWAYS TRIGGER trg_item_event_actor_skips_erased_user;
 
@@ -11704,6 +11713,9 @@ ALTER TABLE ONLY public.issued_jwt
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT sfk_item_event_actor FOREIGN KEY (actor_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.item_event
+    ADD CONSTRAINT sfk_item_event_on_behalf_of FOREIGN KEY (on_behalf_of_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT sfk_item_event_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
@@ -13918,6 +13930,69 @@ CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_
 
 ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
+    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+
+-- What an event changed, one row for each side. A row without content says that the field changed and that
+-- Hephaestus does not hold what it was: a free text, a long value, an unknown person, or content that was erased.
+CREATE TABLE public.item_event_change (
+    workspace_id bigint NOT NULL,
+    event_id uuid NOT NULL,
+    n smallint NOT NULL,
+    field varchar(64) NOT NULL,
+    side varchar(3) NOT NULL,
+    value text,
+    user_id bigint,
+    item_id bigint,
+    CONSTRAINT item_event_change_pkey PRIMARY KEY (workspace_id, event_id, n),
+    CONSTRAINT ck_item_event_change_field CHECK (field ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'),
+    CONSTRAINT ck_item_event_change_side CHECK (side IN ('OLD', 'NEW')),
+    CONSTRAINT ck_item_event_change_content CHECK (num_nonnulls(value, user_id, item_id) <= 1),
+    CONSTRAINT ck_item_event_change_value CHECK (octet_length(value) <= 1024),
+    CONSTRAINT sfk_item_event_change_event FOREIGN KEY (event_id, workspace_id)
+        REFERENCES public.item_event(id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_item_event_change_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item(id, workspace_id) ON DELETE SET NULL (item_id),
+    CONSTRAINT sfk_item_event_change_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE SET NULL
+);
+
+CREATE INDEX idx_item_event_change_user ON public.item_event_change (user_id);
+CREATE INDEX idx_item_event_change_item ON public.item_event_change (workspace_id, item_id);
+
+CREATE FUNCTION public.guard_item_event_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF ROW(NEW.workspace_id, NEW.event_id, NEW.n, NEW.field, NEW.side)
+        IS DISTINCT FROM ROW(OLD.workspace_id, OLD.event_id, OLD.n, OLD.field, OLD.side)
+        OR (NEW.value IS NOT NULL AND NEW.value IS DISTINCT FROM OLD.value)
+        OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id)
+        OR (NEW.item_id IS NOT NULL AND NEW.item_id IS DISTINCT FROM OLD.item_id) THEN
+        RAISE EXCEPTION 'what an event changed can only be removed' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER item_event_change_facts AFTER UPDATE ON public.item_event_change
+    FOR EACH ROW EXECUTE FUNCTION public.guard_item_event_change();
+
+CREATE FUNCTION public.item_event_change_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.user_id IS NOT NULL AND public.scm_user_erased(NEW.user_id) THEN
+        NEW.user_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER trg_item_event_change_skips_erased_user BEFORE INSERT OR UPDATE OF user_id ON public.item_event_change
+    FOR EACH ROW EXECUTE FUNCTION public.item_event_change_skips_erased_user();
+ALTER TABLE public.item_event_change ENABLE ALWAYS TRIGGER trg_item_event_change_skips_erased_user;
+
+ALTER TABLE public.item_event_change ENABLE ROW LEVEL SECURITY;
+CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
 -- Shared native rows can disappear in a different workspace or during erasure outside any workspace.
