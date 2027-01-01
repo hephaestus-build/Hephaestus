@@ -242,7 +242,7 @@ public class ReviewOccasionWorker {
             case REQUESTER_QUOTA_EXHAUSTED ->
                 throw new IllegalStateException("Only a board request counts its requester's quota so", refusal);
             case LOOKS_USED -> throw new IllegalStateException("Only a session counts its looks", refusal);
-            case MEMBER_AI_DECLINED ->
+            case MEMBER_AI_DECLINED, MEMBER_AI_NOT_CHOSEN ->
                 throw new IllegalStateException("Only the person who asks reads their own AI choice", refusal);
         };
         // A refusal that can pass keeps the whole window waiting, so its occasions still select when it is retried. A

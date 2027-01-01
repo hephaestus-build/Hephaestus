@@ -113,7 +113,7 @@ public class ReviewCommandListener {
             case REQUESTER_QUOTA_EXHAUSTED -> NotStarted.REQUESTER_LIMIT;
             case CONCURRENT_DUPLICATE -> NotStarted.ALREADY_RUNNING;
             // The reply is public on the work, so it does not say what a person chose.
-            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> NotStarted.AI_UNAVAILABLE;
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED, MEMBER_AI_NOT_CHOSEN -> NotStarted.AI_UNAVAILABLE;
             case WORKSPACE_INACTIVE -> NotStarted.WORKSPACE_INACTIVE;
             case BOT_AUTHOR, BOT_REVIEWER -> NotStarted.BOT_WORK;
             case OUT_OF_REVIEW_SCOPE -> NotStarted.OUT_OF_SCOPE;
@@ -129,7 +129,7 @@ public class ReviewCommandListener {
         return switch (rejected.reason()) {
             case WORKSPACE_INACTIVE -> NotStarted.WORKSPACE_INACTIVE;
             case BUDGET_UNAVAILABLE -> NotStarted.BUDGET_USED;
-            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> NotStarted.AI_UNAVAILABLE;
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED, MEMBER_AI_NOT_CHOSEN -> NotStarted.AI_UNAVAILABLE;
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null ? NotStarted.NO_PRACTICE : notStarted(rejected.eventReason());
             case REQUEST_CONFLICT -> NotStarted.ALREADY_RUNNING;

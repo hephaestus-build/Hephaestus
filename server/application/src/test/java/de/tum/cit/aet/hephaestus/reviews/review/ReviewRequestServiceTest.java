@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
@@ -76,7 +77,8 @@ class ReviewRequestServiceTest extends BaseUnitTest {
                     mock(ConversationContextShare.class),
                     mock(ItemIndexService.class),
                     mock(OwnerScope.class),
-                    mock(ReviewOccasionRepository.class)));
+                    mock(ReviewOccasionRepository.class)),
+            mock(ReviewModelBindings.class));
 
     @Test
     void repeatChecksCurrentAuthorshipWithoutAdminFallbackAndPinsOnePractice() {

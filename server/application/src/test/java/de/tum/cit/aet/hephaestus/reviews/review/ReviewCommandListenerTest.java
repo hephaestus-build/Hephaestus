@@ -60,6 +60,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         "PRACTICES_DISABLED,        REVIEWS_OFF",
         "MODEL_UNAVAILABLE,         AI_UNAVAILABLE",
         "MEMBER_AI_DECLINED,        AI_UNAVAILABLE",
+        "MEMBER_AI_NOT_CHOSEN,      AI_UNAVAILABLE",
         "ALREADY_CURRENT,           OTHER"
     })
     void shouldTellWhyTheRequestWasRefused(ReviewRequestReason reason, NotStarted told) {

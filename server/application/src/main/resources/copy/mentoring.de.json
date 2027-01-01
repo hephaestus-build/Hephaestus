@@ -134,6 +134,7 @@
   "review-request.reason.item-not-visible": "Hephaestus kann die Arbeit nicht mehr sehen.",
   "review-request.reason.legacy-review-unbound": "Eine frühere Version hat dieses Review ohne Angabe festgehalten, welches Review es war. Deshalb kann es nicht starten.",
   "review-request.reason.member-ai-declined": "Die KI-Wahl der Entwicklerin oder des Entwicklers erlaubt kein KI-Review.",
+  "review-request.reason.member-ai-not-chosen": "Die Person, die gefragt hat, hat noch nicht gewählt, welche KI mit ihr arbeiten darf.",
   "review-request.reason.merge-actor-unavailable": "Wer die Arbeit zusammengeführt hat, ließ sich nicht feststellen.",
   "review-request.reason.model-unavailable": "Das zugewiesene KI-Modell war nicht verfügbar.",
   "review-request.reason.no-active-practice": "Keine Praktik konnte bei diesem Ereignis prüfen. Hephaestus zeigt den Grund hier nicht immer.",

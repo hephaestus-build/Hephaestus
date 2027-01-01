@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -48,6 +49,7 @@ public class ReviewRequestService {
     private final ItemDescriptorRegistry descriptors;
     private final ReviewRequestAdmission admission;
     private final ReviewRequestTransactions transactions;
+    private final ReviewModelBindings models;
 
     public boolean mayRequest(long workspaceId, ItemSnapshot snapshot, long accountId) {
         return mayRequest(workspaceId, snapshot, accountId, access::isAdmin);
@@ -211,7 +213,8 @@ public class ReviewRequestService {
         });
         var pinned = pin(item, admin);
         requireAllowed(mayRequest(workspaceId, pinned, accountId, admin));
-        if (items.refusingWriters(pinned).contains(accountId)) throw ReviewPlanner.ownAiChoiceRefusal();
+        if (items.refusingWriters(pinned).contains(accountId))
+            throw ReviewPlanner.ownAiChoiceRefusal(models, workspaceId, accountId);
         return pinned;
     }
 

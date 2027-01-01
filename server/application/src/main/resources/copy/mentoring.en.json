@@ -134,6 +134,7 @@
   "review-request.reason.item-not-visible": "Hephaestus can no longer see the work.",
   "review-request.reason.legacy-review-unbound": "An earlier version recorded this review without naming which review it was, so it cannot start.",
   "review-request.reason.member-ai-declined": "The developer’s AI choice does not allow an AI review.",
+  "review-request.reason.member-ai-not-chosen": "The person who asked has not chosen yet which AI may work with them.",
   "review-request.reason.merge-actor-unavailable": "Whoever merged the work could not be identified.",
   "review-request.reason.model-unavailable": "The assigned AI model was unavailable.",
   "review-request.reason.no-active-practice": "No practice could review on this event. Hephaestus does not always show the reason here.",

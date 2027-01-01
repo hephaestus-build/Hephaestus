@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import java.util.Arrays;
 import java.util.List;
@@ -54,7 +55,7 @@ class ReviewCommandListenerLoggingTest {
     void shouldLogThePublicReasonOfARefusalAndNotTheAiChoice() {
         ReviewRequestService requests = mock(ReviewRequestService.class);
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
-                .thenThrow(ReviewPlanner.ownAiChoiceRefusal());
+                .thenThrow(ReviewPlanner.requesterRefusal(RequesterAiRefusal.NO_AI));
 
         assertThat(logged(requests))
                 .extracting(ILoggingEvent::getFormattedMessage)

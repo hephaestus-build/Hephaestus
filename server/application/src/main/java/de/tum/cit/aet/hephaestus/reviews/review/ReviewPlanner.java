@@ -205,7 +205,8 @@ class ReviewPlanner {
                     return selection(p, version, needsModel, itemCoverage, checksSource, headChecks);
                 })
                 .toList();
-        if (refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
+        if (refusedByOwnChoice(request, planned, itemCoverage))
+            throw ownAiChoiceRefusal(bindings, request.workspaceId(), Objects.requireNonNull(request.requestedById()));
         var reasons = new HashSet<@Nullable String>();
         planned.forEach(plan -> reasons.add(plan.reason()));
         refuseWorkThatNoPracticeReviews(reasons);
@@ -285,25 +286,40 @@ class ReviewPlanner {
                                 .contains(requester));
     }
 
-    static ReviewRequestRejected ownAiChoiceRefusal() {
-        var refusal = new ReviewRequestRejected(
-                ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                ReviewRefusal.OWN_AI_CHOICE,
-                ReviewRequestReason.MEMBER_AI_DECLINED);
-        refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
+    /**
+     * The refusal of a request for the person's own work. In a personal workspace, a choice that is still missing also
+     * keeps each model from the work, and then the person declined nothing.
+     */
+    static ReviewRequestRejected ownAiChoiceRefusal(ReviewModelBindings bindings, long workspaceId, long accountId) {
+        var refusal = requesterRefusal(
+                bindings.requesterRefusal(workspaceId, accountId)
+                                .filter(RequesterAiRefusal.NO_CHOICE::equals)
+                                .isPresent()
+                        ? RequesterAiRefusal.NO_CHOICE
+                        : RequesterAiRefusal.NO_AI);
+        refusal.getBody()
+                .setProperty(
+                        "withheldReason",
+                        Objects.requireNonNull(refusal.eventReason()).name());
         return refusal;
     }
 
     /** Only the person who chose reads this refusal, so each cause has its own words. */
-    private static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
+    static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
+        return switch (refused) {
+            case NO_CHOICE ->
+                new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.MEMBER_AI_NOT_CHOSEN,
+                        ReviewRefusal.NO_AI_CHOICE,
+                        ReviewRequestReason.MEMBER_AI_NOT_CHOSEN);
+            case NO_AI -> declined(ReviewRefusal.OWN_AI_CHOICE);
+            case NO_ALLOWED_MODEL -> declined(ReviewRefusal.NO_ALLOWED_AI);
+        };
+    }
+
+    private static ReviewRequestRejected declined(ReviewRefusal words) {
         return new ReviewRequestRejected(
-                ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                switch (refused) {
-                    case NO_CHOICE -> ReviewRefusal.NO_AI_CHOICE;
-                    case NO_AI -> ReviewRefusal.OWN_AI_CHOICE;
-                    case NO_ALLOWED_MODEL -> ReviewRefusal.NO_ALLOWED_AI;
-                },
-                ReviewRequestReason.MEMBER_AI_DECLINED);
+                ReviewRequestRejected.Reason.MEMBER_AI_DECLINED, words, ReviewRequestReason.MEMBER_AI_DECLINED);
     }
 
     private PracticeDefinition definition(PracticeVersionFacts version) {
@@ -373,7 +389,7 @@ class ReviewPlanner {
         var covered = coverage.whateverPeopleChose(workspace, pinned);
         if (matched.stream().allMatch(p -> isAbout(definition(p.current()), requester, covered))
                 && bindings.choiceExcludesReadyModel(workspace.id(), List.<@Nullable Long>of(requester)))
-            throw ownAiChoiceRefusal();
+            throw ownAiChoiceRefusal(bindings, workspace.id(), requester);
         var reasons = new HashSet<@Nullable String>();
         matched.forEach(p ->
                 reasons.add(covered.holders(definition(p.current()).about()).reason()));
