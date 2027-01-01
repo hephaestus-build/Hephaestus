@@ -88,7 +88,11 @@ export function eventProvider(option: ItemEventOption, sources: readonly WorkOpt
 	if (option.raisedBy.length === 1) {
 		return option.raisedBy[0];
 	}
-	const matches = sources.filter((source) => option.raisedBy.includes(source.provider) && source.events.length > 0);
+	const matches = sources.filter(
+		(source) =>
+			option.raisedBy.includes(source.provider) &&
+			source.events.some((event) => event.practiceEvent === option.name),
+	);
 	return matches.length === 1 ? matches[0]?.provider : undefined;
 }
 

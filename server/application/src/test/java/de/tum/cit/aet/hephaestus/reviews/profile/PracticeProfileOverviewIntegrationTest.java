@@ -484,7 +484,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviewReadiness.blocker")
                 .isEqualTo("NO_MODEL")
                 .jsonPath("$.reviewReadiness.events[0]")
-                .isEqualTo("scm.pull_request.opened");
+                .isEqualTo("change.opened");
     }
 
     @Test
