@@ -219,7 +219,7 @@ function sql(query: string, user = "root"): string {
 		"hephaestus",
 		"-v",
 		"ON_ERROR_STOP=1",
-		"-Atc",
+		"-qAtc",
 		query,
 	);
 }
@@ -460,7 +460,13 @@ try {
 	}
 	if (
 		sql(
-			`SELECT current_user || ':' || delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace CROSS JOIN LATERAL workspace_feedback_sending(workspace.id) WHERE slug = 'restore-probe'`,
+			`DO $$ BEGIN
+                PERFORM set_config('hephaestus.organization_id', id::text, true)
+                FROM organization WHERE host = 'restore-probe.example.org';
+                PERFORM set_config('hephaestus.owner_workspace', id::text, true)
+                FROM workspace WHERE slug = 'restore-probe';
+            END $$;
+            SELECT current_user || ':' || delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace CROSS JOIN LATERAL workspace_feedback_sending(workspace.id) WHERE slug = 'restore-probe'`,
 			"hephaestus_app",
 		) !== "hephaestus_app:PAUSED:false"
 	) {

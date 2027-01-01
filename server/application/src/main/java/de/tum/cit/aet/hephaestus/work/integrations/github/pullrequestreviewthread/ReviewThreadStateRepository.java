@@ -7,7 +7,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ReviewThreadStateRepository extends Repository<PullRequestReviewThread, Long> {
     interface ThreadRow {
         long getWorkspaceId();

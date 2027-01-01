@@ -2,14 +2,14 @@ import type { Workflow, Read, Answer, Meta, Page, Quote } from "@hephaestus/work
 
 export const meta = {
 	name: "Ask questions a teammate can answer",
-	inputs: ["discussion", "targets"],
+	inputs: ["messages", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["discussion"] as const;
+	const scopes = ["messages"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -42,6 +42,20 @@ export default (async (kit) => {
 	const parts = evidence.flatMap(({ pages, receipt }) =>
 		pages.map((page) => ({ id: page.id, page, receipt })),
 	);
+	const versions = new Map<string, string>();
+	for (const { page } of parts) {
+		const { byline, path } = page;
+		if (
+			!byline ||
+			!byline.version ||
+			!Number.isFinite(Date.parse(byline.time)) ||
+			(versions.has(path) && versions.get(path) !== byline.version)
+		) {
+			missing.push({ reason: "INCOMPLETE" });
+			break;
+		}
+		versions.set(path, byline.version);
+	}
 	const focus: Quote[] = [];
 	if (missing.length === 0 && parts.length > 1) {
 		const excerpts = await kit.parallel("parts", parts, async (part) =>
@@ -76,14 +90,18 @@ export default (async (kit) => {
 		}
 
 		const person = target.about.kind === "account" ? target.about.id : undefined;
-		const turns = parts.filter(({ page }) => page.author === person && page.text.trim().length > 0);
+		const turns = parts.flatMap(({ page }, index) =>
+			page.byline?.accountId === person && page.text.trim().length > 0
+				? [{ page, number: index + 1 }]
+				: [],
+		);
 		if (person === undefined || turns.length === 0) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
 		const own = (q: Quote) => turns.some(({ page }) => matches(page, q));
 		return kit.agent(
 			"judge",
-			"Identify the target by author. Read all turns in order before concluding context is missing. Quote this person's question first and use their own turn for an example. Other turns can supply context.",
+			`Count messages from 1 across all pages. This person wrote messages ${turns.map((turn) => turn.number).join(", ")}. Use each message's time and version to read the conversation in order. Check earlier context before you say it is missing. Quote this person's question first and use their own turn for an example. Other turns can supply context.`,
 			{
 				target,
 				evidence,

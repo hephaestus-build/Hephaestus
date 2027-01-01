@@ -15,9 +15,11 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional(readOnly = true)
 public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRepository, Long> {
 
     @WorkspaceAgnostic(
@@ -76,6 +78,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     List<SharedRow> findShared(long workspaceId);
 
     /** Also clears the choice of a connection that ended. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE github.connected_repository m SET chosen_to_act=false FROM github.repository r
@@ -84,6 +87,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
             """)
     int clearChosenToAct(long workspaceId, long repositoryId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE github.connected_repository m SET chosen_to_act=true FROM github.repository r
@@ -248,6 +252,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     Optional<ConnectedRepository> findOneByWorkspaceIdAndConnectionIdAndNativeId(
             Long workspaceId, Long connectionId, Long nativeId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE github.connected_repository SET

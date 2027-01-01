@@ -6,8 +6,11 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Row security hides every row from a transaction that is not bound to the workspace. */
+@Transactional(readOnly = true)
 interface PracticePublicationRepository extends JpaRepository<PracticePublication, Long> {
     List<PracticePublication> findByWorkspaceIdAndPracticeVersionIdIn(long workspaceId, Collection<Long> versionIds);
 
@@ -25,6 +28,7 @@ interface PracticePublicationRepository extends JpaRepository<PracticePublicatio
     Optional<Long> lastMeaningOfTheSameCheck(long workspaceId, long versionId);
 
     /** The database refuses this for a version that is published or was in use. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =

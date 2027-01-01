@@ -9,11 +9,13 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The review rows of one research export. A check is read only if no board review holds it, and a problem only
  * through such a check that saw it (ADR 0167 decision 3). Checks are not filtered by {@code evidence_version}.
  */
+@Transactional(readOnly = true)
 interface ResearchRowsRepository extends Repository<ReviewCheck, UUID> {
     String CHECKS =
             "SELECT r.id FROM review_check r WHERE r.workspace_id = :workspaceId AND r.about_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to AND "

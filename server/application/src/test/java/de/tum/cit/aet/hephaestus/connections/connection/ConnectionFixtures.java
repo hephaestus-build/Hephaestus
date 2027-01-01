@@ -58,7 +58,7 @@ public final class ConnectionFixtures {
                 """
                 INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, config,
                                         provider_resource_cleanup_requested_at)
-                VALUES (?, 'FIGMA', 'unreadable', ?, '{"mode":"FIGMA"}', ?) RETURNING id
+                VALUES (?, 'RETIRED', 'unreadable', ?, '{"mode":"RETIRED"}', ?) RETURNING id
                 """,
                 Long.class,
                 workspaceId,
@@ -69,7 +69,7 @@ public final class ConnectionFixtures {
     }
 
     public static void deleteUnreadable(JdbcTemplate jdbc, long workspaceId) {
-        jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'", workspaceId);
+        jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'RETIRED'", workspaceId);
     }
 
     /** The active team as a caller outside Connections reads it, for a test that needs no stored connection. */

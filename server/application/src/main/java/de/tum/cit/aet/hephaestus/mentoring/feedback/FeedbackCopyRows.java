@@ -15,12 +15,14 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional(readOnly = true)
 interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     Optional<FeedbackCopy> findById(UUID id);
 
+    @Transactional
     <S extends FeedbackCopy> List<S> saveAllAndFlush(Iterable<S> copies);
 
+    @Transactional
     void flush();
 
     @Query(value = """
@@ -45,12 +47,14 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
  """, nativeQuery = true)
     List<UUID> threadsToDelete(long workspaceId, UUID[] ids);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "DELETE FROM feedback_copy WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS uuid[]))",
             nativeQuery = true)
     int eraseCopies(long workspaceId, UUID[] ids);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "DELETE FROM feedback WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS uuid[]))",
@@ -247,6 +251,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("feedbackIds") Collection<UUID> feedbackIds,
             @Param("itemIds") Collection<Long> itemIds);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
  UPDATE feedback_copy SET removal_asked_at=clock_timestamp(),
@@ -260,6 +265,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     int askRemoval(long workspaceId, UUID feedbackId, Collection<UUID> copyIds);
 
     /** Fires the export trigger for a finding that left the work. Its signed words stay unchanged. */
+    @Transactional
     @Modifying
     @Query(value = """
         UPDATE feedback_copy SET body=body
@@ -267,12 +273,14 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         """, nativeQuery = true)
     void expireExport(long workspaceId, UUID feedbackId, UUID copyId);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE feedback_copy SET stop_reason=:reason WHERE workspace_id=:workspaceId AND id IN (:ids)",
             nativeQuery = true)
     void reason(long workspaceId, Collection<UUID> ids, @Nullable String reason);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value =
@@ -280,6 +288,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             nativeQuery = true)
     void fileNote(long workspaceId, UUID id);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
  UPDATE feedback_copy SET chat_state='WITHHELD',stop_reason=:reason,chat_last_error=NULL
@@ -288,6 +297,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
  """, nativeQuery = true)
     int withholdChat(long workspaceId, UUID feedbackId, @Nullable String reason);
 
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
  UPDATE feedback_copy SET chat_state='PLANNED',stop_reason=NULL,chat_last_error=NULL

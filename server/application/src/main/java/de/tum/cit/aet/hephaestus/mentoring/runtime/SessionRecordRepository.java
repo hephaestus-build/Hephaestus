@@ -9,7 +9,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     /** The items of both times together. An empty {@code items} names every item, as null does in the row. */
     String ITEMS = """
@@ -19,6 +22,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             """;
 
     /** Records the session before its first event leaves. A repetition changes nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO session (address, workspace_id, account_id, state, created_at)
@@ -36,6 +40,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
     List<SessionRecord> findByAccountIdOrderByAddress(long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
     @Query("DELETE FROM SessionRecord s WHERE s.accountId = :accountId")
@@ -64,6 +69,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     Optional<SessionRecord> findByWorkspaceIdAndAddress(long workspaceId, String address);
 
     /** Adds this time to what each of these sessions must still end. It leaves out a row that somebody else holds. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
@@ -80,6 +86,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("to") Instant to,
             @Param("items") Long[] items);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
@@ -95,6 +102,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("items") Long[] items);
 
     /** The session has ended what it copied in this time. A longer time that came meanwhile stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = NULL, copies_gone_to = NULL, copies_gone_items = NULL

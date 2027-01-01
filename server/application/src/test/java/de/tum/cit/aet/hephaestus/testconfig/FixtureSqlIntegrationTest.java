@@ -36,8 +36,7 @@ class FixtureSqlIntegrationTest extends RealAuthIntegrationTest {
         String statement = "SELECT current_organization()";
         assertThat(rows.queryForObject(statement, Long.class)).isEqualTo(id);
         assertUnbound();
-        assertThat(named.queryForObject(statement, Map.of(), Long.class))
-                .isEqualTo(id);
+        assertThat(named.queryForObject(statement, Map.of(), Long.class)).isEqualTo(id);
         assertUnbound();
         assertThat(client.sql(statement).query(Long.class).single()).isEqualTo(id);
         assertUnbound();

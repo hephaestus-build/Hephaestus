@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.chat.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -87,5 +88,10 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of());
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return List.of(new ReviewPart(RECORD_SOURCE, "messages", "Slack thread", true));
     }
 }

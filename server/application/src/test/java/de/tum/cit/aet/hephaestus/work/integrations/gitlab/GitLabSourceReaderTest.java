@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAdmissions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -94,7 +94,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final IssueDetails issueDetails = mock(IssueDetails.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
-    private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
+    private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final GitLabClosingInventory inventory = mock(GitLabClosingInventory.class);
     private final JsonMapper mapper = new JsonMapper();
     private final GitLabActivity activity = new GitLabActivity(

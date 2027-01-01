@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.UUID;
 import javax.crypto.AEADBadTagException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
@@ -36,6 +38,17 @@ class CredentialBundleConverterTest extends BaseUnitTest {
 
     @Nested
     class RoundTrips {
+
+        @Test
+        void shouldKeepTheAppAndBothTokensTogetherThroughEncryption() {
+            var converter = enabled();
+            var token = new OAuthToken(
+                    UUID.randomUUID(), "access-example", "refresh-example", Instant.parse("2030-01-01T10:20:30Z"));
+            var encrypted = converter.encrypt(token, CTX_A);
+            assertThat(converter.decrypt(encrypted, CTX_A)).isEqualTo(token);
+            assertThat(token.toString()).doesNotContain(token.accessToken(), token.refreshToken());
+            assertThatThrownBy(() -> converter.decrypt(encrypted, CTX_B)).isInstanceOf(EncryptionException.class);
+        }
 
         @Test
         void bearerToken_roundTrips() {

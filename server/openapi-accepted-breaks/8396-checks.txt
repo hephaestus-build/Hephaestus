@@ -1,0 +1,2 @@
+# #8396 The checks endpoint replaces the results endpoint.
+in API GET /workspaces/{workspaceSlug}/practices/results api path removed without deprecation

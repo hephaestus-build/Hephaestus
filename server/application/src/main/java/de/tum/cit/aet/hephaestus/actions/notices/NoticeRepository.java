@@ -12,7 +12,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface NoticeRepository extends Repository<Notice, Notice.Key> {
     record Row(
             long connectionId,
@@ -40,6 +43,7 @@ interface NoticeRepository extends Repository<Notice, Notice.Key> {
     List<Notice> hold(long workspaceId);
 
     // Two listeners can hold the same source rows for share and see the same missing notice.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         INSERT INTO notice (workspace_id, tool, cause, action, connection_id, revision, opened_at)
@@ -49,10 +53,12 @@ interface NoticeRepository extends Repository<Notice, Notice.Key> {
         """)
     void open(long workspaceId, String tool, long connectionId, Report report, Instant openedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM Notice n WHERE n.workspaceId = :workspaceId AND n.connectionId = :connectionId")
     void forget(long workspaceId, long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM Notice n WHERE n.workspaceId = :workspaceId")
     void purge(long workspaceId);

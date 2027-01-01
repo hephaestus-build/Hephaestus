@@ -5,8 +5,11 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
+    @Transactional
     ItemNews save(ItemNews news);
 
     @Query("""

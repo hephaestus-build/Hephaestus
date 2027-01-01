@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -50,11 +49,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
             List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
     private final MemberReviewReadinessService service = new MemberReviewReadinessService(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(
-                    practices,
-                    items,
-                    new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build())),
+            new ReviewGate(practices, items, new JsonMapper()),
             coverage,
             selection,
             ai,

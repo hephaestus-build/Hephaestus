@@ -12,14 +12,14 @@ import type {
 
 export const meta = {
 	name: "Validate and escape untrusted input",
-	inputs: ["record", "change", "targets"],
+	inputs: ["description", "change", "targets"],
 	roles: {
 		reader: { kind: "language", required: true },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["record", "change"] as const;
+	const scopes = ["description", "change"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {

@@ -87,7 +87,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -1632,7 +1632,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         UUID.randomUUID(),
                         1,
                         Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
-                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                        SourceContractVersion.VERSION,
                         3));
         return new String(
                 Objects.requireNonNull(captured.files().get("context/general_comments.json")), StandardCharsets.UTF_8);
@@ -1765,7 +1765,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                             UUID.randomUUID(),
                             1,
                             Set.of(source),
-                            ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                            SourceContractVersion.VERSION,
                             3)));
             assertRowNotRead(StoredWorkFixtures.mirrorId(ref));
         }

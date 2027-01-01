@@ -4,7 +4,9 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface EmergencyAccessRepository extends JpaRepository<EmergencyAccess, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<EmergencyAccess> findByWorkspaceIdAndInstanceAdminIdAndEndedAtIsNullOrderById(

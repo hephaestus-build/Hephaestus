@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Insert-and-read-only access to the Slack channel consent-transition audit trail. The interface deliberately
@@ -18,6 +20,7 @@ import org.springframework.data.repository.query.Param;
  * <p>Every read carries the {@code workspace_id} predicate the tenancy {@code StatementInspector} requires;
  * inserts are exempt (a row that already names its workspace cannot leak across tenants).
  */
+@Transactional(readOnly = true)
 public interface SlackChannelConsentEventRepository extends Repository<SlackChannelConsentEvent, Long> {
     /** What an announcement belongs to: a request to activate the channel, or to tell it who can read it. */
     @Query("SELECT e FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.id=:requestId")
@@ -79,6 +82,7 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
             long workspaceId, String slackChannelId, SlackMonitoredChannel.ConsentState toState, Instant cutoff);
 
     /** Append one consent transition. Insert-only: the entity is {@code @Immutable}, so this never updates. */
+    @Transactional
     SlackChannelConsentEvent save(SlackChannelConsentEvent event);
 
     /** The full transition history of one channel, oldest first — the admin audit listing. */
@@ -86,6 +90,7 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
             Long workspaceId, String slackChannelId);
 
     /** Only the removal of a workspace calls this. A disconnect keeps the history. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM SlackChannelConsentEvent e WHERE e.workspaceId = :workspaceId")
     void deleteByWorkspaceId(@Param("workspaceId") long workspaceId);

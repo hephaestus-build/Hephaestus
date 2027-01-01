@@ -1,26 +1,45 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountAdminController;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyChallengeStore;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyJson;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.server.ResponseStatusException;
 
 class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private AccountService accounts;
+
+    @Autowired
+    private MeetingTransactions transactions;
 
     @Autowired
     private HephaestusJwtIssuer issuer;
@@ -28,20 +47,50 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private ConsentService consent;
 
+    @Autowired
+    private PasskeyChallengeStore challenges;
+
+    @Autowired
+    private PasskeyJson passkeys;
+
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
     @Test
-    void shouldCreateAnIndependentOrganizationAndRejectTheOtherHostsCredentials() throws Exception {
+    void shouldRejectTheOtherHostsCredentials() throws Exception {
         JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
-        var first = new OrganizationContext(
-                Objects.requireNonNull(
-                        owner.queryForObject("SELECT id FROM organization WHERE first_organization", Long.class)),
-                "hephaestus.build",
-                true);
+        var first = firstHost(owner);
         var a = OrganizationProject.create(owner, first.id());
         owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id=?", a.account());
-        String tokenA = signIn(first, a);
+        String tokenA = signIn(first, a.account());
+        String host = "second.example.test";
+        owner.update("INSERT INTO organization(host, name) VALUES (?, 'Course')", host);
+        var second = new OrganizationContext(
+                Objects.requireNonNull(
+                        owner.queryForObject("SELECT id FROM organization WHERE host=?", Long.class, host)),
+                host,
+                false);
+        var b = OrganizationProject.create(owner, second.id());
+        owner.update("UPDATE account SET organization_admin=true WHERE id=?", b.account());
+        String tokenB = signIn(second, b.account());
+        assertThat(a.repository()).isNotEqualTo(b.repository());
+        verifyHost(first, a, tokenA, tokenB);
+        verifyHost(second, b, tokenB, tokenA);
+        verifyPasskey(first, second);
+        verifyPasskey(second, first);
+        create(second, tokenB, "third.example.test").expectStatus().isForbidden();
+        role(first, tokenA, b.account(), false).expectStatus().isNotFound();
+        role(second, tokenB, b.account(), false).expectStatus().isForbidden();
+        role(first, tokenA, a.account(), false).expectStatus().isEqualTo(409);
+    }
+
+    @Test
+    void shouldCreateAnOrganizationOnASeparateHost() throws Exception {
+        JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+        var first = firstHost(owner);
+        var a = OrganizationProject.create(owner, first.id());
+        owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id=?", a.account());
+        String tokenA = signIn(first, a.account());
         String host = "second.example.test";
         http.get()
                 .uri("/user")
@@ -64,18 +113,6 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
         create(first, tokenA, "x." + first.host()).expectStatus().isEqualTo(409);
         create(first, tokenA, "https://example.test/").expectStatus().isBadRequest();
         create(first, tokenA, "a".repeat(254)).expectStatus().isBadRequest();
-        var second = new OrganizationContext(
-                Objects.requireNonNull(
-                        owner.queryForObject("SELECT id FROM organization WHERE host=?", Long.class, host)),
-                host,
-                false);
-        var b = OrganizationProject.create(owner, second.id());
-        owner.update("UPDATE account SET organization_admin=true WHERE id=?", b.account());
-        String tokenB = signIn(second, b);
-        assertThat(a.repository()).isNotEqualTo(b.repository());
-        verifyHost(first, a, tokenA, tokenB);
-        verifyHost(second, b, tokenB, tokenA);
-        create(second, tokenB, "third.example.test").expectStatus().isForbidden();
         http.get()
                 .uri("/admin/organizations")
                 .header(HttpHeaders.HOST, first.host())
@@ -89,6 +126,96 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM auth_event WHERE event_type='ORGANIZATION_CREATED'", Long.class))
                 .isEqualTo(1L);
+    }
+
+    @Test
+    void shouldGrantAndRevokeOnlyTheOrganizationRoleAndEndTheOldSession() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var first = firstHost(owner);
+        var a = OrganizationProject.create(owner, first.id());
+        owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id=?", a.account());
+        String token = signIn(first, a.account());
+        long colleague = colleague(owner, first);
+        role(first, token, colleague, true).expectStatus().isNoContent();
+        role(first, token, colleague, true).expectStatus().isNoContent();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM auth_event WHERE event_type='ORGANIZATION_ROLE_CHANGED'", Long.class))
+                .isEqualTo(1L);
+        AuditedRequestCheck.acceptUnchanged(AccountAdminController.class, "setOrganizationAdmin");
+        String promoted = signIn(first, colleague);
+        http.get()
+                .uri("/admin/users")
+                .header(HttpHeaders.HOST, first.host())
+                .headers(h -> h.setBearerAuth(promoted))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        role(first, promoted, a.account(), false).expectStatus().isForbidden();
+        role(first, token, colleague, false).expectStatus().isNoContent();
+        http.get()
+                .uri("/admin/users")
+                .header(HttpHeaders.HOST, first.host())
+                .headers(h -> h.setBearerAuth(promoted))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+        assertThat(owner.queryForList(
+                        "SELECT id FROM account WHERE organization_admin OR app_role='APP_ADMIN'", Long.class))
+                .containsExactly(a.account());
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM auth_event WHERE event_type='ORGANIZATION_ROLE_CHANGED' AND result='SUCCESS'",
+                        Long.class))
+                .isEqualTo(2L);
+    }
+
+    @Test
+    void oneAdminRemainsWhenBothAskToRemoveEachOtherAtTheSameTime() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var first = firstHost(owner);
+        long sam = OrganizationProject.create(owner, first.id()).account();
+        long lee = colleague(owner, first);
+        owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id IN (?, ?)", sam, lee);
+        var result = first.bind()
+                .call(() -> transactions.meet(
+                        Tx.stopping(() -> remove(sam, lee), "ORDER BY id FOR NO KEY UPDATE"),
+                        Tx.running(() -> remove(lee, sam))));
+        assertThat(result.secondWaited()).isTrue();
+        assertThat(result.first()).isEqualTo(204);
+        assertThat(result.second()).isEqualTo(409);
+        assertThat(owner.queryForList("SELECT id FROM account WHERE organization_admin", Long.class))
+                .containsExactly(sam);
+    }
+
+    private int remove(long actor, long target) {
+        try {
+            accounts.setOrganizationAdmin(target, false, actor);
+            return HttpStatus.NO_CONTENT.value();
+        } catch (ResponseStatusException e) {
+            return e.getStatusCode().value();
+        }
+    }
+
+    private static long colleague(JdbcTemplate owner, OrganizationContext first) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO account(organization_id,display_name) VALUES (?, 'Lee') RETURNING id",
+                Long.class,
+                first.id()));
+    }
+
+    private WebTestClient.ResponseSpec role(OrganizationContext context, String token, long id, boolean granted) {
+        return http.patch()
+                .uri("/admin/users/{id}/organization-admin", id)
+                .header(HttpHeaders.HOST, context.host())
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("granted", granted))
+                .exchange();
+    }
+
+    private static OrganizationContext firstHost(JdbcTemplate owner) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT id,host FROM organization WHERE first_organization",
+                (row, index) -> new OrganizationContext(
+                        row.getLong("id"), Objects.requireNonNull(row.getString("host")), true)));
     }
 
     private WebTestClient.ResponseSpec create(OrganizationContext context, String token, String host) {
@@ -155,17 +282,50 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .isUnauthorized();
     }
 
-    private String signIn(OrganizationContext context, OrganizationProject project) throws Exception {
+    private void verifyPasskey(OrganizationContext here, OrganizationContext other) throws Exception {
+        var discovery = http.get()
+                .uri("/identity-providers")
+                .header(HttpHeaders.HOST, here.host())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .returnResult(Void.class);
+        var csrf = Objects.requireNonNull(discovery.getResponseCookies().getFirst("__Host-XSRF-TOKEN"))
+                .getValue();
+        var result = http.post()
+                .uri("/auth/passkey/options")
+                .header(HttpHeaders.HOST, here.host())
+                .cookie("__Host-XSRF-TOKEN", csrf)
+                .header("X-XSRF-TOKEN", csrf)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(PasskeyService.PasskeyOptionsDTO.class)
+                .returnResult();
+        var body = Objects.requireNonNull(result.getResponseBody());
+        assertThat(passkeys.readRequest(body.optionsJson()).getRpId()).isEqualTo(here.host());
+        var browser = UUID.fromString(
+                Objects.requireNonNull(result.getResponseCookies().getFirst("__Host-PASSKEY_SIGN_IN"))
+                        .getValue());
+        // Even a copy of the exact challenge ID and its browser cookie must not work on a sibling host.
+        assertThatThrownBy(
+                        () -> other.bind().run(() -> challenges.consume(body.challengeId(), null, browser, "SIGN_IN")))
+                .isInstanceOf(PasskeyRequiredException.class);
+        assertThat(here.bind().call(() -> challenges.consume(body.challengeId(), null, browser, "SIGN_IN")))
+                .isEqualTo(body.optionsJson());
+    }
+
+    private String signIn(OrganizationContext context, long account) throws Exception {
         return context.bind().call(() -> {
-            var status = consent.status(project.account());
+            var status = consent.status(account);
             consent.completeFirstLogin(
-                    project.account(),
+                    account,
                     new ConsentService.FirstLoginConsentDTO(
                             status.noticeVersion(),
                             true,
                             status.researchOrganization() == null ? null : false,
                             status.researchOrganization()));
-            return issuer.issue(project.account(), TokenConstraints.session(null, Instant.now()), null)
+            return issuer.issue(account, TokenConstraints.session(null, Instant.now()), null)
                     .value();
         });
     }

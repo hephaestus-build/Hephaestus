@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +20,18 @@ public record ConnectAttempt(
         Instant issuedAt,
         long actorAccountId,
         @Nullable Long connectionId,
-        long lifecycleGeneration) {
+        long lifecycleGeneration,
+        @Nullable UUID appId) {
+    public ConnectAttempt(
+            long workspaceId,
+            IntegrationKind kind,
+            Instant issuedAt,
+            long actorAccountId,
+            @Nullable Long connectionId,
+            long lifecycleGeneration) {
+        this(workspaceId, kind, issuedAt, actorAccountId, connectionId, lifecycleGeneration, null);
+    }
+
     public ConnectAttempt(long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId) {
         this(workspaceId, kind, issuedAt, actorAccountId, null, 0);
     }

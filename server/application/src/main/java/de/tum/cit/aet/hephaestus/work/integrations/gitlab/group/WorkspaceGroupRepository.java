@@ -9,8 +9,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Which workspace holds a root group. */
+@Transactional(readOnly = true)
 public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, Long> {
     Optional<WorkspaceGroup> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
 
@@ -31,6 +34,7 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
     List<Link> linked(@Param("workspaceIds") Long[] workspaceIds, @Param("connectionIds") Long[] connectionIds);
 
     /** Stores the link. It answers 0 for an organization of another tool, and while the connection has another group. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Links one group, which the connection of the given workspace named, to that workspace")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @NativeQuery("""
@@ -44,11 +48,13 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
             @Param("connectionId") long connectionId,
             @Param("groupId") long groupId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             "DELETE FROM WorkspaceGroup link WHERE link.workspaceId = :workspaceId AND link.connectionId = :connectionId")
     void unlink(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
             WITH released AS (
                 DELETE FROM gitlab.workspace_group WHERE workspace_id = :workspaceId
@@ -62,6 +68,7 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
      * Deletes what the workspace set for a group that lies neither at nor below a group that it holds. The erasure of
      * another tool's connection runs it too, so it does not clear the entities that the caller holds.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(value = """
             WITH RECURSIVE reached AS (

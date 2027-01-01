@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * and changes nothing under another one. {@code clock_timestamp()} rather than {@code now()}: a lease is compared with
  * the time of the statement, not with the start of a transaction that may have waited for a lock.
  */
+@Transactional(readOnly = true)
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, OpenProviderEvents {
 
     /**
@@ -142,7 +144,6 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
      * An event that waits for the resume of its workspace counts as due and never as an event behind a lock. One that
      * waits for a credential is not due: the connection shows that problem.
      */
-    @Transactional(readOnly = true)
     @WorkspaceAgnostic("The inbox backlog of the bound organization or the installation queue")
     @Query(
             value = """
@@ -185,6 +186,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Nullable String traceContext,
             byte[] payload) {}
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "The receiver stores one row for each workspace that the delivery reaches, and installation rows")
     @Modifying
@@ -206,6 +208,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
         Instant getReceivedAt();
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             INSERT INTO provider_event
               (workspace_id, provider, subject, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
@@ -221,6 +224,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     Optional<ReceiptRow> storeHandled(@Param("event") NewEvent event);
 
     /** Queues a row that was stored as handled, with the content that its handler reads. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, handler_key = :handlerKey, payload = :payload
@@ -232,6 +236,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("handlerKey") @Nullable String handlerKey,
             @Param("payload") byte[] payload);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             DELETE FROM provider_event WHERE id = :id AND workspace_id = :workspaceId AND state = 'DONE'
@@ -270,6 +275,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
      * The claim only filters by the state of the workspace, which it reads from the view of Workspaces without a lock.
      * What protects is the named step of the handler that holds the workspace ({@link ProviderEventStore#claimStep}).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, an event of a suspended workspace that only removes or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
     @Query(
@@ -316,6 +322,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             nativeQuery = true)
     Optional<ClaimedRow> claim(@Param("search") ClaimSearch search);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Only the event locked by this claim, at its lease epoch and without a handler key")
     @Modifying
     @Query(value = """
@@ -332,6 +339,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("supported") boolean supported);
 
     /** Nothing reads the payload of a handled event again. The row stays, so a repeated delivery finds it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
@@ -344,6 +352,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     int complete(@Param("id") long id, @Param("epoch") int epoch);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
@@ -365,6 +374,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("counted") boolean counted,
             @Param("waitingForLock") boolean waitingForLock);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
@@ -378,6 +388,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("errorClass") String errorClass,
             @Param("waitSeconds") double waitSeconds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
@@ -389,6 +400,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     int renew(@Param("id") long id, @Param("epoch") int epoch, @Param("leaseSeconds") long leaseSeconds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
@@ -402,6 +414,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     int release(@Param("id") long id, @Param("epoch") int epoch);
 
     /** Changes nothing when the provider accepts requests of the connection, or when the event only removes. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
@@ -425,6 +438,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
         ProviderEventState getState();
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     @Query(value = """
             WITH expired AS (
@@ -500,6 +514,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Query(value = LEASE_LOCK, nativeQuery = true)
     Optional<LeaseRow> awaitLease(@Param("id") long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id identifies the claimed row")
     @Modifying
     @Query(value = """
@@ -546,6 +561,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     List<byte[]> laterOpenPayloads(@Param("eventId") long eventId);
 
     // Retention visits different sets in separate statements. Leave locked rows for the next pass.
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
     @Modifying
     @Query(value = """
@@ -556,6 +572,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     int deleteEnded(@Param("doneBefore") Instant doneBefore, @Param("deadBefore") Instant deadBefore);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
     @Modifying
     @Query(value = """
@@ -565,6 +582,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
                 AND\s""" + WAITS_FOR_CREDENTIAL + " FOR UPDATE SKIP LOCKED)", nativeQuery = true)
     int deleteWaitingForCredential(@Param("before") Instant before);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
     @Modifying
     @Query(value = """
@@ -587,6 +605,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
 
     // A handler can claim a step before it locks the workspace or connection. The erasure holds both.
     // If the event is busy, roll back the source erasure and leave its date for the next pass.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Override
     @Modifying
     @Query(
@@ -606,6 +625,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
      * <p>A step shares the key of its event, and an update of the other columns does not wait for that. The lock does, so
      * the caller sees what an open step stored.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = UNHANDLED + """
                 AND :resource = ANY(about) AND id <> :handledEvent
@@ -637,6 +657,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("workspaceId") long workspaceId, @Param("provider") String provider, @Param("names") String[] names);
 
     /** Ends those of the events that no server handled yet. It locks them as {@link #endAbout} does. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = UNHANDLED + " AND id IN (:ids) ORDER BY id FOR UPDATE) " + END_UNHANDLED, nativeQuery = true)
     int endUnhandled(
@@ -645,6 +666,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("ids") Collection<Long> ids);
 
     // A person erasure can reach rows of any workspace. Each bulk erasure locks events in id order.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             DELETE FROM provider_event WHERE workspace_id = :workspaceId AND id IN (
               SELECT id FROM provider_event WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE)
@@ -652,6 +674,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     List<ErasedRow> deleteWorkspace(@Param("workspaceId") long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             DELETE FROM provider_event WHERE id IN (
               SELECT id FROM provider_event
@@ -665,6 +688,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("provider") String provider,
             @Param("resource") String resource);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             DELETE FROM provider_event WHERE id IN (
               SELECT id FROM provider_event
@@ -689,6 +713,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             @Param("idAfter") long idAfter,
             @Param("limit") int limit);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
     @Query(value = """
             WITH old AS (

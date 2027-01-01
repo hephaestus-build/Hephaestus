@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -76,8 +75,7 @@ class AdmittedSourceOperationsTest {
     private static final Access RUN = new Access(1, 7, "run", "run-id", 1, "PERSONAL");
     private static final Proof PROOF = new Proof(NOW.plusSeconds(60), List.of("epoch", "selection"), List.of(8L));
     private static final ServingAnswer.Go ALLOWED = new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE));
-    private static final IntegrationKind TOOL =
-            new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
+    private static final IntegrationKind TOOL = IntegrationKind.OUTLINE;
     private static final DocumentItemDescriptor DOCUMENT = new DocumentItemDescriptor();
     private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 31L);
     private static final Entry PAGE = new Entry(
@@ -147,6 +145,7 @@ class AdmittedSourceOperationsTest {
         var contents = mock(CapturedContents.class);
         var stored = new CapturedWorkSource(facts, contents, mapper, clock);
         var note = new SnapshotIndex.Element("node", "note", "Note", null, List.of("  first", "second"));
+        when(facts.boardId(board)).thenReturn(Optional.of(101L));
         when(facts.ofWorks(1, List.of(101L))).thenReturn(List.of(fact));
         when(facts.ofVersions(1, List.of(version), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(fact));
@@ -251,6 +250,8 @@ class AdmittedSourceOperationsTest {
                 descriptor.evidence().recordSource(),
                 null,
                 List.of());
+        when(items.parentId(review)).thenReturn(Optional.of(8L));
+        when(items.parentId(change)).thenReturn(Optional.of(7L));
         when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false)));
         when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false)));
         var operations =
@@ -570,7 +571,6 @@ class AdmittedSourceOperationsTest {
                 descriptors,
                 new ItemSourceRegistry(List.of(itemSource)),
                 List.of(access),
-                new ClasspathSourceCatalogRegistry(mapper),
                 members,
                 people,
                 clock);

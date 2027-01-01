@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
@@ -48,7 +48,7 @@ public class ChangeDiscussion {
     private final ScmItemQueryRepository selected;
     private final ScmItemSourceAccess access;
     private final ScmCaptureConsent consent;
-    private final ClasspathSourceCatalogRegistry catalog;
+    private final ItemDescriptorRegistry descriptors;
 
     /**
      * The order of each list is the same in every server, because a reader hashes this record.
@@ -181,7 +181,7 @@ public class ChangeDiscussion {
             decisionGaps.add(unread(provider, limitation));
             discussionGaps.add(unread(provider, limitation));
         }
-        if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
+        if (descriptors.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
             var recent = stored.reviewsOf(changeId);
             var admitted = admitted(
                     item,
@@ -213,7 +213,7 @@ public class ChangeDiscussion {
         }
         List<Inline> discussion = new ArrayList<>();
         List<Comment> general = List.of();
-        if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
+        if (descriptors.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
             int leftOut = 0;
             for (var comment : stored.lineComments(changeId, Integer.MAX_VALUE).reversed()) {
                 if (posted.inline().contains(comment.nativeId()) || ReviewCommand.matches(comment.body())) continue;

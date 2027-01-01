@@ -7,15 +7,19 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The time on these rows is the database clock, so that the servers of one rollout agree on it. */
 @WorkspaceAgnostic("Release history is instance-wide; it names no tenant")
+@Transactional(readOnly = true)
 interface ReleaseActivationRepository extends JpaRepository<ReleaseActivation, Long> {
     /**
      * Records the rollout once: every server of it reports it, and only the first report writes a row. The key assumes
      * that Kubernetes keeps the revision sequence of a Deployment. If every ReplicaSet of a Deployment is deleted while
      * the Deployment stays, the controller can number its next rollout 1 again, and this rollout then adds no row.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO release_activation
@@ -28,6 +32,7 @@ interface ReleaseActivationRepository extends JpaRepository<ReleaseActivation, L
     void recordRollout(@Param("release") RunningReleaseDTO release, @Param("rollout") Rollout rollout);
 
     /** Records one server start that has no rollout to name, and returns its row. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             INSERT INTO release_activation (environment, version, channel, commit_sha, image, activated_at)
             VALUES (:#{#release.environment()}, :#{#release.version()}, :#{#release.channel().name()},
@@ -70,6 +75,7 @@ interface ReleaseActivationRepository extends JpaRepository<ReleaseActivation, L
      * revision of each Deployment. Server starts can outnumber the rollouts, and a deleted newest revision would be
      * recorded again with a new time when its servers next report.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             DELETE FROM release_activation

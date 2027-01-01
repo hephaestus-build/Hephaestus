@@ -13,7 +13,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface CheckFeedbackRepository extends Repository<Feedback, UUID> {
     @Query(value = """
         SELECT DISTINCT b.check_id AS checkId,f.id,f.destination,f.state,f.delivered_at AS deliveredAt,s.id AS responseId,s.resolution,s.usefulness,s.comment,s.admins_may_read AS adminsMayRead,s.created_at AS respondedAt

@@ -9,10 +9,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic(
         "A pairing request precedes any workspace, and the session it opens covers every workspace (ADR 0175)")
+@Transactional(readOnly = true)
 public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> {
 
     record RedemptionCandidate(
@@ -29,6 +31,7 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
     Optional<RedemptionCandidate> findLiveForRedemption(@Param("id") UUID id, @Param("now") Instant now);
 
     /** A wrong verifier refuses an approved request without taking any lock but the row's. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM host_pairing WHERE id = :id AND status = 'APPROVED'", nativeQuery = true)
     void refuseApproved(@Param("id") UUID id);
@@ -38,6 +41,7 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
     Optional<HostPairing> lockForRedemption(@Param("id") UUID id);
 
     /** Stores a new request; nothing when another request, live or expired, holds the same code. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO host_pairing(
@@ -75,6 +79,7 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
      * Approves a pending request. The update locks the row and checks it again after the lock, so of two approvals at
      * once the second changes nothing.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE HostPairing p
@@ -104,6 +109,7 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
      * Refuses a pending request, by the member's refusal or by a wrong pick: it is deleted, so the host's redemption
      * finds nothing.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         DELETE FROM HostPairing p
@@ -113,6 +119,7 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
     int refuse(@Param("id") UUID id, @Param("now") Instant now);
 
     /** Refuses the account's approved requests, so no grant can be redeemed after its sessions end. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM HostPairing p WHERE p.approvedAccountId = :accountId")
     int deleteApprovedBy(@Param("accountId") long accountId);

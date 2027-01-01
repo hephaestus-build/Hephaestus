@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for {@link AccountExport}. All ownership-sensitive reads go through
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 @WorkspaceAgnostic("GDPR data exports are account-scoped, not workspace-scoped")
+@Transactional(readOnly = true)
 public interface AccountExportRepository extends JpaRepository<AccountExport, Long> {
     /** Ownership-scoped lookup. Empty if the id doesn't exist OR belongs to another account. */
     Optional<AccountExport> findByIdAndAccountId(Long id, Long accountId);
@@ -51,6 +54,7 @@ public interface AccountExportRepository extends JpaRepository<AccountExport, Lo
             nativeQuery = true)
     long lockSourceChange(@Param("accountId") long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                 WITH locked AS MATERIALIZED (
@@ -60,6 +64,7 @@ public interface AccountExportRepository extends JpaRepository<AccountExport, Lo
                 """, nativeQuery = true)
     void expireReadyForOwner(@Param("accountId") long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                 WITH locked AS MATERIALIZED (

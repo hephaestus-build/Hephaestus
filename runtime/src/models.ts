@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Java } from "#src/contract/boundary.ts";
 import { WorkflowError } from "./channel.ts";
+import { withImages, type ImageInput } from "./images.ts";
 import { inputBound, type Message, type Reply, type ResponseTool } from "./investigate.ts";
 import { readNames } from "./reads.ts";
 import { id, type Start } from "./schema.ts";
@@ -25,6 +26,7 @@ const config = z.record(
 		url: z.url(),
 		key: z.string().optional(),
 		answerTool: z.boolean().optional(),
+		imageTokens: z.int().positive().max(512_000).optional(),
 	}),
 );
 const count = z.int().nonnegative();
@@ -71,20 +73,37 @@ export function providerFailure(response: Response) {
 	return { end: "failed", reason: "PROVIDER_FAILED", cooldownMs } as const;
 }
 
+function configured(bindings: string): z.infer<typeof config> {
+	try {
+		return config.parse(JSON.parse(bindings));
+	} catch {
+		return {};
+	}
+}
+// Java selects the binding only after we reserve. Cover any eligible provider and the image label or gap.
+export function imageBudget(bindings: string, workspace: string, images: readonly ImageInput[]) {
+	if (images.length === 0) {
+		return 0;
+	}
+	let maximum = 0;
+	for (const [name, entry] of Object.entries(configured(bindings))) {
+		if (!name.includes("/") || name.startsWith(`${workspace}/workspace:`)) {
+			maximum = Math.max(maximum, entry.imageTokens ?? 0);
+		}
+	}
+	return images.length * (maximum + 256);
+}
 export async function resolveModel(
 	bindings: string,
 	workspace: string,
 	ref: z.infer<typeof binding>,
 ) {
-	let raw: unknown;
-	try {
-		raw = JSON.parse(bindings);
-	} catch {
+	if (ref.id.includes("/")) {
 		return;
 	}
-	const list = config.safeParse(raw);
+	const list = configured(bindings);
 	const name = ref.id.startsWith("workspace:") ? `${workspace}/${ref.id}` : ref.id;
-	const m = list.success && Object.hasOwn(list.data, name) ? list.data[name] : undefined;
+	const m = Object.hasOwn(list, name) ? list[name] : undefined;
 	if (!m || (await sha(m.model)) !== ref.digest || new URL(m.url).protocol !== "https:") {
 		return;
 	}
@@ -99,6 +118,7 @@ export async function purchase(
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	replaying = false,
 	tool?: ResponseTool,
+	images: readonly ImageInput[] = [],
 ): Promise<z.infer<typeof reply>> {
 	const denied = replaying
 		? ({ state: "uncertain", reason: "UNCERTAIN" } as const)
@@ -109,6 +129,7 @@ export async function purchase(
 	}
 	// A repeated dispatch must reconcile, even if the first reply was lost.
 	try {
+		const prompt = await withImages(messages, images, m.imageTokens);
 		const dispatch = await authorize();
 		const refusal = z
 			.strictObject({
@@ -140,7 +161,7 @@ export async function purchase(
 			},
 			body: JSON.stringify({
 				model: m.model,
-				messages,
+				messages: prompt,
 				...(request === undefined ? {} : { ...request, temperature: 0.2 }),
 				max_tokens: res.maxOutput,
 				stream: false,
@@ -195,6 +216,7 @@ export async function model(
 	version?: string,
 	onCall?: (call: string) => void,
 	tool?: ResponseTool,
+	images: readonly ImageInput[] = [],
 ): Promise<Reply> {
 	const inputDigest = await sha(JSON.stringify([version, role, messages, tool]));
 	const call = await invocation({ ...host.binding, mode: host.mode }, path);
@@ -206,7 +228,11 @@ export async function model(
 	let number = 1;
 	let failed = false;
 	let lost = 0;
-	const maxInput = inputBound(messages, tool);
+	const maxInput =
+		inputBound(messages, tool) + imageBudget(host.env.MODELS, host.binding.workspace, images);
+	if (maxInput > 512_000) {
+		throw new WorkflowError("RESOURCE_LIMIT");
+	}
 
 	for (let i = 0; ; i += 1) {
 		await host.active();
@@ -244,6 +270,7 @@ export async function model(
 						async (url, init) => host.env.PROVIDER.fetch(url, { ...init, signal }),
 						ctx.attempt > 1,
 						tool,
+						images,
 					),
 				),
 			);

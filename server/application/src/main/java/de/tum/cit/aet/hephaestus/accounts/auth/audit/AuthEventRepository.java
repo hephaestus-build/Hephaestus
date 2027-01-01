@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @WorkspaceAgnostic(
         "Auth audit events are account/system-scoped; workspace is an optional reference, not a tenant scope")
+@Transactional(readOnly = true)
 public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.Id> {
     default List<Entry> portableEvents(long accountId, Instant since) {
         return findByAccountSince(accountId, since).stream()

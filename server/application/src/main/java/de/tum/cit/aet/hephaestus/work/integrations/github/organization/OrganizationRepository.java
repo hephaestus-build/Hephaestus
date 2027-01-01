@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * absent — every lookup must provider-scope (by id or by type+server) to avoid
  * {@code NonUniqueResultException} (ADR 0012).
  */
+@Transactional(readOnly = true)
 public interface OrganizationRepository extends JpaRepository<Organization, Long> {
     @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.providerId = :providerId")
     Optional<Long> findIdByNativeIdAndProviderId(
@@ -38,6 +40,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     Optional<Organization> findByLoginIgnoreCaseAndProviderIdIn(String login, Collection<Long> providerIds);
 
     /** Inserts the organization unless a concurrent writer already did; the caller then reads it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO github.organization (native_id, provider_id, login)

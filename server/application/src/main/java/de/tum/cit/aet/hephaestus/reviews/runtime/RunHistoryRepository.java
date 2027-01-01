@@ -8,7 +8,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
     @Query(value = """
         SELECT u.id,u.runtime_call,cast(u.source_attempt as int),u.started_at,u.dispatched_at,u.ended_at,

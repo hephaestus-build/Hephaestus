@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.ConnectFigmaRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.ConnectGitHubRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.ConnectOutlineRequestDTO;
@@ -36,6 +37,7 @@ class CreateConnectionRequestTest extends BaseUnitTest {
 
     private static final ConnectionRequestConfiguration CONFIGURATION = new ConnectionRequestConfiguration();
     private static final List<ConnectionRequestType> TYPES = List.of(
+            new ConnectionRequestType(IntegrationKind.FIGMA, ConnectFigmaRequestDTO.class),
             new ConnectionRequestType(IntegrationKind.OUTLINE, ConnectOutlineRequestDTO.class),
             new ConnectionRequestType(IntegrationKind.SLACK, ConnectSlackRequestDTO.class),
             new ConnectionRequestType(IntegrationKind.GITLAB, ReconnectGitLabRequestDTO.class),
@@ -79,6 +81,7 @@ class CreateConnectionRequestTest extends BaseUnitTest {
                 Arguments.of(ConnectGitHubRequestDTO.EXAMPLE, new ConnectGitHubRequestDTO("GITHUB", null, null)),
                 Arguments.of(
                         ReconnectGitLabRequestDTO.EXAMPLE, ReconnectGitLabRequestDTO.reconnect("example-token", 99L)),
+                Arguments.of(ConnectFigmaRequestDTO.EXAMPLE, new ConnectFigmaRequestDTO("FIGMA")),
                 Arguments.of(ConnectSlackRequestDTO.EXAMPLE, new ConnectSlackRequestDTO("SLACK")),
                 Arguments.of(
                         ConnectOutlineRequestDTO.EXAMPLE,
@@ -145,7 +148,7 @@ class CreateConnectionRequestTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"kind\":\"FIGMA\"}", "{\"kind\":\"UNKNOWN\"}"})
+    @ValueSource(strings = {"{}", "{\"kind\":\"UNKNOWN\"}"})
     void shouldRefuseABodyWithoutAKindThatAWorkspaceCanConnect(String json) {
         assertThatThrownBy(() -> JSON.readValue(json, CreateConnectionRequest.class))
                 .isInstanceOf(JacksonException.class);
@@ -183,7 +186,8 @@ class CreateConnectionRequestTest extends BaseUnitTest {
                         "#/components/schemas/ConnectGitHubRequestDTO",
                         "#/components/schemas/ReconnectGitLabRequestDTO",
                         "#/components/schemas/ConnectSlackRequestDTO",
-                        "#/components/schemas/ConnectOutlineRequestDTO");
+                        "#/components/schemas/ConnectOutlineRequestDTO",
+                        "#/components/schemas/ConnectFigmaRequestDTO");
         assertThat(union.getDiscriminator().getPropertyName()).isEqualTo("kind");
         assertThat(union.getDiscriminator().getMapping())
                 .containsEntry("OUTLINE", "#/components/schemas/ConnectOutlineRequestDTO")

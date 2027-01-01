@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Queries are native for two reasons: the {@code changedKey} filter needs Postgres' array containment
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Repository;
  * filter and a caller passes one value.
  */
 @Repository
+@Transactional(readOnly = true)
 public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEvent, Long> {
     String FILTER_PREDICATES = """
           AND (CAST(:#{#f.entityTypeNames()} AS text[]) IS NULL OR e.entity_type = ANY(CAST(:#{#f.entityTypeNames()} AS text[])))
@@ -88,6 +91,7 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
     long countForAdmin(@Param("workspaceId") @Nullable Long workspaceId, @Param("f") ConfigAuditFilter filter);
 
     /** The trail of one workspace. The append-only trigger permits it only for a suspended personal space. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM config_audit_event WHERE workspace_id = :workspaceId", nativeQuery = true)
     int deleteByWorkspaceId(@Param("workspaceId") long workspaceId);
@@ -103,6 +107,7 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
      * RAISE aborts the whole statement, and <em>no</em> rows age out that night — retention failing
      * silently, in the direction that over-retains personal data.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Retention ages out rows across every workspace; there is no single tenant to scope it to")
     @Modifying
     @Query(

@@ -17,8 +17,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUID> {
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,occurred_at,state,decided_at,retry_at,waiting_since)
@@ -65,6 +69,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
     boolean maintenanceBarrierLifted();
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET claim_id=:claim, claim_until=CAST(:now AS timestamptz) + interval '10 minutes', last_attempted_at=:now,
@@ -82,6 +87,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     Optional<UUID> lockClaim(long workspaceId, long itemId, UUID id, UUID claim, Instant now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET claim_id=NULL,claim_until=NULL,waiting_since=NULL,source_unavailable=false,
@@ -90,6 +96,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     void release(long workspaceId, UUID id, UUID claim, Instant retryAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET source_unavailable=:capture,retry_at=:retryAt,claim_id=NULL,claim_until=NULL
@@ -161,6 +168,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         Instant getRetryAt();
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM review_occasion q WHERE q.workspace_id=:workspaceId AND q.id=:id
@@ -169,6 +177,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     void retire(long workspaceId, UUID id, Instant before);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET retry_at=:retryAt WHERE workspace_id=:workspaceId AND item_id=:itemId AND id IN (:ids)
@@ -223,6 +232,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
      * Holds open occasions of the item in its window, waiting for {@code reason} until {@code until}. An occasion that
      * already waits in the window keeps the moment it joined, so the cap counts from the window's first occasion.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -246,6 +256,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
             Instant at,
             @Nullable Instant retryAt) {}
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET state=:#{#decision.to().name()}, reason=:#{#decision.reason()?.name()},

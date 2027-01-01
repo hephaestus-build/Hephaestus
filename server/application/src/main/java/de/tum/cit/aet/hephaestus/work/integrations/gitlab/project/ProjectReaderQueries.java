@@ -9,8 +9,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Who reads the connected projects. {@link ProjectReaders} is the only reader. */
+@Transactional(readOnly = true)
 interface ProjectReaderQueries extends Repository<ConnectedProject, Long> {
 
     interface AvailableRow {

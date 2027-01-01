@@ -15,7 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional(readOnly = true)
 public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID> {
 
     @Query("""
@@ -80,6 +80,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     List<TextSource> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(long workspaceId, Collection<UUID> feedbackIds);
 
+    @Transactional
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
@@ -119,6 +120,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
         boolean getDeliveryEnabled();
     }
 
+    @Transactional
     @WorkspaceAgnostic("Verified account absorption defers both owner-specific person-equality constraints")
     @Modifying
     @Query(
@@ -126,6 +128,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
             nativeQuery = true)
     void deferDeveloperConstraints();
 
+    @Transactional
     @WorkspaceAgnostic(
             "Verified account absorption validates both person-equality constraints before source" + " cleanup")
     @Modifying

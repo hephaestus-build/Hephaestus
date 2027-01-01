@@ -683,7 +683,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
             case "SLACK" -> new SlackConfig("T1", "Acme", null);
             case "OUTLINE" -> new OutlineConfig("https://wiki.example.com", null);
-            case "FIGMA" -> new TestTool.Settings(null);
+            case "FIGMA" -> TestTool.figma("writer");
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }

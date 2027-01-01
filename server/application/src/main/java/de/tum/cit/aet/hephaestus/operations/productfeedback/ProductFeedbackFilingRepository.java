@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Product feedback filings belong to instance-level reports, not to a workspace, which the type-level marker states. The
@@ -19,6 +20,7 @@ import org.springframework.data.repository.query.Param;
  * tenancy check honours (ADR 0077).
  */
 @WorkspaceAgnostic("Product feedback filings belong to instance-level reports, not to a workspace")
+@Transactional(readOnly = true)
 interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackFiling, UUID> {
 
     /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */

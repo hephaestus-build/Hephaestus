@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -38,7 +38,6 @@ class CapturedWorkSourceTest extends BaseUnitTest {
         when(facts.boardId(board)).thenReturn(Optional.of(7L));
 
         assertThat(source.permits(board, purpose))
-                .isEqualTo(new ClasspathSourceCatalogRegistry(mapper)
-                        .isSourceUsePermitted(CapturedWorkSource.ELEMENTS, purpose));
+                .isEqualTo(ReviewDescriptors.all().isSourceUsePermitted(CapturedWorkSource.ELEMENTS, purpose));
     }
 }

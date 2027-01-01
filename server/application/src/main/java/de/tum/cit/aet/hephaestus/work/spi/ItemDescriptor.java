@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
-public interface ItemDescriptor {
+public interface ItemDescriptor extends SourceSections {
     ItemKind kind();
 
     /** An imported child declares the required parent kinds in order, from its direct parent to its root. */
@@ -47,4 +52,13 @@ public interface ItemDescriptor {
     ItemEvidence evidence();
 
     ReviewCapabilities reviewCapabilities();
+
+    default List<ReviewPart> reviewParts() {
+        return List.of();
+    }
+
+    @Override
+    default Map<SourceKind, String> sections() {
+        return reviewParts().stream().collect(Collectors.toUnmodifiableMap(ReviewPart::kind, ReviewPart::part));
+    }
 }

@@ -11,7 +11,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
     String INSTALLATION =
             "SELECT monthly_usd, origin FROM llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION'";
@@ -52,6 +55,7 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
     @NativeQuery(INSTALLATION_BALANCE)
     Optional<LlmBudget.Balance> installationBalance(@Param("at") Instant at);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO llm_budget(id, workspace_id, purse, monthly_usd, origin, version)
@@ -65,6 +69,7 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
             @Param("amount") @Nullable BigDecimal amount,
             @Param("origin") @Nullable String origin);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("DELETE FROM llm_budget WHERE workspace_id = :workspaceId")
     void deleteWorkspaceBudgets(@Param("workspaceId") long workspaceId);

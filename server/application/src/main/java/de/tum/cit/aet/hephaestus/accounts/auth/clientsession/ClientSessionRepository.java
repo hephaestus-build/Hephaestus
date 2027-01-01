@@ -14,9 +14,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Installed-client sessions are account-scoped, not workspace-scoped")
+@Transactional(readOnly = true)
 public interface ClientSessionRepository extends JpaRepository<ClientSession, UUID> {
 
     /** The owning account, read without loading the row, so the account lock can be taken first. */
@@ -28,6 +31,7 @@ public interface ClientSessionRepository extends JpaRepository<ClientSession, UU
     @Query("SELECT s FROM ClientSession s WHERE s.id = :id")
     Optional<ClientSession> lockById(@Param("id") UUID id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE ClientSession s
@@ -38,6 +42,7 @@ public interface ClientSessionRepository extends JpaRepository<ClientSession, UU
         """)
     int end(@Param("id") UUID id, @Param("now") Instant now, @Param("reason") IssuedJwt.RevokedReason reason);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE ClientSession s
@@ -51,6 +56,7 @@ public interface ClientSessionRepository extends JpaRepository<ClientSession, UU
             @Param("now") Instant now,
             @Param("reason") IssuedJwt.RevokedReason reason);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE ClientSession s
@@ -91,6 +97,7 @@ public interface ClientSessionRepository extends JpaRepository<ClientSession, UU
     List<UUID> lockEnded(
             @Param("now") Instant now, @Param("revokedBefore") Instant revokedBefore, @Param("limit") int limit);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ClientSession s WHERE s.id IN :ids")
     int deleteByIds(@Param("ids") Collection<UUID> ids);

@@ -6,11 +6,13 @@ import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whom the commits of a repository name. Each read but {@link #addressOwners} is keyed by the id of the repository,
  * which the caller has already resolved within the workspace (ADR 0077).
  */
+@Transactional(readOnly = true)
 public interface ScmContributorQueryRepository extends Repository<Commit, Long> {
     /** One address, in lower case, and a user that a stored commit links to it. */
     interface AddressLink {

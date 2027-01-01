@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -117,14 +117,7 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
         var held = occasion == null ? null : held(item, snapshot, occasion);
         var read = held != null ? occasion : null;
         var request = new CaptureRequest(
-                new UUID(0, 0),
-                new UUID(0, 0),
-                0,
-                records,
-                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
-                3,
-                records,
-                read);
+                new UUID(0, 0), new UUID(0, 0), 0, records, SourceContractVersion.VERSION, 3, records, read);
         if (!capture.readsClone(item.kind(), request)) return;
         var pinned = held != null ? held : snapshot;
         capture.fetch(transactions.read(() -> capture.reviewedRepository(pinned, read)));

@@ -10,10 +10,15 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> {
+    @Transactional
     PersonQuiet save(PersonQuiet quiet);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM PersonQuiet q WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId")
     void end(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
@@ -31,6 +36,7 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
             @Param("now") Instant now);
 
     /** Compares the time in the same statement, so a longer time that the person set just before stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             DELETE FROM PersonQuiet q
@@ -50,6 +56,7 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
             """)
     List<PersonQuiet> over(@Param("workspaceId") long workspaceId, @Param("now") Instant now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM PersonQuiet x WHERE x.id.workspaceId = :workspaceId")
     void deleteOf(@Param("workspaceId") long workspaceId);

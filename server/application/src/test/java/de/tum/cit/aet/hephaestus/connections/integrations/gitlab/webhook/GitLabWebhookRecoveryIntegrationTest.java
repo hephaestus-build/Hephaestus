@@ -413,7 +413,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private boolean refused() {
         return lifecycle
-                .findBearerToken(workspaceId, connection.getId())
+                .findAccessToken(workspaceId, connection.getId())
                 .map(token -> token.token().equals(REVOKED))
                 .orElse(true);
     }

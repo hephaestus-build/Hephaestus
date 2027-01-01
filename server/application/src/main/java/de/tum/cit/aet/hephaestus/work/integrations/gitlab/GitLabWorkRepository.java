@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface GitLabWorkRepository extends Repository<Item, Long> {
     record Origin(
             long workId,

@@ -8,7 +8,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
     @NativeQuery("""
             SELECT body_markdown FROM outline.document
@@ -26,6 +29,7 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
             @Param("document") OutlineDocumentSnapshot document,
             @Param("version") long version);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE outline.document SET version=version+1

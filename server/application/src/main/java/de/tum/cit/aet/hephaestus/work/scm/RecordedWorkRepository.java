@@ -10,8 +10,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The items and the commits of all tools, for {@link RecordedWork}. */
+@Transactional(readOnly = true)
 interface RecordedWorkRepository extends Repository<Item, Long> {
     @Query(value = """
         SELECT min(i.created_at) FROM item i

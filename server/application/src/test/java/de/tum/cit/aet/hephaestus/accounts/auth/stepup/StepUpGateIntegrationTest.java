@@ -640,8 +640,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private @Nullable Object eraseAfter(Workspace workspace) {
-        return jdbc.queryForObject(
-                "SELECT erase_after FROM workspace WHERE id = ?", Object.class, workspace.getId());
+        return jdbc.queryForObject("SELECT erase_after FROM workspace WHERE id = ?", Object.class, workspace.getId());
     }
 
     /** Adopting an installation creates a workspace with the admin as owner, so a stale session cannot. */

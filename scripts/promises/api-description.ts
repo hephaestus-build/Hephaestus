@@ -101,7 +101,7 @@ export const BOARD = boardWith("A step");
 const now = new Date().toISOString();
 const capture = { document: BOARD, kind: "design.board", normalizer: "figma-selection/1" };
 const files = { "none.md": "None" };
-const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
+const schedule = { itemKind: "gitlab.merge_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
 		accessToken: "synthetic-token",

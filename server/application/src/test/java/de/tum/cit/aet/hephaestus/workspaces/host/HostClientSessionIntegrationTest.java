@@ -578,8 +578,7 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private @Nullable Object revokedAt(UUID sessionId) {
-        return jdbc
-                .queryForMap("SELECT revoked_at FROM client_session WHERE id = ?", sessionId)
+        return jdbc.queryForMap("SELECT revoked_at FROM client_session WHERE id = ?", sessionId)
                 .get("revoked_at");
     }
 

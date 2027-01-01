@@ -19,8 +19,10 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @ConditionalOnServerRole
+@Transactional(readOnly = true)
 interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
     /**
      * The pieces with their copies, in the order of {@code pieces}. It runs no statement.

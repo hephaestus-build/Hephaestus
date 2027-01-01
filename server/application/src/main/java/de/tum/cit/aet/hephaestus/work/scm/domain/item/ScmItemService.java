@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -507,9 +507,8 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (requests.stream().anyMatch(request -> !Objects.equals(request.eventId(), eventId)))
             throw new IllegalArgumentException("One capture reads one occasion");
         if (requests.stream()
-                .anyMatch(request ->
-                        !request.sourceContractVersion().equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
-                                || request.scriptContractVersion() != 3))
+                .anyMatch(request -> !request.sourceContractVersion().equals(SourceContractVersion.VERSION)
+                        || request.scriptContractVersion() != 3))
             // Each request is built in this process from this build's contract, and none is stored or sent, so a
             // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
             throw new IllegalArgumentException("Unsupported capture contract");

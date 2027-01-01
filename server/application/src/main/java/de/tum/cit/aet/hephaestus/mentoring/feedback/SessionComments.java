@@ -72,7 +72,8 @@ class SessionComments {
     List<Offer> offers(long ws, long item) {
         var current = current(ws, item, Optional.empty()).orElse(null);
         if (current == null) return List.of();
-        return current.offers().stream()
+        var result = new ArrayList<Offer>();
+        current.offers().stream()
                 .filter(o -> o.operation() == Operation.COMMENT
                         || o.operation() == Operation.REPLY
                         || o.operation() == Operation.EDIT)
@@ -81,7 +82,27 @@ class SessionComments {
                         o.instructions(),
                         inputs(o),
                         o.operation() != Operation.EDIT ? List.of() : own(current, o.name())))
-                .toList();
+                .forEach(result::add);
+        correction(current).ifPresent(reply -> {
+            var previous = own(current, reply.name());
+            if (!previous.isEmpty())
+                result.add(new Offer(
+                        "correct", "Reply to correct an earlier comment on this work.", CORRECTION, previous));
+        });
+        return List.copyOf(result);
+    }
+
+    private static final List<Input> CORRECTION = List.of(
+            new Input("text", "The corrected text.", true),
+            new Input("originalKey", "The key of the comment to correct.", true),
+            new Input("thread", "The thread of the original comment.", true));
+
+    private static Optional<Offered> correction(Current current) {
+        if (current.offers().stream()
+                .anyMatch(o -> o.operation() == Operation.EDIT || o.name().equals("correct"))) return Optional.empty();
+        return current.offers().stream()
+                .filter(o -> o.operation() == Operation.REPLY)
+                .findFirst();
     }
 
     private List<OnWork.Own> own(Current current, String editName) {
@@ -123,14 +144,17 @@ class SessionComments {
                 || !send.text().equals(inputs.getOrDefault("text", send.text()))
                 || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))
                 || !items.holdForAction(current.owner(), item)) return refuse(ws, item, send);
-        var offer = current.offers().stream()
+        var correcting = name.equals("correct") ? correction(current) : Optional.<Offered>empty();
+        var offer = correcting.orElseGet(() -> current.offers().stream()
                 .filter(o -> name.equals(o.name()))
                 .findFirst()
-                .orElse(null);
+                .orElse(null));
         if (offer == null
                 || !Set.of(Operation.COMMENT, Operation.REPLY, Operation.EDIT).contains(offer.operation()))
             return refuse(ws, item, send);
-        var declared = inputs(offer);
+        if (correcting.isPresent()
+                && (send.kind() != Intent.Kind.TAKE_BACK || send.covers().isEmpty())) return refuse(ws, item, send);
+        var declared = correcting.isPresent() ? CORRECTION : inputs(offer);
         if (declared.stream()
                         .anyMatch(i -> i.required()
                                 && inputs.getOrDefault(i.name(), "").isBlank())
@@ -164,12 +188,15 @@ class SessionComments {
             said.quotes().forEach(q -> quotes.add(q.text()));
         }
         IntegrationActions.Original original = null;
-        if (offer.operation() == Operation.EDIT) {
+        if (offer.operation() == Operation.EDIT || correcting.isPresent()) {
             var key = Objects.requireNonNull(inputs.get("originalKey"));
-            original = actions.confirmedMessage(current.owner(), Long.toString(item), name, key)
+            original = actions.confirmedMessage(current.owner(), Long.toString(item), offer.name(), key)
                     .orElse(null);
             if (original == null
-                    || !original.source().thread().equals(current.thread())
+                    || !(correcting.isPresent()
+                                    ? Optional.of(original.location().object())
+                                    : original.source().thread())
+                            .equals(current.thread())
                     || !original.source().seen().version().equals(current.seen().version())
                     || !original.source()
                             .seen()
@@ -216,7 +243,7 @@ class SessionComments {
         var signed = Optional.of(proof);
         var address = new ActionInput.Address(Long.toString(item), current.thread());
         ActionInput input;
-        if (original != null) {
+        if (original != null && offer.operation() == Operation.EDIT) {
             input = new ActionInput.Edit(address, original.source().key(), original.location(), words, signed);
         } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, words, signed);
         else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), words, signed);
@@ -228,7 +255,7 @@ class SessionComments {
                 address.item(),
                 address.thread(),
                 current.seen(),
-                name,
+                offer.name(),
                 send.key(),
                 false,
                 List.of(findings));

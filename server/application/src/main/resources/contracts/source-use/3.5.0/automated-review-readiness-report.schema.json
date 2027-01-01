@@ -7,7 +7,6 @@
 	"additionalProperties": false,
 	"required": [
 		"contractVersion",
-		"catalogDigest",
 		"itemKind",
 		"manifestCapturedAt",
 		"decidedAt",
@@ -18,10 +17,6 @@
 		"contractVersion": {
 			"const": "3.5.0",
 			"description": "Source contract used to interpret the referenced manifest and source checks."
-		},
-		"catalogDigest": {
-			"const": "a6c6f3887d0945340b75ce35e009c0a1a7fbafcc1999332d93e01f68d9eb1206",
-			"description": "SHA-256 digest of the exact source catalog used by the runtime."
 		},
 		"itemKind": {
 			"type": "string",

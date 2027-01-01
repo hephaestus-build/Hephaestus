@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Outline content from; nothing here reaches the Outline API. Every finder carries the {@code workspace_id}
  * predicate the tenancy {@code StatementInspector} requires.
  */
+@Transactional(readOnly = true)
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
     record Binding(long id, long itemId, long connectionId) {}
 
@@ -55,6 +57,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             """)
     List<Long> itemIds(long workspaceId, long connectionId, Long[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE outline.document SET item_id=NULL WHERE workspace_id=:workspaceId
@@ -112,12 +115,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     boolean existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(Long workspaceId, Long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 
     /** Live document counts by collection — one query for a whole connection. Each element is {@code [collectionId, count]}. */
     @Query(
             "SELECT d.collectionId, COUNT(d) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.deletedAt IS NULL GROUP BY d.collectionId")
-    @Transactional(readOnly = true)
     List<Object[]> countLiveByCollection(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
@@ -222,7 +225,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND d.deleted_at IS NULL AND d.item_id IS NOT NULL AND d.outline_revision IS NOT NULL
               AND d.published_at IS NOT NULL AND r.state='ENABLED' AND r.archived_at IS NULL
             """)
-    @Transactional(readOnly = true)
     Optional<Observed> observed(long workspaceId, long connectionId, String document, String message);
 
     @NativeQuery("""
@@ -234,7 +236,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND i.source_tool='OUTLINE' AND d.item_id=:itemId AND d.deleted_at IS NULL AND d.published_at IS NOT NULL
               AND c.state='ENABLED' AND c.archived_at IS NULL
             """)
-    @Transactional(readOnly = true)
     Optional<String> selectedDocument(long workspaceId, long connectionId, long serverId, long itemId);
 
     @NativeQuery("""
@@ -242,7 +243,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.document_id=:id
               AND d.collection_id=:collectionId AND d.outline_revision=:revision AND d.deleted_at IS NULL)
             """)
-    @Transactional(readOnly = true)
     boolean matchesCurrent(long workspaceId, long connectionId, String id, String collectionId, long revision);
 
     @NativeQuery("SELECT d.id FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) " + SELECTED)
@@ -372,6 +372,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. It must not clear
      * the persistence context, because a workspace purge goes on to change the workspace it loaded.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(
             value =
@@ -380,7 +381,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /** One mirrored document by its Outline id — the row a write transaction re-reads before mutating it. */
-    @Transactional(readOnly = true)
     Optional<OutlineDocument> findByWorkspaceIdAndConnectionIdAndDocumentId(
             Long workspaceId, Long connectionId, String documentId);
 
@@ -390,14 +390,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject, d.outlineRevision, d.publishedAt) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId")
-    @Transactional(readOnly = true)
     List<OutlineDocumentSnapshot> findSnapshotsByWorkspaceIdAndConnectionId(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /** One mirrored document's snapshot — the webhook targeted-refresh routing lookup (no body loaded). */
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject, d.outlineRevision, d.publishedAt) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.documentId = :documentId")
-    @Transactional(readOnly = true)
     Optional<OutlineDocumentSnapshot> findSnapshotByDocumentId(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
@@ -410,7 +408,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 d.outlineRevision,d.publishedAt)
             FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.connectionId=:connectionId AND d.id=:id
             """)
-    @Transactional(readOnly = true)
     Optional<OutlineDocumentSnapshot> snapshot(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
 
@@ -437,12 +434,10 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         """;
 
     @NativeQuery(AUTHORSHIP + " AND d.id=:documentId")
-    @Transactional(readOnly = true)
     Optional<OutlineDocumentAccess> findAccess(
             @Param("workspaceId") long workspaceId, @Param("documentId") long documentId);
 
     @NativeQuery(AUTHORSHIP + " AND d.connection_id=:connectionId AND d.id IN (:ids) AND d.deleted_at IS NULL")
-    @Transactional(readOnly = true)
     List<OutlineDocumentAccess> writers(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
@@ -493,6 +488,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * Staleness drop: delete every tombstoned row whose {@code deleted_at} is older than {@code cutoff} for
      * one workspace — the hard ceiling on how long a vanished document lingers as a marker. Idempotent.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceIdAndDeletedAtBefore(Long workspaceId, Instant cutoff);
 
     /**

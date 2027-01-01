@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The totals of the public usage page. */
+@Transactional(readOnly = true)
 interface UsageRepository extends Repository<Review, UUID> {
     @WorkspaceAgnostic("Instance totals over every workspace for the public usage page")
     @NativeQuery("""

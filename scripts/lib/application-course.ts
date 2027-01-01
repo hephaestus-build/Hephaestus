@@ -8,7 +8,12 @@ export async function configureCourse(
 	owner: Person,
 	place: string,
 	port: number,
-	example: { kind: "document" | "change"; event: string; sources: string[]; criteria: string },
+	example: {
+		kind: "document" | "change" | "design";
+		event: string;
+		sources: string[];
+		criteria: string;
+	},
 ) {
 	const model = await provisionLlmModel(
 		async (method, path, body) => owner.json(method, path, body),
@@ -66,7 +71,7 @@ export async function configureCourse(
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: example.criteria,
 			script: null,
-			lineNotes: true,
+			lineNotes: example.kind !== "design",
 			guidance: {
 				whyItMatters: null,
 				whatGoodLooksLike: null,
