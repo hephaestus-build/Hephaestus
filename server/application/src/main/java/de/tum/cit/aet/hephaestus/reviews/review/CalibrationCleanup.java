@@ -26,7 +26,7 @@ public class CalibrationCleanup {
     private final OwnerScope owners;
     private final SavedCaseRepository cases;
     private final RuntimeClient client;
-    private final CaseEvidence evidence;
+    private final CaseEvidence.Removal evidence;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate read;
 
@@ -34,7 +34,7 @@ public class CalibrationCleanup {
             OwnerScope owners,
             SavedCaseRepository cases,
             RuntimeClient client,
-            CaseEvidence evidence,
+            CaseEvidence.Removal evidence,
             ApplicationEventPublisher events,
             PlatformTransactionManager transactions) {
         this.owners = owners;

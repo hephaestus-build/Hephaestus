@@ -142,7 +142,7 @@ class DocumentContentSourceTest extends BaseUnitTest {
         String body = "# Use PostgreSQL for search\n\n## Decision\nUse PostgreSQL full-text search.\n\n"
                 + "## Alternatives considered\n- Elasticsearch: rejected, because it adds a cluster to operate.\n";
         var documentPractices = ScmCaptureFixtures.bundledPractices().entrySet().stream()
-                .filter(entry -> entry.getValue().kind().equals(DocumentEvents.DOCUMENT))
+                .filter(entry -> entry.getValue().kind().matches(DocumentEvents.DOCUMENT))
                 .toList();
 
         assertThat(documentPractices)

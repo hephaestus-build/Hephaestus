@@ -245,7 +245,8 @@ class ProfileChangeDetectorTest {
     }
 
     private static Work work(long id, String at) {
-        return new Work(new ItemKind("github.pull_request"), id, UUID.randomUUID(), UUID.randomUUID(), Instant.parse(at));
+        return new Work(
+                new ItemKind("github.pull_request"), id, UUID.randomUUID(), UUID.randomUUID(), Instant.parse(at));
     }
 
     private static PracticeStandingDTO practice(

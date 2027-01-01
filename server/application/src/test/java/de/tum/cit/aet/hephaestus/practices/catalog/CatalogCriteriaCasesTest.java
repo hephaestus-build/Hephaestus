@@ -84,8 +84,7 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
             Map<String, String> automated = new HashMap<>();
             for (var group : ShippedCatalogFixture.tree().path("groups")) {
                 for (var practice : group.path("practices")) {
-                    if (Set.of("issue", "change")
-                                    .contains(practice.path("kind").asString())
+                    if (Set.of("issue", "change").contains(practice.path("kind").asString())
                             && practice.path("definition")
                                     .path("reviewedBy")
                                     .path("by")

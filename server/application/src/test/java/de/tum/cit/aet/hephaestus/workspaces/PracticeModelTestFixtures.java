@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
@@ -11,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -37,8 +34,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
@@ -122,8 +122,8 @@ public class PracticeModelTestFixtures {
                         DefinitionTestFixtures.definition(itemKind, slug, "Check the retained fixture work.", null),
                         new ReviewOn(List.of(), Map.of())),
                 false);
-        var practice = versions.create(
-                new PracticeVersionService.NewPractice(workspace.getId(), slug, PracticeKind.of(itemKind), definition, null, 0, null));
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(), slug, PracticeKind.of(itemKind), definition, null, 0, null));
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())

@@ -168,7 +168,10 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
 
     @Override
     public List<ActivityWord> activityWords() {
-        return ScmManifest.activityWords(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, new ItemDescriptor.Words("pull request", "pull requests"));
+        return ScmManifest.activityWords(
+                ScmItemEvents.PULL_REQUEST,
+                ScmItemEvents.ISSUE,
+                new ItemDescriptor.Words("pull request", "pull requests"));
     }
 
     @Override

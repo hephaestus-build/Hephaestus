@@ -37,6 +37,7 @@ class CaseSaving {
     private final CaseAccess access;
     private final Optional<RuntimeClient> runtime;
     private final CaseEvidence evidence;
+    private final CaseEvidence.Removal removal;
     private final AvailableCases cases;
 
     /** Pin and capture outside the write transaction, as for a review. */
@@ -74,7 +75,7 @@ class CaseSaving {
         } catch (RuntimeException failure) {
             if (copied) {
                 try {
-                    evidence.removeCase(capture.workspace(), capture.id(), capture.item());
+                    removal.removeCase(capture.workspace(), capture.id(), capture.item());
                 } catch (RuntimeException left) {
                     failure.addSuppressed(left);
                 }

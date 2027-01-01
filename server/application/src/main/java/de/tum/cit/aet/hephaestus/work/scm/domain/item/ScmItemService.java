@@ -118,8 +118,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     @Override
     public Optional<ItemVersion> currentVersion(ItemRef item) {
-        if (!item.kind().isIssue() && !item.kind().isChange())
-            return Optional.empty();
+        if (!item.kind().isIssue() && !item.kind().isChange()) return Optional.empty();
         items.require(item);
         long sourceId = items.rowId(item);
         if (item.kind().isIssue()) {
@@ -161,8 +160,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (requested != null) {
             var actual = snapshot.version();
             boolean omitsRedundantBase = requested.baseVersion() == null
-                    && (item.kind().isChange()
-                            || item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW));
+                    && (item.kind().isChange() || item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW));
             if (!requested.value().equals(actual.value())
                     || (!omitsRedundantBase && !Objects.equals(requested.baseVersion(), actual.baseVersion())))
                 throw versionUnavailable();
@@ -237,7 +235,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private ItemRef holder(ItemRef item, ScmWorkLookup.Work current) {
         if (current.review() == null) return item;
         var change = items.parent(item, ScmItemEvents.PULL_REQUEST);
-        if (items.rowId(change)!=current.work().id()) throw ScmItemAccess.invisible();
+        if (items.rowId(change) != current.work().id()) throw ScmItemAccess.invisible();
         return change;
     }
 
@@ -533,9 +531,8 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         ItemKind kind = pinned.item().kind();
-        if (!kind.isIssue()
-                && !kind.isChange()
-                && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW)) throw ScmItemAccess.invisible();
+        if (!kind.isIssue() && !kind.isChange() && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+            throw ScmItemAccess.invisible();
         byte[] bytes = capturedFiles.get("context/metadata.json");
         if (bytes == null)
             throw new ItemCaptureException(
@@ -592,8 +589,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     private WorkspaceConnectionRef authorize(ItemRef workItem, StoredRepository repository) {
-        ItemRef holder = items.parent(workItem, "GITLAB".equals(workItem.sourceTool()) ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY);
-        if (items.rowId(holder)!=repository.id()) throw ScmItemAccess.invisible();
+        ItemRef holder = items.parent(
+                workItem, "GITLAB".equals(workItem.sourceTool()) ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY);
+        if (items.rowId(holder) != repository.id()) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
     }
 }

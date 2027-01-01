@@ -10,6 +10,8 @@ erDiagram
     direction LR
 
     Connection {
+        BIGINT server_id FK,UK
+        JSONB allowed_actions "NOT NULL"
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(48) kind UK "NOT NULL"
@@ -192,6 +194,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    IntegrationServer["IntegrationServer · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -199,6 +202,7 @@ erDiagram
     Connection ||--|| ConnectionWebhookRegistration : has
 
     %% One-to-Many relationships
+    IntegrationServer ||--o{ Connection : has
     Workspace ||--o{ Connection : has
     Account ||--o{ ConnectionAudit : has
     Connection ||--o{ ConnectionAudit : has
@@ -221,4 +225,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class IntegrationServer referenceEntity
     class Workspace referenceEntity

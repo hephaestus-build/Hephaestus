@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -46,7 +46,8 @@ public final class GitHubWorkRequests {
 
     // Only the REST files endpoint includes the unified patch.
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record File(String filename, String status, @Nullable String patch, int additions, int deletions) {
+    public record File(
+            String filename, String status, @Nullable String patch, int additions, int deletions) {
         @Override
         public String toString() {
             return "GitHub file";

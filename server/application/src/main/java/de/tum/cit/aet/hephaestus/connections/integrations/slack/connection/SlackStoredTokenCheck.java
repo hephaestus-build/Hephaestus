@@ -68,7 +68,9 @@ class SlackStoredTokenCheck implements StoredTokenCheck {
         try {
             return grants.token(grant).token();
         } catch (ConnectionEndedException ended) {
-            throw notFound(grant.connectionId());
+            var missing = notFound(grant.connectionId());
+            missing.initCause(ended);
+            throw missing;
         }
     }
 

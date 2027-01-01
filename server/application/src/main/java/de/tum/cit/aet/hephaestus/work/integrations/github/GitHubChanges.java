@@ -39,6 +39,7 @@ public class GitHubChanges {
     }
 
     record Pull(Receiver receiver, Conversation conversation, String node, String sha, Set<PersonIdentity> writers) {}
+
     private record Batch(Pull pull, int start, List<File> files, int total) {}
 
     // Search and the following opens share one verified page only while this delivery is on the stack.
@@ -56,9 +57,12 @@ public class GitHubChanges {
         }
         var client = clients.open(pull.receiver());
         var before = client.send(GitHubWorkRequests.REVISION, pull.conversation());
-        if (!pull.node().equals(before.node()) || !before.version(true).equals(Optional.of(pull.sha()))
-                || before.base() == null || before.base().sha() == null || before.files() == null || before.files() < 0)
-            throw new Unread(Gap.UNAVAILABLE);
+        if (!pull.node().equals(before.node())
+                || !before.version(true).equals(Optional.of(pull.sha()))
+                || before.base() == null
+                || before.base().sha() == null
+                || before.files() == null
+                || before.files() < 0) throw new Unread(Gap.UNAVAILABLE);
         int total = before.files();
         if (offset >= MAX_FILES) throw new Unread(Gap.TOO_LARGE);
         var files = client.send(GitHubWorkRequests.FILES, new Files(pull.conversation(), start / PAGE + 1));
@@ -80,7 +84,9 @@ public class GitHubChanges {
     private static final class Unread extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
+
         private final Gap gap;
+
         Unread(Gap gap) {
             this.gap = gap;
         }
@@ -88,7 +94,8 @@ public class GitHubChanges {
 
     private static Gap failure(RuntimeException failure) {
         if (failure instanceof Unread unread) return unread.gap;
-        if (failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
+        if (failure instanceof SecurityException
+                || failure instanceof WebClientResponseException.Forbidden
                 || failure instanceof WebClientResponseException.Unauthorized) return Gap.REFUSED;
         return Gap.UNAVAILABLE;
     }
@@ -100,19 +107,31 @@ public class GitHubChanges {
             int offset = search.page().offset();
             var batch = page(pull, offset);
             String text = search.text().toLowerCase(Locale.ROOT);
-            while (offset < batch.start() + batch.files().size() && result.size() < search.page().limit()) {
+            while (offset < batch.start() + batch.files().size()
+                    && result.size() < search.page().limit()) {
                 var file = batch.files().get(offset++ - batch.start());
-                if (root.member().filter(member -> !member.equals(file.filename())).isPresent()) continue;
+                if (root.member()
+                        .filter(member -> !member.equals(file.filename()))
+                        .isPresent()) continue;
                 if (file.filename().toLowerCase(Locale.ROOT).contains(text)
-                        || (file.patch() != null && file.patch().toLowerCase(Locale.ROOT).contains(text)))
-                    result.add(new Address(root.kind(), root.item(), root.part(), Optional.of(file.filename()),
+                        || (file.patch() != null
+                                && file.patch().toLowerCase(Locale.ROOT).contains(text)))
+                    result.add(new Address(
+                            root.kind(),
+                            root.item(),
+                            root.part(),
+                            Optional.of(file.filename()),
                             Optional.of(pull.sha())));
             }
             if (offset < batch.total() && offset < MAX_FILES)
-                return new Candidates(result, Optional.of(Gap.INCOMPLETE),
-                        Optional.of(new Page(offset, search.page().limit())), Optional.empty());
+                return new Candidates(
+                        result,
+                        Optional.of(Gap.INCOMPLETE),
+                        Optional.of(new Page(offset, search.page().limit())),
+                        Optional.empty());
             if (batch.total() > MAX_FILES) throw new Unread(Gap.TOO_LARGE);
-            if (search.page().offset() != 0 || (!text.isEmpty() && batch.files().stream().anyMatch(f -> !complete(f))))
+            if (search.page().offset() != 0
+                    || (!text.isEmpty() && batch.files().stream().anyMatch(f -> !complete(f))))
                 throw new Unread(Gap.INCOMPLETE);
             return new Candidates(result, Optional.empty(), Optional.empty(), Optional.of(pull.sha()));
         } catch (RuntimeException failure) {
@@ -134,13 +153,11 @@ public class GitHubChanges {
             if (CURRENT.isBound() && !CURRENT.get().isEmpty()) {
                 var last = CURRENT.get().getFirst();
                 if (last.pull().equals(pull))
-                    for (var file : last.files())
-                        if (path.equals(file.filename())) return content(pull, address, file);
+                    for (var file : last.files()) if (path.equals(file.filename())) return content(pull, address, file);
             }
             for (int offset = 0; offset < MAX_FILES; offset += PAGE) {
                 var batch = page(pull, offset);
-                for (var file : batch.files())
-                    if (path.equals(file.filename())) return content(pull, address, file);
+                for (var file : batch.files()) if (path.equals(file.filename())) return content(pull, address, file);
                 if (offset + PAGE >= batch.total()) return Gap.UNAVAILABLE;
             }
             return Gap.TOO_LARGE;
@@ -150,9 +167,11 @@ public class GitHubChanges {
     }
 
     private static Content content(Pull pull, Address address, File file) {
-        var part = new ItemContent.Part(file.filename(), ItemContent.Kind.CODE,
-                file.patch() == null ? "" : file.patch(), List.of());
-        return new Content(new ItemContent(address.item(), pull.sha(), List.of(part)), pull.writers(),
+        var part = new ItemContent.Part(
+                file.filename(), ItemContent.Kind.CODE, file.patch() == null ? "" : file.patch(), List.of());
+        return new Content(
+                new ItemContent(address.item(), pull.sha(), List.of(part)),
+                pull.writers(),
                 complete(file) ? Optional.empty() : Optional.of(Gap.INCOMPLETE));
     }
 }

@@ -51,8 +51,10 @@ public class GitLabIntegrationSyncRunner implements IntegrationSync<Void, Void> 
     @Override
     public void sync(SyncRun<Void, Void> run) {
         var owner = run.client().principal();
-        if (!IntegrationKind.GITLAB.path().equals(owner.integration())) throw new SecurityException("Wrong sync provider");
-        var source = new WorkspaceConnectionRef(IntegrationKind.GITLAB, owner.workspace(), owner.team(), owner.connection());
+        if (!IntegrationKind.GITLAB.path().equals(owner.integration()))
+            throw new SecurityException("Wrong sync provider");
+        var source =
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, owner.workspace(), owner.team(), owner.connection());
         SyncRunFence.requireTarget(source.workspaceId(), source.connectionId());
         switch (run.pass()) {
             case FULL -> reconcile(source, run.handle());

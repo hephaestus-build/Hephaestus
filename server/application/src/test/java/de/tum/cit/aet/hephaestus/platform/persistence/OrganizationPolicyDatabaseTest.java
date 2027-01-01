@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.util.List;
-import java.util.Objects;
 import java.util.Map;
-import static java.util.Map.entry;
+import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,8 +67,14 @@ class OrganizationPolicyDatabaseTest {
                 DROP POLICY organization_scope ON account_export;
                 CREATE POLICY bypass ON sync_job TO hephaestus_app USING (true);
                 """);
-        assertThat(unprotected(owner)).contains(
-                "extra_tool.unknown", "forgotten", "renamed_owner", "github.repository", "account_export", "sync_job");
+        assertThat(unprotected(owner))
+                .contains(
+                        "extra_tool.unknown",
+                        "forgotten",
+                        "renamed_owner",
+                        "github.repository",
+                        "account_export",
+                        "sync_job");
     }
 
     private static List<String> unprotected(JdbcTemplate owner) {

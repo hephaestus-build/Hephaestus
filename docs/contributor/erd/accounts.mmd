@@ -10,7 +10,9 @@ erDiagram
     direction LR
 
     Account {
-        BIGINT id PK
+        BOOLEAN organization_admin "NOT NULL"
+        BIGINT organization_id FK,UK "NOT NULL"
+        BIGINT id PK,UK
         VARCHAR(255) display_name "NOT NULL"
         USER-DEFINED primary_email
         TIMESTAMPTZ primary_email_verified_at
@@ -53,6 +55,7 @@ erDiagram
     }
 
     AuthEvent {
+        BIGINT organization_id FK
         BIGINT id PK
         TIMESTAMPTZ occurred_at PK
         BIGINT account_id FK
@@ -67,8 +70,6 @@ erDiagram
         VARCHAR(512) user_agent
         TEXT details
         BOOLEAN elevated_via_instance_admin "NOT NULL"
-        BIGINT viewed_actor_id FK
-        BIGINT viewed_account_id FK
     }
 
     ClientSession {
@@ -102,6 +103,7 @@ erDiagram
     }
 
     ConfigAuditEvent {
+        BIGINT organization_id FK
         BIGINT id PK
         TIMESTAMPTZ occurred_at "NOT NULL"
         BIGINT workspace_id FK
@@ -119,6 +121,7 @@ erDiagram
     }
 
     ConsentDecision {
+        BIGINT organization_id FK "NOT NULL"
         BIGINT id PK
         BIGINT account_id FK
         VARCHAR(40) purpose "NOT NULL"
@@ -136,6 +139,7 @@ erDiagram
     }
 
     Identity {
+        BIGINT organization_id FK "NOT NULL"
         BIGINT id PK
         BIGINT account_id FK "NOT NULL"
         BIGINT provider_id FK "NOT NULL"
@@ -148,14 +152,6 @@ erDiagram
         VARCHAR(64) identifier
     }
 
-    IdentityProvider {
-        BIGINT id PK
-        VARCHAR(10) type UK "NOT NULL"
-        VARCHAR(512) server_url UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        VARCHAR(512) outline_origin
-    }
-
     IdentityRestriction {
         UUID id PK
         BIGINT provider_id FK,UK "NOT NULL"
@@ -163,6 +159,29 @@ erDiagram
         VARCHAR(255) provider_team_id UK "NOT NULL"
         VARCHAR(16) kind UK "NOT NULL"
         UUID active_request_id FK
+    }
+
+    IntegrationApp {
+        UUID id PK
+        BIGINT organization_id FK
+        BIGINT workspace_id FK
+        BIGINT server_id FK
+        VARCHAR(10) type
+        VARCHAR(512) server_url
+        VARCHAR(512) client_id "NOT NULL"
+        TEXT client_secret "NOT NULL"
+        VARCHAR(512) scopes "NOT NULL"
+        BIGINT version "NOT NULL"
+    }
+
+    IntegrationServer {
+        BIGINT organization_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK
+        BIGINT id PK,UK
+        VARCHAR(10) type UK "NOT NULL"
+        VARCHAR(512) server_url UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(512) outline_origin
     }
 
     IssuedJwt {
@@ -191,14 +210,14 @@ erDiagram
     }
 
     LoginProvider {
+        BIGINT organization_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
+        UUID app_id FK "NOT NULL"
         BIGINT id PK
         VARCHAR(64) registration_id UK "NOT NULL"
-        VARCHAR(10) type UK "NOT NULL"
+        VARCHAR(10) type "NOT NULL"
         VARCHAR(255) display_name "NOT NULL"
-        VARCHAR(512) base_url UK "NOT NULL"
-        VARCHAR(512) client_id "NOT NULL"
-        TEXT client_secret "NOT NULL"
-        VARCHAR(512) scopes "NOT NULL"
+        VARCHAR(512) base_url "NOT NULL"
         BOOLEAN enabled "NOT NULL"
         BOOLEAN seeded_from_env "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
@@ -229,14 +248,25 @@ erDiagram
     }
 
     OperatorStatement {
-        BIGINT id PK
+        BIGINT organization_id PK,FK
         VARCHAR(200) name
         VARCHAR(2000) statement_url
         VARCHAR(4000) support_resources
         UUID revision "NOT NULL"
     }
 
+    Organization {
+        BIGINT id PK
+        VARCHAR(255) name "NOT NULL"
+        VARCHAR(253) host UK "NOT NULL"
+        BOOLEAN first_organization "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ erase_after
+        BIGINT version "NOT NULL"
+    }
+
     PasskeyChallenge {
+        BIGINT organization_id FK "NOT NULL"
         UUID id PK
         TIMESTAMPTZ expires_at "NOT NULL"
         TEXT options_json "NOT NULL"
@@ -257,6 +287,7 @@ erDiagram
     }
 
     PersonDataReplyDeletion {
+        BIGINT organization_id FK "NOT NULL"
         UUID id PK
         TIMESTAMPTZ created_at "NOT NULL"
         VARCHAR(48) last_code
@@ -268,6 +299,7 @@ erDiagram
     }
 
     PersonDataRequest {
+        BIGINT organization_id FK "NOT NULL"
         UUID id PK
         BIGINT administrator_account_id FK
         TIMESTAMPTZ completed_at
@@ -290,6 +322,7 @@ erDiagram
     }
 
     PrivacyJournal {
+        BIGINT organization_id FK "NOT NULL"
         BIGINT id PK
         TIMESTAMPTZ recorded_at "NOT NULL"
         UUID entry_id UK "NOT NULL"
@@ -313,39 +346,55 @@ erDiagram
         TIMESTAMPTZ pruned_before "NOT NULL"
     }
 
-    User["User · Work"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
+    %% One-to-One relationships
+    IntegrationServer ||--|| LoginProvider : references
+    Organization ||--|| OperatorStatement : has
+
     %% One-to-Many relationships
+    Organization ||--o{ Account : has
     Account ||--o{ AccountExport : has
     Account ||--o{ AccountFeature : has
+    Organization ||--o{ AuthEvent : has
     Account ||--o{ AuthEvent : account_id
     Account ||--o{ AuthEvent : acting_account_id
-    IdentityProvider ||--o{ AuthEvent : references
+    IntegrationServer ||--o{ AuthEvent : references
     Identity ||--o{ AuthEvent : has
-    Account ||--o{ AuthEvent : viewed_account_id
-    User ||--o{ AuthEvent : references
     Workspace ||--o{ AuthEvent : has
     Account ||--o{ ClientSession : has
     Account ||--o{ ClientSignInHandoff : has
+    Organization ||--o{ ConfigAuditEvent : has
     Account ||--o{ ConfigAuditEvent : acting_account_id
     Account ||--o{ ConfigAuditEvent : actor_account_id
     McpClientGrant ||--o{ ConfigAuditEvent : has
     Workspace ||--o{ ConfigAuditEvent : has
     Account ||--o{ ConsentDecision : has
-    Account ||--o{ Identity : has
-    IdentityProvider ||--o{ Identity : references
-    IdentityProvider ||--o{ IdentityRestriction : references
+    Organization ||--o{ ConsentDecision : has
+    Organization ||--o{ Identity : has
+    Account ||--o{ Identity : references
+    IntegrationServer ||--o{ Identity : references
+    IntegrationServer ||--o{ IdentityRestriction : references
     PersonDataRequest ||--o{ IdentityRestriction : references
+    IntegrationServer ||--o{ IntegrationApp : references
+    Workspace ||--o{ IntegrationApp : references
+    Organization ||--o{ IntegrationServer : has
+    Workspace ||--o{ IntegrationServer : references
     Account ||--o{ IssuedJwt : has
     ClientSession ||--o{ IssuedJwt : has
+    IntegrationApp ||--o{ LoginProvider : has
+    Organization ||--o{ LoginProvider : has
     Workspace ||--o{ McpClientGrant : has
     Account ||--o{ PasskeyChallenge : has
+    Organization ||--o{ PasskeyChallenge : has
     Account ||--o{ PasskeyCredential : has
     Account ||--o{ PasskeyRecoveryCode : has
+    Organization ||--o{ PersonDataReplyDeletion : has
     PersonDataRequest ||--o{ PersonDataReplyDeletion : has
+    Organization ||--o{ PersonDataRequest : has
     Account ||--o{ PersonDataRequest : has
+    Organization ||--o{ PrivacyJournal : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -353,5 +402,4 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
-    class User referenceEntity
     class Workspace referenceEntity
