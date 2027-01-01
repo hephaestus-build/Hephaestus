@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startGitHubRuntime } from "../runtime/test/github-course.ts";
-import { provisionLlmModel } from "./lib/e2e-llm.ts";
+import { configureCourse, firstReview, checkPrivateReviews } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -216,6 +216,12 @@ function reply(route: string, raw: string): unknown {
 		case "GET /user/emails": {
 			return [{ email: "writer@example.org", verified: true, primary: true }];
 		}
+		case "GET /user/installations": {
+			return { total_count: 1, installations: [installation] };
+		}
+		case "GET /user/memberships/orgs/course": {
+			return { state: "active", role: "admin" };
+		}
 		case "GET /app/installations": {
 			return [];
 		}
@@ -361,100 +367,9 @@ async function linkAuthor(owner: Person) {
 		"The workspace owner is the GitHub author",
 	);
 }
-const practice = "explain-the-fallback";
-async function configure(owner: Person, place: string) {
-	const model = await provisionLlmModel(
-		async (method, path, body) => owner.json(method, path, body),
-		"/admin/llm",
-		{
-			connection: { slug: "course", displayName: "Recorded model" },
-			modelDisplayName: "Course",
-			pricing: { pricingMode: "NO_CHARGE", note: "Recorded answers" },
-		},
-		{
-			baseUrl: `http://127.0.0.1:${port}/model/v1`,
-			key: "recorded-model-key",
-			model: "stand-in",
-			protocol: "openai-completions",
-			authMode: "BEARER",
-		},
-	);
-	await owner.json("PATCH", `/admin/llm/models/${model}`, {
-		operatedBy: "PROVIDER",
-		contextWindow: 128_000,
-		maxOutputTokens: 8192,
-	});
-	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
-		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
-			instanceModelId: model,
-			enabled: true,
-		});
-	}
-	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await owner.json("POST", `${place}/practices`, {
-		slug: practice,
-		kind: "change",
-		groupSlug: null,
-		position: null,
-		definition: {
-			name: "Explain the fallback",
-			reviewOn: { events: ["opened"], state: {} },
-			appliesWhen: null,
-			about: "AUTHOR",
-			reads: {
-				sources: [
-					"scm.pull-request.core",
-					"scm.pull-request.diff",
-					"scm.pull-request.comments",
-				].map((source) => ({
-					source,
-					need: "REQUIRED",
-				})),
-			},
-			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-			criteria: "Explain why the code uses this fallback value.",
-			script: null,
-			lineNotes: true,
-			guidance: {
-				whyItMatters: null,
-				whatGoodLooksLike: null,
-				goingWell: null,
-				visual: null,
-				guide: null,
-			},
-		},
-	});
-	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
-	await owner.json("PATCH", `${place}/practices/${practice}/feedback-mode`, {
-		feedbackMode: "AUTOMATIC",
-	});
-}
-
 async function review(owner: Person, place: string, connectionId: string) {
 	await webhook("pull_request", { action: "opened", number: pull.number, pull_request: pull });
-	const reviewId = await eventually(
-		"the first Review",
-		async () => {
-			const last = asRecord(
-				await owner.json(
-					"GET",
-					`${place}/practices/reviews/connections/${connectionId}/last-change`,
-				),
-				"last change",
-			);
-			if (last.change == null) {
-				return;
-			}
-			const change = asRecord(last.change, "change");
-			assert.equal(change.title, pull.title);
-			assert.ok(
-				change.reason == null && change.status !== "FAILED" && change.status !== "CANCELLED",
-				JSON.stringify(change),
-			);
-			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
-		},
-		{ seconds: 75, pause: 750 },
-	);
+	const reviewId = await firstReview(owner, place, connectionId, pull.title);
 	const first = await eventually("a comment about the fallback", async () => comments[0], {
 		seconds: 45,
 	});
@@ -484,22 +399,7 @@ async function review(owner: Person, place: string, connectionId: string) {
 		seconds: 75,
 	});
 	assert.match(edit, /The description explains the default limit of ten\. I missed that\./u);
-	const page = `${place}/practice-profile/reviews`;
-	const list = asRecord(await owner.json("GET", page), "private Reviews");
-	const own = asArray(list.content, "Reviews").map((value) => asRecord(value, "Review"));
-	const ids = own.map((item) => asString(asRecord(item.review, "review").id, "Review ID"));
-	assert.ok(ids.includes(reviewId));
-	assert.equal(new Set(ids).size, 2, "One original Review and one recheck");
-	for (const id of ids) {
-		const detail = asRecord(await owner.json("GET", `${page}/${id}`), "private Review");
-		const check = asRecord(
-			asArray(detail.checks, "checks").find(
-				(value) => asRecord(value, "check").practiceSlug === practice,
-			),
-			"fallback check",
-		);
-		assert.equal(check.outcome, id === reviewId ? "NOT_MET" : "MET");
-	}
+	await checkPrivateReviews(owner, place, reviewId);
 	assert.equal(comments.length, 2, "One comment and one objection");
 	assert.equal(edits.length, 1, "One correction despite the repeated delivery");
 }
@@ -508,32 +408,47 @@ async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
 	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
+	const workspace = asRecord(
+		await owner.json("POST", "/workspaces", { workspaceSlug: "course", displayName: "Course" }),
+		"workspace",
+	);
+	const place = `/workspaces/${asString(workspace.workspaceSlug, "workspace slug")}`;
+	const { url, redirect } = await owner.connect(place, "GITHUB");
+	assert.equal(url.origin, "https://github.com");
+	assert.equal(url.pathname, "/apps/course/installations/new");
+	const callback = new URL("/api/oauth/callback/github", SERVER_URL);
+	callback.searchParams.set("state", asString(url.searchParams.get("state"), "setup state"));
+	callback.searchParams.set("code", "one-time-installation");
+	callback.searchParams.set("installation_id", String(installation.id));
+	callback.searchParams.set("setup_action", "install");
+	const landing = await redirect(callback);
+	assert.ok(
+		landing.searchParams.has("connectionId"),
+		`GitHub setup failed: ${landing.pathname} ${landing.searchParams.get("reason") ?? "no connection"}`,
+	);
 	await webhook("installation", { action: "created", repositories: [repository] });
-	await eventually("GitHub installation", async () =>
-		asArray(await owner.json("GET", "/admin/github-installations"), "installations").find(
-			(value) => asRecord(value, "installation").installationId === installation.id,
-		),
-	);
-	const adopted = asRecord(
-		await owner.json("POST", "/admin/github-installations/123/adopt"),
-		"adoption",
-	);
-	const slug = asString(adopted.workspaceSlug, "workspace");
-	const place = `/workspaces/${slug}`;
 	const connection = asRecord(
 		asArray(await owner.json("GET", `${place}/connections`), "connections")[0],
 		"connection",
 	);
 	const endpoint = `${place}/connections/${String(connection.id)}`;
-	const selection = asRecord(await owner.json("GET", `${endpoint}/repositories`), "selection");
+	const selection = await eventually("GitHub repository selection", async () => {
+		const current = asRecord(await owner.json("GET", `${endpoint}/repositories`), "selection");
+		return asArray(current.repositories, "repositories").length > 0 ? current : undefined;
+	});
 	assert.equal(selection.chosenInGitHub, true);
 	assert.deepEqual(
 		asArray(selection.repositories, "repositories").map((r) => asRecord(r, "repository").name),
 		[repository.full_name],
 	);
-	await configure(owner, place);
 	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
 	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
+	await configureCourse(owner, place, port, {
+		kind: "change",
+		event: "opened",
+		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
+		criteria: "Explain why the code uses this fallback value.",
+	});
 	await review(owner, place, String(connection.id));
 }
 
@@ -549,7 +464,7 @@ const server = createServer((request, response) => {
 			if (answer === null) {
 				status = 204;
 			}
-			response.writeHead(status, { "content-type": "application/json" });
+			response.writeHead(status, { "content-type": "application/json", connection: "close" });
 			response.end(JSON.stringify(answer ?? {}));
 		} catch (error) {
 			console.error(error);

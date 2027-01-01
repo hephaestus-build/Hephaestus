@@ -37,12 +37,13 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * What one GitHub connection includes. The repositories of the GitHub App are chosen in GitHub. Those of a token are
- * chosen here, and GitHub names a repository to a token only by its full name. It opens no transaction, because a change
- * asks GitHub first. {@link WorkspaceRepositoryMonitorService} owns the changes.
+ * chosen here, and GitHub names a repository to a token only by its full name. Changes ask GitHub before
+ * {@link WorkspaceRepositoryMonitorService} opens the transaction.
  */
 @Service
 @ConditionalOnServerRole
@@ -59,6 +60,7 @@ public class ConnectionRepositoryService {
     private final SharedRepositories sharing;
     private final RepositoryReadAccess access;
 
+    @Transactional(readOnly = true)
     public ConnectionRepositoryListDTO list(long workspaceId, long connectionId, long accountId) {
         var connection = connection(workspaceId, connectionId);
         var imported = repositories.findMonitoredOnConnection(workspaceId, connectionId).stream()
@@ -85,6 +87,7 @@ public class ConnectionRepositoryService {
                 isChosenInGitHub(connection));
     }
 
+    @Transactional(readOnly = true)
     public ConnectionRepositoryDetailDTO one(long workspaceId, long connectionId, String nativeId, long accountId) {
         var connection = connection(workspaceId, connectionId);
         var monitor = number(nativeId)

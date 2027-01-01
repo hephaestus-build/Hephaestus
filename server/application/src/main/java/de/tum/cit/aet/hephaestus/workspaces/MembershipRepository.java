@@ -31,6 +31,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             """;
 
     @Query(value = "SELECT EXISTS (" + CURRENT_GRANT + ")", nativeQuery = true)
+    @Transactional(readOnly = true)
     boolean hasEmergencyAccess(long workspaceId, long accountId);
 
     /** A concurrent revocation waits for the effect, or commits first and this read returns no grant. */
@@ -120,6 +121,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
           AND m.role = 'OWNER' AND a.status = 'ACTIVE'
         ORDER BY m.joined_at, m.account_id
         """, nativeQuery = true)
+    @Transactional(readOnly = true)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
 
     record WorkspaceOwner(Long workspaceId, Long accountId) {}
@@ -287,6 +289,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
 
+    @Transactional(readOnly = true)
     Optional<Membership> findByWorkspace_IdAndId_AccountId(Long workspaceId, Long accountId);
 
     /** The membership, locked so that an erasure cannot delete it while it changes. */

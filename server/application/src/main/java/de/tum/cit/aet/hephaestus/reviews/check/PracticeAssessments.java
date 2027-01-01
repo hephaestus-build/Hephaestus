@@ -224,6 +224,7 @@ public class PracticeAssessments implements AssessmentPort {
                 entry.problems().stream()
                         .map(problem -> new Problem(
                                 problem.problemId(),
+                                problem.findingId(),
                                 problem.severity(),
                                 problem.summary(),
                                 problem.path(),

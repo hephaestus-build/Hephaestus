@@ -1,0 +1,135 @@
+package de.tum.cit.aet.hephaestus;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import org.springframework.boot.restclient.RestClientCustomizer;
+import org.springframework.boot.restclient.RestTemplateCustomizer;
+import org.springframework.boot.webclient.WebClientCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ExchangeFunctions;
+
+/** A real application database, runtime and callbacks with selected upstream hosts recorded locally. */
+final class ApplicationCourse {
+    private static final String LOCAL = "http://127.0.0.1:";
+
+    private static final String TOKEN = "course-runtime-credential-for-an-isolated-test";
+    private final String name;
+    private final Set<String> hosts;
+    private final int recording = port();
+    private final int callback = port();
+    private final int runtime = port();
+    private final int bucket = port();
+
+    ApplicationCourse(String name, Set<String> hosts) {
+        this.name = name;
+        this.hosts = hosts;
+    }
+
+    private static int port() {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            return socket.getLocalPort();
+        } catch (IOException unavailable) {
+            throw new IllegalStateException(unavailable);
+        }
+    }
+
+    void configure(DynamicPropertyRegistry registry) {
+        var database = PostgreSQLTestContainer.createApplicationDatabase(name + "_course");
+        registry.add("spring.liquibase.enabled", () -> false);
+        registry.add("spring.datasource.url", database::jdbcUrl);
+        registry.add("spring.datasource.username", database::username);
+        registry.add("spring.datasource.password", database::password);
+        registry.add("hephaestus.runtime.token", () -> TOKEN);
+        registry.add("hephaestus.runtime.url", () -> LOCAL + runtime);
+        registry.add("hephaestus.runtime.port", () -> callback);
+        registry.add("HEPHAESTUS_EVIDENCE_ENDPOINT", () -> LOCAL + bucket);
+    }
+
+    abstract static class Recording {
+        private final ApplicationCourse course;
+
+        Recording(ApplicationCourse course) {
+            this.course = course;
+        }
+
+        private URI endpoint(URI uri) {
+            if (!course.hosts.contains(uri.getHost())) return uri;
+            return URI.create(LOCAL
+                    + course.recording
+                    + uri.getRawPath()
+                    + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()));
+        }
+
+        private final ClientHttpRequestInterceptor http = (request, body, next) -> {
+            var url = endpoint(request.getURI());
+            if (url.equals(request.getURI())) return next.execute(request, body);
+            var replay = new SimpleClientHttpRequestFactory().createRequest(url, request.getMethod());
+            replay.getHeaders().putAll(request.getHeaders());
+            if (body.length > 0) replay.getBody().write(body);
+            return replay.execute();
+        };
+
+        @Bean
+        RestClientCustomizer recordedToken() {
+            return builder -> builder.requestInterceptor(http);
+        }
+
+        @Bean
+        @SuppressWarnings("removal")
+        RestTemplateCustomizer recordedProfile() {
+            return template -> template.getInterceptors().add(http);
+        }
+
+        @Bean
+        WebClientCustomizer recordedNetwork() {
+            // The production connector rejects loopback. Only the recorded hosts use this test exchange.
+            var replay = ExchangeFunctions.create(new ReactorClientHttpConnector());
+            return builder -> builder.filter((request, next) -> {
+                var target = endpoint(request.url());
+                if (target.equals(request.url())) return next.exchange(request);
+                return replay.exchange(ClientRequest.from(request).url(target).build());
+            });
+        }
+    }
+
+    void run(int server, Path directory, Map<String, String> extra) throws IOException, InterruptedException {
+        var root = Path.of(System.getProperty("basedir", "."), "../..").normalize();
+        var command = new ProcessBuilder("node", "scripts/" + name + "-course.ts")
+                .directory(root.toFile())
+                .inheritIO();
+        var env = command.environment();
+        env.put("E2E_SERVER_URL", "http://localhost:" + server);
+        env.put(name.toUpperCase(Locale.ROOT) + "_RECORDING_PORT", Integer.toString(recording));
+        env.putAll(extra);
+        env.put("HEPHAESTUS_RUNTIME_PORT", Integer.toString(callback));
+        env.put("HEPHAESTUS_RUNTIME_URL", LOCAL + runtime);
+        env.put("HEPHAESTUS_RUNTIME_TOKEN", TOKEN);
+        env.put("HEPHAESTUS_E2E_RUNTIME_STATE", directory.toString());
+        env.put("HEPHAESTUS_EVIDENCE_ENDPOINT", LOCAL + bucket);
+        env.put("HEPHAESTUS_EVIDENCE_BUCKET", "evidence");
+        var test = command.start();
+        try {
+            assertThat(test.waitFor(5, TimeUnit.MINUTES))
+                    .as("The %s course finished", name)
+                    .isTrue();
+            assertThat(test.exitValue()).isZero();
+        } finally {
+            if (test.isAlive()) test.destroy();
+        }
+    }
+}
