@@ -66,8 +66,17 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     String open(long workspace, String identity, UUID id) {
         var request = index.requestFor(workspace, id).orElseThrow(SecurityException::new);
         var row = index.find(workspace, request).orElseThrow(SecurityException::new);
+        if (!id.equals(row.id())) throw new SecurityException();
+        var text = decrypt(workspace, identity, row);
+        if (!index.hold(workspace, id)) throw new SecurityException();
+        return text;
+    }
+
+    /** The erasure scan already holds the exclusive fence and reads the entire row in its page. */
+    String decrypt(long workspace, String identity, ArtifactIndex.Stored row) {
+        var id = row.id();
         var metadata = require(row, identity);
-        if (!id.equals(row.id()) || !row.state().equals("ready")) throw new SecurityException();
+        if (!row.state().equals("ready")) throw new SecurityException();
         outsideTransaction();
         var bytes = metadata.pin().has("ciphertext")
                 ? metadata.key().decrypt(workspace, id,
@@ -75,7 +84,6 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
                 : metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
         var text = new String(bytes, StandardCharsets.UTF_8);
         if (!metadata.requestDigest().equals(CanonicalDigest.sha256Hex(text))) throw new SecurityException();
-        if (!index.hold(workspace, id)) throw new SecurityException();
         return text;
     }
 

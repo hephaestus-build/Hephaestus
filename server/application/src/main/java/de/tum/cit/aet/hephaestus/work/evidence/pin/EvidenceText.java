@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -44,26 +43,23 @@ class EvidenceText implements TextErasure.Store {
     }
 
     private long scan(Request request, @Nullable Consumer<String> words, @Nullable UnaryOperator<String> redact) {
-        var writers = request.person().identities().stream().map(SourceDependencies::writer).collect(Collectors.toSet());
+        var writers = request.person().identities().stream().map(SourceDependencies::writer).toArray(String[]::new);
         var workspace = request.workspaceId();
         long changed = 0;
         var after = new UUID(0, 0);
         while (true) {
-            var page = records.page(workspace, after);
+            var page = records.page(workspace, after, writers, words != null);
             if (page.isEmpty()) return changed;
-            after = page.getLast().id();
+            after = page.getLast().row().id();
             for (var copy : page) {
-                var row = records.find(workspace, copy.request()).orElseThrow();
+                var row = copy.row();
                 var meta = row.metadata();
                 if (meta == null || !row.state().equals("ready")) continue;
-                boolean own = meta.dependencies().stream().anyMatch(writers::contains);
-                // Keep originals through retries. The ordinary person store removes them once all stores have run.
-                if (own != (words != null)) continue;
                 switch (meta.authority()) {
                     case "part" -> {
                         var parts = new SharedParts(records, evidence.storage(), clock);
                         var identity = meta.pin().path("identity").asString();
-                        var text = parts.open(workspace, identity, copy.id());
+                        var text = parts.decrypt(workspace, identity, row);
                         var body = EvidenceService.JSON.readValue(text, ItemEvidence.Body.class);
                         if (words != null) {
                             body.content().parts().forEach(part -> words.accept(part.content()));
@@ -72,12 +68,12 @@ class EvidenceText implements TextErasure.Store {
                         var replacement = replace(body, Objects.requireNonNull(redact));
                         if (body.equals(replacement)) continue;
                         var kept = parts.keep(workspace, identity, EvidenceService.JSON.writeValueAsString(replacement),
-                                meta.dependencies(), meta.accounts(), () -> records.hold(workspace, copy.id()));
-                        records.redact(workspace, copy.id(), kept.id());
+                                meta.dependencies(), meta.accounts(), () -> records.hold(workspace, row.id()));
+                        records.redact(workspace, row.id(), kept.id());
                     }
                     case ArtifactIndex.DETAIL -> {
                         if (redact == null) continue;
-                        var bytes = meta.key().get(evidence.storage(), workspace, copy.id(),
+                        var bytes = meta.key().get(evidence.storage(), workspace, row.id(),
                                 Objects.requireNonNull(row.version()), meta.bytes());
                         var text = new String(bytes, StandardCharsets.UTF_8);
                         if (text.equals(redact.apply(text))) continue;
@@ -95,7 +91,7 @@ class EvidenceText implements TextErasure.Store {
                         // A signed pin cannot be rewritten without invalidating the quotes admitted against it.
                         if (entries.noneMatch(entry -> !entry.text().equals(Objects.requireNonNull(redact).apply(entry.text()))))
                             continue;
-                        records.redact(workspace, copy.id(), null);
+                        records.redact(workspace, row.id(), null);
                     }
                 }
                 changed++;

@@ -62,9 +62,12 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
         bind(workspaceId);
-        return rows.find(workspaceId, request)
-                .map(row -> new Stored(
-                        row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(workspaceId, row)));
+        return rows.find(workspaceId, request).map(row -> stored(workspaceId, row));
+    }
+
+    private Stored stored(long workspaceId, ArtifactRepository.StoredRow row) {
+        return new Stored(row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(),
+                metadata(workspaceId, row));
     }
 
     private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {
@@ -267,12 +270,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         rows.removed(address.workspaceId(), address.id());
     }
 
-    record Copy(UUID id, String request) {}
+    record Copy(Stored row, String request) {}
 
-    public List<Copy> page(long workspaceId, UUID after) {
+    public List<Copy> page(long workspaceId, UUID after, String[] writers, boolean own) {
         bind(workspaceId);
-        return rows.page(workspaceId, after).stream()
-                .map(row -> new Copy(row.getId(), row.getRequestKey())).toList();
+        if (own && writers.length == 0) return List.of();
+        return rows.page(workspaceId, after, writers, own).stream()
+                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey())).toList();
     }
 
     /** The replacement has already been published. Move references and destroy the old key in one commit. */

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import java.text.BreakIterator;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,16 +15,22 @@ final class ErasedText implements UnaryOperator<String> {
     private static final String ERASED = "[erased]";
     private final Map<String, List<List<String>>> phrases = new HashMap<>();
 
+    private boolean participated;
+
+    boolean participated() {
+        return participated;
+    }
+
     ErasedText(List<String> names) {
         for (String value : names) {
             var name = value.strip();
-            if (name.isEmpty()) continue;
-            if (name.contains(" ") || name.contains("@") || name.codePointCount(0, name.length()) >= 4) add(tokens(name));
-            if (!name.contains("@") && !name.contains(" ")) add(tokens("@" + name));
+            if (name.isEmpty() || name.codePoints().anyMatch(Character::isWhitespace) || name.equals("@")) continue;
+            add(tokens(name.contains("@") ? name : "@" + name));
         }
     }
 
     void collect(String original) {
+        participated = true;
         var sentences = BreakIterator.getSentenceInstance(Locale.ROOT);
         sentences.setText(original);
         int start = sentences.first();
@@ -52,10 +57,18 @@ final class ErasedText implements UnaryOperator<String> {
         while (matcher.find()) {
             var word = matcher.group();
             if (word.equals(">") && (matcher.start() == 0 || text.charAt(matcher.start() - 1) == '\n')) continue;
-            result.add(new Token(matcher.start(), matcher.end(),
-                    Normalizer.normalize(word, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)));
+            result.add(new Token(matcher.start(), matcher.end(), word));
         }
         return result;
+    }
+
+    private static boolean addressBoundary(String text, int start, int end) {
+        if (start > 0 && (Character.isLetterOrDigit(text.codePointBefore(start))
+                || "._-+@".indexOf(text.charAt(start - 1)) >= 0)) return false;
+        if (end == text.length()) return true;
+        char next = text.charAt(end);
+        return "_-+@".indexOf(next) < 0 && !(next == '.' && end + 1 < text.length()
+                && Character.isLetterOrDigit(text.codePointAt(end + 1)));
     }
 
     @Override
@@ -72,6 +85,8 @@ final class ErasedText implements UnaryOperator<String> {
                 int j = 1;
                 while (j < phrase.size() && phrase.get(j).equals(tokens.get(i + j).word())) j++;
                 if (j != phrase.size()) continue;
+                if (phrase.contains("@") && !addressBoundary(text, token.start(), tokens.get(i + j - 1).end()))
+                    continue;
                 if (through < i) result.append(text, copied, token.start()).append(ERASED);
                 through = Math.max(through, i + j - 1);
                 copied = tokens.get(through).end();

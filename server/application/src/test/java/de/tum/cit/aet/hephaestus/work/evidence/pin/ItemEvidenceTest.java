@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -64,7 +65,7 @@ class ItemEvidenceTest {
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence = new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = new NotebookProvider(Map.of("3", new Note(
-            "3", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
     private boolean crash;
 
@@ -121,7 +122,7 @@ class ItemEvidenceTest {
         var shared = read(0, "shared");
         var personal = read(3, "personal");
         var opened = (Opened) evidence.open(workflow, ADDRESS);
-        assertThat(opened.verifies("paragraph", "chosen words")).isTrue();
+        assertThat(opened.verifies("paragraph", "@chosen words")).isTrue();
         assertThat(opened.verifies("paragraph", "different words")).isFalse();
         assertThat(opened.verifies("other", "chosen words")).isFalse();
         assertThat(evidence.open(shared, ADDRESS)).isEqualTo(opened);
@@ -165,13 +166,17 @@ class ItemEvidenceTest {
         var author = new TextErasure.Request(UUID.randomUUID(), 1,
                 new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
         var other = new TextErasure.Request(UUID.randomUUID(), 1, new PersonScope(4L, List.of(), List.of()));
-        when(index.page(eq(1L), any())).thenAnswer(call -> call.getArgument(1).equals(new UUID(0, 0))
-                ? rows.entrySet().stream().map(entry -> new ArtifactRecords.Copy(entry.getValue().id(), entry.getKey()))
-                        .toList()
-                : List.of());
+        when(index.page(eq(1L), any(), any(), anyBoolean())).thenAnswer(call -> {
+            if (!call.getArgument(1).equals(new UUID(0, 0))) return List.of();
+            var writers = Set.of(call.<String[]>getArgument(2));
+            return rows.entrySet().stream().filter(entry -> entry.getValue().state().equals("ready"))
+                    .filter(entry -> Objects.requireNonNull(entry.getValue().metadata()).dependencies().stream()
+                            .anyMatch(writers::contains) == call.<Boolean>getArgument(3))
+                    .map(entry -> new ArtifactRecords.Copy(entry.getValue(), entry.getKey())).toList();
+        });
         var words = new ArrayList<String>();
         scan.collect(author, words::add);
-        assertThat(words).containsExactly("The chosen words" + " ".repeat(1100));
+        assertThat(words).containsExactly("The @chosen words" + " ".repeat(1100));
         var matcher = new ErasedText(List.of("chosen", "erased"));
         assertThat(scan.replace(author, matcher)).isZero();
         doAnswer(call -> {
