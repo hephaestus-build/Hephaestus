@@ -79,6 +79,7 @@ export async function firstReview(
 	connectionId: string,
 	title: string,
 ) {
+	let status: string | undefined;
 	return eventually(
 		"the first Review",
 		async () => {
@@ -94,8 +95,19 @@ export async function firstReview(
 			}
 			const change = asRecord(last.change, "change");
 			assert.equal(change.title, title);
+			const next = asString(change.reason ?? change.status, "review decision");
+			if (next !== status) {
+				console.info("Review decision", next);
+				status = next;
+			}
+			if (change.reason === "WAITING") {
+				return;
+			}
 			assert.ok(
-				change.reason == null && change.status !== "FAILED" && change.status !== "CANCELLED",
+				change.reason == null &&
+					change.status !== "FAILED" &&
+					change.status !== "CANCELLED" &&
+					change.status !== "PARTIAL",
 				JSON.stringify(change),
 			);
 			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
