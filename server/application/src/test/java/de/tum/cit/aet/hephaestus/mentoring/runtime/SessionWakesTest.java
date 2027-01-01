@@ -7,11 +7,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -29,6 +31,8 @@ import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -83,19 +87,19 @@ class SessionWakesTest {
                 .put("finding", "f1")
                 .put("check", "c1")
                 .put("version", "before");
-        org.mockito.Mockito.doReturn(Optional.of(input)).when(deliveries).load(wake);
-        org.mockito.Mockito.doReturn(true).when(deliveries).holdsObjection(wake, 4);
-        org.mockito.Mockito.doReturn(true).when(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        doReturn(Optional.of(input)).when(deliveries).load(wake);
+        doReturn(true).when(deliveries).holdsObjection(wake, 4);
+        doReturn(true).when(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
         when(reviews.request(any(), any())).thenAnswer(call -> {
             var look = call.getArgument(0, AnotherLook.Look.class);
             assertThat(look.root()).isEqualTo(wake.cause());
             assertThat(look.key()).isEqualTo(wake.id().toString());
             assertThat(look.revision()).isEqualTo("head");
             assertThat(look.question()).contains("reply", "f1", "c1", "before");
-            assertThat(call.getArgument(1, java.util.function.BooleanSupplier.class)
+            assertThat(call.getArgument(1, BooleanSupplier.class)
                             .getAsBoolean())
                     .isTrue();
-            return new AnotherLook.Answer.Asked(java.util.UUID.randomUUID());
+            return new AnotherLook.Answer.Asked(UUID.randomUUID());
         });
         wakes.wake(wake);
         verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
@@ -127,7 +131,7 @@ class SessionWakesTest {
         assertThat(body.getValue().at("/cause/source").asString()).isEqualTo("event");
 
         wakes.wake(woken);
-        verify(runtime, org.mockito.Mockito.times(2))
+        verify(runtime, times(2))
                 .post(
                         eq("event"),
                         eq(11L),

@@ -52,13 +52,13 @@ class GitHubCommentActionsTest implements Requests.Transport {
         call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
         var method = call.getArgument(3, HttpMethod.class);
         writes.add(method + " " + call.getArgument(6, String.class));
-        if (method == HttpMethod.DELETE) {
+        if (HttpMethod.DELETE.equals(method)) {
             messages.removeLast();
             return ResponseEntity.noContent().build();
         }
         String text = (String) call.getArgument(4, Map.class).get("body");
         var result = new Message(8, new Author(5), text, null, 7L);
-        if (method == HttpMethod.PATCH) messages.removeLast();
+        if (HttpMethod.PATCH.equals(method)) messages.removeLast();
         messages.add(result);
         return ResponseEntity.ok(result);
     });

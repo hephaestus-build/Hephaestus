@@ -17,7 +17,7 @@ public class GitHubSubjects {
     static final String SUBJECTS = """
             SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,
                    w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
-                   a.native_id AS author, i.acting_connection_id=c.connection_id AS acting
+                   a.native_id AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
                 AND active.state='ACTIVE' AND active.server_id=i.server_id
@@ -37,7 +37,7 @@ public class GitHubSubjects {
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
             WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
-              AND i.server_id=r.provider_id AND btrim(w.node_id)<>''
+              AND i.server_id=r.provider_id AND btrim(w.node_id)<>'' AND w.updated_at IS NOT NULL
             """;
 
     public Optional<Subject> find(long workspaceId, long connectionId, long itemId) {

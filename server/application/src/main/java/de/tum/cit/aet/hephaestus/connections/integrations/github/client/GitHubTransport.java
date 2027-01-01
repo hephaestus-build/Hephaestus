@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
@@ -30,7 +29,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -80,8 +78,6 @@ class GitHubTransport implements ProviderTransport {
                     return (R) List.of(Objects.requireNonNull(access.read(TIMEOUT, File[].class,
                             "/repos/" + files.pull().repository() + "/pulls/{number}/files?per_page=100&page={page}",
                             files.pull().number(), files.page()).getBody()));
-                if (operation == GitHubWorkRequests.PULLS && request instanceof SyncRun.FullPageRequest page)
-                    return (R) pulls(access, page);
                 return requests.read(access, operation, request);
             }
 
@@ -90,28 +86,5 @@ class GitHubTransport implements ProviderTransport {
                 return requests.change(access, operation, request);
             }
         };
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record Node(String fullDatabaseId) {}
-
-    private static SyncRun.Page<ClientGraphQlResponse> pulls(GitHubCalls.Access access, SyncRun.FullPageRequest page) {
-        if (!page.itemType().equals("github.pull_request") || !page.key().list().equals("pullRequests"))
-            throw new IllegalArgumentException("Invalid GitHub listing");
-        var repository = page.key().container().split("/", -1);
-        if (repository.length != 2) throw new IllegalArgumentException("Invalid GitHub repository");
-        var response = Objects.requireNonNull(access.graphQl(TIMEOUT).documentName("GetRepositoryPullRequests")
-                .variable("owner", repository[0]).variable("name", repository[1])
-                .variable("first", 20).variable("after", page.cursor().orElse(null))
-                .execute().block(TIMEOUT));
-        if (!response.isValid() || !response.getErrors().isEmpty())
-            throw new IllegalStateException("Incomplete GitHub listing");
-        var ids = response.field("repository.pullRequests.nodes").toEntityList(Node.class).stream()
-                .map(node -> Objects.requireNonNull(node.fullDatabaseId())).toList();
-        var more = response.field("repository.pullRequests.pageInfo.hasNextPage").toEntity(Boolean.class);
-        var next = Objects.requireNonNull(more)
-                ? Optional.of(Objects.requireNonNull(response.field("repository.pullRequests.pageInfo.endCursor").toEntity(String.class)))
-                : Optional.<String>empty();
-        return new SyncRun.Page<>(ids, next, response);
     }
 }

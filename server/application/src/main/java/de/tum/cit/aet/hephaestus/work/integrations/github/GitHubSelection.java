@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
@@ -11,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,7 +53,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     record Work(Receiver receiver, String id, String kind, String node, String repository, int number, long row,
             long repositoryId, String version, String updated, String title, String body,
-            Set<PersonIdentity> writers, boolean acting) {
+            Set<PersonIdentity> writers) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -73,8 +76,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             """;
 
     private JdbcClient.StatementSpec visible(ItemAccess<Scope> grant, boolean files, String filter) {
+        return bind(jdbc.sql(VISIBLE + filter), grant, files);
+    }
+
+    private static JdbcClient.StatementSpec bind(JdbcClient.StatementSpec query, ItemAccess<Scope> grant, boolean files) {
         var scope = grant.parameters();
-        return jdbc.sql(VISIBLE + filter).params(scope.workspaceId(), scope.connectionId(), grant.permitted().isEmpty(),
+        return query.params(scope.workspaceId(), scope.connectionId(), grant.permitted().isEmpty(),
                 new SqlArrayValue("bigint", grant.permitted().orElse(Set.of()).stream().map(Long::valueOf).toArray()),
                 scope.system(), scope.repositories(Feature.ISSUES),
                 scope.repositories(files ? Feature.FILES : Feature.CHANGES));
@@ -89,8 +96,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                     row.getString("name_with_owner"), row.getInt("number"), row.getLong("row_id"),
                     row.getLong("repository_id"), Objects.requireNonNullElse(row.getString("head_sha"), updated),
                     updated, row.getString("title"), Objects.requireNonNullElse(row.getString("body"), ""),
-                    author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
-                    row.getBoolean("acting"));
+                    author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)));
         }).list();
     }
 
@@ -105,16 +111,32 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     }
 
     long count(ItemAccess<Scope> access) {
-        var scope = access.parameters();
-        return jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted")
-                .params(scope.workspaceId(), scope.connectionId(), access.permitted().isEmpty(),
-                        new SqlArrayValue("bigint", access.permitted().orElse(Set.of()).stream().map(Long::valueOf).toArray()),
-                        scope.system(), scope.repositories(Feature.ISSUES), scope.repositories(Feature.CHANGES))
+        return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
                 .query(Long.class).single();
     }
 
-    List<Work> find(ItemAccess<Scope> access, String kind) {
-        return rows(access.parameters(), visible(access, false, " AND i.kind=? ORDER BY i.id").param(kind));
+    List<Located> find(List<ItemAccess<Scope>> access, Find find) {
+        if (access.isEmpty()) return List.of();
+        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
+        var query = jdbc.sql("""
+                WITH permitted AS (
+                """ + copies + """
+                ), chosen AS (
+                    SELECT DISTINCT ON (id) id,kind,connection_id,updated_at,name_with_owner,number,title
+                    FROM permitted
+                    ORDER BY id,acting DESC NULLS LAST,connection_id
+                )
+                SELECT id,kind,connection_id,updated_at FROM chosen
+                WHERE kind=? AND strpos(lower(name_with_owner || '#' || number || ' ' || title),lower(?))>0
+                ORDER BY id LIMIT ? OFFSET ?
+                """);
+        for (var grant : access) bind(query, grant, false);
+        return query.params(find.kind(), find.filter().strip(), find.page().limit() + 1, find.page().offset())
+                .query((row, index) -> new Located(row.getLong("connection_id"),
+                        new Address(row.getString("kind"), row.getString("id"), "description",
+                                Optional.empty(), Optional.of(row.getTimestamp("updated_at").toInstant().toString())),
+                        Optional.empty()))
+                .list();
     }
 
     List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {

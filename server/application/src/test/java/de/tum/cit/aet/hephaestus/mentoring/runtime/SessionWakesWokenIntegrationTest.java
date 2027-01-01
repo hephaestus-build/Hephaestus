@@ -15,6 +15,7 @@ import java.time.Clock;
 import org.junit.jupiter.api.Tag;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The runtime keeps each wake of a session once, by its ID. */
 @Tag("integration")
@@ -42,7 +43,7 @@ class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationT
                         mock(OwnerScope.class),
                         new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         Clock.systemUTC(),
-                        new SessionDeliveries(mock(), new tools.jackson.databind.json.JsonMapper()),
+                        new SessionDeliveries(mock(), new JsonMapper()),
                         mock())
                 .wake(event);
     }
