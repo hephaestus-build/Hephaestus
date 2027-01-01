@@ -132,8 +132,8 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private ObjectNode payload(String name) throws IOException {
-        return (ObjectNode)
-                mapper.readTree(new ClassPathResource(name + ".json").getContentAsString(StandardCharsets.UTF_8));
+        return (ObjectNode) mapper.readTree(
+                new ClassPathResource("integrations/" + name + ".json").getContentAsString(StandardCharsets.UTF_8));
     }
 
     private List<Long> observers(String event) {

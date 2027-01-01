@@ -156,7 +156,7 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
     }
 
     private static String fixture(String action) throws IOException {
-        return new ClassPathResource("github/issue_dependencies." + action + ".json")
+        return new ClassPathResource("integrations/github/issue_dependencies." + action + ".json")
                 .getContentAsString(StandardCharsets.UTF_8);
     }
 }
