@@ -1,15 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
-import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -27,6 +17,8 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -34,22 +26,30 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -229,14 +229,34 @@ public final class SlackThreadTestSupport {
                 .state(ReviewItemState.LISTED)
                 .build());
         String explanation = "The question does not say which build failed.";
-        var problem = new ProblemCandidate(0, null, Severity.MINOR, explanation, explanation,
-                List.of(AdmittedResultFixtures.citation("messages")), new DutyBasis("Name the build", 0, explanation), null);
-        var check = stored.store(workspaceId, review.getId(), item.kind().value(),
+        var problem = new ProblemCandidate(
+                0,
+                null,
+                Severity.MINOR,
+                explanation,
+                explanation,
+                List.of(AdmittedResultFixtures.citation("slack.thread.messages")),
+                new DutyBasis("Name the build", 0, explanation),
+                null);
+        var check = stored.store(
+                workspaceId,
+                review.getId(),
+                item.kind().value(),
                 new CheckCandidate(
-                        practice.getId(), Objects.requireNonNull(practice.getCurrentVersion().getId()),
-                        item.itemId(), "test-version", About.account(developerId, AboutRole.AUTHOR.name()),
-                        CheckOutcome.NOT_MET, explanation, explanation, new CheckEvidence(List.of(), null, null, List.of()),
-                        null, WorkflowFacts.empty(), List.of(problem)), null, at);
+                        practice.getId(),
+                        Objects.requireNonNull(practice.getCurrentVersion().getId()),
+                        item.itemId(),
+                        "test-version",
+                        About.account(developerId, AboutRole.AUTHOR.name()),
+                        CheckOutcome.NOT_MET,
+                        explanation,
+                        explanation,
+                        new CheckEvidence(List.of(), null, null, List.of()),
+                        null,
+                        WorkflowFacts.empty(),
+                        List.of(problem)),
+                null,
+                at);
         assignment.judge();
         reviewItems.saveAndFlush(assignment);
         return check;
@@ -272,6 +292,7 @@ public final class SlackThreadTestSupport {
             Practice practice,
             long developerId) {
         var check = seedCheck(reviews, assignments, reviewItems, item, stored, workspaceId, practice, developerId);
-        return new ThreadCheck(check.getId(), PracticeModelTestFixtures.response(jdbc, check, "The build is in the link."));
+        return new ThreadCheck(
+                check.getId(), PracticeModelTestFixtures.response(jdbc, check, "The build is in the link."));
     }
 }

@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -81,7 +80,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** A person chooses who can start a direct message on the displayed Slack connection. */
 class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegrationTest
-        implements EmptyConversationHistory, ServiceWorkspace {
+        implements EmptyConversationHistory {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
     @Autowired
@@ -360,13 +359,15 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRevokeOnDepartureAndStayRevokedAfterARejoin() {
         put().expectStatus().isOk().expectBody(Void.class);
 
-        transactions.executeWithoutResult(status -> memberships.leave(workspace.getId(), account));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> transactions.executeWithoutResult(status -> memberships.leave(workspace.getId(), account)));
 
         assertThat(rows()).isZero();
-        jdbc.update(
-                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
-                workspace.getId(),
-                account);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> jdbc.update(
+                        "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                        workspace.getId(),
+                        account));
         assertThat(hold("UOWNER")).isFalse();
     }
 
@@ -767,10 +768,5 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     private long count(String sql) {
         return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, account, workspace.getId()));
-    }
-
-    @Override
-    public long serviceWorkspaceId() {
-        return workspace.getId();
     }
 }
