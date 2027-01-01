@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -31,8 +32,8 @@ public final class PracticeDatabase {
             }
             NATIVE_TEMPLATES.put(context, template);
         }
-        return TestDatabaseCleanup.copyDatabase(
-                "practice_history_" + UUID.randomUUID().toString().replace("-", ""), template);
+        return NativeOrganization.bind(TestDatabaseCleanup.copyDatabase(
+                "practice_history_" + UUID.randomUUID().toString().replace("-", ""), template));
     }
 
     public static DriverManagerDataSource dataSource(TestDatabase database) {

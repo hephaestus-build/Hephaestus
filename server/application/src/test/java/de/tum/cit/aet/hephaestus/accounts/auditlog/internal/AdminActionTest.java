@@ -339,7 +339,7 @@ class AdminActionTest extends BaseUnitTest {
                 .getBody();
         assertThat(csv)
                 .endsWith(
-                        "\"%s\",\"%s\",\"SUCCESS\",\"%s\",\"\",\"\",\"42\",\"\",\"\",\"\",\"%s\",\"\",\"\",\"%s\",\"false\",\"\",\"\"\n"
+                        "\"%s\",\"%s\",\"SUCCESS\",\"%s\",\"\",\"\",\"42\",\"\",\"\",\"\",\"%s\",\"\",\"\",\"%s\",\"false\"\n"
                                 .formatted(
                                         NOW,
                                         entry.type(),
