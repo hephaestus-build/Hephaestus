@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -377,12 +378,14 @@ class ActionExecutorTest extends BaseUnitTest {
         try {
             executor(attempt -> {
                         during.set(MDC.getCopyOfContextMap());
+                        assertThat(OrganizationJobs.currentWorkspace()).contains(42L);
                         if (failure) throw new IllegalStateException("adapter failed");
                         return new ActionResult.Done(null);
                     })
                     .run(new ActionStore.Claim(
                             ID, 42L, EmailAdapter.KIND, "key", "v0:key", "{}", 3, 7L, false, Seen.NOTHING, null, null));
 
+            assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
             assertThat(during.get())
                     .containsEntry("action.id", ID.toString())
                     .containsEntry("action.kind", "EMAIL")

@@ -470,6 +470,7 @@ const DRAFT_TIER = [
 	"Server package",
 	"Server test classes",
 	"Server tests / Architecture",
+	"Server tests / GitHub course",
 	"Server tests / Unit",
 ].toSorted();
 
@@ -705,6 +706,7 @@ void describe("ci-contract: draft tier", () => {
 			"Build / Generated API",
 			"Server package",
 			"Server test classes",
+			"Server tests / GitHub course",
 			"Server tests / Unit",
 		];
 		assert.deepEqual(layerServerLegs(migration), serverLegs);
@@ -1152,6 +1154,7 @@ void describe("ci-contract: draft tier", () => {
 				"Security",
 				"Server package",
 				"Server test classes",
+				"Server tests / GitHub course",
 				...READY_ONLY,
 			].toSorted(),
 		);
