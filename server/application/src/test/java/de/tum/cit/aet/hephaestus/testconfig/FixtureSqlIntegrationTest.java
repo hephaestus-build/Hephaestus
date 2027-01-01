@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
 import java.util.Map;
 import java.util.Objects;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -67,6 +69,35 @@ class FixtureSqlIntegrationTest extends RealAuthIntegrationTest {
         SilentModeRows.turnOff(fixtureSql);
         assertThat(SilentModeRows.isOn(fixtureSql)).isFalse();
         assertUnbound();
+    }
+
+    @Test
+    void onlyTheTextOfAFixtureStatementSkipsTheWorkspaceInspector() {
+        String acrossWorkspaces = "SELECT count(*) FROM agent_action WHERE state = 'QUEUED'";
+        ThrowingCallable application = () -> jdbc.queryForObject(acrossWorkspaces, Long.class);
+
+        assertThat(rows.queryForObject(acrossWorkspaces, Long.class)).isZero();
+        assertThat(client.sql(acrossWorkspaces).query(Long.class).single()).isZero();
+        var built = new JdbcTemplate(Objects.requireNonNull(rows.getDataSource()));
+        assertThatThrownBy(() -> built.queryForObject(acrossWorkspaces, Long.class))
+                .isInstanceOf(TenancyViolationException.class);
+        fixtureSql.write(sql -> {
+            assertThat(sql.queryForObject(acrossWorkspaces, Long.class)).isZero();
+            assertThatThrownBy(application).isInstanceOf(TenancyViolationException.class);
+            sql.query(acrossWorkspaces, row -> {
+                assertThatThrownBy(application).isInstanceOf(TenancyViolationException.class);
+            });
+        });
+    }
+
+    @Test
+    void rowPoliciesApplyToAFixtureStatement() {
+        String accounts = "SELECT count(*) FROM account";
+        fixtureSql.write(sql -> sql.update("INSERT INTO account (display_name) VALUES ('In the first organization')"));
+        assertThat(rows.queryForObject(accounts, Long.class)).isOne();
+        var other = new OrganizationContext(fixtureSql.first().id() + 1_000_000, "other.example.com", false);
+        assertThat(other.bind().call(() -> rows.queryForObject(accounts, Long.class)))
+                .isZero();
     }
 
     private void assertUnbound() {
