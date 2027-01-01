@@ -112,7 +112,6 @@ export function TakeFromCatalogPage({
 	);
 }
 
-/** The button that opened the text of an entry, and the heading of its group. */
 interface Opener {
 	button: HTMLElement;
 	heading: HTMLElement | null;
@@ -141,7 +140,7 @@ function Catalog({
 	const competencies = items.filter((item) => item.kind === "COMPETENCY");
 	const placed = new Set(competencies.flatMap(({ material }) => material.map(({ key }) => key)));
 	const loose = items.filter((item) => item.kind !== "COMPETENCY" && !placed.has(item.key));
-	const take = { summaryByKey, pendingKey, onTake, onRead };
+	const groupProps = { summaryByKey, pendingKey, onTake, onRead };
 	return (
 		<div className="space-y-8">
 			{items.every((item) => item.taken) && (
@@ -166,7 +165,7 @@ function Catalog({
 					description={competency.summary}
 					owner={competency}
 					entries={competency.material}
-					{...take}
+					{...groupProps}
 				/>
 			))}
 			{loose.length > 0 && (
@@ -175,7 +174,7 @@ function Catalog({
 					description="A practice that you take from here stands under Other."
 					owner={null}
 					entries={loose}
-					{...take}
+					{...groupProps}
 				/>
 			)}
 		</div>

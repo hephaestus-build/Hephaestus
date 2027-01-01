@@ -379,6 +379,22 @@ const catalogPractices = {
 	),
 };
 
+const reviewingOthers = offered(
+	"COMPETENCY",
+	"reviewing-the-work-of-others",
+	"Reviewing the work of others",
+	"How to read a change, say what matters and help the author to finish it.",
+	{
+		icon: "Eye",
+		color: "violet",
+		material: [
+			catalogPractices.sayWhy,
+			catalogPractices.askEarly,
+			catalogPractices.reviewInADay,
+		].map(catalogRef),
+	},
+);
+
 /**
  * The offer of the catalog: a competency that the workspace has, with one practice that is new; a
  * competency that it does not have, with one practice whose key the workspace uses; and two practices
@@ -395,21 +411,7 @@ export const catalogItems: CatalogItem[] = [
 			catalogPractices.splitLarge,
 		].map(catalogRef),
 	}),
-	offered(
-		"COMPETENCY",
-		"reviewing-the-work-of-others",
-		"Reviewing the work of others",
-		"How to read a change, say what matters and help the author to finish it.",
-		{
-			icon: "Eye",
-			color: "violet",
-			material: [
-				catalogPractices.sayWhy,
-				catalogPractices.askEarly,
-				catalogPractices.reviewInADay,
-			].map(catalogRef),
-		},
-	),
+	reviewingOthers,
 	...Object.values(catalogPractices),
 ];
 
@@ -439,14 +441,6 @@ const offeredLearning = (
 	material,
 });
 
-const itemByKey = (key: string): CatalogItem => {
-	const found = catalogItems.find((item) => item.key === key);
-	if (found === undefined) {
-		throw new Error(`No catalog fixture has the key ${key}`);
-	}
-	return found;
-};
-
 /** A practice that the workspace can take. Its page has one picture. */
 export const offeredPractice = offeredLearning(catalogPractices.splitLarge, {
 	page: [
@@ -470,7 +464,7 @@ export const offeredPractice = offeredLearning(catalogPractices.splitLarge, {
 });
 
 /** A competency that the workspace can take. It has a page, and it brings two practices. */
-export const offeredCompetency = offeredLearning(itemByKey("reviewing-the-work-of-others"), {
+export const offeredCompetency = offeredLearning(reviewingOthers, {
 	page: "A review is a conversation about the change. The reviewer says what matters and why, and the author decides what to do with it.",
 	pictures: [],
 });
