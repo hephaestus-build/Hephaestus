@@ -138,14 +138,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     private long connection(long workspace, String url, String teamId) {
         var source = new Connection(workspace, IntegrationKind.OUTLINE, new OutlineConfig(url, teamId));
         ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
-        long server = url.equals(origin)
-                ? provider
-                : Objects.requireNonNull(providers
-                        .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, url))
-                        .getId());
-        long id = Objects.requireNonNull(connections.saveAndFlush(source).getId());
-        owner.update("UPDATE connection SET server_id=? WHERE workspace_id=? AND id=?", server, workspace, id);
-        return id;
+        return Objects.requireNonNull(connections.saveAndFlush(source).getId());
     }
 
     private void comment(long id, long workspace, long connection, String author) {
