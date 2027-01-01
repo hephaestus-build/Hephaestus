@@ -29,7 +29,7 @@ export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/preferences",
+		url: "/user/profile/preferences",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

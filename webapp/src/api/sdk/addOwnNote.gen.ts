@@ -21,7 +21,7 @@ export const addOwnNote = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/notes",
+		url: "/user/profile/notes",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

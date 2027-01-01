@@ -19,7 +19,7 @@ export const saveOwnNote = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/notes/{id}",
+		url: "/user/profile/notes/{id}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

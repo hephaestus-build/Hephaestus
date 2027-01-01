@@ -320,9 +320,6 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
-	ClearPracticeCaseExpectedData,
-	ClearPracticeCaseExpectedErrors,
-	ClearPracticeCaseExpectedResponses,
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
@@ -353,6 +350,9 @@ import type {
 	CreateCatalogPracticeData,
 	CreateCatalogPracticeErrors,
 	CreateCatalogPracticeResponses,
+	CreateCheckMarkData,
+	CreateCheckMarkErrors,
+	CreateCheckMarkResponses,
 	CreateConnectionData,
 	CreateConnectionErrors,
 	CreateConnectionResponses,
@@ -371,9 +371,6 @@ import type {
 	CreatePracticeGroupErrors,
 	CreatePracticeGroupResponses,
 	CreatePracticeResponses,
-	CreateResultMarkData,
-	CreateResultMarkErrors,
-	CreateResultMarkResponses,
 	CreateReviewBatchData,
 	CreateReviewBatchErrors,
 	CreateReviewBatchResponses,
@@ -632,9 +629,6 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
-	GetMentorProfileData,
-	GetMentorProfileErrors,
-	GetMentorProfileResponses,
 	GetMyPersonData,
 	GetMyPersonErrors,
 	GetMyPersonResponses,
@@ -662,6 +656,9 @@ import type {
 	GetOutlineInsightsData,
 	GetOutlineInsightsErrors,
 	GetOutlineInsightsResponses,
+	GetOwnCheckData,
+	GetOwnCheckErrors,
+	GetOwnCheckResponses,
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
@@ -692,9 +689,6 @@ import type {
 	GetOwnPracticeStandingsData,
 	GetOwnPracticeStandingsErrors,
 	GetOwnPracticeStandingsResponses,
-	GetOwnResultData,
-	GetOwnResultErrors,
-	GetOwnResultResponses,
 	GetOwnReviewData,
 	GetOwnReviewErrors,
 	GetOwnReviewResponses,
@@ -755,6 +749,9 @@ import type {
 	GetProductFeedbackSharingData,
 	GetProductFeedbackSharingErrors,
 	GetProductFeedbackSharingResponses,
+	GetProfileData,
+	GetProfileErrors,
+	GetProfileResponses,
 	GetProvenanceKeysData,
 	GetProvenanceKeysErrors,
 	GetProvenanceKeysResponses,
@@ -770,6 +767,9 @@ import type {
 	GetReviewCallData,
 	GetReviewCallErrors,
 	GetReviewCallResponses,
+	GetReviewCheckData,
+	GetReviewCheckErrors,
+	GetReviewCheckResponses,
 	GetReviewData,
 	GetReviewErrors,
 	GetReviewFeedbackData,
@@ -791,9 +791,6 @@ import type {
 	GetReviewQueueErrors,
 	GetReviewQueueResponses,
 	GetReviewResponses,
-	GetReviewResultData,
-	GetReviewResultErrors,
-	GetReviewResultResponses,
 	GetReviewSettingsData,
 	GetReviewSettingsErrors,
 	GetReviewSettingsResponses,
@@ -809,9 +806,6 @@ import type {
 	GetSlackInsightsData,
 	GetSlackInsightsErrors,
 	GetSlackInsightsResponses,
-	GetSlackScopesData,
-	GetSlackScopesErrors,
-	GetSlackScopesResponses,
 	GetSlackThreadData,
 	GetSlackThreadErrors,
 	GetSlackThreadResponses,
@@ -902,6 +896,9 @@ import type {
 	ListCalibrationReportsData,
 	ListCalibrationReportsErrors,
 	ListCalibrationReportsResponses,
+	ListCheckMarksData,
+	ListCheckMarksErrors,
+	ListCheckMarksResponses,
 	ListConnectionChannelConsentEventsData,
 	ListConnectionChannelConsentEventsErrors,
 	ListConnectionChannelConsentEventsResponses,
@@ -1055,6 +1052,9 @@ import type {
 	ListOutlineReadableCollectionsData,
 	ListOutlineReadableCollectionsErrors,
 	ListOutlineReadableCollectionsResponses,
+	ListOwnChecksData,
+	ListOwnChecksErrors,
+	ListOwnChecksResponses,
 	ListOwnGroupReviewsData,
 	ListOwnGroupReviewsErrors,
 	ListOwnGroupReviewsResponses,
@@ -1064,9 +1064,6 @@ import type {
 	ListOwnMentoringPlansData,
 	ListOwnMentoringPlansErrors,
 	ListOwnMentoringPlansResponses,
-	ListOwnResultsData,
-	ListOwnResultsErrors,
-	ListOwnResultsResponses,
 	ListOwnReviewsData,
 	ListOwnReviewsErrors,
 	ListOwnReviewsResponses,
@@ -1103,15 +1100,15 @@ import type {
 	ListResearchReservedDaysData,
 	ListResearchReservedDaysErrors,
 	ListResearchReservedDaysResponses,
-	ListResultMarksData,
-	ListResultMarksErrors,
-	ListResultMarksResponses,
 	ListReviewBatchesData,
 	ListReviewBatchesErrors,
 	ListReviewBatchesResponses,
 	ListReviewCallsData,
 	ListReviewCallsErrors,
 	ListReviewCallsResponses,
+	ListReviewChecksData,
+	ListReviewChecksErrors,
+	ListReviewChecksResponses,
 	ListReviewedPracticesData,
 	ListReviewedPracticesErrors,
 	ListReviewedPracticesResponses,
@@ -1127,9 +1124,6 @@ import type {
 	ListReviewProblemsData,
 	ListReviewProblemsErrors,
 	ListReviewProblemsResponses,
-	ListReviewResultsData,
-	ListReviewResultsErrors,
-	ListReviewResultsResponses,
 	ListReviewSchedulesData,
 	ListReviewSchedulesErrors,
 	ListReviewSchedulesResponses,
@@ -1295,6 +1289,9 @@ import type {
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
+	RemoveCheckMarkData,
+	RemoveCheckMarkErrors,
+	RemoveCheckMarkResponses,
 	RemoveFeedbackCommentData,
 	RemoveFeedbackCommentErrors,
 	RemoveFeedbackCommentResponses,
@@ -1322,9 +1319,6 @@ import type {
 	RemovePersonMembershipData,
 	RemovePersonMembershipErrors,
 	RemovePersonMembershipResponses,
-	RemoveResultMarkData,
-	RemoveResultMarkErrors,
-	RemoveResultMarkResponses,
 	ReorderCatalogGroupsData,
 	ReorderCatalogGroupsErrors,
 	ReorderCatalogGroupsResponses,
@@ -1475,9 +1469,6 @@ import type {
 	SetPersonMembershipData,
 	SetPersonMembershipErrors,
 	SetPersonMembershipResponses,
-	SetPracticeCaseExpectedData,
-	SetPracticeCaseExpectedErrors,
-	SetPracticeCaseExpectedResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -5660,206 +5651,6 @@ export const unlinkIdentity = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read your profile
- */
-export const getMentorProfile = <ThrowOnError extends boolean = false>(
-	options?: Options<GetMentorProfileData, ThrowOnError>,
-): RequestResult<GetMentorProfileResponses, GetMentorProfileErrors, ThrowOnError> =>
-	(options?.client ?? client).get<GetMentorProfileResponses, GetMentorProfileErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile",
-		...options,
-	});
-
-/**
- * Add a learning goal
- *
- * The same words again add no second active goal.
- */
-export const addLearningGoal = <ThrowOnError extends boolean = false>(
-	options: Options<AddLearningGoalData, ThrowOnError>,
-): RequestResult<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError> =>
-	(options.client ?? client).post<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/goals",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Remove a learning goal
- */
-export const removeLearningGoal = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveLearningGoalData, ThrowOnError>,
-): RequestResult<RemoveLearningGoalResponses, RemoveLearningGoalErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		RemoveLearningGoalResponses,
-		RemoveLearningGoalErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/goals/{id}",
-		...options,
-	});
-
-/**
- * Save a learning goal
- */
-export const saveLearningGoal = <ThrowOnError extends boolean = false>(
-	options: Options<SaveLearningGoalData, ThrowOnError>,
-): RequestResult<SaveLearningGoalResponses, SaveLearningGoalErrors, ThrowOnError> =>
-	(options.client ?? client).put<SaveLearningGoalResponses, SaveLearningGoalErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/goals/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Write about yourself
- *
- * You have one note. The same text again changes nothing.
- */
-export const addOwnNote = <ThrowOnError extends boolean = false>(
-	options: Options<AddOwnNoteData, ThrowOnError>,
-): RequestResult<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError> =>
-	(options.client ?? client).post<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/notes",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Remove what you wrote about yourself
- */
-export const removeOwnNote = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveOwnNoteData, ThrowOnError>,
-): RequestResult<RemoveOwnNoteResponses, RemoveOwnNoteErrors, ThrowOnError> =>
-	(options.client ?? client).delete<RemoveOwnNoteResponses, RemoveOwnNoteErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/notes/{id}",
-		...options,
-	});
-
-/**
- * Save what you wrote about yourself
- */
-export const saveOwnNote = <ThrowOnError extends boolean = false>(
-	options: Options<SaveOwnNoteData, ThrowOnError>,
-): RequestResult<SaveOwnNoteResponses, SaveOwnNoteErrors, ThrowOnError> =>
-	(options.client ?? client).put<SaveOwnNoteResponses, SaveOwnNoteErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/notes/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Save how you want feedback
- *
- * There is one preference for each practice or place, and one that always applies.
- */
-export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
-	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
-): RequestResult<SaveFeedbackPreferenceResponses, SaveFeedbackPreferenceErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SaveFeedbackPreferenceResponses,
-		SaveFeedbackPreferenceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/preferences",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Remove a feedback preference
- */
-export const removeFeedbackPreference = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveFeedbackPreferenceData, ThrowOnError>,
-): RequestResult<RemoveFeedbackPreferenceResponses, RemoveFeedbackPreferenceErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		RemoveFeedbackPreferenceResponses,
-		RemoveFeedbackPreferenceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/preferences/{id}",
-		...options,
-	});
-
-/**
  * Get your email subscriptions
  */
 export const getNotificationPreferences = <ThrowOnError extends boolean = false>(
@@ -6239,6 +6030,206 @@ export const confirmPersonalAiScope = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read your profile
+ */
+export const getProfile = <ThrowOnError extends boolean = false>(
+	options?: Options<GetProfileData, ThrowOnError>,
+): RequestResult<GetProfileResponses, GetProfileErrors, ThrowOnError> =>
+	(options?.client ?? client).get<GetProfileResponses, GetProfileErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile",
+		...options,
+	});
+
+/**
+ * Add a learning goal
+ *
+ * The same words again add no second active goal.
+ */
+export const addLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<AddLearningGoalData, ThrowOnError>,
+): RequestResult<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/goals",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a learning goal
+ */
+export const removeLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveLearningGoalData, ThrowOnError>,
+): RequestResult<RemoveLearningGoalResponses, RemoveLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveLearningGoalResponses,
+		RemoveLearningGoalErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/goals/{id}",
+		...options,
+	});
+
+/**
+ * Save a learning goal
+ */
+export const saveLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<SaveLearningGoalData, ThrowOnError>,
+): RequestResult<SaveLearningGoalResponses, SaveLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveLearningGoalResponses, SaveLearningGoalErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/goals/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Write about yourself
+ *
+ * You have one note. The same text again changes nothing.
+ */
+export const addOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<AddOwnNoteData, ThrowOnError>,
+): RequestResult<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/notes",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove what you wrote about yourself
+ */
+export const removeOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveOwnNoteData, ThrowOnError>,
+): RequestResult<RemoveOwnNoteResponses, RemoveOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).delete<RemoveOwnNoteResponses, RemoveOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/notes/{id}",
+		...options,
+	});
+
+/**
+ * Save what you wrote about yourself
+ */
+export const saveOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<SaveOwnNoteData, ThrowOnError>,
+): RequestResult<SaveOwnNoteResponses, SaveOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveOwnNoteResponses, SaveOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/notes/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Save how you want feedback
+ *
+ * There is one preference for each practice or place, and one that always applies.
+ */
+export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
+	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
+): RequestResult<SaveFeedbackPreferenceResponses, SaveFeedbackPreferenceErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SaveFeedbackPreferenceResponses,
+		SaveFeedbackPreferenceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/preferences",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a feedback preference
+ */
+export const removeFeedbackPreference = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveFeedbackPreferenceData, ThrowOnError>,
+): RequestResult<RemoveFeedbackPreferenceResponses, RemoveFeedbackPreferenceErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveFeedbackPreferenceResponses,
+		RemoveFeedbackPreferenceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/profile/preferences/{id}",
+		...options,
 	});
 
 /**
@@ -8692,7 +8683,7 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 /**
  * Read the live state of the token of a connection
  *
- * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and, if the token can read its own description, its name, expiry and last use.
+ * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and which requested permissions it lacks, if the provider names them. If the token can read its own description, the answer also has its name, expiry and last use.
  */
 export const getConnectionTokenState = <ThrowOnError extends boolean = false>(
 	options: Options<GetConnectionTokenStateData, ThrowOnError>,
@@ -9199,7 +9190,7 @@ export const listHostBoardReviews = <ThrowOnError extends boolean = false>(
 /**
  * Read a review of a board
  *
- * The review with its feedback and its observations. A review of another board is unknown here.
+ * The review with its feedback and its checks. A review of another board is unknown here.
  */
 export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostBoardReviewData, ThrowOnError>,
@@ -9234,7 +9225,7 @@ export const getBoardEvidence = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}",
+		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}",
 		...options,
 	});
 
@@ -10989,7 +10980,7 @@ export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 /**
  * List the current developer's practice group standings
  *
- * Returns every active practice group's standing, direction, guidance, and supporting results.
+ * Returns every active practice group's standing, direction, guidance, and supporting checks.
  */
 export const getOwnGroupStandings = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnGroupStandingsData, ThrowOnError>,
@@ -11160,7 +11151,7 @@ export const getOwnPracticeProfileOverview = <ThrowOnError extends boolean = fal
 	});
 
 /**
- * List reviews with results about you
+ * List reviews with checks about you
  */
 export const listOwnReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListOwnReviewsData, ThrowOnError>,
@@ -11178,7 +11169,7 @@ export const listOwnReviews = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get your results from a review
+ * Get your checks from a review
  */
 export const getOwnReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnReviewData, ThrowOnError>,
@@ -11246,7 +11237,7 @@ export const updatePracticeSettings = <ThrowOnError extends boolean = false>(
 /**
  * Try a practice on one item
  *
- * Runs the practice on the item as a review does, but records no observation and sends no feedback. The trial counts against the workspace's AI budget. Retry with the same Idempotency-Key to read the same trial. Use a new UUID for a new trial.
+ * Runs the practice on the item as a review does, but records no check and sends no feedback. The trial counts against the workspace's AI budget. Retry with the same Idempotency-Key to read the same trial. Use a new UUID for a new trial.
  */
 export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 	options: Options<StartPracticeTrialData, ThrowOnError>,
@@ -11314,7 +11305,7 @@ export const savePracticeCase = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Delete the saved work, its note and its expected answer
+ * Delete the saved work and its note
  */
 export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeCaseData, ThrowOnError>,
@@ -11333,58 +11324,6 @@ export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
 		...options,
-	});
-
-/**
- * Clear the expected answer for saved work
- */
-export const clearPracticeCaseExpected = <ThrowOnError extends boolean = false>(
-	options: Options<ClearPracticeCaseExpectedData, ThrowOnError>,
-): RequestResult<
-	ClearPracticeCaseExpectedResponses,
-	ClearPracticeCaseExpectedErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).delete<
-		ClearPracticeCaseExpectedResponses,
-		ClearPracticeCaseExpectedErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
-		...options,
-	});
-
-/**
- * Set the expected answer for saved work
- */
-export const setPracticeCaseExpected = <ThrowOnError extends boolean = false>(
-	options: Options<SetPracticeCaseExpectedData, ThrowOnError>,
-): RequestResult<SetPracticeCaseExpectedResponses, SetPracticeCaseExpectedErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SetPracticeCaseExpectedResponses,
-		SetPracticeCaseExpectedErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -11537,6 +11476,62 @@ export const createPractice = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List checks for current developer
+ *
+ * Paginated checks for the authenticated developer with optional filters
+ */
+export const listOwnChecks = <ThrowOnError extends boolean = false>(
+	options: Options<ListOwnChecksData, ThrowOnError>,
+): RequestResult<ListOwnChecksResponses, ListOwnChecksErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListOwnChecksResponses, ListOwnChecksErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/checks",
+		...options,
+	});
+
+/**
+ * Get check detail
+ */
+export const getOwnCheck = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnCheckData, ThrowOnError>,
+): RequestResult<GetOwnCheckResponses, GetOwnCheckErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetOwnCheckResponses, GetOwnCheckErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}",
+		...options,
+	});
+
+/**
+ * Open one piece of evidence from your check
+ */
+export const getOwnEvidence = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnEvidenceData, ThrowOnError>,
+): RequestResult<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}",
+		...options,
 	});
 
 export const getPracticeDefinitionOptions = <ThrowOnError extends boolean = false>(
@@ -11840,7 +11835,7 @@ export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Trace your results from an item review
+ * Trace your checks from an item review
  */
 export const getOwnItemTrace = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnItemTraceData, ThrowOnError>,
@@ -12013,62 +12008,6 @@ export const previewPracticeRelease = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * List results for current developer
- *
- * Paginated results for the authenticated developer with optional filters
- */
-export const listOwnResults = <ThrowOnError extends boolean = false>(
-	options: Options<ListOwnResultsData, ThrowOnError>,
-): RequestResult<ListOwnResultsResponses, ListOwnResultsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListOwnResultsResponses, ListOwnResultsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/results",
-		...options,
-	});
-
-/**
- * Get result detail
- */
-export const getOwnResult = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnResultData, ThrowOnError>,
-): RequestResult<GetOwnResultResponses, GetOwnResultErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnResultResponses, GetOwnResultErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}",
-		...options,
-	});
-
-/**
- * Open one piece of evidence from your result
- */
-export const getOwnEvidence = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnEvidenceData, ThrowOnError>,
-): RequestResult<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnEvidenceResponses, GetOwnEvidenceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}",
-		...options,
 	});
 
 /**
@@ -12333,7 +12272,7 @@ export const listReviewedPractices = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List practice reviews with result and feedback outcomes
+ * List practice reviews with check and feedback outcomes
  *
  * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews that wait or run now, as the queue counts them.
  */
@@ -12350,6 +12289,104 @@ export const listReviews = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews",
 		...options,
+	});
+
+/**
+ * List review checks
+ */
+export const listReviewChecks = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewChecksData, ThrowOnError>,
+): RequestResult<ListReviewChecksResponses, ListReviewChecksErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListReviewChecksResponses, ListReviewChecksErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/checks",
+		...options,
+	});
+
+/**
+ * Get a review check
+ */
+export const getReviewCheck = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewCheckData, ThrowOnError>,
+): RequestResult<GetReviewCheckResponses, GetReviewCheckErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewCheckResponses, GetReviewCheckErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}",
+		...options,
+	});
+
+/**
+ * List the marks on a check
+ */
+export const listCheckMarks = <ThrowOnError extends boolean = false>(
+	options: Options<ListCheckMarksData, ThrowOnError>,
+): RequestResult<ListCheckMarksResponses, ListCheckMarksErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListCheckMarksResponses, ListCheckMarksErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
+		...options,
+	});
+
+/**
+ * Mark a check
+ */
+export const createCheckMark = <ThrowOnError extends boolean = false>(
+	options: Options<CreateCheckMarkData, ThrowOnError>,
+): RequestResult<CreateCheckMarkResponses, CreateCheckMarkErrors, ThrowOnError> =>
+	(options.client ?? client).post<CreateCheckMarkResponses, CreateCheckMarkErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a check mark
+ */
+export const removeCheckMark = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveCheckMarkData, ThrowOnError>,
+): RequestResult<RemoveCheckMarkResponses, RemoveCheckMarkErrors, ThrowOnError> =>
+	(options.client ?? client).delete<RemoveCheckMarkResponses, RemoveCheckMarkErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks/{markId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(
@@ -12506,7 +12543,7 @@ export const getReviewHealth = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Trace an item, review, result, problem or feedback
+ * Trace an item, review, check, problem or feedback
  */
 export const getReviewLineage = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewLineageData, ThrowOnError>,
@@ -12524,9 +12561,9 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Count practice reviews, results and feedback in a time range
+ * Count practice reviews, checks and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, checks by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,
@@ -12548,7 +12585,7 @@ export const getReviewOverview = <ThrowOnError extends boolean = false>(
 /**
  * List review problems
  *
- * Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.
+ * Problems are ordered by when their check was recorded, newest first unless sort is OLDEST.
  */
 export const listReviewProblems = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewProblemsData, ThrowOnError>,
@@ -12605,110 +12642,6 @@ export const getReviewQueue = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/queue",
 		...options,
-	});
-
-/**
- * List review results
- */
-export const listReviewResults = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewResultsData, ThrowOnError>,
-): RequestResult<ListReviewResultsResponses, ListReviewResultsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListReviewResultsResponses, ListReviewResultsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/practices/reviews/results",
-			...options,
-		},
-	);
-
-/**
- * Get a review result
- */
-export const getReviewResult = <ThrowOnError extends boolean = false>(
-	options: Options<GetReviewResultData, ThrowOnError>,
-): RequestResult<GetReviewResultResponses, GetReviewResultErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetReviewResultResponses, GetReviewResultErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}",
-		...options,
-	});
-
-/**
- * List the marks on a result
- */
-export const listResultMarks = <ThrowOnError extends boolean = false>(
-	options: Options<ListResultMarksData, ThrowOnError>,
-): RequestResult<ListResultMarksResponses, ListResultMarksErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListResultMarksResponses, ListResultMarksErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
-		...options,
-	});
-
-/**
- * Mark a result
- */
-export const createResultMark = <ThrowOnError extends boolean = false>(
-	options: Options<CreateResultMarkData, ThrowOnError>,
-): RequestResult<CreateResultMarkResponses, CreateResultMarkErrors, ThrowOnError> =>
-	(options.client ?? client).post<CreateResultMarkResponses, CreateResultMarkErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Remove a result mark
- */
-export const removeResultMark = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveResultMarkData, ThrowOnError>,
-): RequestResult<RemoveResultMarkResponses, RemoveResultMarkErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		RemoveResultMarkResponses,
-		RemoveResultMarkErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -12851,7 +12784,7 @@ export const listReviewFeedbackChecks = <ThrowOnError extends boolean = false>(
 /**
  * Follow a review from its event to the comments on the work
  *
- * Each planned practice with its result or the reason why it has none, and the feedback that rests on the results. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
  */
 export const getReviewTrace = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTraceData, ThrowOnError>,
@@ -12871,7 +12804,7 @@ export const getReviewTrace = <ThrowOnError extends boolean = false>(
 /**
  * List the current developer's practice standings
  *
- * Returns each practice's standing, direction, supporting results, and developer guidance.
+ * Returns each practice's standing, direction, supporting checks, and developer guidance.
  */
 export const getOwnPracticeStandings = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnPracticeStandingsData, ThrowOnError>,
@@ -13453,24 +13386,6 @@ export const updateSlackUserPreferences = <ThrowOnError extends boolean = false>
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * List the Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
- */
-export const getSlackScopes = <ThrowOnError extends boolean = false>(
-	options: Options<GetSlackScopesData, ThrowOnError>,
-): RequestResult<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/scopes",
-		...options,
 	});
 
 /**

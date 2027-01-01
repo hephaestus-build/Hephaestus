@@ -11,7 +11,7 @@ export const getOwnReviewQueryKey = (options: Options<GetOwnReviewData>) =>
 	createQueryKey("getOwnReview", options, false, ["practice-profile-review"]);
 
 /**
- * Get your results from a review
+ * Get your checks from a review
  */
 export const getOwnReviewOptions = (options: Options<GetOwnReviewData>) =>
 	queryOptions<
