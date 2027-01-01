@@ -512,7 +512,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void anUnscopedReadOfTheAuditTableIsCaughtByTenancyEnforcement() {
         // Pins that the table is registered workspace-scoped; isolation itself is carried by the
         // gate

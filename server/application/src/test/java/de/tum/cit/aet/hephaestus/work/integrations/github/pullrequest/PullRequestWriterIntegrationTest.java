@@ -24,7 +24,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class PullRequestWriterIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

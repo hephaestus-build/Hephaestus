@@ -21,7 +21,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;

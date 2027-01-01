@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connections;

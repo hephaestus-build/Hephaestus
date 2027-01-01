@@ -23,7 +23,7 @@ class ResearchFeedbackRepositoryIntegrationTest extends BaseIntegrationTest {
     private FeedbackFigures feedback;
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldReadOnlyConfirmedDeliveriesInTheWindowAndRefuseAnOversizedWindow() {
         databaseTestUtils.cleanDatabase();
         var scm = data.scenario();

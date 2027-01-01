@@ -20,7 +20,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

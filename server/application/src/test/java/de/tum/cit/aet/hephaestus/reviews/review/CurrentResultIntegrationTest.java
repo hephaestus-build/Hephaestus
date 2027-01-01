@@ -43,7 +43,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Which check of a practice, work and person holds, and what a later review does with it. */
-@Transactional
+@Transactional("fixtureTransactionManager")
 class CurrentResultIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewIntegrationData data;

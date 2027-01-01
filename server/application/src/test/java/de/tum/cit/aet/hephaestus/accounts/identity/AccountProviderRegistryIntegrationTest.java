@@ -80,7 +80,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldBindSourceVisibilityToTheWorkspaceAndActiveConnection() {
         String suffix = UUID.randomUUID().toString();
         String origin = "https://visible-" + suffix + ".example.test";
@@ -120,7 +120,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldBatchOnlyExactProviderSubjectAndUnscopedTeamMatches() {
         String suffix = UUID.randomUUID().toString();
         var first = providers.saveAndFlush(

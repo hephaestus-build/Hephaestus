@@ -19,7 +19,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class IssueWriterIntegrationTest extends BaseIntegrationTest {
     private static final Instant UPDATED = Instant.parse("2025-01-02T00:00:00Z");
 

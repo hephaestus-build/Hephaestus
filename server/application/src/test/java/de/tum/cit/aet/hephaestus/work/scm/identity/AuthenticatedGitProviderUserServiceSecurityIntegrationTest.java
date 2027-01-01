@@ -32,7 +32,7 @@ class AuthenticatedGitProviderUserServiceSecurityIntegrationTest extends BaseInt
     private AccountIdentityQuery query;
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldKeepDisabledIdentityOutOfLiveAuthority() {
         var provider = providers.save(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".example"));
@@ -49,7 +49,7 @@ class AuthenticatedGitProviderUserServiceSecurityIntegrationTest extends BaseInt
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldRetainTheExactProviderKey() {
         var provider = providers.save(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".example"));

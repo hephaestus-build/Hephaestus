@@ -603,7 +603,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldRejectATeamOnAnotherSlackInstanceEvenWithAnExactSubject() {
         var other = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://" + UUID.randomUUID() + ".example.test"));

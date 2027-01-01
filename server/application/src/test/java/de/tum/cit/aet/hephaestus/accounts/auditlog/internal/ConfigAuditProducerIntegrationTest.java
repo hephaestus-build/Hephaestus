@@ -58,7 +58,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void changingARoleIsRecorded() {
         Workspace workspace = workspace("audit-producer-role");
         User member = persistUser("audit-producer-role-member");
@@ -71,7 +71,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void revokingAMembershipIsRecorded() {
         Workspace workspace = workspace("audit-producer-revoke");
         User member = persistUser("audit-producer-revoke-member");
@@ -84,7 +84,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void hidingAMemberIsRecordedBecauseItOutlivesOrgRemoval() {
         Workspace workspace = workspace("audit-producer-hidden");
         User member = persistUser("audit-producer-hidden-member");
@@ -98,7 +98,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void aRoleChangedByOrgSyncIsRecorded() {
         Workspace workspace = workspace("audit-producer-sync");
         User member = persistUser("audit-producer-sync-member");
@@ -116,7 +116,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void anIncompleteMemberListAddsAndRestoresWithARecordAndLeavesOutWhoLeftThemselves() {
         Workspace workspace = workspace("audit-producer-partial");
         ProviderSyncs.designate(workspace);

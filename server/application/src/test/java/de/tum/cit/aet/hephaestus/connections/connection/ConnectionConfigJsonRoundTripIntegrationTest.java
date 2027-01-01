@@ -41,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
  * assert that the typed columns and the JSONB column round-trip identically (subtype, fields, discriminator).
  * Also pins the {@code @PrePersist} kind/config compatibility guard.
  */
-@Transactional
+@Transactional("fixtureTransactionManager")
 class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

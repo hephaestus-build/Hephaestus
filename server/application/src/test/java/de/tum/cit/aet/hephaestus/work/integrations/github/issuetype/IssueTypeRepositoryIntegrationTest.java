@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * A GitLab subgroup is its own organization without issue types of its own, so an issue in it takes the type of its
  * nearest parent group on the same instance: never a sibling group's, and never another instance's.
  */
-@Transactional
+@Transactional("fixtureTransactionManager")
 class IssueTypeRepositoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

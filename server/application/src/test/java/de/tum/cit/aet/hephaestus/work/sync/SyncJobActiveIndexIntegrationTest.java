@@ -193,7 +193,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldReadTheCurrentStateUnderLockEvenWhenTheActiveEntityIsAlreadyManaged() {
         connectionRepository.flush();
         var managed = connectionRepository.findById(connection.getId()).orElseThrow();
@@ -467,7 +467,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void terminalTransition_isCompareAndSet_andPersistsProgressJson() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
                 workspace.getId(),
@@ -507,7 +507,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
      * success from {@code lastSuccessfulJob}.
      */
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void terminalTransition_ignoresACancelRequestTheRunnerNeverHonored() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
                 workspace.getId(),
@@ -536,7 +536,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
      * below returns 1 and stamps FAILED over the SUCCEEDED row.
      */
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void lateCompletion_cannotOverwriteAlreadyTerminalRow() {
         SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
                 workspace.getId(),

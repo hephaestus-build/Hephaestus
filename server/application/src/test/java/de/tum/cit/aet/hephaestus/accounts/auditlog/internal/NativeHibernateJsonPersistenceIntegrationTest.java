@@ -29,7 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest {
     private static final String TEXT = " { \"hash\" : \"sha256:abc\", \"text\" : \"雪\\\\path\" } \n";
 

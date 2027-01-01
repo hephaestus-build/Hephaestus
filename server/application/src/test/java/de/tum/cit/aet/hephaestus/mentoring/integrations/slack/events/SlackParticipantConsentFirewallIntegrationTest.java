@@ -243,7 +243,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldRequireANewerChoiceOnTheExactTeamAfterAMigratedRefusal() {
         var time = Instant.parse("2026-01-02T00:00:00Z");
         String before = SlackTs.ofInstant(time.minusSeconds(1));
@@ -290,7 +290,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void sameNativeUserOnAnotherTeamKeepsTheirDecisionAndMessages() {
         var time = Instant.parse("2026-01-02T00:00:00Z");
         participantConsentRepository.decide(workspaceId, "TOTHER", OPTED_OUT_USER, false, time);

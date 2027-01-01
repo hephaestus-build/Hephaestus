@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-@Transactional
+@Transactional("fixtureTransactionManager")
 class RepositoryBackfillCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaces;
