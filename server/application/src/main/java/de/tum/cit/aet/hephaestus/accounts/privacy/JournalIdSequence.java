@@ -73,18 +73,21 @@ enum JournalIdSequence {
         };
     }
 
+    String highest(boolean workspace) {
+        return tables.stream()
+                .filter(table -> workspaceTable(table) == workspace)
+                .map(table -> "(SELECT max(id) FROM " + table
+                        + (workspace ? " WHERE workspace_id = public.required_workspace()" : "") + ")")
+                .collect(Collectors.joining(", ", "GREATEST(0, ", ") AS " + mark));
+    }
+
     /** One read per scope. The tool sequence covers both shared repositories and their workspace selections. */
     static void includeRows(JdbcTemplate jdbc, Map<JournalIdSequence, Long> highest, boolean workspace) {
         var scope = Arrays.stream(values())
                 .filter(sequence -> sequence.tables.stream().anyMatch(table -> workspaceTable(table) == workspace))
                 .toList();
-        String reads = scope.stream()
-                .map(sequence -> sequence.tables.stream()
-                        .filter(table -> workspaceTable(table) == workspace)
-                        .map(table -> "(SELECT max(id) FROM " + table
-                                + (workspace ? " WHERE workspace_id = public.required_workspace()" : "") + ")")
-                        .collect(Collectors.joining(", ", "GREATEST(0, ", ") AS " + sequence.mark)))
-                .collect(Collectors.joining(", "));
+        String reads =
+                scope.stream().map(sequence -> sequence.highest(workspace)).collect(Collectors.joining(", "));
         jdbc.query("SELECT " + reads, (RowCallbackHandler) row -> {
             for (var sequence : scope) highest.merge(sequence, row.getLong(sequence.mark), Math::max);
         });
