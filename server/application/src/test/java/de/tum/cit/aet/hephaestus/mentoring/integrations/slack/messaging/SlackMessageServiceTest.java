@@ -699,7 +699,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 {"ok":true,"messages":[{"ts":"1700000000.000001","user":"U1","text":"decision"}]}
                 """));
             try (var local = localMessages(localConfig(api))) {
-                var page = local.currentPage(GRANT, "C1", "1700000000.000001").orElseThrow();
+                var page = local.currentPage(GRANT, "C1", "1700000000.000001", "1700000120.000001", "1700000140.000003")
+                        .orElseThrow();
                 assertThat(page.messages())
                         .singleElement()
                         .satisfies(turn -> assertThat(turn.getText()).isEqualTo("decision"));
@@ -709,7 +710,13 @@ class SlackMessageServiceTest extends BaseUnitTest {
             assertThat(api.getRequestCount()).isOne();
             var request = api.takeRequest();
             assertThat(request.getUrl().encodedPath()).isEqualTo("/api/conversations.replies");
-            assertThat(bodyOf(request)).contains("channel=C1", "ts=1700000000.000001");
+            assertThat(bodyOf(request))
+                    .contains(
+                            "channel=C1",
+                            "ts=1700000000.000001",
+                            "oldest=1700000120.000001",
+                            "latest=1700000140.000003",
+                            "inclusive=true");
         }
     }
 

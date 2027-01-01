@@ -902,13 +902,17 @@ public class SlackMessageService {
     }
 
     /** Check the current shares and the scopes on this exact response. Never page or wait for rate limits. */
-    Optional<HistoryPage> currentPage(MessageGrant grant, String channel, String root) {
+    Optional<HistoryPage> currentPage(MessageGrant grant, String channel, String root, String oldest, String latest) {
         try {
             var response = readOnce(
                     grant,
                     channel,
-                    methods -> methods.conversationsReplies(
-                            req -> req.channel(channel).ts(root).limit(100)));
+                    methods -> methods.conversationsReplies(req -> req.channel(channel)
+                            .ts(root)
+                            .oldest(oldest)
+                            .latest(latest)
+                            .inclusive(true)
+                            .limit(100)));
             if (!response.isOk()
                     || response.getMessages() == null
                     || response.getMessages().size() > 100) return Optional.empty();
