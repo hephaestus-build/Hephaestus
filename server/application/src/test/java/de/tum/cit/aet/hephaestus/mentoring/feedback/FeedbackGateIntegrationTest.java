@@ -96,7 +96,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     EvidenceAuthorization authorization;
 
     @Autowired
-    List<Integration> integrations;
+    List<Integration<?, ?, ?, ?>> integrations;
 
     @MockitoBean
     WorkDeclarations declarations;
