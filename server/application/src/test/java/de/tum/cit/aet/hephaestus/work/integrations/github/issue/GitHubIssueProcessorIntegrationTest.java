@@ -229,8 +229,10 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(200);
         eventListener.clear();
         processor.process(createBasicIssueDto(9_804L, 65, now.plusSeconds(3), 200), createContext());
+        // The provider advanced the version but the count did not change.
         assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, testRepository.getId()))
-                .isEmpty();
+                .singleElement()
+                .satisfies(update -> assertThat(update.changedFields()).isEmpty());
     }
 
     @ParameterizedTest
