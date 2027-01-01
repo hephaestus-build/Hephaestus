@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -18,6 +19,15 @@ public class SourceProviderNamespaces {
     private final PersonDataCopyFence copies;
     private final IdentityProviderLookup.Registration registration;
     private final IdentityProviderLookup servers;
+    private final WorkspaceApps apps;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long appServer(Connection connection) {
+        var kind = connection.getKind();
+        var origin = connection.getConfig().sourceOrigin(kind).orElseThrow();
+        return apps.server(connection.getWorkspaceId(), kind, Objects.requireNonNull(connection.getAppId()), origin)
+                .orElseThrow(() -> new IllegalStateException("The selected app cannot serve this connection."));
+    }
 
     /**
      * Waits for the copy fence that {@link #ensure} takes. A caller that may register a namespace, such as a connection
