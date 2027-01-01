@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
+import de.tum.cit.aet.hephaestus.work.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Collection;
 import java.util.HashMap;
@@ -122,9 +123,12 @@ public class ProductItemQuery {
         return source(item) instanceof ItemWriterSource;
     }
 
-    /** The version, state and roles the occasion {@code eventId} recorded, as its source retained them. */
+    /** Call pin on the source bean so Spring applies the transaction that the source declares. */
     public ItemSnapshot pinOccasion(ItemRef item, ItemVersion version, UUID eventId) {
-        return source(item).pinOccasion(item, version, eventId);
+        var source = source(item);
+        return source instanceof RetainedOccasions retained
+                ? retained.pinOccasion(item, version, eventId)
+                : source.pin(item, version);
     }
 
     /** The event that a review answers, when it recorded the version that the review pins. */
