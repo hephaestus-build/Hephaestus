@@ -2,7 +2,7 @@ import preview from "#.storybook/preview";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { workNames } from "@/domain/items/item-kinds";
-import { getInitials } from "@/domain/people/avatar";
+import { getInitials } from "@/lib/initials";
 import { capitalise } from "@/lib/text";
 import { exampleReference as ref } from "@/stories/integrations/test-data";
 import { ReviewFrame } from "@/stories/ReviewFrame";

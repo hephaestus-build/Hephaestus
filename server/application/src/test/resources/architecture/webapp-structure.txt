@@ -129,9 +129,6 @@ areas/operations/productfeedback/ReportStatusLine.tsx imports integrations/githu
 areas/operations/productfeedback/admin/AdminFeedbackList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
 areas/operations/productfeedback/admin/AdminProductFeedbackDestinationsCard.tsx imports integrations/github/scope.ts | Keep tool details behind the integration lookup or connection controls.
 areas/operations/productfeedback/admin/AdminProductFeedbackNeedsActionList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
-areas/organizations/membership/people/PersonDrawer.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.
-areas/organizations/membership/people/people-fixtures.ts imports integrations/github/people.ts | Keep tool details behind the integration lookup or connection controls.
-areas/organizations/membership/people/people-fixtures.ts imports integrations/gitlab/people.ts | Keep tool details behind the integration lookup or connection controls.
 areas/reviews/hooks/review-refetch-interval.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-check-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-feedback-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
@@ -212,7 +209,6 @@ components/patterns/content/ContributorGrid.tsx imports domain/people/avatar.ts 
 components/patterns/details/LineTabsRail.tsx imports domain/navigation/navigation-labels.ts | Separate the product rule from the shared helper.
 components/patterns/metrics/BucketBars.tsx imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/metrics/time-buckets.ts imports api/types.gen.ts | Give the shared component its own props.
-components/ui/avatar.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
 domain/integrations/tool-navigation.ts imports integrations/github/navigation.ts | Keep tool details behind the integration lookup or connection controls.
 domain/integrations/tool-navigation.ts imports integrations/github/tool.ts | Keep tool details behind the integration lookup or connection controls.
 domain/integrations/tool-navigation.ts imports integrations/slack/navigation.ts | Keep tool details behind the integration lookup or connection controls.

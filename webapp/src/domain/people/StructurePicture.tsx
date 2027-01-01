@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { getInitials } from "@/domain/people/avatar";
+import { getInitials } from "@/lib/initials";
 
 /** What the picture of an organization, group, team or other structure is drawn from. */
 export interface PicturedStructure {

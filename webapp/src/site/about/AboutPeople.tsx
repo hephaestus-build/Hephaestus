@@ -12,8 +12,8 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { projectHost } from "@/domain/integrations/tool-navigation";
 import { AccountRef } from "@/domain/items/AccountRef";
-import { getInitials } from "@/domain/people/avatar";
 import { Mark as GitHubMark } from "@/integrations/github/components/Mark";
+import { getInitials } from "@/lib/initials";
 import type { LoadState } from "@/lib/panel-state";
 
 import type { TeamMember } from "./team";

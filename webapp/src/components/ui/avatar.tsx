@@ -7,7 +7,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { partClass } from "@/components/ui/part-class";
-import { getInitials } from "@/domain/people/avatar";
+import { getInitials } from "@/lib/initials";
 
 /**
  * **Use it** to identify a person from a photo or initials.

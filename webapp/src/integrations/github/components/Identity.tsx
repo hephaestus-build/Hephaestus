@@ -8,8 +8,8 @@ import {
 import { cn } from "cn";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { Register } from "@/domain/integrations/contract/define-integration";
-import { getInitials } from "@/domain/people/avatar";
 import { metrics } from "@/integrations/github/foundations/metrics";
+import { getInitials } from "@/lib/initials";
 import { firstNonBlank } from "@/lib/text";
 import { Label as Badge } from "./Label";
 import s from "@/integrations/github/foundations/Primer.module.css";

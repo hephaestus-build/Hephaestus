@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { factsOf } from "@/domain/people/structure";
 import { groupKey } from "@/integrations/gitlab/people";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { directoryOf } from "./people-fixtures";
+import { directoryOf } from "@/stories/people-fixtures";
 
 const organization = (id: string) => ({ id, name: id, login: id, membersVisible: true });
 const group = (id: string, parentGroupId?: string) => ({

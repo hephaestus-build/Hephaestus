@@ -16,9 +16,9 @@ import {
 	type ProviderReference,
 	refKey,
 } from "@/domain/items/item-reference";
-import { getInitials } from "@/domain/people/avatar";
 import { address } from "@/lib/external-address";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
+import { getInitials } from "@/lib/initials";
 import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import type { PreviewCardProps } from "./ItemPreview";

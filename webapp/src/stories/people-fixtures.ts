@@ -1,3 +1,7 @@
+import {
+	directoryData,
+	type ToolStructure,
+} from "@/areas/organizations/membership/people/directory";
 import { byProvider } from "@/domain/integrations/registry";
 import type { MembershipFact } from "@/domain/people/structure";
 import {
@@ -12,7 +16,6 @@ import {
 	type GitLabMemberships,
 	type GitLabStructure,
 } from "@/integrations/gitlab/people";
-import { directoryData, type ToolStructure } from "./directory";
 
 /** The answers of each tool's own lists, as a test or a story gives them. */
 export interface ToolLists {
