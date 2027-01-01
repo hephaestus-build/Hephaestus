@@ -1,0 +1,96 @@
+package de.tum.cit.aet.hephaestus.work.item;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Target;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@RequiredArgsConstructor
+class RelationRows {
+    private final JdbcClient jdbc;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
+        long item = Long.parseLong(source.item());
+        // Lock even for the first observation, when there are no edges to lock.
+        jdbc.sql("""
+                SELECT c.item_id FROM item_connection c JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
+                WHERE c.workspace_id=? AND c.connection_id=? AND c.item_id=? AND i.kind=? AND i.removed_at IS NULL
+                FOR NO KEY UPDATE OF c
+                """).params(workspaceId, connectionId, item, source.kind()).query(Long.class).single();
+        jdbc.sql("""
+                DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind=?
+                    AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
+                """).params(workspaceId, connectionId, item, relation, source.part())
+                .param(source.member().orElse(null)).update();
+        if (targets.isEmpty()) return;
+        int written = jdbc.sql("""
+                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,from_part,from_member,version,
+                                          from_place,to_item_id,to_part,to_member,to_place,to_version)
+                SELECT i.workspace_id,?,?,?,?,?,?,t.source_place,i.id,t.part,t.member,t.place,t.version
+                FROM unnest(?,?,?,?,?,?,?) AS t(item_id,kind,part,member,place,version,source_place)
+                JOIN item i ON i.workspace_id=? AND i.id=t.item_id AND i.kind=t.kind AND i.removed_at IS NULL
+                """).params(connectionId, item, relation, source.part())
+                .param(source.member().orElse(null))
+                .params(source.version().orElseThrow(),
+                        new SqlArrayValue("bigint", targets.stream().map(t -> Long.valueOf(t.address().item())).toArray()),
+                        text(targets, t -> t.address().kind()), text(targets, t -> t.address().part()),
+                        text(targets, t -> t.address().member().orElse(null)),
+                        text(targets, t -> t.place().orElse(null)),
+                        text(targets, t -> t.address().version().orElse(null)),
+                        text(targets, Target::sourcePlace), workspaceId).update();
+        if (written != targets.size()) throw new IllegalStateException("Relation target changed");
+    }
+
+    private static SqlArrayValue text(List<Target> targets, Function<Target, @Nullable String> value) {
+        return new SqlArrayValue("text", targets.stream().map(value).toArray());
+    }
+
+    record Edge(long connectionId, Address source, String sourcePlace, Address target, Optional<String> targetPlace) {}
+
+    @Transactional(readOnly = true)
+    List<Edge> links(long workspaceId, long connectionId, Follow query) {
+        var root = query.root();
+        var direction = query.incoming() ? """
+                AND r.to_item_id=:item AND t.kind=:kind AND r.to_part=:part
+                AND r.to_member IS NOT DISTINCT FROM CAST(:member AS text)
+                AND (CAST(:version AS text) IS NULL OR r.to_version IS NULL OR r.to_version=:version)
+                """ : """
+                AND r.from_item_id=:item AND s.kind=:kind AND r.from_part=:part
+                AND r.from_member IS NOT DISTINCT FROM CAST(:member AS text)
+                AND (CAST(:version AS text) IS NULL OR r.version=:version)
+                AND r.connection_id=:connection
+                """;
+        return jdbc.sql("""
+                SELECT r.*,s.kind AS source_kind,t.kind AS target_kind
+                FROM item_relation r
+                JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.removed_at IS NULL
+                JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.removed_at IS NULL
+                WHERE r.workspace_id=:workspace AND r.kind=:relation
+                """ + direction + " ORDER BY r.from_item_id,r.to_item_id,r.connection_id,r.id")
+                .param("workspace", workspaceId).param("connection", connectionId)
+                .param("relation", query.relation()).param("item", Long.parseLong(root.item()))
+                .param("kind", root.kind()).param("part", root.part())
+                .param("member", root.member().orElse(null)).param("version", root.version().orElse(null))
+                .query((row, index) -> new Edge(row.getLong("connection_id"),
+                        new Address(row.getString("source_kind"), row.getString("from_item_id"),
+                                row.getString("from_part"), Optional.ofNullable(row.getString("from_member")),
+                                Optional.of(row.getString("version"))),
+                        row.getString("from_place"),
+                        new Address(row.getString("target_kind"), row.getString("to_item_id"),
+                                row.getString("to_part"), Optional.ofNullable(row.getString("to_member")),
+                                Optional.ofNullable(row.getString("to_version"))),
+                        Optional.ofNullable(row.getString("to_place"))))
+                .list();
+    }
+}
