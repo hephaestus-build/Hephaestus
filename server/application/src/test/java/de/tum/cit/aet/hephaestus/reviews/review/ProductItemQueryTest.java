@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -73,8 +74,8 @@ class ProductItemQueryTest extends BaseUnitTest {
     void overlappingConnectionsCanReadTheSameItemButDifferentItemsAreAmbiguous() {
         var url = "https://gitlab.example.test/group/project/-/merge_requests/3";
         var link = URI.create(url);
-        var first = mock(ItemParts.Authorized.class);
-        var second = mock(ItemParts.Authorized.class);
+        PartReads<?> first = mock();
+        PartReads<?> second = mock();
         when(readers.active(4)).thenReturn(Map.of(8L, "gitlab", 9L, "gitlab"));
         when(readers.bind(4, 8, 0, ItemReaders.Purpose.WORK)).thenReturn(first);
         when(readers.bind(4, 9, 0, ItemReaders.Purpose.WORK)).thenReturn(second);
