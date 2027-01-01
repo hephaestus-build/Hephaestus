@@ -12,6 +12,9 @@ public interface PostedComments {
     /** Matches answers to comments on one pull request, including commands edited since delivery. */
     Predicate<String> commandAnswers(long workspaceId, String tool, List<Long> commentIds);
 
+    /** Distinct provider handles of comments on this item that have not been taken back. */
+    List<String> present(long workspaceId, long itemId);
+
     /** Work confirmed deletion of a comment on this item. The references are exact provider IDs. */
     void removed(long workspaceId, long itemId, List<String> references);
 }

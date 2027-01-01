@@ -26,6 +26,11 @@ public class PostedCommentsAdapter implements PostedComments {
     private final EntityManager entities;
 
     @Override
+    public List<String> present(long workspaceId, long itemId) {
+        return plans.getObject().present(workspaceId, itemId);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void removed(long workspaceId, long itemId, List<String> references) {
         // One provider transaction can report the same deletion in several workspaces.
