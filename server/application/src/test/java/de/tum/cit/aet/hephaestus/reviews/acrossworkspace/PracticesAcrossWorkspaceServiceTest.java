@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.TrendProperties;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
