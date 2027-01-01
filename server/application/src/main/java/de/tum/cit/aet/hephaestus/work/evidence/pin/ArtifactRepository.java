@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -66,6 +67,24 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Nullable Instant expiresAt,
             String metadata,
             @Nullable UUID reviewId) {}
+
+    /** What {@link RecordedScmWork} does not know. No look at a document was before Hephaestus stored it. */
+    @NativeQuery("""
+            SELECT min(first) FROM (
+                SELECT min(i.created_at) AS first FROM item i
+                WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:documents AS bigint[]))
+                UNION ALL SELECT min(e.occurred_at) FROM item_event e
+                WHERE e.workspace_id=:workspaceId AND e.actor_user_id=ANY(CAST(:users AS bigint[]))
+                UNION ALL SELECT min(v.captured_at) FROM captured_version v
+                WHERE v.workspace_id=:workspaceId AND v.account_id=:account
+                UNION ALL SELECT min(a.created_at) FROM artifact a
+                WHERE a.workspace_id=:workspaceId AND EXISTS (SELECT 1 FROM artifact_dependency d
+                    WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
+                      AND (d.account_id=:account OR d.source_key=ANY(CAST(:writers AS text[]))))
+            ) work
+            """)
+    Optional<Instant> firstWork(
+            long workspaceId, @Nullable Long account, Long[] users, Long[] documents, String[] writers);
 
     String STORED = """
             SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,

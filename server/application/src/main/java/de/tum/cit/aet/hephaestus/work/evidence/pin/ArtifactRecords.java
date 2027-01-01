@@ -63,6 +63,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return action.get();
     }
 
+    public Optional<Instant> firstWork(
+            long workspaceId, @Nullable Long account, List<Long> users, List<Long> documents, String[] writers) {
+        bind(workspaceId);
+        return rows.firstWork(
+                workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers);
+    }
+
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
         bind(workspaceId);

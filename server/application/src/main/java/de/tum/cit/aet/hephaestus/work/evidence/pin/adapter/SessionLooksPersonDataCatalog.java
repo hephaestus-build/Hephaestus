@@ -14,9 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import java.sql.Types;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -28,9 +26,6 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -47,23 +42,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStores {
     static final String STORE = "session_look";
 
-    /** What {@link RecordedScmWork} does not know. No look at a document was before Hephaestus stored it. */
-    private static final String FIRST_WORK = """
-            SELECT min(first) FROM (
-                SELECT min(i.created_at) AS first FROM item i
-                WHERE i.workspace_id=:workspace AND i.id=ANY(:documents)
-                UNION ALL SELECT min(e.occurred_at) FROM item_event e
-                WHERE e.workspace_id=:workspace AND e.actor_user_id=ANY(:users)
-                UNION ALL SELECT min(v.captured_at) FROM captured_version v
-                WHERE v.workspace_id=:workspace AND v.account_id=:account
-                UNION ALL SELECT min(a.created_at) FROM artifact a
-                WHERE a.workspace_id=:workspace AND EXISTS (SELECT 1 FROM artifact_dependency d
-                    WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
-                      AND (d.account_id=:account OR d.source_key=ANY(:writers)))
-            ) work
-            """;
-
-    private final NamedParameterJdbcTemplate jdbc;
     private final ArtifactRecords records;
     private final Workspaces spaces;
     private final RecordedScmWork scm;
@@ -143,27 +121,13 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     }
 
     private Optional<Instant> firstWork(long workspace, PersonScope scope, List<Long> itemIds) {
-        var other = Optional.ofNullable(jdbc.queryForObject(
-                        FIRST_WORK,
-                        new MapSqlParameterSource()
-                                .addValue("workspace", workspace)
-                                .addValue("account", scope.accountId(), Types.BIGINT)
-                                .addValue("users", bigints(scope.userIds()))
-                                .addValue("documents", bigints(itemIds))
-                                .addValue(
-                                        "writers",
-                                        new SqlArrayValue(
-                                                "text",
-                                                scope.identities().stream()
-                                                        .map(SourceDependencies::writer)
-                                                        .toArray())),
-                        OffsetDateTime.class))
-                .map(OffsetDateTime::toInstant);
+        var other = records.firstWork(
+                workspace,
+                scope.accountId(),
+                scope.userIds(),
+                itemIds,
+                scope.identities().stream().map(SourceDependencies::writer).toArray(String[]::new));
         return Stream.concat(other.stream(), scm.firstStored(workspace, scope).stream())
                 .min(Comparator.naturalOrder());
-    }
-
-    private static SqlArrayValue bigints(List<Long> ids) {
-        return new SqlArrayValue("bigint", ids.toArray());
     }
 }
