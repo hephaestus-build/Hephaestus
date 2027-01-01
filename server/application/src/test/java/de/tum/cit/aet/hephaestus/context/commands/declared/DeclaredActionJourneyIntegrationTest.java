@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.commands.declared;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -42,6 +44,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
@@ -97,6 +101,9 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private WorkDoor sessions;
 
     @Autowired
+    private ReviewLookupData work;
+
+    @Autowired
     private WebTestClient http;
 
     private Workspace workspace;
@@ -121,6 +128,19 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         workspaceId = workspace.getId();
         connectionId = connect(workspaceId);
         widget = new Target(workspaceId, connectionId, StampIntegration.WIDGET, "widget-1");
+    }
+
+    /** The declaration names the kind that Work stores. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAddressAStoredChangeOfEachTool(IdentityProviderType type) {
+        var change = work.work(workspace, type, true);
+
+        assertThat(actions.address(workspaceId, change.itemId()))
+                .hasValueSatisfying(address -> assertThat(address.target().kind())
+                        .isEqualTo(change.kind().value()));
     }
 
     @Test

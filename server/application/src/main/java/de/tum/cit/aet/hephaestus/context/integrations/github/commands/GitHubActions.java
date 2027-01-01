@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GitHubActions implements ToolActions {
-    private static final String PULL_REQUEST = "scm.pull_request";
-    private static final String PULL_REQUEST_REVIEW = "scm.pull_request_review";
+    private static final String PULL_REQUEST = "github.pull_request";
+    private static final String PULL_REQUEST_REVIEW = "github.pull_request_review";
     private static final String WRITE = "Pull requests: write";
     private static final Set<String> COMMENT_EVENT = Set.of("repository.pull_request_review_comment");
     private static final Set<String> REVIEW_EVENTS =

@@ -26,8 +26,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GitLabActions implements ToolActions {
-    private static final String MERGE_REQUEST = "scm.pull_request";
-    private static final String MERGE_REQUEST_REVIEW = "scm.pull_request_review";
+    private static final String MERGE_REQUEST = "gitlab.merge_request";
     private static final String COMMENT = "api scope, Planner role or higher";
     private static final String RESOLVE = "api scope, Developer role or higher, or author of the merge request";
     private static final Input REPLY = Input.own("reply", "The key of the comment or the reply of Hephaestus.");
@@ -60,7 +59,7 @@ public class GitLabActions implements ToolActions {
                         new ActionName("WORK_COMMENT"),
                         "Merge request notes",
                         "Posts the feedback of a review on the merge request: a summary and comments on lines.",
-                        new On(Set.of(MERGE_REQUEST, MERGE_REQUEST_REVIEW), "notes", Whose.ANY),
+                        new On(Set.of(MERGE_REQUEST), "notes", Whose.ANY),
                         Set.of(Account.APP),
                         new Asked.ByServer("the feedback settings of each practice"),
                         List.of(),
