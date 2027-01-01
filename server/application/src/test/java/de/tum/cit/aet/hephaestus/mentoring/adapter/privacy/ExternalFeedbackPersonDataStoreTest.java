@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +61,7 @@ class ExternalFeedbackPersonDataStoreTest {
         var bindings = new PersonBindings(
                 mock(PersonIdentityResolver.class),
                 mock(AccountMembershipWorkspaces.class),
-                mock(ItemIndexService.class),
-                List.of(),
+                mock(SourceItems.class),
                 mock(BoardReviewRequesters.class),
                 mock(RecordedScmWork.class));
         var store = new ExternalFeedbackPersonDataStore(
