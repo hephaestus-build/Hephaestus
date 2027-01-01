@@ -46,13 +46,27 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                 .add(ItemEvidence.identity(reader, root, visibility))
                 .hex();
         var index = store.index();
+        var authority = new CanonicalDigest()
+                .add("files")
+                .add(ItemEvidence.authority(read))
+                .hex();
+        if (read.saved()) {
+            var held = index.reads(workspace, authority).stream()
+                    .filter(row -> identity.equals(row.required("address").asString()))
+                    .toList();
+            if (held.size() != 1) return new Listing(List.of(), Optional.of(Gap.UNAVAILABLE));
+            var stored = UUID.fromString(held.getFirst().required("object").asString());
+            var saved = EvidenceService.JSON.readValue(store.open(workspace, identity, stored), Listing.class);
+            if (!reader.visibility(root).equals(Optional.of(visibility))) throw new SecurityException();
+            return saved;
+        }
         var known = index.version(workspace, identity);
         UUID id;
         Listing listing;
         if (known.isPresent()) {
             id = known.orElseThrow();
             listing = EvidenceService.JSON.readValue(store.open(workspace, identity, id), Listing.class);
-            if (read.owner() == Owner.WORK) {
+            if (read.owner() == Owner.WORK || read.saving()) {
                 for (var file : listing.files()) {
                     if (work.open(read, new Reference(file.address(root), file.object())) instanceof Unread missing)
                         return new Listing(List.of(), Optional.of(missing.reason()));
@@ -121,10 +135,7 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                 id,
                 read.referenceKind(),
                 read.cause(),
-                new CanonicalDigest()
-                        .add("files")
-                        .add(ItemEvidence.authority(read))
-                        .hex(),
+                authority,
                 address,
                 workOwner ? reader.connectionId() : null);
         return listing;

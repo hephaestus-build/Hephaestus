@@ -100,11 +100,12 @@ class ItemEvidence implements WorkReads {
 
     @Override
     public ItemParts.Candidates search(Read read, Search query) {
-        if (read.saved()) return cases == null ? ChangeInventory.gap(Gap.UNAVAILABLE) : cases.search(read, query);
         var root = query.root();
         var kind = read.reader().kinds().get(root.kind());
-        if (!root.part().equals("change") || kind == null || !kind.common().equals("change"))
+        if (!root.part().equals("change") || kind == null || !kind.common().equals("change")) {
+            if (read.saved()) return cases == null ? ChangeInventory.gap(Gap.UNAVAILABLE) : cases.search(read, query);
             return WorkReads.super.search(read, query);
+        }
         if (changesIndex == null) return ChangeInventory.gap(Gap.UNAVAILABLE);
         try (var _ = fence.capture()) {
             return changesIndex.search(read, query);
