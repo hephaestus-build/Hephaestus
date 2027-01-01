@@ -2936,6 +2936,17 @@ export type Currentness = string;
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoAdmittedWorkItem = {
+	content: Array<AdmittedWorkItem>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoAuthEventView = {
 	content: Array<AuthEventView>;
 	/**
@@ -4470,12 +4481,6 @@ export type FigmaAuthorization = {
 export type FigmaCheck = {
 	files?: number;
 	name: string;
-};
-
-export type FigmaFileList = {
-	files: Array<AdmittedWorkItem>;
-	incomplete?: boolean;
-	nextOffset?: number;
 };
 
 export type FigmaFilePage = {
@@ -35925,7 +35930,8 @@ export type ListFigmaFilesData = {
 	};
 	query?: {
 		name?: string;
-		offset?: number;
+		cursor?: string;
+		size?: number;
 	};
 	url: "/workspaces/{workspaceSlug}/work/figma/files";
 };
@@ -35947,7 +35953,7 @@ export type ListFigmaFilesResponses = {
 	/**
 	 * OK
 	 */
-	200: FigmaFileList;
+	200: CursorPageDtoAdmittedWorkItem;
 };
 
 export type ListFigmaFilesResponse = ListFigmaFilesResponses[keyof ListFigmaFilesResponses];
