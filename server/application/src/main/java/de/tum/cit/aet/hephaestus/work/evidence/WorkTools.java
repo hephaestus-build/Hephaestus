@@ -68,11 +68,9 @@ public class WorkTools {
     /** The caller has checked ownership of the pin. Only a selected item can supply its connection. */
     public Answer pinned(
             PinnedSources.Access access, UUID cause, long item, String revision, String operation, JsonNode input) {
-        var roots = items.items(access.workspaceId(), Set.of(item)).stream()
-                .filter(row -> row.removedAt() == null && row.connectionId() != null)
-                .toList();
-        if (roots.size() != 1) return new Answer(gap(Gap.REFUSED), List.of());
-        var root = roots.getFirst();
+        var selected = selected(access.workspaceId(), item);
+        if (selected.isEmpty()) return new Answer(gap(Gap.REFUSED), List.of());
+        var root = selected.get();
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         try {
             var reader = work.bind(
@@ -80,30 +78,75 @@ public class WorkTools {
                     Objects.requireNonNull(root.connectionId()),
                     access.accountId(),
                     saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
-            var kind = reader.kinds().get(root.kind());
-            if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
-            var fixed = kind.parts().keySet().stream()
-                    .filter(part -> !kind.independentVersions().contains(part))
-                    .map(part -> new Address(
-                            root.kind(), Long.toString(item), part, Optional.empty(), Optional.of(revision)))
-                    .toList();
-            boolean rootToken = Long.toString(item).equals(input.path("item").asString(""));
-            var args = rootToken && input instanceof ObjectNode fields
-                    ? fields.deepCopy().put("item", "item:" + item)
-                    : input;
-            var writers = new ArrayList<PersonIdentity>();
-            var answer = invoke(
+            return atRoot(
                     new Read(reader, cause, saved ? WorkReads.Owner.CASE : WorkReads.Owner.TRACE),
-                    fixed,
+                    root.kind(),
+                    Long.toString(item),
+                    revision,
                     operation,
-                    args,
-                    opened -> writers.addAll(opened.writers()));
-            if (rootToken && answer instanceof ObjectNode value && value.has("item"))
-                value.put("item", Long.toString(item));
-            return new Answer(answer, writers);
+                    input);
         } catch (SecurityException denied) {
             return new Answer(gap(Gap.REFUSED), List.of());
         }
+    }
+
+    private Optional<WorkItems.Stored> selected(long workspace, long item) {
+        var roots = items.items(workspace, Set.of(item)).stream()
+                .filter(row -> row.id() == item && row.removedAt() == null && row.connectionId() != null)
+                .toList();
+        return roots.size() == 1 ? Optional.of(roots.getFirst()) : Optional.empty();
+    }
+
+    /** A personal session can begin with discovery, before any work item has been selected. */
+    public JsonNode personal(long workspace, long account, UUID cause, String operation, JsonNode input) {
+        if (account <= 0) return gap(Gap.REFUSED);
+        try {
+            var reader = readers.personal(workspace, account);
+            return invoke(new Read(reader, cause, WorkReads.Owner.TRACE), List.of(), operation, input);
+        } catch (SecurityException denied) {
+            return gap(Gap.REFUSED);
+        }
+    }
+
+    public JsonNode shared(long workspace, long item, UUID cause, String operation, JsonNode input) {
+        try {
+            var root = selected(workspace, item).orElseThrow(SecurityException::new);
+            var destination = readers.shared(
+                    workspace, Objects.requireNonNull(root.connectionId()), root.kind(), Long.toString(item));
+            var reader = destination.reader();
+            var address = destination.address();
+            if (!reader.covers(address)) return gap(Gap.REFUSED);
+            var read = new Read(reader, cause, WorkReads.Owner.TRACE);
+            var answer = atRoot(
+                    read,
+                    address.kind(),
+                    address.item(),
+                    address.version().orElseThrow(SecurityException::new),
+                    operation,
+                    input);
+            if (!reader.covers(address) || !selected(workspace, item).equals(Optional.of(root)))
+                return gap(Gap.REFUSED);
+            return answer.result();
+        } catch (SecurityException denied) {
+            return gap(Gap.REFUSED);
+        }
+    }
+
+    private Answer atRoot(Read read, String name, String item, String revision, String operation, JsonNode input) {
+        var kind = read.reader().kinds().get(name);
+        if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
+        var fixed = kind.parts().keySet().stream()
+                .filter(part -> !kind.independentVersions().contains(part))
+                .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision)))
+                .toList();
+        boolean rootToken = item.equals(input.path("item").asString(""));
+        var args = rootToken && input instanceof ObjectNode fields
+                ? fields.deepCopy().put("item", "item:" + item)
+                : input;
+        var writers = new ArrayList<PersonIdentity>();
+        var answer = invoke(read, fixed, operation, args, opened -> writers.addAll(opened.writers()));
+        if (rootToken && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
+        return new Answer(answer, writers);
     }
 
     /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
