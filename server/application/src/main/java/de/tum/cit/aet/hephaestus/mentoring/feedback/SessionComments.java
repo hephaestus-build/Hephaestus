@@ -199,8 +199,9 @@ class SessionComments {
                 || current.item() != item
                 || !Sessions.shared(item).equals(send.by())
                 || !send.text().equals(inputs.getOrDefault("text", send.text()))
-                || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))
-                || !items.holdForAction(current.owner(), item)) return refuse(ws, item, send);
+                || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))) return refuse(ws, item, send);
+        var descriptor = items.actionTarget(current.owner(), item).orElse(null);
+        if (descriptor == null) return refuse(ws, item, send);
         var correcting = name.equals("correct") ? correction(current) : Optional.<Offered>empty();
         var offer = correcting.orElseGet(() -> current.offers().stream()
                 .filter(o -> name.equals(o.name()))
@@ -235,7 +236,9 @@ class SessionComments {
             if (target == null
                     || said.findingId() == null
                     || target.itemId() != item
-                    || !current.seen().version().equals(target.itemVersion())) return refuse(ws, item, send);
+                    || target.itemVersion() == null
+                    || !current.seen().version().equals(descriptor.readRevision(target.itemVersion())))
+                return refuse(ws, item, send);
             findings.add(new Finding(
                     said.checkId().toString(),
                     said.findingId().toString(),
