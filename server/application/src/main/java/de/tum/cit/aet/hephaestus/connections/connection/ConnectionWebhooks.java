@@ -61,7 +61,7 @@ public class ConnectionWebhooks {
                 first.target(),
                 first.route(),
                 found.stream()
-                        .map(row -> new Hook(row.id(), row.projectId(), row.nativeId(), row.ownershipHash()))
+                        .map(row -> new Hook(row.id(), row.projectId(), row.nativeId(), row.ownershipHash(), row.subscription()))
                         .toList());
     }
 

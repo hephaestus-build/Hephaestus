@@ -146,6 +146,8 @@ public class WebhookRegistrar {
     /** Whether the connection stores each webhook that it needs, and no other. The provider can still have lost one. */
     private static boolean isStored(WebhookSetup setup, Binding binding) {
         WebhookSet stored = binding.stored();
+        var coverage = setup.subscriptionsComplete(binding);
+        if (coverage.isPresent()) return coverage.orElseThrow();
         return Upkeep.complete(
                 stored.hooks().stream().allMatch(webhook -> setup.isCurrent(binding, webhook)),
                 stored.single().isPresent(),
@@ -515,7 +517,8 @@ public class WebhookRegistrar {
          */
         private void releaseUnmonitored() {
             Predicate<Hook> released = webhook ->
-                    webhook.projectId() != null && !binding.monitoredProjects().contains(webhook.projectId());
+                    webhook.subscription() != null ? !change.delivering().contains(webhook.id())
+                            : webhook.projectId() != null && !binding.monitoredProjects().contains(webhook.projectId());
             WebhookSet kept = stored.without(released);
             if (kept.equals(stored)) return;
             registrations.releaseHooks(
@@ -589,11 +592,17 @@ public class WebhookRegistrar {
 
         private boolean adoptWaiting() {
             var created = resourcesOf(waiting);
+            var nextHooks = new java.util.ArrayList<>(waiting.values());
+            if (change.target() == Target.SUBSCRIPTION && change.registration().equals(stored.registration())) {
+                if (!Objects.equals(stored.route(),change.create().getFirst().route()))
+                    throw new IllegalArgumentException("A registration cannot change its route");
+                nextHooks.addAll(stored.hooks());
+            }
             WebhookSet next = new WebhookSet(
                     change.registration(),
                     change.target(),
                     change.create().getFirst().route(),
-                    List.copyOf(waiting.values()));
+                    List.copyOf(nextHooks));
             boolean adopted = registrations.completeRegistrations(workspaceId, connectionId, created, held -> next);
             // Adopted or not, the registrations took care of every one of them.
             waiting.clear();
