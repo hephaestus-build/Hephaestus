@@ -319,8 +319,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     /** Work for another workspace has a caller of its own, outside the workspace of this test. */
     private void asAnotherCaller(Runnable work) {
-        CompletableFuture.runAsync(() -> fixtureSql.first().bind().run(work), Thread::startVirtualThread)
-                .join();
+        fixtureSql.anotherCaller(() -> {
+            work.run();
+            return true;
+        });
     }
 
     @BeforeEach
@@ -373,25 +375,31 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         long otherId = provider("https://gitlab.groups.example.test");
         storeGroup(TEAM_1, TEAM_1_PATH, COURSE_ID);
 
-        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("other-course"),
-                "https://gitlab.groups.example.test",
-                COURSE_ID);
-        bindServer(other, otherId);
-        long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
-        var others = OrganizationJobs.workspace(other.getId());
-        var otherCourse =
-                others.call(() -> groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root")));
-        var otherTeam = others.call(
-                () -> groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")));
+        asAnotherCaller(() -> {
+            var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                    workspaces,
+                    connections,
+                    WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("other-course"),
+                    "https://gitlab.groups.example.test",
+                    COURSE_ID);
+            bindServer(other, otherId);
+            long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
+            var others = OrganizationJobs.workspace(other.getId());
+            var otherCourse = others.call(
+                    () -> groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root")));
+            var otherTeam = others.call(
+                    () -> groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")));
 
-        assertThat(otherCourse.getId()).isNotEqualTo(course.getId());
-        assertThat(others.call(() -> groups.store(
-                                otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")))
-                        .getId())
-                .isEqualTo(otherTeam.getId());
+            assertThat(otherCourse.getId()).isNotEqualTo(course.getId());
+            assertThat(others.call(() -> groups.store(
+                                    otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")))
+                            .getId())
+                    .isEqualTo(otherTeam.getId());
+            assertThat(others.call(() -> groups.find(otherConnection, otherId, TEAM_1))
+                            .orElseThrow()
+                            .getName())
+                    .isEqualTo("Second child");
+        });
         assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, COURSE_ID)
                         .orElseThrow()
                         .getName())
@@ -400,10 +408,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .orElseThrow()
                         .getName())
                 .isEqualTo(TEAM_1_PATH);
-        assertThat(others.call(() -> groups.find(otherConnection, otherId, TEAM_1))
-                        .orElseThrow()
-                        .getName())
-                .isEqualTo("Second child");
     }
 
     @Test
@@ -470,28 +474,33 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var elsewhere = storeGroup(TEAM_2 + 100, "course/elsewhere", OUTER_ID);
         var gone = storeGroup(TEAM_2, TEAM_2_PATH, COURSE_ID);
         var removed = storeGroup(TEAM_2 + 200, COURSE + "/held", COURSE_ID);
-        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE + "/held"),
-                GITLAB_URL,
-                TEAM_2 + 200);
-        bindServer(other, serverId);
-        var held = groups.store(
-                WorkspaceTestFixtures.connectionOf(other),
-                serverId,
-                seen(TEAM_2 + 200, COURSE + "/held", null, "Held"));
-        WorkspaceTestFixtures.linkGroup(other, held.getId());
+        var held = fixtureSql.anotherCaller(() -> {
+            var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                    workspaces,
+                    connections,
+                    WorkspaceTestFixtures.gitLabPatWorkspace(COURSE + "/held"),
+                    GITLAB_URL,
+                    TEAM_2 + 200);
+            bindServer(other, serverId);
+            var stored = OrganizationJobs.workspace(other.getId())
+                    .call(() -> groups.store(
+                            WorkspaceTestFixtures.connectionOf(other),
+                            serverId,
+                            seen(TEAM_2 + 200, COURSE + "/held", null, "Held")));
+            WorkspaceTestFixtures.linkGroup(other, stored.getId());
+            return stored;
+        });
         gitLab.list(TEAM_1, TEAM_1_PATH, COURSE_ID);
 
         assertThat(sync().complete()).isTrue();
 
         assertThat(groupRows.findById(gone.getId())).isEmpty();
-        assertThat(groupRows.findAllById(List.of(outer.getId(), elsewhere.getId(), held.getId())))
-                .hasSize(3);
+        assertThat(groupRows.findAllById(List.of(outer.getId(), elsewhere.getId())))
+                .hasSize(2);
         assertThat(parentOf(elsewhere)).isEqualTo(outer.getId());
         assertThat(groupRows.findById(removed.getId())).isEmpty();
-        assertThat(parentOf(held)).isNull();
+        // The query fails without a row, so this also proves that the other workspace keeps its group.
+        assertThat(fixtureSql.anotherCaller(() -> parentOf(held) == null)).isTrue();
         assertThat(parentOf(group(TEAM_1))).isEqualTo(course.getId());
     }
 
@@ -1734,7 +1743,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         User student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long replacementNativeId = COURSE_ID + 100;
-        var replacement = storeGroup(replacementNativeId, COURSE + "-next", null);
+        storeGroup(replacementNativeId, COURSE + "-next", null);
         long workspaceId = workspace.getId();
 
         // The relink holds the connection's lifecycle lock, uncommitted: the old group moves aside, the new group
@@ -1751,8 +1760,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             roots.unlinkOrganization(workspaceId);
             WorkspaceTestFixtures.connectGitLab(connections, relinked, GITLAB_URL, replacementNativeId);
             workspaces.saveAndFlush(relinked);
+            // Each connection has its own rows, so the new one stores the group that it reads.
+            bindServer(relinked, serverId);
+            storeGroup(replacementNativeId, COURSE, null);
             groupLinks.link(relinked);
         });
+        var replacement = group(replacementNativeId);
 
         assertThat(workspaces.findById(workspaceId).map(WorkspaceTestFixtures::groupOf))
                 .contains(replacement.getId());

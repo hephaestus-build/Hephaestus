@@ -106,6 +106,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -174,9 +175,11 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     PlatformTransactionManager transactions;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -1298,7 +1301,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @ValueSource(booleans = {true, false})
     void shouldReadACustodyWholeOrNotAtAllWhileAnErasureDeletesItsMember(boolean erasedBeforeTheRead) {
         long workspaceId = scenario.workspace().getId();
-        long connection = WorkFixtures.active(workspaceId, new ItemKind("chat.thread"));
+        long connection = WorkFixtures.active(workspaceId, new ItemKind("slack.thread"));
         long slack = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(ignored -> jdbc.sql("SELECT server_id FROM connection WHERE workspace_id=? AND id=?")
                         .params(workspaceId, connection)
@@ -1436,6 +1439,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private UUID requestSelectedVersion() {
+        data.linkToGitHub(scenario);
         var workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());
         var pinned = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
@@ -1566,6 +1570,9 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(now.lapsed(workspace, List.of(current)))
                 .isEqualTo(Map.of(current.getId(), NoLongerHolds.WORK_CHANGED));
         assertThat(now.lapsed(other.workspace().getId(), List.of(untouched))).isEmpty();
+        doReturn(Currentness.CURRENT)
+                .when(productItems)
+                .compareRevision(eq(source), eq(new ItemVersion(Objects.requireNonNull(input.itemVersion()), null)));
         var later = data.check(
                 scenario,
                 CheckOutcome.MET,

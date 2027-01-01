@@ -325,6 +325,19 @@ public class ReviewIntegrationData {
         return new Scenario(workspace, account, practice, item);
     }
 
+    /** A workspace that reads GitHub lets only a member with a linked GitHub account ask for a review. */
+    public void linkToGitHub(Scenario s) {
+        int linked = jdbc.sql("""
+                INSERT INTO identity(account_id, server_id, provider_user_key, linked_via)
+                SELECT :account, id, :user, 'SIGN_IN' FROM integration_server
+                WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+                """)
+                .param("account", s.account().getId())
+                .param("user", "s5-" + s.account().getId())
+                .update();
+        if (linked != 1) throw new IllegalStateException("Expected one GitHub server.");
+    }
+
     /** The same developer and practice in the same workspace, on another piece of work. */
     @Transactional
     public Scenario onOtherWork(Scenario s) {

@@ -62,8 +62,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.Repository
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.ReconnectGitLabRequestDTO;
@@ -179,7 +179,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -195,7 +198,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -226,6 +233,43 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final String HOOK_MERGE_COMMIT = "b186370e62e2ae348df64fb187c13aff4008457b";
     private static final Instant MERGED_AT = Instant.parse("2026-01-31T18:04:07Z");
     private static final int CLOSED_ISSUE_IID = 5;
+
+    /**
+     * GitLab answers each request that no test stubs, so none leaves for the network and repeats there. It says whose
+     * token it got. It shows no discussion, and the merge request takes no comment, because these tests are about what
+     * an event stores.
+     */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class GitLabAnswers {
+        @Bean
+        static BeanPostProcessor answeredByTheTest() {
+            return new BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String name) {
+                    if (!(bean instanceof GitLabWebClients)) return bean;
+                    return (GitLabWebClients) () -> WebClient.builder().exchangeFunction(GitLabAnswers::answer);
+                }
+            };
+        }
+
+        private static Mono<ClientResponse> answer(ClientRequest request) {
+            String path = request.url().getPath();
+            if (path.endsWith("/user")) return json(HttpStatus.OK, "{\"id\":" + TOKEN_ACCOUNT_ID + "}");
+            if (path.endsWith("/discussions")) return json(HttpStatus.OK, "[]");
+            if (path.endsWith("/merge_requests/" + MERGE_REQUEST_IID))
+                return json(HttpStatus.OK, """
+                        {"id":334047,"project_id":%d,"iid":%d,"state":"opened","discussion_locked":true}
+                        """.formatted(REPOSITORY_NATIVE_ID, MERGE_REQUEST_IID));
+            return json(HttpStatus.BAD_REQUEST, "{\"message\":\"The test has no answer\"}");
+        }
+
+        private static Mono<ClientResponse> json(HttpStatus status, String body) {
+            return Mono.just(ClientResponse.create(status)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(body)
+                    .build());
+        }
+    }
 
     /** The test profile's executor drops connect-time initialization; these tests run it. */
     @TestBean(name = "monitoringExecutor")
@@ -477,9 +521,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         // test arranged for the project read of the workspace.
         var workspaceOf = new ConcurrentHashMap<GitLabCalls.Access, Long>();
         doAnswer(invocation -> {
-                    // A sync job first asks GitLab whose token it has.
-                    var access = GitLabCallsFixture.ownedBy(
-                            TOKEN_ACCOUNT_ID, (GitLabCalls.Access) invocation.callRealMethod());
+                    var access = (GitLabCalls.Access) invocation.callRealMethod();
                     workspaceOf.put(access, invocation.getArgument(0));
                     return access;
                 })
