@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.LinkedIntegrationRows;
+import de.tum.cit.aet.hephaestus.accounts.identities.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

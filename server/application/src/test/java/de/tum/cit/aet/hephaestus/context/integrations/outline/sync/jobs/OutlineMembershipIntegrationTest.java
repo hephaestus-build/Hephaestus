@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.PersonAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.adapter.OutlineData;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.collection.OutlineCollectionAdminService;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.MirrorState;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentSnapshot;

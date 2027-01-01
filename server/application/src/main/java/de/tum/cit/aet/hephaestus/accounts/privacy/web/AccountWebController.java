@@ -1,9 +1,8 @@
-package de.tum.cit.aet.hephaestus.accounts.account.web;
+package de.tum.cit.aet.hephaestus.accounts.privacy.web;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identities.web.IdentityProviderUse;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.consent.ConsentService;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyAssurancePolicy;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;

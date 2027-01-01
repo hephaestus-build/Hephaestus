@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.auth;
+package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionRepository;

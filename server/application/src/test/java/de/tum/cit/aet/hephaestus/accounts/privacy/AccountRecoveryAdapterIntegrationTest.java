@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.auth;
+package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

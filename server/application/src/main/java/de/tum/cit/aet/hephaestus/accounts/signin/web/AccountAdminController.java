@@ -1,13 +1,13 @@
-package de.tum.cit.aet.hephaestus.accounts.account.web;
+package de.tum.cit.aet.hephaestus.accounts.signin.web;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account.AppRole;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account.Status;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

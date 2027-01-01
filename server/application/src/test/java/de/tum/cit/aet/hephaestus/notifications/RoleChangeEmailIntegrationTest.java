@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.notifications;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;

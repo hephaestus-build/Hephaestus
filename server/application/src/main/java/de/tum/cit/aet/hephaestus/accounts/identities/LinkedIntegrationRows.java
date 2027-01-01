@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.privacy;
+package de.tum.cit.aet.hephaestus.accounts.identities;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;

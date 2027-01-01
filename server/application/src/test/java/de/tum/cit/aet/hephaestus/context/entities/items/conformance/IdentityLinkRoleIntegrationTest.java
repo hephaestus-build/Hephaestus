@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.accounts.identities.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.LinkedIntegrationRows;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AccountLinkConflictException;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AccountProvisioningService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookie;
