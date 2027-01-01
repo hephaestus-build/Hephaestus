@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -40,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 
 @Service
+@OwnerScope.StoredOwnerOperation
 public class WorkspaceLifecycleService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceLifecycleService.class);
@@ -65,6 +67,7 @@ public class WorkspaceLifecycleService {
     private final WorkspacePurgeTransaction purgeTransaction;
 
     private final PrivacyJournal journal;
+    private final OwnerScope owners;
 
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
@@ -79,8 +82,10 @@ public class WorkspaceLifecycleService {
             PlatformTransactionManager transactionManager,
             AuditLog configAudit,
             PersonalSpaceAuditErasure auditErasure,
-            PrivacyJournal journal) {
+            PrivacyJournal journal,
+            OwnerScope owners) {
         this.journal = journal;
+        this.owners = owners;
         this.configAudit = configAudit;
         this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
@@ -271,10 +276,13 @@ public class WorkspaceLifecycleService {
         if (space == null) return;
         // Suspended here too, for a path that skipped suspendPersonalSpaceForErasure, such as a restore's recovery.
         transitions.suspendPersonalSpace(space.getId());
-        dataPurge.delete(space.getId());
-        // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
-        auditErasure.erasePersonalSpaceTrail(space.getId());
-        workspaceRepository.deletePersonalSpace(space.getId());
+        workspaceRepository.flush();
+        owners.inErasedPersonalSpace(space.getId(), () -> {
+            dataPurge.delete(space.getId());
+            // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
+            auditErasure.erasePersonalSpaceTrail(space.getId());
+            workspaceRepository.deletePersonalSpace(space.getId());
+        });
         slugs.retire(space.getSlug());
     }
 

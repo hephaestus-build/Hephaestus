@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -125,6 +126,30 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
         });
         // A pooled connection keeps an empty setting, and that is no person.
         transaction.executeWithoutResult(status -> owners.ofWorkspaceJob(11));
+    }
+
+    @Test
+    void shouldEnterOnlyThePersonalSpaceOfTheErasedPersonAndReturnToThePerson() {
+        String insert = "INSERT INTO account (display_name) VALUES ('Owner of a space') RETURNING id";
+        long account = fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject(insert, Long.class)));
+        long other = fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject(insert, Long.class)));
+        long own = fixtureSql.read(rows -> PersonalSpaceFixtures.insert(rows, account));
+        long foreign = fixtureSql.read(rows -> PersonalSpaceFixtures.insert(rows, other));
+        String person = "SELECT current_setting('hephaestus.owner_person')";
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofPerson(account, List.of());
+            String bound = jdbc.queryForObject(person, String.class);
+            owners.inErasedPersonalSpace(own, () -> {
+                owners.ofWorkspaceJob(own);
+                assertThat(jdbc.queryForObject("SELECT required_workspace()", Long.class))
+                        .isEqualTo(own);
+            });
+            assertThat(jdbc.queryForObject(person, String.class)).isEqualTo(bound);
+            assertThatThrownBy(() -> owners.ofWorkspaceJob(own)).isInstanceOf(IllegalStateException.class);
+            for (long refused : new long[] {foreign, 11})
+                assertThatThrownBy(() -> owners.inErasedPersonalSpace(refused, () -> {}))
+                        .isInstanceOf(IllegalStateException.class);
+        });
     }
 
     @Test
