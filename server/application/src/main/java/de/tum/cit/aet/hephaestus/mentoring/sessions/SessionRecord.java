@@ -75,5 +75,6 @@ public class SessionRecord {
 
     /** The {@link Looked names} of what such a look showed. Null means every look in this time. */
     @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "copies_gone_items", columnDefinition = "text[]")
     private String @Nullable [] copiesGoneItems;
 }
