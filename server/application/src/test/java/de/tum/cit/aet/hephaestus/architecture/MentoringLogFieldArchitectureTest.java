@@ -238,7 +238,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.http.ResponseEntity",
             "org.springframework.http.ResponseEntity$BodyBuilder",
             "de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException",
-            "de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException",
             "de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException",
             "de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException",
             "de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition",
