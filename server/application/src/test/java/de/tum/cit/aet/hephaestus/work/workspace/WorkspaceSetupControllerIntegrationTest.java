@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -88,6 +89,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("TSETUP", "Setup", null)));
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace.getId());
+        channel.setServerId(WorkFixtures.slackServer(workspace.getId()));
         channel.setSlackTeamId("TSETUP");
         channel.setSlackChannelId("CSETUP");
         channels.saveAndFlush(channel);

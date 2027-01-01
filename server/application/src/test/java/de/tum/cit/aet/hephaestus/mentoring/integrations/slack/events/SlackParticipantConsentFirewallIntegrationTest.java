@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -181,6 +182,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         // Channel is ACTIVE (the admin/channel gate is open) so only the person firewall can differ the two authors.
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         var source = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM);
         connectionId = source.connection().connectionId();
         channel.setConnectionId(connectionId);

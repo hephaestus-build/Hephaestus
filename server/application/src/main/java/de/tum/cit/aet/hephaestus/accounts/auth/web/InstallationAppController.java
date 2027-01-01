@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -31,7 +30,6 @@ public class InstallationAppController {
     private final InstallationAppService apps;
 
     @GetMapping
-    @RateLimitExempt(reason = "Reads local app settings.")
     @Operation(operationId = "listInstallationApps", summary = "List installation apps for this organization")
     public ResponseEntity<List<InstallationAppDTO>> list() {
         return ResponseEntity.ok(apps.list());
@@ -40,7 +38,6 @@ public class InstallationAppController {
     @PutMapping("/{id}")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
-    @RateLimitExempt(reason = "Records the organization's choice without contacting the provider.")
     @Operation(operationId = "allowInstallationApp", summary = "Allow this organization to use an installation app")
     public ResponseEntity<Void> allow(@PathVariable UUID id) {
         apps.choose(id, true);
@@ -50,7 +47,6 @@ public class InstallationAppController {
     @DeleteMapping("/{id}")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
-    @RateLimitExempt(reason = "Withdraws the organization's choice without contacting the provider.")
     @Operation(
             operationId = "withdrawInstallationApp",
             summary = "Stop this organization from using an installation app")

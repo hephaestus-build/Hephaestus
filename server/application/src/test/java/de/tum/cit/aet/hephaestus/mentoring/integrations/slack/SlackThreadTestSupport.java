@@ -92,10 +92,11 @@ public final class SlackThreadTestSupport {
 
     /** Seed one monitored channel with an explicit consent state. */
     public void seedChannel(long workspaceId, String teamId, String channelId, String consentState) {
-        jdbc.update("""
-            INSERT INTO slack.channel (workspace_id,connection_id,slack_team_id,slack_channel_id,channel_name,consent_state,created_at)
-            VALUES (?, ?, ?, ?, 'engineering', ?, now())
-            """, workspaceId, connectionId, teamId, channelId, consentState);
+        jdbc.update(
+                """
+            INSERT INTO slack.channel (workspace_id,connection_id,server_id,slack_team_id,slack_channel_id,channel_name,consent_state,created_at)
+            VALUES (?, ?, ?, ?, ?, 'engineering', ?, now())
+            """, workspaceId, connectionId, WorkFixtures.slackServer(workspaceId), teamId, channelId, consentState);
     }
 
     /**

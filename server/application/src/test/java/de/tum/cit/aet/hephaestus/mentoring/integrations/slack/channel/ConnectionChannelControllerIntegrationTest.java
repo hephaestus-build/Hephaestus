@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -840,6 +841,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private void seedChannel(long workspaceId, String channelId, ConsentState state, @Nullable Instant announcedAt) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setSlackTeamId("T1");
         if (workspaceId == workspace.getId()) channel.setConnectionId(connectionId);
         channel.setSlackChannelId(channelId);

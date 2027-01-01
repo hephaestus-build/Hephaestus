@@ -413,10 +413,12 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
             return saved;
         });
 
+        when(monitoredChannelRepository.activeServer(WS, 5L, "T1")).thenReturn(73L);
         SlackChannelConsentService.RegistrationOutcome outcome =
                 service().register(WS, CHANNEL, "general", EventSteps.untracked());
 
         assertThat(outcome.created()).isTrue();
+        assertThat(outcome.channel().getServerId()).isEqualTo(73L);
         assertThat(outcome.channel().getConsentState()).isEqualTo(ConsentState.PENDING);
         verify(monitoredChannelRepository).save(any());
     }

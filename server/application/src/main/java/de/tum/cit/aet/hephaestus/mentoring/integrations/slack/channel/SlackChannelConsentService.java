@@ -154,6 +154,8 @@ public class SlackChannelConsentService {
             channel.setWorkspaceId(workspaceId);
             channel.setSlackTeamId(teamId);
             channel.setConnectionId(source.connection().connectionId());
+            channel.setServerId(monitoredChannelRepository.activeServer(
+                    workspaceId, source.connection().connectionId(), teamId));
             channel.setSlackChannelId(slackChannelId);
             channel.setChannelName(resolvedName);
             channel.setConsentState(ConsentState.PENDING);

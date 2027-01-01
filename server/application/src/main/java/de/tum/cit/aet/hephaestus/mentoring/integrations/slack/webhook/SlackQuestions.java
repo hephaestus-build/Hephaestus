@@ -55,7 +55,7 @@ public class SlackQuestions {
                     channel,
                     event.path("message").path("ts").asString(""),
                     SlackDirectChanges.Change.EDIT);
-        var principal = routing.client(new Receiver(workspace, connection)).principal();
+        var principal = clients.open(new Receiver(workspace, connection)).principal();
         if (!principal.team().equals(team)) return;
         IntegrationEvents.deliver(
                 integration,
@@ -63,7 +63,8 @@ public class SlackQuestions {
                 delivery,
                 steps,
                 transactions,
-                routing);
+                routing,
+                clients::open);
     }
 
     /** A replay can reach this point after a newer edit, a deletion or a change of consent. */

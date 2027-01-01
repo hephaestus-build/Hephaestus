@@ -21,6 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true)
 public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMonitoredChannel, Long> {
+    @Query(value = """
+            SELECT provider_id FROM active_connection
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND kind='SLACK' AND provider_team_id=:teamId
+            """, nativeQuery = true)
+    long activeServer(long workspaceId, long connectionId, String teamId);
+
     Optional<SlackMonitoredChannel> findByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

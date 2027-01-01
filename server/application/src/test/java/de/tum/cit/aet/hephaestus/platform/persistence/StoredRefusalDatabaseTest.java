@@ -113,8 +113,13 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a channel with a collection's team access proof",
                     """
-                    INSERT INTO slack.channel(id,workspace_id,slack_team_id,slack_channel_id)
-                    VALUES(978120,978001,'T978001','C978120')""",
+                    INSERT INTO integration_server(organization_id,type,server_url)
+                    SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=978001
+                    ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING;
+                    INSERT INTO slack.channel(id,workspace_id,server_id,slack_team_id,slack_channel_id)
+                    SELECT 978120,w.id,s.id,'T978001','C978120' FROM workspace w
+                    JOIN integration_server s ON s.organization_id=w.organization_id
+                    WHERE w.id=978001 AND s.type='SLACK' AND s.server_url='https://slack.com'""",
                     """
                     UPDATE slack.channel
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',

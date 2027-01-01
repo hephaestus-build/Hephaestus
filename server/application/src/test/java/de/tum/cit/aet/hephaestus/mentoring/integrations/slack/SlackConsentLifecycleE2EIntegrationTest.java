@@ -80,6 +80,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -509,6 +510,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         var marker = UUID.randomUUID();
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setConnectionId(connectionId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(C1);
@@ -720,6 +722,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         Instant floor = Instant.now().minusSeconds(60);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setSlackTeamId("TOTHER");
         channel.setConnectionId(connectionId);
         channel.setSlackChannelId(C1);
@@ -757,6 +760,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         Instant floor = Instant.now().minusSeconds(60);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setConnectionId(connectionId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(C1);

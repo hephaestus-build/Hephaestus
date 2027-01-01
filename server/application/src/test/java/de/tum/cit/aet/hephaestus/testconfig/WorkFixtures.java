@@ -70,12 +70,27 @@ public final class WorkFixtures {
         return write(jdbc -> slackApp(jdbc, workspaceId));
     }
 
-    private static SlackApp slackApp(JdbcClient jdbc, long workspaceId) {
+    /** The server that owns the Slack identity in this workspace's organization. */
+    public static long slackServer(long workspaceId) {
+        return write(jdbc -> {
+            registerSlackServer(jdbc, workspaceId);
+            return jdbc.sql("""
+                    SELECT s.id FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
+                    WHERE w.id=? AND s.type='SLACK' AND s.server_url='https://slack.com'
+                    """).param(workspaceId).query(Long.class).single();
+        });
+    }
+
+    private static void registerSlackServer(JdbcClient jdbc, long workspaceId) {
         jdbc.sql("""
                 INSERT INTO integration_server (organization_id,type,server_url)
                 SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=?
                 ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
                 """).param(workspaceId).update();
+    }
+
+    private static SlackApp slackApp(JdbcClient jdbc, long workspaceId) {
+        registerSlackServer(jdbc, workspaceId);
         return jdbc.sql("""
                     INSERT INTO integration_app (id, organization_id, workspace_id, server_id, native_app_id,
                                                  signing_secret, client_id, client_secret, scopes, version)

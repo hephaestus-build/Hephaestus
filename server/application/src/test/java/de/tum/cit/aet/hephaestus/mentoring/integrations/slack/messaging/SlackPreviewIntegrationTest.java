@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -425,6 +426,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(ws);
+        channel.setServerId(WorkFixtures.slackServer(ws));
         channel.setConnectionId(source);
         channel.setSlackTeamId(team);
         channel.setSlackChannelId("C1");
