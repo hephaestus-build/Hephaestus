@@ -22,6 +22,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -135,7 +137,9 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
     private Refusal refusal(long installationId, WebClientResponseException.Forbidden refused, Instant end) {
         boolean suspended;
         try {
-            suspended = installation(installationId, timeUntil(end)).suspendedAt() != null;
+            suspended = installation(AppInstallation.class, installationId, timeUntil(end))
+                            .suspendedAt()
+                    != null;
         } catch (UncheckedIOException e) {
             // GitHub refuses the App itself. That is no suspension of the installation.
             if (!(ProviderReply.refusalOf(e) instanceof WebClientResponseException.Forbidden)
@@ -251,17 +255,25 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
      * @throws InstallationNotFoundException if the installation no longer exists
      */
     public AppInstallation installation(long installationId) {
-        return installation(installationId, LONGEST);
+        return installation(AppInstallation.class, installationId, LONGEST);
     }
 
-    private AppInstallation installation(long installationId, Duration longest) {
+    /**
+     * What the installation grants to this App, as {@link #installation(long)} reads it.
+     *
+     * @throws InstallationNotFoundException if the installation no longer exists
+     */
+    public InstallationGrants grants(long installationId) {
+        return installation(InstallationGrants.class, installationId, LONGEST);
+    }
+
+    private <T> T installation(Class<T> as, long installationId, Duration longest) {
         if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
 
         try {
-            AppInstallation response = app.read(
-                            longest, AppInstallation.class, "/app/installations/{installationId}", installationId)
+            T response = app.read(longest, as, "/app/installations/{installationId}", installationId)
                     .getBody();
 
             if (response == null) {
@@ -302,6 +314,12 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
             return "InstallationTokenResponse[token=***, expiresAt=" + expiresAt + "]";
         }
     }
+
+    /** @param permissions each permission with its level, such as {@code issues} and {@code write} */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record InstallationGrants(
+            @JsonProperty("suspended_at") @Nullable Instant suspendedAt,
+            @Nullable Map<String, String> permissions) {}
 
     /**
      * One installation of this App. {@code targetType} is {@code Organization} or {@code User}; an enterprise

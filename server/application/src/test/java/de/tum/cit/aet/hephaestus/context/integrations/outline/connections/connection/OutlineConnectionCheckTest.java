@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspa
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTokenStateDTO;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheck.Answer;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheckDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.StoredTokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;
@@ -38,7 +38,7 @@ import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-class OutlineStoredTokenCheckTest extends BaseUnitTest {
+class OutlineConnectionCheckTest extends BaseUnitTest {
 
     private static final long WS = 7L;
     private static final long CONNECTION_ID = 42L;
@@ -51,9 +51,9 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
 
     private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
-    private OutlineStoredTokenCheck service() {
+    private OutlineConnectionCheck service() {
         connected(CHECKED, null);
-        return new OutlineStoredTokenCheck(
+        return new OutlineConnectionCheck(
                 new OutlineConnectionResolver(
                         workspaces.query(),
                         workspaces,
@@ -71,18 +71,18 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
         connected(CHECKED, token);
     }
 
-    private static ConnectionTokenStateDTO state(OutlineStoredTokenCheck check) {
+    private static ConnectionCheckDTO state(OutlineConnectionCheck check) {
         return ((Answer.Known) check.check(WS, CONNECTION_ID)).state();
     }
 
     @ParameterizedTest
     @ValueSource(ints = {401, 403})
     void tokenStatus_rejectedToken_isNotAccepted_ratherThanAnError(int refusal) {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
         storedToken("ol_dead_key");
         doThrow(wireFailure(refusal)).when(apiClient).validateToken(SERVER_URL, "ol_dead_key");
 
-        ConnectionTokenStateDTO status = state(service);
+        ConnectionCheckDTO status = state(service);
 
         assertThat(status.accepted()).isFalse();
         assertThat(status.name()).isNull();
@@ -93,7 +93,7 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("failuresThatSayNothingAboutTheKey")
     void shouldReportTheFailureInsteadOfARefusedKeyWhenOutlineCannotAnswer(RuntimeException failure) {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
         storedToken("ol_live_key");
         doThrow(failure).when(apiClient).validateToken(SERVER_URL, "ol_live_key");
 
@@ -160,14 +160,14 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
 
     @Test
     void tokenStatus_acceptedAndDescribable_carriesTheKeysMetadata() {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
         accepted("ol_live_key");
         Instant expiresAt = Instant.parse("2026-12-01T10:00:00Z");
         Instant lastActiveAt = Instant.parse("2026-07-13T08:30:00Z");
         when(apiClient.describeToken(SERVER_URL, "ol_live_key"))
                 .thenReturn(Optional.of(new OutlineTokenDescription("Hephaestus", "ab12", expiresAt, lastActiveAt)));
 
-        ConnectionTokenStateDTO status = state(service);
+        ConnectionCheckDTO status = state(service);
 
         assertThat(status.accepted()).isTrue();
         assertThat(workspaces.tokenReads()).isOne();
@@ -179,11 +179,11 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
 
     @Test
     void tokenStatus_acceptedButUndescribable_isAcceptedWithoutMetadata() {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
         accepted("ol_scoped_key");
         when(apiClient.describeToken(SERVER_URL, "ol_scoped_key")).thenReturn(Optional.empty());
 
-        ConnectionTokenStateDTO status = state(service);
+        ConnectionCheckDTO status = state(service);
 
         assertThat(status.accepted()).isTrue();
         assertThat(status.name()).isNull();
@@ -194,11 +194,11 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
 
     @Test
     void tokenStatus_acceptedButMetadataProbeFails_isAcceptedWithoutMetadata_notAnError() {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
         accepted("ol_live_key");
         when(apiClient.describeToken(SERVER_URL, "ol_live_key")).thenThrow(wireFailure(500));
 
-        ConnectionTokenStateDTO status = state(service);
+        ConnectionCheckDTO status = state(service);
 
         assertThat(status.accepted()).isTrue();
         assertThat(status.name()).isNull();
@@ -209,7 +209,7 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
 
     @Test
     void shouldNotReportARefusedKeyWhenNoKeyIsStored() {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
 
         assertThatThrownBy(() -> service.check(WS, CONNECTION_ID)).isInstanceOf(EntityNotFoundException.class);
         verify(apiClient, never()).validateToken(any(), any());
@@ -217,7 +217,7 @@ class OutlineStoredTokenCheckTest extends BaseUnitTest {
 
     @Test
     void tokenStatus_withoutActiveConnection_isNotFound() {
-        OutlineStoredTokenCheck service = service();
+        OutlineConnectionCheck service = service();
         workspaces.disconnect(WS);
 
         assertThatThrownBy(() -> service.check(WS, CONNECTION_ID)).isInstanceOf(EntityNotFoundException.class);

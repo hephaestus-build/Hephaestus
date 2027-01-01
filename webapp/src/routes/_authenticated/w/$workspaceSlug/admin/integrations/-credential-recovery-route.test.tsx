@@ -1486,7 +1486,7 @@ function mockSlackConnection() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 	);
@@ -1543,7 +1543,7 @@ describe("Slack", () => {
 			noActionReason: "PROBLEM",
 			problem: { type: "CREDENTIAL_UNREADABLE", action: "RECONNECT" },
 		});
-		const scopes = serveRead("*/workspaces/acme/connections/7/token", {
+		const scopes = serveRead("*/workspaces/acme/connections/7/check", {
 			accepted: true,
 			missingPermissions: [],
 		});
@@ -1743,7 +1743,7 @@ describe("Outline", () => {
 			http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
 				HttpResponse.json({ collections: [] }),
 			),
-			http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 				HttpResponse.json({ accepted: true }),
 			),
 			http.post("*/workspaces/acme/connections", async ({ request }) => {
@@ -1847,7 +1847,7 @@ function serveOutline(changes: Partial<IntegrationCatalogEntry>) {
 				],
 			}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 			HttpResponse.json({ accepted: false }),
 		),
 	);

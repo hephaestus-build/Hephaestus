@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTokenStateDTO;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheck;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheckDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.Throttled;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.StoredTokenCheck;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
@@ -26,9 +26,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
-public class OutlineStoredTokenCheck implements StoredTokenCheck {
+public class OutlineConnectionCheck implements ConnectionCheck {
 
-    private static final Logger log = LoggerFactory.getLogger(OutlineStoredTokenCheck.class);
+    private static final Logger log = LoggerFactory.getLogger(OutlineConnectionCheck.class);
     private static final String NO_ANSWER = "Outline did not answer about this key";
 
     private final OutlineConnectionResolver resolver;
@@ -53,15 +53,14 @@ public class OutlineStoredTokenCheck implements StoredTokenCheck {
                 .token();
         try {
             var identity = OutlineKeys.Attempt.call(resolver, grant, () -> apiClient.validateToken(serverUrl, token));
-            if (!grant.teamId().equals(identity.teamId()))
-                return new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null));
+            if (!grant.teamId().equals(identity.teamId())) return new Answer.Known(ConnectionCheckDTO.refused());
             if (identity.activeOwner().isEmpty())
                 return new Answer.Unknown(
                         new TokenCheck.Answer.Unanswered("Outline did not confirm an active account for this key"));
         } catch (OutlineApiException e) {
             log.debug("Outline did not confirm a stored key: connectionId={}, error={}", connectionId, e.toString());
             return refusesToken(e)
-                    ? new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null))
+                    ? new Answer.Known(ConnectionCheckDTO.refused())
                     : new Answer.Unknown(new TokenCheck.Answer.Unanswered(NO_ANSWER));
         } catch (ThrottleException e) {
             return new Answer.Unknown(new TokenCheck.Answer.Unanswered(
@@ -76,13 +75,13 @@ public class OutlineStoredTokenCheck implements StoredTokenCheck {
                 && (wire.getStatusCode().value() == 401 || wire.getStatusCode().value() == 403);
     }
 
-    private ConnectionTokenStateDTO accepted(long connectionId, String serverUrl, String token) {
-        var undescribed = new ConnectionTokenStateDTO(true, null, null, null, null, null);
+    private ConnectionCheckDTO accepted(long connectionId, String serverUrl, String token) {
+        var undescribed = ConnectionCheckDTO.undescribed();
         try {
             return apiClient
                     .describeToken(serverUrl, token)
-                    .map(d -> new ConnectionTokenStateDTO(
-                            true, null, d.name(), d.last4(), d.expiresAt(), d.lastActiveAt()))
+                    .map(d -> new ConnectionCheckDTO(
+                            true, null, null, d.name(), d.last4(), d.expiresAt(), d.lastActiveAt()))
                     .orElse(undescribed);
         } catch (OutlineApiException | ThrottleException e) {
             // Outline accepted the key a moment ago, so a failed description does not make it an unknown one.

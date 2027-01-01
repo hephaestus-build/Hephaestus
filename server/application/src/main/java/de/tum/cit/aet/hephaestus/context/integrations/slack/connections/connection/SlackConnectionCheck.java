@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connect
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTokenStateDTO;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheck;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheckDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.Throttled;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.StoredTokenCheck;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswer;
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
-class SlackStoredTokenCheck implements StoredTokenCheck {
+class SlackConnectionCheck implements ConnectionCheck {
     private final SlackGrants grants;
     private final SlackTokenAnswers answers;
     private final SlackOAuthClient slack;
@@ -51,8 +51,7 @@ class SlackStoredTokenCheck implements StoredTokenCheck {
             var answer = SlackTokenAnswer.of(e.error());
             answers.answered(workspaceId, token, answer);
             return switch (answer) {
-                case REFUSED, ENDED ->
-                    new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null));
+                case REFUSED, ENDED -> new Answer.Known(ConnectionCheckDTO.refused());
                 case ACCEPTED, OTHER -> new Answer.Unknown(unanswered(e));
             };
         }
@@ -61,7 +60,7 @@ class SlackStoredTokenCheck implements StoredTokenCheck {
                 .filter(scope -> !granted.contains(scope))
                 .sorted()
                 .toList();
-        return new Answer.Known(new ConnectionTokenStateDTO(true, missing, null, null, null, null));
+        return new Answer.Known(ConnectionCheckDTO.permitted(missing, granted.contains("chat:write")));
     }
 
     private String tokenOf(MessageGrant grant) {

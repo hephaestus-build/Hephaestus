@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTokenStateDTO;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionCheckDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class SlackConnectionCheckIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String TOKEN = "xoxb-scopes-test";
 
@@ -81,13 +81,11 @@ class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationT
         var state = tokenState(connection)
                 .expectStatus()
                 .isOk()
-                .expectBody(ConnectionTokenStateDTO.class)
+                .expectBody(ConnectionCheckDTO.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(state)
-                .isEqualTo(
-                        new ConnectionTokenStateDTO(true, List.of("chat:write", "im:history"), null, null, null, null));
+        assertThat(state).isEqualTo(ConnectionCheckDTO.permitted(List.of("chat:write", "im:history"), false));
     }
 
     @Test
@@ -100,11 +98,11 @@ class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationT
         var state = tokenState(connection)
                 .expectStatus()
                 .isOk()
-                .expectBody(ConnectionTokenStateDTO.class)
+                .expectBody(ConnectionCheckDTO.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(state).isEqualTo(new ConnectionTokenStateDTO(false, null, null, null, null, null));
+        assertThat(state).isEqualTo(ConnectionCheckDTO.refused());
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.SLACK))
                 .get()
                 .satisfies(stored -> assertThat(ConnectionFixtures.problemsOf(stored))
@@ -124,8 +122,9 @@ class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isEqualTo(502)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("Slack did not say which permissions this token has, so Hephaestus cannot show its state."
-                        + " Try again in a moment.");
+                .isEqualTo(
+                        "Slack did not say which permissions this token has, so Hephaestus does not know whether this connection works."
+                                + " Try again in a moment.");
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.SLACK))
                 .get()
                 .satisfies(stored ->
@@ -175,7 +174,7 @@ class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationT
     private WebTestClient.ResponseSpec tokenState(long connection) {
         return webTestClient
                 .get()
-                .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connection)
+                .uri("/workspaces/{slug}/connections/{id}/check", workspace.getWorkspaceSlug(), connection)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange();
     }

@@ -28,7 +28,7 @@ const activeSlack = {
 
 beforeEach(() => {
 	server.use(
-		http.get("*/workspaces/acme/connections/7/token", () =>
+		http.get("*/workspaces/acme/connections/7/check", () =>
 			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 	);
@@ -67,7 +67,7 @@ it("checks the connected team again and shows missing permissions from the new a
 	}
 	await waitFor(() => expect(permissions().missingScopes).toStrictEqual([]));
 	server.use(
-		http.get("*/workspaces/acme/connections/7/token", () =>
+		http.get("*/workspaces/acme/connections/7/check", () =>
 			HttpResponse.json({ accepted: true, missingPermissions: ["files:read"] }),
 		),
 	);

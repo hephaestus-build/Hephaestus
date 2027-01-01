@@ -1031,7 +1031,7 @@ export function workspaceHandlers() {
 				ending: { removes: [], keeps: ["The collection stays in Outline."] },
 			}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>

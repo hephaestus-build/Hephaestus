@@ -8,7 +8,7 @@ import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import {
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
-	getConnectionTokenStateOptions,
+	checkConnectionOptions,
 	listConnectionCollectionsQueryKey,
 	listConnectionsOptions,
 	replaceConnectionTokenMutation,
@@ -92,7 +92,7 @@ export function useOutlineIntegration(
 	// A catalog that never answered leaves the page with nothing to offer. An older answer still stands.
 	const failedRead = catalogQuery.isError && !catalog ? catalogQuery : connectionsQuery;
 
-	const apiKeyStatusQueryOptions = getConnectionTokenStateOptions({
+	const apiKeyStatusQueryOptions = checkConnectionOptions({
 		path: { workspaceSlug, connectionId: connectionId ?? -1 },
 	});
 

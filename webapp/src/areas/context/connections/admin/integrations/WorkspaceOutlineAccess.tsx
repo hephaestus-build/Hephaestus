@@ -7,7 +7,7 @@ import type {
 	ConnectionSummary,
 	IntegrationNextAction,
 	IntegrationNoActionReason,
-	ConnectionTokenState,
+	ConnectionCheck,
 } from "@/api/types.gen";
 import { WorkspaceIntegrationErasing } from "@/areas/context/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "@/areas/context/connections/admin/integrations/WorkspaceIntegrationNotEnabled";
@@ -40,7 +40,7 @@ export interface WorkspaceOutlineAccessProps {
 	initialServerUrl?: string;
 	/** Absent until the workspace stores a connection. */
 	connection?: Pick<ConnectionSummary, "state">;
-	apiKeyStatus?: ConnectionTokenState;
+	apiKeyStatus?: ConnectionCheck;
 	tokenState?: LoadState;
 	checkConnection?: { pending: boolean; onCheck: () => void };
 	connectPending?: boolean;
@@ -420,7 +420,7 @@ function ConnectOutlineForm({
 }
 
 interface OutlineTokenPanelProps {
-	apiKeyStatus?: ConnectionTokenState;
+	apiKeyStatus?: ConnectionCheck;
 	loading: boolean;
 }
 

@@ -106,7 +106,7 @@ it("disconnects only the state of the connection that the page shows", async () 
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([catalogEntry])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
-		http.get("*/workspaces/acme/connections/7/token", missing),
+		http.get("*/workspaces/acme/connections/7/check", missing),
 		http.get("*/workspaces/acme/connections/7/collections", () =>
 			HttpResponse.json({ collections: [] }),
 		),
@@ -151,7 +151,7 @@ async function refuseOnce(readAfter: () => Response) {
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([catalogEntry])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
-		http.get("*/workspaces/acme/connections/7/token", missing),
+		http.get("*/workspaces/acme/connections/7/check", missing),
 		http.get("*/workspaces/acme/connections/7/collections", () =>
 			HttpResponse.json({ collections: [] }),
 		),
