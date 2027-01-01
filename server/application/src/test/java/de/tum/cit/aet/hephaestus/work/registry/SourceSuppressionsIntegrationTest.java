@@ -55,10 +55,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     @FixtureSql.Rows
-    private JdbcTemplate jdbc;
-
-    @Autowired
-    @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
     private SchemaRowSeeder seed;
