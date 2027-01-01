@@ -94,8 +94,14 @@ export async function firstReview(
 			}
 			const change = asRecord(last.change, "change");
 			assert.equal(change.title, title);
+			if (change.reason === "WAITING") {
+				return;
+			}
 			assert.ok(
-				change.reason == null && change.status !== "FAILED" && change.status !== "CANCELLED",
+				change.reason == null &&
+					change.status !== "FAILED" &&
+					change.status !== "CANCELLED" &&
+					change.status !== "PARTIAL",
 				JSON.stringify(change),
 			);
 			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
