@@ -156,7 +156,7 @@ class AdmittedSourceOperations implements SourceOperations {
 
     /** One key for the access of the admin and the AI choices of the people, without the version of the work. */
     private Optional<String> standing(Access access, String work, Collection<Long> accounts) {
-        if (!access.ownerKind().equals("calibration")) return Optional.empty();
+        if (!access.ownerKind().equals("case")) return Optional.empty();
         try {
             var read = resolve(access, work, clock.instant()).orElse(null);
             if (read == null) return Optional.empty();
@@ -263,7 +263,7 @@ class AdmittedSourceOperations implements SourceOperations {
             var declared = connections.tools().get(manifest.get().kind().path());
             if (declared == null || !declared.turnedOn()) return Optional.empty();
         }
-        var purpose = access.ownerKind().equals("mentor")
+        var purpose = access.ownerKind().equals("personal")
                 ? SourceUsePurpose.CONVERSATIONAL_MENTORING
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
@@ -312,21 +312,21 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     private boolean mayServe(Access access, String audience, Instant requestedAt) {
-        boolean mentor = access.ownerKind().equals("mentor");
-        if (mentor && !audience.equals("PERSONAL")) return false;
+        boolean personal = access.ownerKind().equals("personal");
+        if (personal && !audience.equals("PERSONAL")) return false;
         if (audience.equals("BOARD")
                 && !access.ownerKind().equals("review")
                 && !access.ownerKind().equals("run")) return false;
         Members.Audience request;
         if (access.accountId() == 0) {
-            if (audience.equals("BOARD") || mentor || access.ownerKind().equals("calibration")) return false;
+            if (audience.equals("BOARD") || personal || access.ownerKind().equals("case")) return false;
             request = new Members.Nobody();
         } else if (audience.equals("BOARD")) {
             request = new Members.Board(access.accountId());
         } else {
             request = new Members.People(Set.of(access.accountId()));
         }
-        var use = mentor ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
+        var use = personal ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
         return members.mayServe(new Members.Work(access.workspaceId(), request, use, requestedAt))
                 instanceof ServingAnswer.Go;
     }

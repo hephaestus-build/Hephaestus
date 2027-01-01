@@ -209,7 +209,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     }
 
     @Override
-    public Optional<Target> parse(URI uri) {
+    public Optional<Target> parse(ItemAccess<Visibility> access, URI origin, URI uri) {
         if (!uri.getPath().matches("/[a-z]+")) return Optional.empty();
         return Optional.of(new Target(
                 uri.getPath().substring(1),
@@ -218,8 +218,8 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     }
 
     @Override
-    public URI link(Target target) {
-        return ORIGIN.resolve(
+    public URI link(ItemAccess<Visibility> access, URI origin, Target target) {
+        return origin.resolve(
                 "/" + target.item() + target.version().map(v -> "?" + v).orElse("")
                         + target.place().map(p -> "#" + p).orElse(""));
     }
@@ -239,7 +239,10 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
 
     @Override
     public Map<String, Kind> kinds() {
-        return Map.of("note", new Kind(Set.of("body"), Set.of("mentions")));
+        return Map.of("note", new Kind("document", "Read the note before quoting it.",
+                "Filter by a substring of the note ID, for example 12.",
+                Map.of("body", "Read the note text by paragraph."),
+                Map.of("mentions", "Follow references between notes.")));
     }
 
     @Override
@@ -256,6 +259,20 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
         var writer = new PersonIdentity(
                 1, Objects.requireNonNull(stored.get(address.item())).author(), null);
         return new Content(item, Set.of(writer), Optional.empty());
+    }
+
+    @Override
+    public Matches find(List<ItemAccess<Visibility>> imports, Find find) {
+        var items = stored.keySet().stream().sorted()
+                .flatMap(id -> imports.stream().filter(access -> get(access, id).isPresent()).findFirst()
+                        .map(access -> new Located(access.parameters().connectionId(),
+                                new Address("note", id, "body", Optional.empty(),
+                                        Optional.of(get(access, id).orElseThrow().version())), Optional.empty())).stream())
+                .filter(hit -> hit.address().item().contains(find.filter()))
+                .skip(find.page().offset()).limit(find.page().limit() + 1L).toList();
+        var page = find.page();
+        return new Matches(items.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()), Optional.empty());
     }
 
     @Override
@@ -276,9 +293,15 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 .limit(page.limit() + 1L)
                 .map(item -> new Address("note", item.item(), "body", Optional.empty(), Optional.of(item.version())))
                 .toList();
-        return matches.size() > page.limit()
-                ? new Candidates(matches.subList(0, page.limit()), Optional.of(Gap.INCOMPLETE))
-                : new Candidates(matches, Optional.empty());
+        var next = next(page, matches.size());
+        var version = query instanceof Search search && next.isEmpty() && page.offset() == 0
+                ? search.root().version() : Optional.<String>empty();
+        return new Candidates(matches.stream().limit(page.limit()).toList(),
+                version.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE), next, version);
+    }
+
+    private static Optional<Page> next(Page page, int count) {
+        return count > page.limit() ? Optional.of(new Page(page.offset() + page.limit(), page.limit())) : Optional.empty();
     }
 
     private static boolean mentions(ItemContent from, ItemContent to) {

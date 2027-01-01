@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
@@ -9,7 +10,7 @@ import org.springframework.modulith.NamedInterface;
 
 /** One authorized reader and origin per connection. Never follow a redirect or fetch a supplied URL. */
 @NamedInterface(name = "integrations", propagate = false)
-public record ItemLinks(URI origin, ItemContent.Links links, ItemReads<ItemContent, ItemContent, ?> reads) {
+public record ItemLinks<A extends AccessParameters>(URI origin, ItemContent.Links<A> links, ItemReads<ItemContent, ItemContent, A> reads) {
     private boolean matches(URI url) {
         return url.getHost() != null
                 && url.getRawUserInfo() == null
@@ -21,7 +22,7 @@ public record ItemLinks(URI origin, ItemContent.Links links, ItemReads<ItemConte
 
     public Optional<Target> resolve(Request request, URI url) {
         if (!url.isAbsolute() || !matches(url)) return Optional.empty();
-        return links.parse(url).flatMap(target -> {
+        return reads.read(request, access -> links.parse(access, origin, url)).flatMap(target -> {
             var content = target.version()
                     .map(version -> reads.evidence(request, new Snapshot(target.item(), version, Optional.empty())))
                     .orElseGet(() -> reads.get(request, target.item()));
@@ -39,7 +40,7 @@ public record ItemLinks(URI origin, ItemContent.Links links, ItemReads<ItemConte
     }
 
     public Optional<URI> link(Request request, Target target) {
-        var uri = links.link(target);
+        var uri = reads.read(request, access -> links.link(access, origin, target));
         return resolve(request, uri)
                 .filter(found -> found.item().equals(target.item())
                         && (target.version().isEmpty() || target.version().equals(found.version()))

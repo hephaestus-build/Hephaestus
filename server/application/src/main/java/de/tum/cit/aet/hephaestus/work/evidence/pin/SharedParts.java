@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,8 +15,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** The digest selects a reservation. Only a reference to its random address can reopen it. */
 record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     private static final String PART = "part";
+    private static final int INLINE_BYTES = 1024;
 
-    ArtifactIndex.Stored keep(long workspace, String identity, String text, Instant expires, List<String> dependencies,
+    ArtifactIndex.Stored keep(long workspace, String identity, String text, List<String> dependencies,
             List<Long> accounts, BooleanSupplier permitted) {
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
@@ -27,11 +28,14 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         String request = key.hex();
         var existing = index.find(workspace, request);
         var id = UUID.randomUUID();
-        var metadata = new ArtifactIndex.Metadata(digest, PART, EvidenceService.JSON.createObjectNode()
-                .put("identity", identity), bytes.length, accounts, dependencies, null);
-        if (!permitted.getAsBoolean() || !clock.instant().isBefore(expires)) throw new SecurityException();
-        boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, expires, metadata);
-        if (!reserved) {
+        var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
+        var metadata = new ArtifactIndex.Metadata(digest, PART, pin, bytes.length, accounts, dependencies, null);
+        if (existing.isEmpty() && bytes.length <= INLINE_BYTES)
+            pin.put("ciphertext", Base64.getEncoder().encodeToString(metadata.key().encrypt(workspace, id, bytes)));
+        if (!permitted.getAsBoolean()) throw new SecurityException();
+        boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, null, metadata);
+        // An inline reservation includes the authenticated bytes and becomes ready in the same statement.
+        if (!reserved || pin.has("ciphertext")) {
             var row = existing.or(() -> index.find(workspace, request)).orElseThrow(SecurityException::new);
             var prior = require(row, identity);
             if (!prior.requestDigest().equals(digest) || !prior.dependencies().equals(dependencies)
@@ -65,7 +69,10 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         var metadata = require(row, identity);
         if (!id.equals(row.id()) || !row.state().equals("ready")) throw new SecurityException();
         outsideTransaction();
-        var bytes = metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
+        var bytes = metadata.pin().has("ciphertext")
+                ? metadata.key().decrypt(workspace, id,
+                        Base64.getDecoder().decode(metadata.pin().path("ciphertext").asString()), metadata.bytes())
+                : metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
         var text = new String(bytes, StandardCharsets.UTF_8);
         if (!metadata.requestDigest().equals(CanonicalDigest.sha256Hex(text))) throw new SecurityException();
         if (!index.hold(workspace, id)) throw new SecurityException();
@@ -74,7 +81,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
 
     private ArtifactIndex.Metadata require(ArtifactIndex.Stored row, String identity) {
         var metadata = row.metadata();
-        if (metadata == null || !PART.equals(metadata.authority()) || !clock.instant().isBefore(row.expiresAt())
+        if (metadata == null || !PART.equals(metadata.authority()) || row.expired(clock.instant())
                 || !identity.equals(metadata.pin().path("identity").asString(""))) throw new SecurityException();
         return metadata;
     }
