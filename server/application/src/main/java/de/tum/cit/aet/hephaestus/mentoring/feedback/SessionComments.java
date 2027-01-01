@@ -220,32 +220,38 @@ class SessionComments {
                         .anyMatch(
                                 key -> declared.stream().noneMatch(i -> i.name().equals(key))))
             return refuse(ws, item, send);
-        var held = points.hold(ws, send.covers());
-        if (held.refusal().isPresent() || !held.allowed().keySet().containsAll(send.covers()))
+        boolean withdrawal = send.kind() == Intent.Kind.TAKE_BACK;
+        if (withdrawal && (send.covers().isEmpty() || (offer.operation() != Operation.EDIT && correcting.isEmpty())))
             return refuse(ws, item, send);
         var findings = new HashSet<Finding>();
         var quotes = new ArrayList<String>();
         var now = clock.instant();
         var at = now;
         String cause = send.key();
-        for (var entry : send.covers()) {
-            var said = Objects.requireNonNull(held.allowed().get(entry)).said();
-            var target = reviews.target(ws, said.reviewId()).orElse(null);
-            if (target == null
-                    || said.findingId() == null
-                    || target.itemId() != item
-                    || target.itemVersion() == null
-                    || !current.seen().version().equals(descriptor.readRevision(target.itemVersion())))
+        // The latest Review can have withdrawn the very finding that the correction must name.
+        if (!withdrawal) {
+            var held = points.hold(ws, send.covers());
+            if (held.refusal().isPresent() || !held.allowed().keySet().containsAll(send.covers()))
                 return refuse(ws, item, send);
-            findings.add(new Finding(
-                    said.checkId().toString(),
-                    said.findingId().toString(),
-                    current.seen().version()));
-            if (said.reviewedAt().isBefore(at)) {
-                at = said.reviewedAt();
-                cause = said.reviewId().toString();
+            for (var entry : send.covers()) {
+                var said = Objects.requireNonNull(held.allowed().get(entry)).said();
+                var target = reviews.target(ws, said.reviewId()).orElse(null);
+                if (target == null
+                        || said.findingId() == null
+                        || target.itemId() != item
+                        || target.itemVersion() == null
+                        || !current.seen().version().equals(descriptor.readRevision(target.itemVersion())))
+                    return refuse(ws, item, send);
+                findings.add(new Finding(
+                        said.checkId().toString(),
+                        said.findingId().toString(),
+                        current.seen().version()));
+                if (said.reviewedAt().isBefore(at)) {
+                    at = said.reviewedAt();
+                    cause = said.reviewId().toString();
+                }
+                said.quotes().forEach(q -> quotes.add(q.text()));
             }
-            said.quotes().forEach(q -> quotes.add(q.text()));
         }
         IntegrationActions.Original original = null;
         if (offer.operation() == Operation.EDIT || correcting.isPresent()) {
@@ -262,10 +268,15 @@ class SessionComments {
                             .seen()
                             .audience()
                             .equals(current.seen().audience())
-                    || !original.findings().equals(findings)
+                    || (withdrawal
+                            ? original.findings().isEmpty()
+                            : !original.findings().equals(findings))
                     || sends.hold(ws, item, key)
-                            .filter(i -> i.by().equals(send.by()) && i.state() == Intent.State.CONFIRMED)
+                            .filter(i -> i.by().equals(send.by())
+                                    && i.state() == Intent.State.CONFIRMED
+                                    && i.covers().equals(send.covers()))
                             .isEmpty()) return refuse(ws, item, send);
+            if (withdrawal) findings.addAll(original.findings());
             cause = original.source().cause().id();
             at = original.source().cause().at();
         } else if (offer.operation() == Operation.REPLY) {
