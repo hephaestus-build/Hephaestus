@@ -305,12 +305,11 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 OR (state='ready' AND expires_at IS NULL AND unreferenced_at<=now()-interval '1 day'
                     AND NOT EXISTS (SELECT 1 FROM artifact_reference r
                         WHERE r.workspace_id=artifact.workspace_id AND r.artifact_id=artifact.id))
-                OR (state='pending' AND created_at<now()-interval '5 minutes'
-                  AND metadata->>'authority' IS DISTINCT FROM :detail))
+                OR (state='pending' AND created_at<now()-interval '5 minutes'))
             ORDER BY expires_at,id LIMIT :limit
             """)
     List<CandidateRow> due(
-            @Param("workspaceId") long workspaceId, @Param("detail") String detail, @Param("limit") int limit);
+            @Param("workspaceId") long workspaceId, @Param("limit") int limit);
 
     @Modifying
     @NativeQuery("""

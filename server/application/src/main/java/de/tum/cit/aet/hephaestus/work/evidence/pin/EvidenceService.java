@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
@@ -41,6 +42,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     private final @Nullable EvidenceObjects objects;
     private final PersonDataCopyFence fence;
     private final Clock clock;
+    private final Retention retention;
     /** Answers from an immutable commit. Each use passes the access checks before and after, as every other read. */
     private final Cache<PinnedRead.Asked, JsonNode> repositoryReads = Caffeine.newBuilder()
             .maximumWeight(64L * 1024 * 1024)
@@ -57,12 +59,13 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             ArtifactIndex index,
             @Nullable EvidenceObjects objects,
             PersonDataCopyFence fence,
-            Clock clock) {
+            Clock clock, Retention retention) {
         this.sources = sources;
         this.index = index;
         this.objects = objects;
         this.fence = fence;
         this.clock = clock;
+        this.retention = retention;
     }
 
     record Manifest(UUID nonce, SourceOperations.Snapshot snapshot) {}
@@ -189,18 +192,16 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 if (!input.equals(metadata.requestDigest()))
                     throw new IllegalStateException("Conflicting capture request");
                 open(access, authority, key, metadata.pin());
+                retain(access, existing.orElseThrow().id(), authority);
                 return metadata.pin();
             }
-            var taken = (saved
+            var snapshot = (saved
                             ? operations().captureCase(access.authority(), work, Objects.requireNonNull(revision))
                             : operations().capture(access.authority(), work, revision))
                     .orElseThrow(SecurityException::new);
-            SnapshotCheck.require(taken, access);
-            if ((revision != null && !revision.equals(taken.revision()))
-                    || !clock.instant().isBefore(taken.expiresAt())) throw new SecurityException();
-            // A proof of access can end within a minute, but a person saves a case to use it later. Each use of the
-            // copy asks for the access again, so the end of the first proof does not end the copy.
-            var snapshot = saved ? taken.until(taken.asOf().plus(LONGEST)) : taken;
+            SnapshotCheck.require(snapshot, access);
+            if ((revision != null && !revision.equals(snapshot.revision()))
+                    || !clock.instant().isBefore(snapshot.expiresAt())) throw new SecurityException();
             UUID id = UUID.randomUUID();
             String body = JSON.writeValueAsString(new Manifest(UUID.randomUUID(), snapshot));
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -221,8 +222,9 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
             var store = storage();
             check(access, metadata);
-            var last = snapshot.asOf().plus(LONGEST);
-            var expires = snapshot.expiresAt().isBefore(last) ? snapshot.expiresAt() : last;
+            // Only a personal resolve has no Review or Case to release it.
+            var expires = access.ownerKind().equals("personal")
+                    ? clock.instant().plus(Duration.ofDays(retention.traceDays())) : null;
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
             if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
             // The first object becomes ready last. A reader never sees a copy whose other objects are missing.
@@ -236,12 +238,19 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             String version = metadata.key().put(store, workspace, id, Arrays.copyOf(bytes, metadata.bytes()));
             check(access, metadata);
             if (!index.publish(workspace, id, version)) throw new SecurityException();
+            retain(access, id, authority);
             return pin;
         }
     }
 
+    private void retain(PinnedSources.Access access, UUID manifest, String authority) {
+        if (access.ownerKind().equals("personal")) return;
+        String kind = access.ownerKind().equals("case") ? "CASE" : "TRACE";
+        index.retainCapture(access.workspaceId(), manifest, kind, UUID.fromString(access.ownerId()), authority);
+    }
+
     /** Each object has its own row with the same people, sources and expiry, so an erasure finds all of them. */
-    private void putPart(long workspace, String key, Instant expires, ArtifactIndex.Metadata capture, byte[] bytes) {
+    private void putPart(long workspace, String key, @Nullable Instant expires, ArtifactIndex.Metadata capture, byte[] bytes) {
         var id = UUID.randomUUID();
         var metadata = new ArtifactIndex.Metadata(
                 capture.requestDigest(),
@@ -422,8 +431,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var snapshot = manifest.snapshot();
         if (!metadata.dependencies().equals(snapshot.dependencies())
                 || !snapshot.revision().equals(pin.path("revision").asString())
-                || !snapshot.asOf().toString().equals(pin.path("asOf").asString())
-                || !clock.instant().isBefore(snapshot.expiresAt())) throw new SecurityException();
+                || !snapshot.asOf().toString().equals(pin.path("asOf").asString())) throw new SecurityException();
         String binding = new CanonicalDigest()
                 .add(manifest.nonce().toString())
                 .add(authority)

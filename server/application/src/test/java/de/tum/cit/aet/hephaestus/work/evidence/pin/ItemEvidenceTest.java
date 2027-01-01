@@ -14,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -190,7 +191,7 @@ class ItemEvidenceTest {
         var reader = read(3, "personal");
         var original = (Opened) evidence.open(reader, ADDRESS);
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var service = new EvidenceService(null, index, objects, fence, clock);
+        var service = new EvidenceService(null, index, objects, fence, clock, new Retention(24, 90));
         var scan = new EvidenceText(index, service, clock);
         var author = new TextErasure.Request(UUID.randomUUID(), 1,
                 new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
