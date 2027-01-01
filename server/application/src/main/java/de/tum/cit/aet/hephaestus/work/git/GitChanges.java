@@ -131,7 +131,8 @@ public class GitChanges {
             var files = inventory(change, root);
             if (files == null) return gap(Gap.UNAVAILABLE);
             int offset = query.page().offset();
-            if (offset > files.paths().size()) return gap(Gap.INCOMPLETE);
+            if (offset > files.paths().size() || (offset != 0 && root.version().isEmpty()))
+                return gap(Gap.INCOMPLETE);
             var results = new ArrayList<Address>();
             var text = query.text().toLowerCase(Locale.ROOT);
             while (offset < files.paths().size() && results.size() < query.page().limit()) {

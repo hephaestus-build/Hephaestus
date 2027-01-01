@@ -85,6 +85,8 @@ class GitChangesTest extends BaseUnitTest {
             var kind = provider.equals(IntegrationKind.GITHUB) ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST;
             var root = new Address(kind, "54", "change", Optional.empty(), Optional.of(head));
             var last = ChangePage.capture(() -> {
+                var unpinned = new Address(kind, "54", "change", Optional.empty(), Optional.empty());
+                assertThat(changes.search(change, new Search(unpinned, "", new Page(3000, 100))).gap()).contains(Gap.INCOMPLETE);
                 var page = changes.search(change, new Search(root, "", new Page(3000, 100)));
                 assertThat(page.completeAt()).contains(head);
                 assertThat(page.items()).extracting(Address::member).containsExactly(Optional.of("path-13000"), Optional.of("picture"));

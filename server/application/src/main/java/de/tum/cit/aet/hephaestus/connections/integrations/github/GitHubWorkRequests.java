@@ -27,8 +27,6 @@ public final class GitHubWorkRequests {
             String state,
             @JsonProperty("updated_at") Instant updated,
             @Nullable Ref head,
-            @Nullable Ref base,
-            @JsonProperty("changed_files") @Nullable Integer files,
             @JsonSetter(nulls = Nulls.AS_EMPTY) boolean merged,
             @JsonSetter(nulls = Nulls.AS_EMPTY) boolean draft,
             boolean locked) {
