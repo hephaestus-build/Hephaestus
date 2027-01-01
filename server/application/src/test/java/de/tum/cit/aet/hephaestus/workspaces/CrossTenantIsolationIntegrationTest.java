@@ -8,6 +8,8 @@ import static org.mockito.Mockito.doReturn;
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -60,6 +63,11 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private PracticeModelTestFixtures modelFixtures;
 
     private static final String SHARED_LOGIN = "shared-org";
+
+    private static final String THREAD_TS = "1700000000.000001";
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -136,7 +144,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TenantData seed(Workspace ws) {
         String slug = "practice-" + ws.getWorkspaceSlug();
         // A thread has no repository that could refuse the person their own feedback.
-        var work = modelFixtures.work(ws, slug, "slack.thread", 1L);
+        var work = modelFixtures.work(ws, slug, thread(ws));
         var author = accountId(overlapUser);
         String words = "Feedback in " + ws.getWorkspaceSlug();
         var check = modelFixtures.checkWithProblem(work, author, words, words);
@@ -151,6 +159,22 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 List.of(ItemPlans.ProblemUpdate.found(entry.problem(), entry.person(), true, false, words, List.of())));
         data.answer(check.getWorkspaceId(), author, check.getItemId(), entry, words, together, sessions);
         return new TenantData(slug, check.getId(), finding.getId(), UUID.randomUUID());
+    }
+
+    /** A private answer needs work that its tool still shows: a stored thread in a channel that agreed. */
+    private ItemRef thread(Workspace ws) {
+        long id = ws.getId();
+        long author = accountId(overlapUser);
+        String team = "T" + id;
+        var connection = SlackThreadTestSupport.connect(connections, id, team)
+                .connection()
+                .connectionId();
+        var slack = new SlackThreadTestSupport(jdbc, connection);
+        slack.seedChannel(id, team, "C1", "ACTIVE");
+        var thread = slack.seedThread(id, "C1", THREAD_TS, THREAD_TS, 1, "{" + author + "}");
+        slack.seedMessage(id, team, "C1", THREAD_TS, THREAD_TS, "We return cups to the shelf.");
+        jdbc.update("UPDATE slack.message SET author_account_id=? WHERE workspace_id=?", author, id);
+        return thread;
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
