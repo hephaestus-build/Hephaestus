@@ -169,6 +169,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork$Outside",
             "org.springframework.web.client.RestClientException",
             "de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace",
+            // The link to the conversation in the app. It names a workspace and a message, and logs nothing.
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAddress",
             "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
             "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.actions.action.ActionKind",
