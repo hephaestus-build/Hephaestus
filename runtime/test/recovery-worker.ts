@@ -11,7 +11,6 @@ import { z } from "zod";
 import { cx, openSession } from "#src/session/index.ts";
 import { Java } from "#src/session/java.ts";
 import { instructions, questions } from "#src/session/question.ts";
-import { workTools } from "#src/session/reads.ts";
 import { envelope } from "#src/session/wire.ts";
 import type { Env as Runtime } from "#src/transport.ts";
 import type { Receiver } from "./receiver.ts";
@@ -39,6 +38,11 @@ export class Room extends DurableObject<Env> {
 			const respond: FauxResponseFactory = (context) => {
 				const latest = context.messages.findLast((m) => m.role === "user");
 				const content = JSON.stringify(latest);
+				if (context.messages.at(-1)?.role !== "toolResult") {
+					return answer(fauxToolCall("open", { item: "item:42", part: "checks" }), {
+						stopReason: "toolUse",
+					});
+				}
 				if (!content.includes("Did CI pass?")) {
 					// Both questions refer to the answer from before the restart. Each has a different reply.
 					const previous = context.messages.some(
@@ -52,35 +56,14 @@ export class Room extends DurableObject<Env> {
 					}
 					throw new Error("Missing addressed question or previous answer");
 				}
-				return context.messages.some((m) => m.role === "toolResult")
-					? result
-					: answer(fauxToolCall("open", { item: "item:42", part: "checks" }), {
-							stopReason: "toolUse",
-						});
+				return result;
 			};
-			provider.setResponses([respond, respond, respond, respond]);
+			provider.setResponses(Array.from({ length: 6 }, () => respond));
 			const registry = createRegistry();
 			registry.install(
 				defineExtension({
 					name: "recovery",
-					tools: workTools(async (op, input, api) => {
-						const key = await api.memo("key", crypto.randomUUID(), cx);
-						await record(env, op, key, { input, task: api.taskId });
-						return {
-							state: "opened",
-							item: "item:42",
-							part: "checks",
-							kind: "change",
-							common: "change",
-							instructions: "",
-							filterHelp: "",
-							parts: {},
-							relations: {},
-							version: "v1",
-							evidence: "check",
-							content: [{ place: "CI", kind: "text", content: "passed" }],
-						};
-					}),
+					tools: this.question.tools,
 					tasks: [this.question.confirm],
 				}),
 			);
@@ -151,6 +134,23 @@ const worker = {
 				});
 			}
 			if (op === "open") {
+				if (z.object({ part: z.literal("checks") }).safeParse(body.input).success) {
+					await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
+					return ok({
+						state: "opened",
+						item: "item:42",
+						part: "checks",
+						kind: "change",
+						common: "change",
+						instructions: "",
+						filterHelp: "",
+						parts: {},
+						relations: {},
+						version: "v1",
+						evidence: "check",
+						content: [{ place: "CI", kind: "text", content: "passed" }],
+					});
+				}
 				await record(env, "question", key, {
 					input: body.input,
 					cause: body.cause,

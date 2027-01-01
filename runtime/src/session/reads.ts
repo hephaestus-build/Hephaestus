@@ -1,7 +1,10 @@
 import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import { readSchemas, readResults, type ReadName } from "#src/contract/work.ts";
+import type { Cause } from "#src/contract/review.ts";
+import { readSchemas, readResults, type ReadName, type ReadResult } from "#src/contract/work.ts";
 import { readResult } from "#src/schema.ts";
+import { sha } from "#src/transport.ts";
+import type { Java } from "./java.ts";
 
 import { descriptions, readNames } from "#src/reads.ts";
 
@@ -11,6 +14,17 @@ export const results = {
 	search: readResult("search"),
 	follow: readResult("follow"),
 };
+
+export async function readWork(
+	java: Java,
+	{ turn, cause }: { turn: string; cause: Cause },
+	op: ReadName,
+	input: object,
+	api: ToolExecutionApi,
+) {
+	const key = await sha(JSON.stringify([java.address, turn, api.taskId, api.callId]));
+	return java.call<ReadResult<ReadName>>(op, { input, cause, turn }, results[op], key);
+}
 
 export function workTools(
 	call: (name: ReadName, input: object, api: ToolExecutionApi) => Promise<unknown>,

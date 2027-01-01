@@ -1,6 +1,7 @@
 import {
 	defineDoc,
 	defineTask,
+	LiveDoc,
 	SubmissionSettled,
 	type Conversation,
 	type TaskId,
@@ -8,10 +9,11 @@ import {
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
+import { cause as source } from "#src/schema.ts";
 import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
-import { results } from "./reads.ts";
+import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character } from "./tools.ts";
 
@@ -35,6 +37,10 @@ const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: st
 	fork: "initial",
 	initial: () => ({ requests: {} }),
 	checkpointWhen: () => false,
+});
+const questionEntry = z.object({
+	kind: z.literal("session.question"),
+	data: z.object({ turn: z.uuid(), cause: source }),
 });
 const receipt = z.strictObject({
 	state: z.enum(["missing", "pending", "confirmed", "unconfirmed", "stopped"]),
@@ -186,6 +192,23 @@ export function questions(java: Java) {
 	});
 	return {
 		confirm,
+		tools: workTools(async (op, input, api) => {
+			// A follow-up can already be queued. Only the placed submission owns this tool call.
+			const active = await api.commit(async (tx) => {
+				const { run } = await tx.doc(LiveDoc, api.conversationId);
+				const id = run?.inputs.at(-1);
+				const submission = id === undefined ? undefined : await tx.submission(id);
+				if (submission?.type !== "input" || submission.status !== "placed") {
+					throw new Error("Missing question");
+				}
+				const { data } = questionEntry.parse(await tx.entry(submission.entry));
+				if (submission.requestId !== data.cause.id) {
+					throw new Error("Wrong question");
+				}
+				return data;
+			}, cx);
+			return readWork(java, active, op, input, api);
+		}),
 		async admit(room: Conversation, event: Envelope) {
 			const { body, cause, to } = event;
 			if (
