@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorAccou
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -110,6 +113,16 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private CommitErasureRepository erasures;
+
+    private StoredWorkFixtures.Place firstRepository;
     private long provider;
     private long repository;
 
@@ -118,8 +131,52 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var gitHub = IdentityProviderFixtures.gitHub(providers);
         provider = Objects.requireNonNull(gitHub.getId());
-        repository = StoredWorkFixtures.place(jdbc, gitHub, "commits-stay/erased", 961_930_101L, "PUBLIC")
-                .id();
+        firstRepository = StoredWorkFixtures.place(jdbc, gitHub, "commits-stay/erased", 961_930_101L, "PUBLIC");
+        repository = firstRepository.id();
+    }
+
+    @Test
+    void shouldReplaceOnlyThePartialActorOfTheRepositoryBeingSynced() {
+        var second = StoredWorkFixtures.place(
+                jdbc, IdentityProviderFixtures.gitHub(providers), "commits-stay/second", 961_930_102L, "PUBLIC");
+        long workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
+                        workspaces,
+                        connections,
+                        WorkspaceTestFixtures.installationWorkspace(961_930_201L, "commits-stay"),
+                        961_930_202L)
+                .getId();
+        long connection = WorkspaceTestFixtures.sourceId(workspace);
+        StoredWorkFixtures.connect(jdbc, workspace, connection, firstRepository);
+        StoredWorkFixtures.connect(jdbc, workspace, connection, second);
+        erase(commit(Place.AUTHOR), Place.AUTHOR);
+        long detached = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO git.actor(repository_id, name, email) VALUES (?, 'Partial', ?) RETURNING id
+                """, Long.class, second.id(), OTHER));
+
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> erasures.deleteDetachedActor(repository, detached));
+        syncAfterPush(repository);
+        assertThat(jdbc.queryForList("SELECT id FROM git.actor WHERE name='Partial'", Long.class))
+                .containsExactly(detached);
+
+        syncAfterPush(second.id());
+        assertThat(jdbc.queryForList("""
+                SELECT id FROM git.actor WHERE name IN ('Partial', 'Gone') OR lower(email)=lower(?)
+                """, Long.class, ERASED)).isEmpty();
+    }
+
+    private void syncAfterPush(long id) {
+        var author = new CommitObservation.Actor(null, ERASED, "Gone");
+        String next = "b".repeat(40);
+        new CommitObservation(
+                        id, next, "Title", null, AT, AT, author, new CommitObservation.Actor(null, OTHER, "Partial"))
+                .storePush(commits, false, 1);
+        new CommitObservation(id, next, "Title", null, AT, AT, author, new CommitObservation.Actor(null, OTHER, "Full"))
+                .storeGitCapture(commits, 1, 1, 1);
+        long commit = Objects.requireNonNull(
+                commits.findByShaAndRepositoryId(next, id).orElseThrow().getId());
+        assertThat(marksOf(commit)).isEqualTo("true true false");
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
     }
 
     @ParameterizedTest
