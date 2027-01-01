@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -99,7 +99,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(existingLogin + "|<null>|<null>|<null>");
         assertThat(tombstoned(tombstonedId)).as("an update keeps the tombstone").isTrue();
         long newId = users.findByNativeIdAndServerId(newNativeId, provider)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
         assertThat(tombstoned(newId))
                 .as("an insert gets the tombstone of its own id")
@@ -179,10 +179,10 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         }
 
         long firstId = users.findByNativeIdAndServerId(firstNativeId, provider)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
         long secondId = users.findByNativeIdAndServerId(secondNativeId, provider)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
         assertThat(jdbc.queryForObject("SELECT login FROM provider_user WHERE id=?", String.class, firstId))
                 .isEqualTo(prefix + firstNativeId);
@@ -216,7 +216,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                 "Erased Person",
                 "https://avatars.example.com/erased",
                 "https://github.com/" + login,
-                User.Type.USER.name(),
+                ProviderUser.Type.USER.name(),
                 "erased@example.com",
                 null,
                 null);
@@ -264,7 +264,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newSingleThreadExecutor()) {
             var sync = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
                     .executeWithoutResult(status -> {
-                        User user = users.findById(userId).orElseThrow();
+                        ProviderUser user = users.findById(userId).orElseThrow();
                         user.setName("Renamed " + userId);
                         // The UPDATE runs now and keeps its row lock until this transaction commits.
                         users.flush();

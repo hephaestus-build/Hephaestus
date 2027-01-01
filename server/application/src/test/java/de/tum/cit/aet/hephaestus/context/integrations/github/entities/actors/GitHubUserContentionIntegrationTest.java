@@ -11,7 +11,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -60,7 +60,7 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
         String login = "contention-" + UUID.randomUUID();
         var attempts = new AtomicInteger();
         var revisions = new ArrayList<Long>();
-        var repository = mock(UserRepository.class, delegatesTo(users));
+        var repository = mock(ProviderUserRepository.class, delegatesTo(users));
         doAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isTrue();
@@ -99,7 +99,7 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
         String login = "ambient-" + UUID.randomUUID();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var attempts = new AtomicInteger();
-        var repository = mock(UserRepository.class, delegatesTo(users));
+        var repository = mock(ProviderUserRepository.class, delegatesTo(users));
         doAnswer(invocation -> {
                     attempts.incrementAndGet();
                     return false;
@@ -115,7 +115,7 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
         assertThat(users.findByNativeIdAndServerId(nativeId, provider)).isEmpty();
     }
 
-    private GitHubUserProcessor processor(UserRepository repository) {
+    private GitHubUserProcessor processor(ProviderUserRepository repository) {
         var processor = new GitHubUserProcessor(repository, erased, new TransactionTemplate(transactions));
         ReflectionTestUtils.setField(processor, "entityManager", entityManager);
         return processor;

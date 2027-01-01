@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.queries.people;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -46,7 +46,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     private long server;
     private long group;
     private long subgroup;
-    private User developer;
+    private ProviderUser developer;
 
     @BeforeEach
     void setUp() {
@@ -284,14 +284,14 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** An account from an import opens nothing until its person signs in. */
-    private Consumer<HttpHeaders> signedIn(User user) {
+    private Consumer<HttpHeaders> signedIn(ProviderUser user) {
         var account = accountRepository.findById(accountId(user)).orElseThrow();
         account.claim();
         long id = Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
         return headers -> headers.setBearerAuth("mock-jwt-member-" + id);
     }
 
-    private User onGitLab(String login) {
+    private ProviderUser onGitLab(String login) {
         var user = persistUser(login);
         user.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         return userRepository.save(user);
@@ -341,11 +341,11 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         return Long.toString(subgroup);
     }
 
-    private static String key(User user) {
+    private static String key(ProviderUser user) {
         return "gitlab.account." + user.getId();
     }
 
-    private static String row(User user) {
+    private static String row(ProviderUser user) {
         return "$.content[?(@.person.key=='" + key(user) + "')].memberships[*]";
     }
 

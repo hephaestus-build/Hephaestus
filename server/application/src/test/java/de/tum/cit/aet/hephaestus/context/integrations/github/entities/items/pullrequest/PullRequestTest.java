@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -264,8 +264,8 @@ class PullRequestTest extends BaseUnitTest {
         return pr;
     }
 
-    private static User user(long id) {
-        User user = new User();
+    private static ProviderUser user(long id) {
+        ProviderUser user = new ProviderUser();
         user.setId(id);
         return user;
     }

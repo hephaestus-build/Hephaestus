@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -104,7 +104,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -893,7 +893,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseGet(() -> Objects.requireNonNull(jdbc.queryForObject(
                         "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                         Long.class,
@@ -924,7 +924,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private long userId(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
     }
 

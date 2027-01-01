@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -118,7 +118,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityRepository links;

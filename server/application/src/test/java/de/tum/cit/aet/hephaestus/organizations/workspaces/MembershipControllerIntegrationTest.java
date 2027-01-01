@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
@@ -114,9 +114,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void shouldRefuseTheMemberListToAPlainMemberWhoStillReadsTheirOwnMembership() {
-        User owner = persistUser("member-list-owner");
+        ProviderUser owner = persistUser("member-list-owner");
         Workspace workspace = createWorkspace("member-list", "Member list", "member-list", AccountType.ORG, owner);
-        User reader = persistUser("mentor");
+        ProviderUser reader = persistUser("mentor");
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
 
         Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user");
@@ -142,11 +142,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void shouldShowEveryEligibleMemberInReviewScopeWhileThePeopleScopeIsAllEligibleMembers() {
-        User owner = persistUser("scope-owner");
+        ProviderUser owner = persistUser("scope-owner");
         Workspace workspace = createWorkspace("scope-all", "Scope all", "scope-all", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        User unselected = persistUser("scope-unselected");
-        User hidden = persistUser("scope-hidden");
+        ProviderUser unselected = persistUser("scope-unselected");
+        ProviderUser hidden = persistUser("scope-hidden");
         ensureMembership(workspace, unselected, WorkspaceRole.MEMBER);
         var hiddenMember = ensureMembership(workspace, hidden, WorkspaceRole.MEMBER);
         hiddenMember.setHidden(true);
@@ -177,12 +177,12 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void shouldDescribeMembersWhoDifferOnlyInTheirOwnSettingsTheSame() {
-        User owner = persistUser("own-settings-owner");
+        ProviderUser owner = persistUser("own-settings-owner");
         Workspace workspace = createWorkspace("own-settings", "Own settings", "own-settings", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        User usual = persistUser("own-settings-usual");
-        User changed = persistUser("own-settings-changed");
-        for (User member : List.of(usual, changed)) ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        ProviderUser usual = persistUser("own-settings-usual");
+        ProviderUser changed = persistUser("own-settings-changed");
+        for (ProviderUser member : List.of(usual, changed)) ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         jdbc.update(
                 "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now(),feedback_delivery_enabled=false WHERE id=?",
                 accountId(changed));
@@ -507,7 +507,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         return page.content().stream().map(member -> member.account().id()).toList();
     }
 
-    private Organization linkOrganization(Workspace workspace, User owner, String login) {
+    private Organization linkOrganization(Workspace workspace, ProviderUser owner, String login) {
         var organization = organization(login, Objects.requireNonNull(owner.getServerId()), 910_001);
         workspaceRepository.save(workspace);
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
@@ -599,12 +599,12 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @ParameterizedTest
     @CsvSource({"OWNER,MEMBER", "OWNER,ADMIN", "OWNER,OWNER", "ADMIN,MEMBER", "ADMIN,ADMIN", "ADMIN,OWNER"})
     void shouldGiveOneAnswerForEveryAccountWithoutAMembershipRecord(WorkspaceRole callerRole, WorkspaceRole role) {
-        User caller = persistUser("role-scope-caller");
+        ProviderUser caller = persistUser("role-scope-caller");
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, caller);
         Workspace workspace = createWorkspace(
                 "role-scope", "Role scope", "role-scope", AccountType.ORG, persistUser("role-scope-owner"));
         ensureMembership(workspace, caller, callerRole);
-        User elsewhere = persistUser("role-scope-elsewhere");
+        ProviderUser elsewhere = persistUser("role-scope-elsewhere");
         createWorkspace("role-scope-other", "Other", "role-scope-other", AccountType.ORG, elsewhere);
         long existing = accountId(elsewhere);
 
@@ -629,12 +629,12 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldNotTakeAContributorForAFormerMemberAfterAnAdminHidThem(boolean stillHidden) {
-        User owner = persistUser("contributor-choice-owner");
+        ProviderUser owner = persistUser("contributor-choice-owner");
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, owner);
         Workspace workspace = createWorkspace(
                 "contributor-choice", "Contributor choice", "contributor-choice", AccountType.ORG, owner);
         ensureMembership(workspace, owner, WorkspaceRole.OWNER);
-        User contributor = persistUser("contributor-choice-outside");
+        ProviderUser contributor = persistUser("contributor-choice-outside");
         long contributorId = accountId(contributor);
         hideContributor(workspace, contributorId, true);
         if (!stillHidden) hideContributor(workspace, contributorId, false);
@@ -655,7 +655,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldListAContributorAsAFormerMemberOnceTheyJoinedAndLeft() {
-        User owner = persistUser("contributor-joins-owner");
+        ProviderUser owner = persistUser("contributor-joins-owner");
         Workspace workspace =
                 createWorkspace("contributor-joins", "Contributor joins", "contributor-joins", AccountType.ORG, owner);
         long contributorId = accountId(persistUser("contributor-joins-outside"));
@@ -677,10 +677,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldMakeAHiddenContributorAMemberWhenARosterListsThem() {
-        User owner = persistUser("contributor-listed-owner");
+        ProviderUser owner = persistUser("contributor-listed-owner");
         Workspace workspace = createWorkspace(
                 "contributor-listed", "Contributor listed", "contributor-listed", AccountType.ORG, owner);
-        User contributor = persistUser("contributor-listed-outside");
+        ProviderUser contributor = persistUser("contributor-listed-outside");
         long contributorId = accountId(contributor);
         hideContributor(workspace, contributorId, true);
 
@@ -700,7 +700,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** A team sync lists every person of the team, also those who are members or were. */
     @Test
     void shouldChangeNoMembershipWhenATeamListsAMemberOrAFormerMember() {
-        User owner = persistUser("team-lists-owner");
+        ProviderUser owner = persistUser("team-lists-owner");
         Workspace workspace = createWorkspace("team-lists", "Team lists", "team-lists", AccountType.ORG, owner);
         long former = accountId(persistUser("team-lists-former"));
         workspaceMembershipService.createMembership(workspace, former, WorkspaceRole.ADMIN);
@@ -721,7 +721,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepAFormerMemberOutAfterAMergeWithTheAccountOfAHiddenContributor(boolean formerMemberRemains) {
-        User owner = persistUser("merged-contributor-owner");
+        ProviderUser owner = persistUser("merged-contributor-owner");
         Workspace workspace = createWorkspace(
                 "merged-contributor", "Merged contributor", "merged-contributor", AccountType.ORG, owner);
         long former = accountId(persistUser("merged-contributor-former"));
@@ -746,7 +746,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 workspace.getId(), accountId, WorkspaceRole.MEMBER.name(), false, true);
     }
 
-    private static Map<PersonIdentity, String> identityOf(User user) {
+    private static Map<PersonIdentity, String> identityOf(ProviderUser user) {
         return Map.of(
                 new PersonIdentity(user.getServerId(), Long.toString(user.getNativeId()), null),
                 Objects.requireNonNull(user.getName()));
@@ -764,7 +764,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 status -> members.setContributorHidden(workspace.getId(), accountId, hidden));
     }
 
-    private ProblemDetail refusedRole(Workspace workspace, User caller, long accountId, WorkspaceRole role) {
+    private ProblemDetail refusedRole(Workspace workspace, ProviderUser caller, long accountId, WorkspaceRole role) {
         return Objects.requireNonNull(webTestClient
                 .put()
                 .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
@@ -850,13 +850,13 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void listMembersReturnsAllWorkspaceMembersForAdmin() {
-        User owner = persistUser("membership-owner");
+        ProviderUser owner = persistUser("membership-owner");
         Workspace workspace =
                 createWorkspace("membership-space", "Membership Space", "membership", AccountType.ORG, owner);
 
         var admin = ensureAdminMembership(workspace);
 
-        User member = persistUser("membership-member");
+        ProviderUser member = persistUser("membership-member");
         workspaceMembershipService.createMembership(workspace, accountId(member), WorkspaceRole.MEMBER);
 
         OffsetPageDTO<WorkspaceMembershipDTO> response = webTestClient
@@ -924,14 +924,14 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void adminCanAssignRoleToMember() {
-        User owner = persistUser("membership-owner-2");
+        ProviderUser owner = persistUser("membership-owner-2");
         Workspace workspace =
                 createWorkspace("membership-space-2", "Membership Space 2", "membership2", AccountType.ORG, owner);
 
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
 
-        User targetUser = persistUser("target-user");
+        ProviderUser targetUser = persistUser("target-user");
         workspaceMembershipService.createMembership(workspace, accountId(targetUser), WorkspaceRole.MEMBER);
 
         webTestClient
@@ -959,7 +959,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldLetAnInstanceAdminWithoutAMembershipChangeAndRemoveAMember() {
         Workspace workspace = createWorkspace(
                 "elevated-space", "Elevated space", "elevated", AccountType.ORG, persistUser("elevated-owner"));
-        User target = persistUser("elevated-target");
+        ProviderUser target = persistUser("elevated-target");
         ensureMembership(workspace, target, WorkspaceRole.MEMBER);
         long targetId = accountId(target);
         String token = "mock-jwt-admin-"
@@ -993,10 +993,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldKeepAPersonsRoleThroughProviderSyncUntilItFollowsTheProviderAgain() {
-        User owner = persistUser("role-source-owner");
+        ProviderUser owner = persistUser("role-source-owner");
         Workspace workspace = createWorkspace("role-source", "Role source", "role-source", AccountType.ORG, owner);
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
-        User member = persistUser("role-source-member");
+        ProviderUser member = persistUser("role-source-member");
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
@@ -1069,7 +1069,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldRefuseToLetTheLastOwnersRoleFollowTheProvider() {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
         Workspace workspace = createWorkspace("owner-follows", "Owner follows", "owner", AccountType.ORG, owner);
         long accountId = accountId(owner);
         assertThat(roleSource(workspace, accountId)).isEqualTo(Membership.RoleSource.PERSON);
@@ -1097,7 +1097,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldRejectDemotionAndRemovalOfOwnerWhenCallerIsWorkspaceAdmin() {
-        User owner = persistUser("protected-owner");
+        ProviderUser owner = persistUser("protected-owner");
         Workspace workspace = createWorkspace("protected-owner", "Owner", "owner", AccountType.ORG, owner);
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
 
@@ -1131,7 +1131,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldRejectDemotionAndRemovalWhenCallerIsTheLastOwner() {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
         Workspace workspace = createWorkspace("last-owner", "Last owner", "owner", AccountType.ORG, owner);
 
         webTestClient
@@ -1165,9 +1165,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @ValueSource(booleans = {false, true})
     @WithMentorUser
     void shouldAllowOwnerToLeaveOwnershipWhenAnotherOwnerHasBeenAssigned(boolean remove) {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
         Workspace workspace = createWorkspace("owner-transfer", "Transfer", "owner", AccountType.ORG, owner);
-        User successor = persistUser("successor");
+        ProviderUser successor = persistUser("successor");
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, successor);
         ensureMembership(workspace, successor, WorkspaceRole.MEMBER);
 
@@ -1224,9 +1224,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldRetainOneOwnerWhenBothOwnersDemoteThemselvesConcurrently() throws Exception {
-        User first = persistUser("concurrent-owner-one");
-        User second = persistUser("concurrent-owner-two");
-        for (User owner : List.of(first, second))
+        ProviderUser first = persistUser("concurrent-owner-one");
+        ProviderUser second = persistUser("concurrent-owner-two");
+        for (ProviderUser owner : List.of(first, second))
             TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, owner);
         Workspace workspace = createWorkspace("concurrent-owners", "Owners", "owners", AccountType.ORG, first);
         ensureMembership(workspace, second, WorkspaceRole.OWNER);
@@ -1234,7 +1234,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         var responses = new ArrayList<Future<Integer>>();
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            for (User owner : List.of(first, second)) {
+            for (ProviderUser owner : List.of(first, second)) {
                 var accountId = identities
                         .findActiveByProviderSubject(
                                 owner.getServerId(), owner.getNativeId().toString(), null)
@@ -1271,13 +1271,13 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void updateMemberVisibilityTogglesHiddenFlag() {
-        User owner = persistUser("visibility-owner");
+        ProviderUser owner = persistUser("visibility-owner");
         Workspace workspace =
                 createWorkspace("visibility-space", "Visibility Space", "visibility", AccountType.ORG, owner);
 
         ensureAdminMembership(workspace);
 
-        User target = persistUser("visibility-target");
+        ProviderUser target = persistUser("visibility-target");
         workspaceMembershipService.createMembership(workspace, accountId(target), WorkspaceRole.MEMBER);
 
         webTestClient
@@ -1301,15 +1301,15 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @WithAdminUser
     void hiddenMemberLeavesWhenOrgSyncOmitsThemAndIsHiddenAgainOnReturn() {
 
-        User owner = persistUser("sync-owner");
+        ProviderUser owner = persistUser("sync-owner");
         Workspace workspace = createWorkspace("sync-space", "Sync Space", "syncorg", AccountType.ORG, owner);
         ProviderSyncs.designate(workspace);
 
-        User hiddenUser = persistUser("hidden-user");
+        ProviderUser hiddenUser = persistUser("hidden-user");
         workspaceMembershipService.createMembership(workspace, accountId(hiddenUser), WorkspaceRole.MEMBER);
         workspaceMembershipService.updateMemberVisibility(workspace.getId(), accountId(hiddenUser), true);
 
-        User visibleUser = persistUser("visible-user");
+        ProviderUser visibleUser = persistUser("visible-user");
         workspaceMembershipService.createMembership(workspace, accountId(visibleUser), WorkspaceRole.MEMBER);
 
         Map<Long, ProviderMembers.Role> desiredRoles = new HashMap<>();
@@ -1343,15 +1343,15 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @WithAdminUser
     void hiddenFlagIsPreservedWhenOrgSyncUpdatesUnrelatedMemberRole() {
 
-        User owner = persistUser("rolechange-owner");
+        ProviderUser owner = persistUser("rolechange-owner");
         Workspace workspace =
                 createWorkspace("rolechange-space", "Role Change Space", "rolechange", AccountType.ORG, owner);
 
-        User hiddenUser = persistUser("rolechange-hidden");
+        ProviderUser hiddenUser = persistUser("rolechange-hidden");
         workspaceMembershipService.createMembership(workspace, accountId(hiddenUser), WorkspaceRole.MEMBER);
         workspaceMembershipService.updateMemberVisibility(workspace.getId(), accountId(hiddenUser), true);
 
-        User promoted = persistUser("rolechange-promoted");
+        ProviderUser promoted = persistUser("rolechange-promoted");
         workspaceMembershipService.createMembership(workspace, accountId(promoted), WorkspaceRole.MEMBER);
 
         Map<Long, ProviderMembers.Role> desiredRoles = new HashMap<>();
@@ -1380,7 +1380,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         persistUser("mentor");
 
-        User owner = persistUser("membership-owner-3");
+        ProviderUser owner = persistUser("membership-owner-3");
         Workspace workspace =
                 createWorkspace("membership-space-3", "Membership Space 3", "membership3", AccountType.ORG, owner);
 
@@ -1397,9 +1397,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldStayLeftThroughProviderSyncUntilAWorkspaceAdminGivesARoleAgain() {
-        User owner = persistUser("leave-owner");
+        ProviderUser owner = persistUser("leave-owner");
         Workspace workspace = createWorkspace("leave-space", "Leave", "leave", AccountType.ORG, owner);
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
@@ -1471,7 +1471,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldRefuseToLetTheLastOwnerLeave() {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-last-owner", "Course", "owner", AccountType.ORG, owner);
 
         webTestClient
@@ -1496,9 +1496,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldRefuseToLetAnOwnerLeaveWhenTheOtherOwnersAccountIsBlocked() {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-blocked-owner", "Blocked", "owner", AccountType.ORG, owner);
-        User blocked = persistUser("leave-blocked-other");
+        ProviderUser blocked = persistUser("leave-blocked-other");
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, blocked);
         ensureMembership(workspace, blocked, WorkspaceRole.OWNER);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId(blocked));
@@ -1521,9 +1521,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldLetAnOwnerLeaveWhileAnotherOwnerStays() {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-co-owner", "Co-owners", "owner", AccountType.ORG, owner);
-        User other = persistUser("leave-other-owner");
+        ProviderUser other = persistUser("leave-other-owner");
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, other);
         ensureMembership(workspace, other, WorkspaceRole.OWNER);
 
@@ -1547,10 +1547,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldBringBackAMemberWhoseRoleAPersonSetWhenTheProviderListsThemAgain() {
-        User owner = persistUser("return-owner");
+        ProviderUser owner = persistUser("return-owner");
         Workspace workspace = createWorkspace("provider-return", "Return", "return", AccountType.ORG, owner);
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
-        User member = persistUser("return-member");
+        ProviderUser member = persistUser("return-member");
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
@@ -1589,10 +1589,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithMentorUser
     void shouldLetProviderSyncAddBackAMemberWhomAnAdminRemoved() {
-        User owner = persistUser("removal-owner");
+        ProviderUser owner = persistUser("removal-owner");
         Workspace workspace = createWorkspace("removal-sticks", "Removal", "removal", AccountType.ORG, owner);
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
-        User member = persistUser("removal-member");
+        ProviderUser member = persistUser("removal-member");
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,

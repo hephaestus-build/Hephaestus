@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.BaseGitHubProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -28,7 +28,7 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
             PullRequestRepository pullRequestRepository,
             LabelRepository labelRepository,
             MilestoneRepository milestoneRepository,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             GitHubUserProcessor gitHubUserProcessor) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.pullRequestRepository = pullRequestRepository;

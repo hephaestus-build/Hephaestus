@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackPostTestSupport;
@@ -130,9 +130,9 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @BeforeEach
     void setUpDeveloper() {
-        User owner = persistUser("unconfirmed-copy-owner");
+        ProviderUser owner = persistUser("unconfirmed-copy-owner");
         workspace = createWorkspace("unconfirmed-copy", "Hephaestus", "unconfirmed-copy-org", AccountType.ORG, owner);
-        User user = persistUser("testuser");
+        ProviderUser user = persistUser("testuser");
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         developer = accountId(user);
         var admin = new Account("Administrator");
@@ -1749,7 +1749,8 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** A second person in the workspace, by account. */
     private long teammate() {
-        User mate = persistUser("copy-mate-" + UUID.randomUUID().toString().substring(0, 8));
+        ProviderUser mate =
+                persistUser("copy-mate-" + UUID.randomUUID().toString().substring(0, 8));
         ensureMembership(workspace, mate, Membership.WorkspaceRole.MEMBER);
         return accountId(mate);
     }

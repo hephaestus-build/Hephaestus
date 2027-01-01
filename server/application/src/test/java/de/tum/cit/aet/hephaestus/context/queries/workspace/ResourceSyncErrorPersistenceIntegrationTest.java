@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
@@ -32,7 +32,7 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldKeepEachRepositoryPassErrorUntilThatPassRecovers() {
-        User owner = persistUser("resource-error-owner");
+        ProviderUser owner = persistUser("resource-error-owner");
         Workspace first = createWorkspace("resource-error-a", "First", "acme", AccountType.ORG, owner);
         Workspace second = createWorkspace("resource-error-b", "Second", "acme", AccountType.ORG, owner);
         ConnectedRepository firstMonitor = monitorRepository.save(monitor(first));
@@ -63,7 +63,7 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldClearChannelErrorOnlyAfterAnActiveChannelWindowCompletes() {
-        User owner = persistUser("channel-error-owner");
+        ProviderUser owner = persistUser("channel-error-owner");
         Workspace workspace = createWorkspace("channel-error", "Channel", "acme", AccountType.ORG, owner);
         long workspaceId = Objects.requireNonNull(workspace.getId());
         SlackMonitoredChannel channel = new SlackMonitoredChannel();

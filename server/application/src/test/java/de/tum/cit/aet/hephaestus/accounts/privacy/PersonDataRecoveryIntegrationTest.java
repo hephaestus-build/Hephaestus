@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
@@ -501,9 +501,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var provider = beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
         long serverId = Objects.requireNonNull(provider.getId());
-        var author = beans.getBean(UserRepository.class)
+        var author = beans.getBean(ProviderUserRepository.class)
                 .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
-        var colleague = beans.getBean(UserRepository.class)
+        var colleague = beans.getBean(ProviderUserRepository.class)
                 .saveAndFlush(TestUserFactory.createUser(4243L, "restored-colleague", provider));
         long project = 996959L;
         long change = 996960L;

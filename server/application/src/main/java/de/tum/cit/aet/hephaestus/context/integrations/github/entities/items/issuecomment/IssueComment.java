@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
@@ -68,7 +68,7 @@ public class IssueComment extends GitHubEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude
-    private User author;
+    private ProviderUser author;
 
     /** The issue that the comment is on. Empty for a comment on a pull request. */
     @ManyToOne(fetch = FetchType.LAZY)

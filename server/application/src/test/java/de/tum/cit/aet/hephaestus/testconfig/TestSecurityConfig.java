@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.SecurityConfig;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
@@ -36,7 +36,7 @@ public class TestSecurityConfig {
     @Bean
     @Primary
     public JwtDecoder mockJwtDecoder(
-            UserRepository users, IdentityProviderRepository providers, IdentityRepository identities) {
+            ProviderUserRepository users, IdentityProviderRepository providers, IdentityRepository identities) {
         return token -> {
             // RFC 8693 act marks impersonation; logout also requires a valid jti.
             if (IMPERSONATION_TOKEN.equals(token)) {

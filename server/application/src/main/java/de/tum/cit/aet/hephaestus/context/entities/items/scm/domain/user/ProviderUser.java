@@ -27,7 +27,9 @@ import org.jspecify.annotations.Nullable;
  * number. The database derives it, and it is empty for a provider whose keys are not numbers.
  */
 @Entity
-@AttributeOverride(name = "nativeId", column = @Column(name = "native_number", insertable = false, updatable = false))
+@AttributeOverride(
+        name = "nativeId",
+        column = @Column(name = "native_number", insertable = false, updatable = false))
 // An update names only the columns it changes. The erasure trigger runs BEFORE UPDATE, and an UPDATE that names a key
 // column then locks the row FOR UPDATE, which blocks every foreign-key write that references the person until commit.
 @DynamicUpdate
@@ -43,7 +45,7 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class User extends BaseGitServiceEntity {
+public class ProviderUser extends BaseGitServiceEntity {
 
     @Column(nullable = false)
     private String providerUserKey;

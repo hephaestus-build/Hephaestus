@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import jakarta.persistence.EntityManager;
@@ -53,11 +53,11 @@ public class MergeRequestWriter {
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
             @Nullable Instant closedAt,
-            @Nullable User author,
+            @Nullable ProviderUser author,
             @Nullable GitLabMilestone milestone,
             boolean draft,
             @Nullable Instant mergedAt,
-            @Nullable User mergeUser,
+            @Nullable ProviderUser mergeUser,
             @Nullable String mergeCommitSha,
             @Nullable String sourceBranch,
             @Nullable String targetBranch,

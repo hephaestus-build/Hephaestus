@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -84,7 +84,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     private StoredChecks stored;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;

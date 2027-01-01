@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -107,7 +107,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private WebTestClient http;
 
     private Workspace workspace;
-    private User admin;
+    private ProviderUser admin;
     private long workspaceId;
     private long connectionId;
     private Target widget;
@@ -687,7 +687,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         request.exchange().expectStatus().isOk().expectBody(Void.class);
     }
 
-    private WebTestClient.ResponseSpec settings(HttpMethod method, String path, User user, @Nullable String body) {
+    private WebTestClient.ResponseSpec settings(
+            HttpMethod method, String path, ProviderUser user, @Nullable String body) {
         var request = http.method(method)
                 .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/action-settings" + path)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(user)));

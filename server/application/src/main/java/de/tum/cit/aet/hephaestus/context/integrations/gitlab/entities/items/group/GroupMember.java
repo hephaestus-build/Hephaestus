@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -42,7 +42,7 @@ public class GroupMember {
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
     @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_group_member_user"))
-    private User user;
+    private ProviderUser user;
 
     /** GitLab's own word for the role. */
     @Column(length = 32)
@@ -53,7 +53,7 @@ public class GroupMember {
 
     private @Nullable Instant expiresAt;
 
-    public GroupMember(Group group, User user, MemberOrigin origin) {
+    public GroupMember(Group group, ProviderUser user, MemberOrigin origin) {
         this.group = group;
         this.user = user;
         this.id = new Id(group.getId(), user.getId(), origin);

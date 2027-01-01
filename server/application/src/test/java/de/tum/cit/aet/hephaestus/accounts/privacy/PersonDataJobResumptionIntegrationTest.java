@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -82,7 +82,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Test
     void failedStoreRollsBackAndResumeSkipsCommittedStoresWithoutRecordingContent() throws Exception {

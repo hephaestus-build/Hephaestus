@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.AppInstallations;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
@@ -257,8 +257,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         handleAll();
         assertThat(itemsReadBy(connection, issue)).isEqualTo(stored);
 
-        User reader = fixtureSql.first().bind().call(() -> member(workspace, "reader-" + accountId));
-        User other = fixtureSql.first().bind().call(() -> member(workspace, "other-" + accountId));
+        ProviderUser reader = fixtureSql.first().bind().call(() -> member(workspace, "reader-" + accountId));
+        ProviderUser other = fixtureSql.first().bind().call(() -> member(workspace, "other-" + accountId));
         long repositoryId = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM github.repository WHERE native_id = ?", Long.class, nativeId));
         WorkspaceTestFixtures.completeListing(
@@ -481,14 +481,14 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .toList();
     }
 
-    private User member(Workspace workspace, String name) {
-        User member = persistUser(name);
+    private ProviderUser member(Workspace workspace, String name) {
+        ProviderUser member = persistUser(name);
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, member);
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         return member;
     }
 
-    private WebTestClient.ResponseSpec open(Workspace workspace, long item, User member) {
+    private WebTestClient.ResponseSpec open(Workspace workspace, long item, ProviderUser member) {
         long account = accountId(member);
         return client.get()
                 .uri("/workspaces/{workspaceSlug}/work/items/{item}", workspace.getWorkspaceSlug(), item)
@@ -544,7 +544,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace workspace() {
-        User owner = persistUser("owner-" + accountId);
+        ProviderUser owner = persistUser("owner-" + accountId);
         // Only an active account may connect a tool, so the owner has signed in.
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, owner);
         return createWorkspace(login, login, login, AccountType.ORG, owner);

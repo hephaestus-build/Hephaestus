@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -24,7 +24,7 @@ public interface GitLabWork {
     String getWebUrl();
 
     @Nullable
-    User getAuthor();
+    ProviderUser getAuthor();
 
     @Nullable
     Instant getDeletedAt();

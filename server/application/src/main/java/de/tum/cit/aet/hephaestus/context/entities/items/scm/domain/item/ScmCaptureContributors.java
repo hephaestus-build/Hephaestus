@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
@@ -20,11 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmCaptureContributors {
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final ScmCaptureConsent consent;
     private final ScmRangeAuthors rangeAuthors;
 
-    Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
+    Function<ProviderUser, ScmCaptureConsent.Contributor> contributorsFor(Collection<ProviderUser> people) {
         return consent.contributorsFor(people);
     }
 

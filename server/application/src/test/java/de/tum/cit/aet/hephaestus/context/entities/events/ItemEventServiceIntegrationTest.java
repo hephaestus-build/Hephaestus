@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
@@ -118,7 +118,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -131,7 +131,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(new IdentityProvider(
                 IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"));
         var bot = TestUserFactory.createUser(731L, "event-bot", provider);
-        bot.setType(User.Type.BOT);
+        bot.setType(ProviderUser.Type.BOT);
         bot = users.saveAndFlush(bot);
         var requester = accounts.saveAndFlush(new Account("Requester"));
         var input = input();

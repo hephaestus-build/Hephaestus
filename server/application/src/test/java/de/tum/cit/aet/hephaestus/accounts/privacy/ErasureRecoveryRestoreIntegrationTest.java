@@ -55,7 +55,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
@@ -2413,7 +2413,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** The account of a member who signed in, so it is not the one that the sync made. */
-    private long signedInMember(PeopleRegistryService people, User user) {
+    private long signedInMember(PeopleRegistryService people, ProviderUser user) {
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         long account = Objects.requireNonNull(persistAccount("Developer").getId());
         people.absorbUnclaimed(verifiedClaim(account, accountId(user), identityOf(user)));
@@ -2421,7 +2421,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         return account;
     }
 
-    private User syncedUser(IdentityProviderType tool, String login) {
+    private ProviderUser syncedUser(IdentityProviderType tool, String login) {
         if (tool == IdentityProviderType.GITHUB) return persistUser(login);
         return userRepository.saveAndFlush(TestUserFactory.createUser(System.nanoTime(), login, gitLabProvider()));
     }
@@ -2648,7 +2648,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         }
     }
 
-    private static PersonIdentity identityOf(User developer) {
+    private static PersonIdentity identityOf(ProviderUser developer) {
         return new PersonIdentity(developer.getServerId(), Long.toString(developer.getNativeId()), null);
     }
 
@@ -3065,7 +3065,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(account, decidedAt, choice, identitiesOf(provider, subject));
     }
 
-    private boolean admits(ScmCaptureConsent consent, User developer) {
+    private boolean admits(ScmCaptureConsent consent, ProviderUser developer) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactions)
                 .execute(status -> consent.mayRead(
                         consent.contributorsFor(List.of(developer)).apply(developer))));

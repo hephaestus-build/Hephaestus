@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -111,9 +111,10 @@ public class GitHubPullRequestReviewThreadEventHandler
         // (#6188).
         Long serverId = context.serverId();
         var senderDto = event.sender();
-        User sender = senderDto == null || serverId == null || userProcessor.erased(serverId, senderDto.getDatabaseId())
-                ? null
-                : userProcessor.ensureExists(senderDto, serverId);
+        ProviderUser sender =
+                senderDto == null || serverId == null || userProcessor.erased(serverId, senderDto.getDatabaseId())
+                        ? null
+                        : userProcessor.ensureExists(senderDto, serverId);
         context = context.withActorUserId(sender == null ? null : sender.getId());
 
         // Delegate thread state changes to processor

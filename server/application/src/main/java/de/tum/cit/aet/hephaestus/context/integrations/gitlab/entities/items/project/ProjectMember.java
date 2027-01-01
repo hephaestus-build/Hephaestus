@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.MemberOrigin;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -43,7 +43,7 @@ public class ProjectMember {
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
     @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_project_member_user"))
-    private User user;
+    private ProviderUser user;
 
     /** GitLab's own word for the role. */
     @Column(length = 32)
@@ -54,7 +54,7 @@ public class ProjectMember {
 
     private @Nullable Instant expiresAt;
 
-    public ProjectMember(Project project, User user, MemberOrigin origin) {
+    public ProjectMember(Project project, ProviderUser user, MemberOrigin origin) {
         this.project = project;
         this.user = user;
         this.id = new Id(project.getId(), user.getId(), origin);

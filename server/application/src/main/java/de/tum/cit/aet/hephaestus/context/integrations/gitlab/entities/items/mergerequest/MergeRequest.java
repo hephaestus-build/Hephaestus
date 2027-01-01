@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mer
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWork;
@@ -116,17 +116,17 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id", foreignKey = @ForeignKey(name = "fk_merge_request_author"))
     @ToString.Exclude
-    private @Nullable User author;
+    private @Nullable ProviderUser author;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "merge_user_id", foreignKey = @ForeignKey(name = "fk_merge_request_merge_user"))
     @ToString.Exclude
-    private @Nullable User mergeUser;
+    private @Nullable ProviderUser mergeUser;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "closed_by_id", foreignKey = @ForeignKey(name = "fk_merge_request_closed_by"))
     @ToString.Exclude
-    private @Nullable User closedBy;
+    private @Nullable ProviderUser closedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "milestone_id", foreignKey = @ForeignKey(name = "fk_merge_request_milestone"))
@@ -194,7 +194,7 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
             inverseJoinColumns = @JoinColumn(name = "user_id"),
             inverseForeignKey = @ForeignKey(name = "fk_merge_request_assignee_user"))
     @ToString.Exclude
-    private Set<User> assignees = new HashSet<>();
+    private Set<ProviderUser> assignees = new HashSet<>();
 
     @ManyToMany
     @JoinTable(

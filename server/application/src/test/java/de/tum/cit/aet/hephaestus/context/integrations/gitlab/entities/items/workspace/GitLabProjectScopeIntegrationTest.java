@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -246,7 +246,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldDiscardHeldIssueResponseAfterStopWithoutBlockingAllowedSibling(boolean reinclude) throws Exception {
-        User owner = persistUser("held-owner");
+        ProviderUser owner = persistUser("held-owner");
         Workspace own = workspace("held-project", owner);
         Workspace other = workspace("held-shared", owner);
         IdentityProvider source = provider("https://held.example.test");
@@ -347,7 +347,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldDiscardHeldBackfillResponseAfterReincludeWithoutAdvancingReplacement() throws Exception {
-        User owner = persistUser("held-backfill-owner");
+        ProviderUser owner = persistUser("held-backfill-owner");
         Workspace own = workspace("held-backfill", owner);
         Workspace other = workspace("held-backfill-shared", owner);
         IdentityProvider source = provider("https://backfill-held.example.test");
@@ -631,7 +631,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldPreserveStopWhenAConfigWriterLoadedTheConnectionBeforeStop() throws Exception {
-        User owner = persistUser("stale-config-owner");
+        ProviderUser owner = persistUser("stale-config-owner");
         Workspace own = workspace("stale-config-stop", owner);
         Workspace other = workspace("stale-config-shared", owner);
         IdentityProvider source = provider("https://stale-config.example.test");
@@ -714,7 +714,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldRefuseAWithdrawnLabelWriteInItsOwnTransactionAndKeepTheSiblingAllowed() throws Exception {
-        User owner = persistUser("held-label-owner");
+        ProviderUser owner = persistUser("held-label-owner");
         Workspace own = workspace("held-label", owner);
         Workspace other = workspace("held-label-shared", owner);
         IdentityProvider source = provider("https://label-held.example.test");
@@ -837,7 +837,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldNotApplyAnOldNegativeProjectEventToAReplacementMonitor(boolean unavailable) throws Exception {
-        User owner = persistUser("held-project-event-owner");
+        ProviderUser owner = persistUser("held-project-event-owner");
         Workspace own = workspace("held-project-event", owner);
         Workspace other = workspace("held-project-event-shared", owner);
         String origin = gitLabInstance.defaultServerUrl();
@@ -1028,7 +1028,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldKeepAnExplicitlyStoppedGitLabProjectExcludedWhenAllDiscoveryReconcilesAgain() {
-        User owner = persistUser("exclusion-owner");
+        ProviderUser owner = persistUser("exclusion-owner");
         Workspace own = workspace("excluded-project", owner);
         Workspace shared = workspace("shared-project", owner);
         IdentityProvider source = provider("https://exclusion.example.test");
@@ -1083,7 +1083,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldRestoreAStoppedGitLabProjectWhenItIsExplicitlyAddedAgain() {
-        User owner = persistUser("include-owner");
+        ProviderUser owner = persistUser("include-owner");
         Workspace own = workspace("included-project", owner);
         Workspace shared = workspace("retained-project", owner);
         IdentityProvider source = provider("https://include.example.test");
@@ -1133,7 +1133,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     @WithMentorUser
     void shouldExposeOnlyTheConnectedInstanceWhenNamesAndNativeIdsCollide() {
-        User caller = persistUser("mentor");
+        ProviderUser caller = persistUser("mentor");
         Workspace own = workspace("source-a", caller);
         Workspace other = workspace("source-b", caller);
         IdentityProvider first = provider("HTTPS://A.example.test:443/");
@@ -1194,7 +1194,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldNameTheUsableWorkspacesOfSeveralRepositoriesOfOneProvider() {
-        User owner = persistUser("scopes-owner");
+        ProviderUser owner = persistUser("scopes-owner");
         IdentityProvider source = provider("https://scopes.example.test");
         IdentityProvider foreign = provider("https://foreign-scopes.example.test");
         Workspace first = workspace("scopes-first", owner);
@@ -1226,7 +1226,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldHealOnlyMonitorsOnTheRenamedRepositoriesProvider() {
-        User owner = persistUser("scope-owner");
+        ProviderUser owner = persistUser("scope-owner");
         Workspace own = workspace("rename-a", owner);
         Workspace sameSource = workspace("rename-shared", owner);
         Workspace other = workspace("rename-b", owner);
@@ -1324,7 +1324,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldEraseOnlyTheExactOrphanAndKeepSharedAndForeignRepositories() {
-        User owner = persistUser("erase-owner");
+        ProviderUser owner = persistUser("erase-owner");
         Workspace first = workspace("erase-a", owner);
         Workspace shared = workspace("erase-shared", owner);
         Workspace foreign = workspace("erase-b", owner);
@@ -1368,7 +1368,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     @CsvSource({"SELECTED,false", "SELECTED,true", "ALL,false"})
     void shouldRelateOnlyTheLinkedProjectsIssueAndOnlyWhenTheWorkspaceMayReferToIt(
             RepositorySelection selection, boolean monitorsLinkedProject) {
-        User owner = persistUser("links-owner");
+        ProviderUser owner = persistUser("links-owner");
         Workspace own = workspace("links-own", owner);
         Workspace holder = workspace("links-holder", owner);
         IdentityProvider source = provider("https://links.example.test");
@@ -1439,7 +1439,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     @CsvSource({"SELECTED,REPORTED", "SELECTED,EMPTY", "SELECTED,NO_BODY", "ALL,REPORTED", "ALL,EMPTY", "ALL,NO_BODY"})
     void shouldKeepAnOutOfScopeEdgeAnotherWorkspaceStoredWhileClearingStaleInScopeEdges(
             RepositorySelection selection, String answer) {
-        User owner = persistUser("edges-owner");
+        ProviderUser owner = persistUser("edges-owner");
         Workspace own = workspace("edges-own", owner);
         Workspace holder = workspace("edges-holder", owner);
         IdentityProvider source = provider("https://edges.example.test");
@@ -1591,7 +1591,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         return issues.saveAndFlush(issue);
     }
 
-    private Workspace workspace(String slug, User owner) {
+    private Workspace workspace(String slug, ProviderUser owner) {
         return createWorkspace(slug, slug, "shared-org", AccountType.ORG, owner);
     }
 

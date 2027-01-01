@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.Comment
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
@@ -324,7 +324,11 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private record Discussed(
-            StoredWorkFixtures.Work work, ItemRef item, User author, User other, SourceOperations.Access access) {}
+            StoredWorkFixtures.Work work,
+            ItemRef item,
+            ProviderUser author,
+            ProviderUser other,
+            SourceOperations.Access access) {}
 
     /** Work that only its author may read here, with a discussion that the tool returned whole and that is empty. */
     private Discussed discussed(IdentityProviderType type, boolean change) {
@@ -389,7 +393,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .orElseThrow();
     }
 
-    private User person(IdentityProvider provider, long id, String login) {
+    private ProviderUser person(IdentityProvider provider, long id, String login) {
         var user = userRepository.saveAndFlush(TestUserFactory.createUser(id, login, provider));
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", accountId(user));
@@ -413,7 +417,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         return pulls.saveAndFlush(pull);
     }
 
-    private void inline(PullRequest pull, User author) {
+    private void inline(PullRequest pull, ProviderUser author) {
         var thread = new PullRequestReviewThread();
         thread.setNativeId(872005L);
         thread.setServerId(pull.getServerId());

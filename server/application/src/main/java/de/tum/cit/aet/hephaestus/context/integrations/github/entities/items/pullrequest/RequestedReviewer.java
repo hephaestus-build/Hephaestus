@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -63,7 +63,7 @@ public class RequestedReviewer {
     @MapsId("userId")
     @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fkioq4g5aksr97l6qyl4g5l63tn"))
     @ToString.Exclude
-    private User user;
+    private ProviderUser user;
 
     /** When the request that stands now was made. Null where no event of the provider named it. */
     @Column(name = "requested_at", insertable = false, updatable = false)
@@ -76,10 +76,10 @@ public class RequestedReviewer {
             updatable = false,
             foreignKey = @ForeignKey(name = "fk_requested_reviewer_requested_by"))
     @ToString.Exclude
-    private @Nullable User requestedBy;
+    private @Nullable ProviderUser requestedBy;
 
     /** Both must already be stored: the pair is the row's key. */
-    public RequestedReviewer(PullRequest pullRequest, User user) {
+    public RequestedReviewer(PullRequest pullRequest, ProviderUser user) {
         this.id = new Id(pullRequest.getId(), user.getId());
         this.pullRequest = pullRequest;
         this.user = user;

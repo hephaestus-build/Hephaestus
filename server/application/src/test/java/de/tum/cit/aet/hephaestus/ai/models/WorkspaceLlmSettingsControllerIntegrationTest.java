@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -22,7 +22,7 @@ class WorkspaceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInt
     private InstanceLlmSettingsRepository instanceLlmSettingsRepository;
 
     private Workspace setupWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Workspace " + slug, slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;
@@ -55,7 +55,7 @@ class WorkspaceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInt
         Workspace workspace = setupWorkspace("llmsettings-member-ws");
         // Login must match @WithMentorUser's default "mentor" principal so the membership resolver
         // finds this exact row.
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -73,7 +73,7 @@ class WorkspaceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInt
     void shouldNotFindAnotherWorkspaceButStillAdmitTheAdminOfTheirOwn() {
         // A genuine (non-superadmin) workspace ADMIN: @WithAdminUser carries the instance-wide
         // app_admin elevation, which would admit this call for the wrong reason.
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace own = createWorkspace("llmsettings-own-ws", "Own", "llmsettings-own-org", AccountType.ORG, admin);
         ensureMembership(own, admin, WorkspaceRole.ADMIN);
 

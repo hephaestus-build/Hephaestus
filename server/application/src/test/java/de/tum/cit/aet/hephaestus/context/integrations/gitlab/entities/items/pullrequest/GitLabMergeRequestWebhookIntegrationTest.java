@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettin
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
@@ -598,7 +598,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
     @Nested
     class Reviewers {
-        private User second;
+        private ProviderUser second;
 
         @BeforeEach
         void addAPerson() {
@@ -713,7 +713,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             assertThat(row()).containsEntry("merge_user_id", null);
         }
 
-        private GitLabMergeRequestEventDTO reviewers(Instant at, Map<User, String> listed) {
+        private GitLabMergeRequestEventDTO reviewers(Instant at, Map<ProviderUser, String> listed) {
             var payload = mergeRequest("merge_request.update.reviewers.derived");
             attributes(payload).put("updated_at", at.toString());
             var list = payload.putArray("reviewers");
@@ -732,7 +732,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             return mapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
         }
 
-        private MergeRequestPage listed(User person, String state) {
+        private MergeRequestPage listed(ProviderUser person, String state) {
             var page = page();
             page.updatedAt = AT.toString();
             page.reviewers = List.of(new GitLabMergeRequestProcessor.SyncReviewerData(lookup(person), state));
@@ -921,7 +921,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
                     List.of());
         }
 
-        private static Map<String, Object> person(User user) {
+        private static Map<String, Object> person(ProviderUser user) {
             return Map.of("id", "gid://gitlab/User/" + user.getNativeId(), "username", user.getLogin());
         }
     }
@@ -1026,7 +1026,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         ((ObjectNode) attributes.get("last_commit")).put("id", head);
     }
 
-    private static void by(ObjectNode payload, User person) {
+    private static void by(ObjectNode payload, ProviderUser person) {
         payload.putObject("user")
                 .put("id", person.getNativeId())
                 .put("username", person.getLogin())
@@ -1079,7 +1079,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
                 base == null ? null : new GitLabMergeRequestReadinessReader.DiffRefs(head, base));
     }
 
-    private static GitLabUserLookup lookup(User user) {
+    private static GitLabUserLookup lookup(ProviderUser user) {
         return GitLabUserLookup.of(
                 "gid://gitlab/User/" + user.getNativeId(), user.getLogin(), user.getLogin(), null, null, false);
     }
@@ -1093,7 +1093,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         return Objects.requireNonNull(stored.getHeadSha());
     }
 
-    private void erase(User person) {
+    private void erase(ProviderUser person) {
         databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 

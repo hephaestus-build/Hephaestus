@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.queries.people;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.StoredAccount;
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * connected, so an id from a request reaches nothing else.
  */
 @Transactional(readOnly = true)
-interface GitLabPlaceRepository extends Repository<User, Long> {
+interface GitLabPlaceRepository extends Repository<ProviderUser, Long> {
     /** The connected groups and every group below them, once for each connection that reaches it. */
     String TREE = """
         tree (id, connection_id) AS (

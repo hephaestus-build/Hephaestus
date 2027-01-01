@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
@@ -75,13 +75,13 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
                         item(space, root, ScmItemEvents.ISSUE, place, reader, 2)));
     }
 
-    private User person(IdentityProvider provider, long nativeId, String login) {
+    private ProviderUser person(IdentityProvider provider, long nativeId, String login) {
         var user = userRepository.save(TestUserFactory.createUser(nativeId, login, provider));
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         return user;
     }
 
-    private String item(long workspace, long root, ItemKind kind, Place place, User author, int number) {
+    private String item(long workspace, long root, ItemKind kind, Place place, ProviderUser author, int number) {
         var opened = Instant.now().minus(3, ChronoUnit.DAYS);
         var work = StoredWorkFixtures.work(
                 jdbc, place, kind.equals(ScmItemEvents.PULL_REQUEST), number, "Work " + number, null);

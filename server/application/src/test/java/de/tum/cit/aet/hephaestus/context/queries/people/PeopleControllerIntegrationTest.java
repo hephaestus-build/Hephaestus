@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationMemberRole;
@@ -127,7 +127,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Repository restricted;
     private Team team;
     private Team secret;
-    private User reader;
+    private ProviderUser reader;
 
     @BeforeEach
     void setUp() {
@@ -1012,7 +1012,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         change(HttpMethod.DELETE, path + "/membership", null, who, status);
     }
 
-    private Map<String, Object> membership(User user) {
+    private Map<String, Object> membership(ProviderUser user) {
         return JsonPath.read(read(person(user), TestAuthUtils.withCurrentUser()), "$.membership");
     }
 
@@ -1045,7 +1045,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.org")));
     }
 
-    private void link(User user, IdentityProviderType type, String server, String team) {
+    private void link(ProviderUser user, IdentityProviderType type, String server, String team) {
         link(accountId(user), type, server, team, "U-" + user.getId());
     }
 
@@ -1085,7 +1085,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return keys(list, "$[*].id");
     }
 
-    private List<String> teamsOf(User user, Consumer<HttpHeaders> who) {
+    private List<String> teamsOf(ProviderUser user, Consumer<HttpHeaders> who) {
         return keys(read("/work/github/memberships?person=" + memberKey(user), who), "$[*].teams[*].id");
     }
 
@@ -1093,16 +1093,16 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return "/work/github/teams/" + id(shown) + "/members";
     }
 
-    private Consumer<HttpHeaders> as(User user) {
+    private Consumer<HttpHeaders> as(ProviderUser user) {
         long account = accountId(user);
         return headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account);
     }
 
-    private String person(User user) {
+    private String person(ProviderUser user) {
         return "/people/" + memberKey(user);
     }
 
-    private String memberKey(User user) {
+    private String memberKey(ProviderUser user) {
         return "member." + accountId(user);
     }
 
@@ -1118,7 +1118,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return Objects.requireNonNull(shown.getId()).toString();
     }
 
-    private User member(String login) {
+    private ProviderUser member(String login) {
         var user = persistUser(login);
         ensureMembership(workspace, user, WorkspaceRole.MEMBER);
         return user;
@@ -1154,7 +1154,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return created;
     }
 
-    private void openIssue(Repository repository, User author, int number) {
+    private void openIssue(Repository repository, ProviderUser author, int number) {
         jdbc.update(
                 """
                 INSERT INTO github.issue (native_id, server_id, repository_id, number, state, is_locked,

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
@@ -99,12 +99,12 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @UnboundEntryPoint
     @Test
     void shouldEmailEachOwnerOnceAndAgainThirtyDaysAfterTheLastEmail() throws Exception {
-        User owner = persistUser("closed-notice-owner");
+        ProviderUser owner = persistUser("closed-notice-owner");
         Workspace workspace =
                 createWorkspace("closed-notice", "Closed notice", "closed-notice", AccountType.ORG, owner);
-        User late = persistUser("closed-notice-late-owner");
+        ProviderUser late = persistUser("closed-notice-late-owner");
         workspaceMembershipService.createMembership(workspace, accountId(late), WorkspaceRole.OWNER);
-        User admin = persistUser("closed-notice-admin");
+        ProviderUser admin = persistUser("closed-notice-admin");
         workspaceMembershipService.createMembership(workspace, accountId(admin), WorkspaceRole.ADMIN);
         verified(accountId(owner));
         verified(accountId(admin));
@@ -152,7 +152,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @UnboundEntryPoint
     @Test
     void shouldEmailNobodyOnceAnOwnerSetTheErasureDate() {
-        User owner = persistUser("decided-notice-owner");
+        ProviderUser owner = persistUser("decided-notice-owner");
         Workspace workspace =
                 createWorkspace("decided-notice", "Decided notice", "decided-notice", AccountType.ORG, owner);
         verified(accountId(owner));
@@ -167,7 +167,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @UnboundEntryPoint
     @Test
     void shouldAskNobodyAboutAWorkspaceThatAnOwnerDeleted() {
-        User owner = persistUser("deleted-notice-owner");
+        ProviderUser owner = persistUser("deleted-notice-owner");
         Workspace workspace =
                 createWorkspace("deleted-notice", "Deleted notice", "deleted-notice", AccountType.ORG, owner);
         verified(accountId(owner));

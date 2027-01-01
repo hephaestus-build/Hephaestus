@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AdminWorkspaceViewDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -57,7 +57,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void adminListsWorkspacesWithMetadataOnly() {
-        User owner = persistUser("acme-owner");
+        ProviderUser owner = persistUser("acme-owner");
         Workspace ws = createWorkspace("acme-space", "Acme", "acme", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
         fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
@@ -89,7 +89,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldCountTheMembersOfASmallSuspendedWorkspace() {
-        User owner = persistUser("quiet-owner");
+        ProviderUser owner = persistUser("quiet-owner");
         Workspace ws = createWorkspace("quiet-space", "Quiet", "quiet", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
         ensureMembership(ws, persistUser("quiet-member"), WorkspaceRole.MEMBER);
@@ -120,8 +120,8 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @ParameterizedTest
     @ValueSource(strings = {"BLOCKED", "DELETING", "DELETED"})
     void shouldNameTheLongestStandingOwnerWhoCanAct(String status) {
-        User newer = persistUser("newer-owner");
-        User longest = persistUser("longest-owner");
+        ProviderUser newer = persistUser("newer-owner");
+        ProviderUser longest = persistUser("longest-owner");
         assertThat(accountId(newer))
                 .as("the order of the accounts names the wrong owner")
                 .isLessThan(accountId(longest));
@@ -144,7 +144,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldLeaveOutAPersonalSpaceAndItsUnreadableConnection() {
-        User person = persistUser("space-person");
+        ProviderUser person = persistUser("space-person");
         Workspace team = ownedWorkspace("team", person);
         long space = PersonalSpaceFixtures.insert(jdbcTemplate, accountId(person));
         WorkspaceTestFixtures.connectGitLab(
@@ -164,7 +164,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         }
     }
 
-    private void end(User owner, String status) {
+    private void end(ProviderUser owner, String status) {
         fixtureRows.update(
                 "UPDATE account SET status = ?, deleted_at = CASE WHEN ? = 'BLOCKED' THEN NULL ELSE now() END WHERE id = ?",
                 status,
@@ -183,13 +183,13 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         return ownedWorkspace(name, persistUser(name + "-owner"));
     }
 
-    private Workspace ownedWorkspace(String name, User owner) {
+    private Workspace ownedWorkspace(String name, ProviderUser owner) {
         Workspace ws = createWorkspace(name + "-space", name, name, AccountType.ORG, owner);
         own(ws, owner);
         return ws;
     }
 
-    private void own(Workspace ws, User owner) {
+    private void own(Workspace ws, ProviderUser owner) {
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
         fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
     }

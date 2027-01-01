@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pul
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
@@ -214,7 +214,7 @@ public class PullRequest extends GitHubWork {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "merged_by_id")
     @ToString.Exclude
-    private User mergedBy;
+    private ProviderUser mergedBy;
 
     @OneToMany(mappedBy = "pullRequest", cascade = CascadeType.ALL, orphanRemoval = true)
     @BatchSize(size = 50)
@@ -360,17 +360,17 @@ public class PullRequest extends GitHubWork {
      *
      * @return whether anything changed
      */
-    public boolean replaceRequestedReviewers(Set<User> reviewers, Instant observedAt) {
+    public boolean replaceRequestedReviewers(Set<ProviderUser> reviewers, Instant observedAt) {
         if (!takesReviewSnapshotAt(observedAt)) {
             return false;
         }
-        Set<Long> wanted = reviewers.stream().map(User::getId).collect(Collectors.toSet());
+        Set<Long> wanted = reviewers.stream().map(ProviderUser::getId).collect(Collectors.toSet());
         boolean changed = requestedReviewers.removeIf(
                 listed -> !wanted.contains(listed.getUser().getId()));
         Set<Long> listed = requestedReviewers.stream()
                 .map(reviewer -> reviewer.getUser().getId())
                 .collect(Collectors.toSet());
-        for (User reviewer : reviewers) {
+        for (ProviderUser reviewer : reviewers) {
             if (listed.add(reviewer.getId())) {
                 requestedReviewers.add(new RequestedReviewer(this, reviewer));
                 changed = true;

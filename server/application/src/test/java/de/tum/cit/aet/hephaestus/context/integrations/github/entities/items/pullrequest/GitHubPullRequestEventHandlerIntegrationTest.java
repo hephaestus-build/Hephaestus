@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.Label;
@@ -107,7 +107,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
     private MilestoneRepository milestoneRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -672,7 +672,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
             assertThat(author.getAvatarUrl()).isEqualTo(FIXTURE_AUTHOR_AVATAR_URL);
             assertThat(author.getHtmlUrl()).isEqualTo(FIXTURE_AUTHOR_HTML_URL);
-            assertThat(author.getType()).isEqualTo(User.Type.USER);
+            assertThat(author.getType()).isEqualTo(ProviderUser.Type.USER);
         }
 
         @Test
@@ -910,8 +910,8 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         return pr.getLabels().stream().map(Label::getName).collect(Collectors.toSet());
     }
 
-    private Set<String> userLogins(Set<User> users) {
-        return users.stream().map(User::getLogin).collect(Collectors.toSet());
+    private Set<String> userLogins(Set<ProviderUser> users) {
+        return users.stream().map(ProviderUser::getLogin).collect(Collectors.toSet());
     }
 
     private Long testServerId() {

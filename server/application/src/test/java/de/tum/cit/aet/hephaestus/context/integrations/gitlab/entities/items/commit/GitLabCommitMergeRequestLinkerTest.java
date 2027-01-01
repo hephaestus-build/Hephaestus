@@ -20,8 +20,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
@@ -89,7 +89,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private CommitContributorRepository commitContributorRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Mock
     private GitLabUserService userService;
@@ -383,7 +383,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         mockSequentialExecute(client, page);
         when(mergeRequestCommits.link(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(2);
-        User user = new User();
+        ProviderUser user = new ProviderUser();
         user.setId(901L);
         when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
@@ -413,7 +413,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         mockSequentialExecute(client, page);
         when(mergeRequestCommits.link(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(2);
-        User author = new User();
+        ProviderUser author = new ProviderUser();
         author.setId(901L);
         when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(author));
         when(erasure.erased(2L, 1L)).thenReturn(false);
@@ -499,7 +499,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
         var reported = new GitLabUserLookup("gid://gitlab/User/1", "former", "Former", null, null, null, false);
         when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenReturn(Map.of(1L, reported));
-        User stored = new User();
+        ProviderUser stored = new ProviderUser();
         stored.setId(901L);
         when(userService.findOrCreateUser(reported, 2L)).thenReturn(stored);
 
@@ -531,7 +531,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                     GitLabAdmissionTestFixtures.renew(projectAdmission, start);
                     return 1;
                 });
-        User user = new User();
+        ProviderUser user = new ProviderUser();
         user.setId(901L);
         when(userRepository.findByNativeIdAndServerId(1L, 2L)).thenReturn(Optional.of(user));
 
@@ -551,7 +551,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         when(mergeRequestCommits.link(eq(REPO_ID), eq(mergeRequestId(42)), any()))
                 .thenReturn(1);
 
-        User user = new User();
+        ProviderUser user = new ProviderUser();
         user.setId(901L);
         when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         // Contributor row is backfilled but no commit_author row is actually updated

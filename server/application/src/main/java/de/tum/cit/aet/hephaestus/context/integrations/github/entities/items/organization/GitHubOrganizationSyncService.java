@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
@@ -209,7 +209,7 @@ public class GitHubOrganizationSyncService {
             long serverId,
             long databaseId,
             @Nullable GHOrganizationMemberRole role) {
-        User user = userProcessor.ensureExists(member, serverId);
+        ProviderUser user = userProcessor.ensureExists(member, serverId);
         if (user == null || erased.erased(serverId, databaseId)) {
             return null;
         }

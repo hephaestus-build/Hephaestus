@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
@@ -157,7 +157,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     private CommitRepository commits;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -627,7 +627,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     /** The list can be the first answer that names the person beside the email, and no later step asks about it again. */
     @Test
     void shouldRemoveAnErasedPersonFromTheCommitsThatWereStoredBefore() {
-        User other = users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
+        ProviderUser other = users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
         PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(pullRequest, commit("a"));
         storeAsAClone(commit("a"));
@@ -974,7 +974,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     }
 
     private Account account(Person person) {
-        User user = TestUserFactory.createUser(person.id(), person.login(), provider);
+        ProviderUser user = TestUserFactory.createUser(person.id(), person.login(), provider);
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, users.saveAndFlush(user));
         return identities
                 .findActiveByProviderSubject(Objects.requireNonNull(provider.getId()), Long.toString(person.id()), null)

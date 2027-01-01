@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Resolves git commit author and committer identities to database {@link User} records, on one provider.
+ * Resolves git commit author and committer identities to database {@link ProviderUser} records, on one provider.
  * <p>
  * A commit's email is whatever its author typed, so this class never infers a person from it. It accepts only:
  * <ol>
@@ -33,7 +33,7 @@ public class CommitAuthorResolver {
     private static final Pattern GITHUB_NOREPLY_PATTERN =
             Pattern.compile("^([1-9]\\d{0,17})\\+[^@]+@users\\.noreply\\.github\\.com$", Pattern.CASE_INSENSITIVE);
 
-    private final UserRepository userRepository;
+    private final ProviderUserRepository userRepository;
     private final ErasedScmPeople erased;
 
     /**
@@ -49,7 +49,7 @@ public class CommitAuthorResolver {
         if (email == null || email.isBlank()) {
             return null;
         }
-        List<User> users = userRepository.findAllByEmailAndServerId(email, serverId);
+        List<ProviderUser> users = userRepository.findAllByEmailAndServerId(email, serverId);
         if (users.size() == 1) {
             return users.get(0).getId();
         }
@@ -79,10 +79,10 @@ public class CommitAuthorResolver {
         if (serverId != null) {
             return userRepository
                     .findByLoginAndServerId(login, serverId)
-                    .map(User::getId)
+                    .map(ProviderUser::getId)
                     .orElse(null);
         }
-        return userRepository.findByLogin(login).map(User::getId).orElse(null);
+        return userRepository.findByLogin(login).map(ProviderUser::getId).orElse(null);
     }
 
     /**

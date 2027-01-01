@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.Label;
@@ -37,13 +37,13 @@ import org.jspecify.annotations.Nullable;
 @Slf4j
 public abstract class BaseGitHubProcessor {
 
-    protected final UserRepository userRepository;
+    protected final ProviderUserRepository userRepository;
     protected final @Nullable LabelRepository labelRepository;
     protected final @Nullable MilestoneRepository milestoneRepository;
     private final GitHubUserProcessor gitHubUserProcessor;
 
     protected BaseGitHubProcessor(
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             @Nullable LabelRepository labelRepository,
             @Nullable MilestoneRepository milestoneRepository,
             GitHubUserProcessor gitHubUserProcessor) {
@@ -64,13 +64,13 @@ public abstract class BaseGitHubProcessor {
      * @param serverId the git provider ID for multi-provider scoping
      */
     @Nullable
-    protected User findOrCreateUser(GitHubUserDTO dto, Long serverId) {
+    protected ProviderUser findOrCreateUser(GitHubUserDTO dto, Long serverId) {
         return gitHubUserProcessor.findOrCreate(dto, serverId);
     }
 
     /** As {@link #findOrCreateUser}, for the author of an item (#6208). */
     @Nullable
-    protected User findOrCreateAuthor(GitHubUserDTO dto, Long serverId) {
+    protected ProviderUser findOrCreateAuthor(GitHubUserDTO dto, Long serverId) {
         return gitHubUserProcessor.findOrCreateAuthor(dto, serverId);
     }
 
@@ -230,16 +230,16 @@ public abstract class BaseGitHubProcessor {
      * @return true if assignments changed, false otherwise
      */
     protected boolean updateAssignees(
-            @Nullable List<GitHubUserDTO> assigneeDtos, Set<User> currentAssignees, Long serverId) {
+            @Nullable List<GitHubUserDTO> assigneeDtos, Set<ProviderUser> currentAssignees, Long serverId) {
         if (assigneeDtos == null) {
             return false;
         }
 
-        Set<User> newAssignees = new HashSet<>();
+        Set<ProviderUser> newAssignees = new HashSet<>();
         for (GitHubUserDTO assigneeDto : assigneeDtos) {
             // A null entry names nobody; an erased person is assigned to nothing again (#6188).
             if (assigneeDto == null || erased(assigneeDto, serverId)) continue;
-            User assignee = findOrCreateUser(assigneeDto, serverId);
+            ProviderUser assignee = findOrCreateUser(assigneeDto, serverId);
             if (assignee != null) {
                 newAssignees.add(assignee);
             }
@@ -297,12 +297,12 @@ public abstract class BaseGitHubProcessor {
         if (reviewerDtos == null) {
             return false;
         }
-        Set<User> reviewers = new HashSet<>();
+        Set<ProviderUser> reviewers = new HashSet<>();
         for (GitHubUserDTO reviewerDto : reviewerDtos) {
-            if (reviewerDto == null || reviewerDto.type() == User.Type.BOT || erased(reviewerDto, serverId)) {
+            if (reviewerDto == null || reviewerDto.type() == ProviderUser.Type.BOT || erased(reviewerDto, serverId)) {
                 continue;
             }
-            User reviewer = findOrCreateUser(reviewerDto, serverId);
+            ProviderUser reviewer = findOrCreateUser(reviewerDto, serverId);
             if (reviewer != null) {
                 reviewers.add(reviewer);
             }

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -61,7 +61,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Transactional("fixtureTransactionManager")
     void changingARoleIsRecorded() {
         Workspace workspace = workspace("audit-producer-role");
-        User member = persistUser("audit-producer-role-member");
+        ProviderUser member = persistUser("audit-producer-role-member");
 
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.ADMIN);
@@ -74,7 +74,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Transactional("fixtureTransactionManager")
     void revokingAMembershipIsRecorded() {
         Workspace workspace = workspace("audit-producer-revoke");
-        User member = persistUser("audit-producer-revoke-member");
+        ProviderUser member = persistUser("audit-producer-revoke-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.ADMIN);
 
         membershipService.removeMembership(workspace.getId(), accountId(member));
@@ -87,7 +87,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Transactional("fixtureTransactionManager")
     void hidingAMemberIsRecordedBecauseItOutlivesOrgRemoval() {
         Workspace workspace = workspace("audit-producer-hidden");
-        User member = persistUser("audit-producer-hidden-member");
+        ProviderUser member = persistUser("audit-producer-hidden-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         membershipService.updateMemberVisibility(workspace.getId(), accountId(member), true);
@@ -101,7 +101,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Transactional("fixtureTransactionManager")
     void aRoleChangedByOrgSyncIsRecorded() {
         Workspace workspace = workspace("audit-producer-sync");
-        User member = persistUser("audit-producer-sync-member");
+        ProviderUser member = persistUser("audit-producer-sync-member");
         // A role the provider set: sync may change it, unlike one that a person set.
         membershipService.createMembership(workspace, accountId(member), Membership.WorkspaceRole.MEMBER);
 
@@ -120,11 +120,11 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void anIncompleteMemberListAddsAndRestoresWithARecordAndLeavesOutWhoLeftThemselves() {
         Workspace workspace = workspace("audit-producer-partial");
         ProviderSyncs.designate(workspace);
-        User added = persistUser("audit-producer-partial-new");
-        User returned = persistUser("audit-producer-partial-returned");
-        User removed = persistUser("audit-producer-partial-removed");
-        User omitted = persistUser("audit-producer-partial-omitted");
-        User left = persistUser("audit-producer-partial-left");
+        ProviderUser added = persistUser("audit-producer-partial-new");
+        ProviderUser returned = persistUser("audit-producer-partial-returned");
+        ProviderUser removed = persistUser("audit-producer-partial-removed");
+        ProviderUser omitted = persistUser("audit-producer-partial-omitted");
+        ProviderUser left = persistUser("audit-producer-partial-left");
         membershipService.createMembership(workspace, accountId(returned), Membership.WorkspaceRole.ADMIN);
         membershipService.createMembership(workspace, accountId(removed), Membership.WorkspaceRole.MEMBER);
         membershipService.createMembership(workspace, accountId(omitted), Membership.WorkspaceRole.MEMBER);

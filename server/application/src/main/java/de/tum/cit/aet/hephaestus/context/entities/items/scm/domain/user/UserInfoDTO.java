@@ -19,7 +19,7 @@ public record UserInfoDTO(
 
         @NonNull ProviderReference reference) {
     @Nullable
-    public static UserInfoDTO fromUser(@Nullable User user, ScmReferences.Page page) {
+    public static UserInfoDTO fromUser(@Nullable ProviderUser user, ScmReferences.Page page) {
         if (user == null) return null;
         return new UserInfoDTO(
                 user.getId(),

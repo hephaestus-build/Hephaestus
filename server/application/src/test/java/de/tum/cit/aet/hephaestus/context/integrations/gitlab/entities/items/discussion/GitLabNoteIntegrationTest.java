@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.dis
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.UnstoredNotes;
@@ -139,7 +139,7 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     /** A note as GraphQL gives it. A reply names no place of its own. */
-    private Map<String, Object> note(long nativeId, User writer, String body, Instant createdAt) {
+    private Map<String, Object> note(long nativeId, ProviderUser writer, String body, Instant createdAt) {
         var note = new HashMap<String, Object>(Map.of(
                 "id",
                 "gid://gitlab/DiffNote/" + nativeId,
@@ -167,7 +167,7 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
                 status -> writer.store(discussion, change.getId(), workspaceId, connectionId, change.getHeadSha())));
     }
 
-    private void erase(User person) {
+    private void erase(ProviderUser person) {
         databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 

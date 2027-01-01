@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.ConnectionProjectController;
@@ -288,7 +288,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithMentorUser
     void createWorkspaceEndpointAssignsOwnerMembershipAndListsWorkspace() {
-        User owner = persistUser("mentor");
+        ProviderUser owner = persistUser("mentor");
 
         var request = new CreateWorkspaceRequestDTO("controller-space", "Controller Space");
 
@@ -350,9 +350,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void listWorkspacesIsSortedByDisplayName() {
-        User ownerAlpha = persistUser("sorted-alpha-owner");
-        User ownerZulu = persistUser("sorted-zulu-owner");
-        User ownerBravo = persistUser("sorted-bravo-owner");
+        ProviderUser ownerAlpha = persistUser("sorted-alpha-owner");
+        ProviderUser ownerZulu = persistUser("sorted-zulu-owner");
+        ProviderUser ownerBravo = persistUser("sorted-bravo-owner");
 
         Workspace workspaceZulu =
                 createWorkspace("sorted-zulu", "Zulu Workspace", "sorted-zulu", AccountType.ORG, ownerZulu);
@@ -408,7 +408,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void duplicateWorkspaceSlugReturnsConflictProblemDetail() {
-        User owner = persistUser("duplicate-owner");
+        ProviderUser owner = persistUser("duplicate-owner");
         createWorkspace("duplicate-space", "Duplicate", "duplicate", AccountType.ORG, owner);
 
         var request = new CreateWorkspaceRequestDTO("duplicate-space", "Duplicate");
@@ -521,7 +521,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @EnumSource(names = {"GITHUB", "GITLAB"})
     @WithMentorUser
     void shouldAnswerAMemberWithoutTheSetupOfTheConnections(IdentityProviderType source) {
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         Workspace joined = createWorkspace(
                 "answer-member", "Answer member", "answer-member", AccountType.ORG, persistUser("answer-member-owner"));
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
@@ -569,7 +569,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithMentorUser
     void shouldRemoveTheKeptWorkOnlyInTheWorkspaceOfTheProjectAndRecordWhoDidIt() {
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         Workspace other = seedActiveGitLabWorkspace("stopped-other", 7701L);
         Workspace administered = seedActiveGitLabWorkspace("stopped-administered", 7702L);
         ensureMembership(administered, mentor, Membership.WorkspaceRole.ADMIN);
@@ -750,7 +750,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     // GitLab creation follows every project of the group unless the creator selects projects.
     private Workspace seedActiveGitLabWorkspace(String slug, long projectNativeId) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Selection " + slug, slug, AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
         connectActivitySource(workspace, ensureGitLabProvider());
@@ -769,7 +769,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldAnswerAPurgedWorkspaceAsAnUnknownOneBecauseThePurgeEndedEveryMembership() {
-        User owner = persistUser("purged-owner");
+        ProviderUser owner = persistUser("purged-owner");
         Workspace workspace = createWorkspace("purged-space", "Purged", "purged", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
@@ -799,7 +799,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void patchingStatusToPurgedReturnsConflictAndLeavesWorkspaceActive() {
-        User owner = persistUser("purge-bypass-owner");
+        ProviderUser owner = persistUser("purge-bypass-owner");
         Workspace workspace = createWorkspace("purge-bypass", "Purge Bypass", "purge-bypass", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -829,7 +829,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void updateStatusEndpointTransitionsWorkspaceLifecycle() {
-        User owner = persistUser("status-owner");
+        ProviderUser owner = persistUser("status-owner");
         Workspace workspace = createWorkspace("status-space", "Status", "status", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -877,7 +877,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void suspendedWorkspaceIsHiddenFromScopedRoutesButAllowsStatusUpdates() {
-        User owner = persistUser("suspended-owner");
+        ProviderUser owner = persistUser("suspended-owner");
         Workspace workspace = createWorkspace("suspended-space", "Suspended", "suspended", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         workspaceLifecycleService.suspendWorkspace(workspace.getWorkspaceSlug());
@@ -934,8 +934,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithMentorUser
     void shouldListASuspendedWorkspaceOnlyForTheAdminsAndOwnersWhoCanResumeIt() {
-        User mentor = persistUser("mentor");
-        User owner = persistUser("listing-owner");
+        ProviderUser mentor = persistUser("mentor");
+        ProviderUser owner = persistUser("listing-owner");
         Workspace joined = createWorkspace("listing-member", "Listing member", "listing-m", AccountType.ORG, owner);
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
         Workspace administered = createWorkspace("listing-admin", "Listing admin", "listing-a", AccountType.ORG, owner);
@@ -1003,7 +1003,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldResumeAWorkspaceWhileGitHubSuspendsTheApp() {
-        User owner = persistUser("github-suspended-owner");
+        ProviderUser owner = persistUser("github-suspended-owner");
         Workspace workspace =
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
@@ -1032,7 +1032,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void suspendedWorkspaceCanBePurgedViaDeleteEndpoint() {
-        User owner = persistUser("purge-suspended-owner");
+        ProviderUser owner = persistUser("purge-suspended-owner");
         Workspace workspace =
                 createWorkspace("purge-suspended", "Purge Suspended", "purge-suspended", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
@@ -1082,7 +1082,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void newWorkspaceHasPracticeReviewsOffByDefault() {
-        User owner = persistUser("feature-owner");
+        ProviderUser owner = persistUser("feature-owner");
         Workspace workspace = createWorkspace("feature-defaults", "Defaults", "defaults", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -1107,7 +1107,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void updateFeaturesRoundTripPersistsEveryFlag() {
-        User owner = persistUser("feature-roundtrip-owner");
+        ProviderUser owner = persistUser("feature-roundtrip-owner");
         Workspace workspace = createWorkspace("feature-roundtrip", "Roundtrip", "roundtrip", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -1151,7 +1151,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void updateFeaturesPartialUpdateOnlyChangesSpecifiedFlags() {
-        User owner = persistUser("feature-partial-owner");
+        ProviderUser owner = persistUser("feature-partial-owner");
         Workspace workspace = createWorkspace("feature-partial", "Partial", "partial", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -1197,7 +1197,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void updateFeaturesExplicitFalseDisablesPreviouslyEnabledFlag() {
-        User owner = persistUser("feature-disable-owner");
+        ProviderUser owner = persistUser("feature-disable-owner");
         Workspace workspace = createWorkspace("feature-disable", "Disable", "disable", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -1235,7 +1235,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void updateFeaturesTriggerModesRoundTrip() {
-        User owner = persistUser("trigger-roundtrip-owner");
+        ProviderUser owner = persistUser("trigger-roundtrip-owner");
         Workspace workspace =
                 createWorkspace("trigger-roundtrip", "Trigger Roundtrip", "trigger-roundtrip", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
@@ -1297,7 +1297,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldAnswerNotFoundWhenNonMemberUpdatesFeatures() {
         persistUser("mentor");
 
-        User owner = persistUser("feature-auth-owner");
+        ProviderUser owner = persistUser("feature-auth-owner");
         Workspace workspace = createWorkspace("feature-auth", "Auth", "auth", AccountType.ORG, owner);
         // Conversation is intentionally NOT added as a workspace member
 
@@ -1316,8 +1316,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithMentorUser
     void shouldRefuseAMemberWithoutTheAdminRoleWhenTheyUpdateFeatures() {
-        User mentor = persistUser("mentor");
-        User owner = persistUser("feature-member-owner");
+        ProviderUser mentor = persistUser("mentor");
+        ProviderUser owner = persistUser("feature-member-owner");
         Workspace workspace = createWorkspace("feature-member", "Member", "feature-member", AccountType.ORG, owner);
         ensureMembership(workspace, mentor, Membership.WorkspaceRole.MEMBER);
 
@@ -1336,7 +1336,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void featureFlagsAreIncludedInWorkspaceListItems() {
-        User owner = persistUser("feature-list-owner");
+        ProviderUser owner = persistUser("feature-list-owner");
         Workspace workspace = createWorkspace("feature-list", "FeatureList", "feature-list", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 

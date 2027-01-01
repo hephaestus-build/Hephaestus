@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitHubUserProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubUserProcessor.class);
 
-    private final UserRepository userRepository;
+    private final ProviderUserRepository userRepository;
     private final ErasedScmPeople erased;
     private final TransactionTemplate requiresNewTransaction;
     private final RetryTemplate retries = new RetryTemplate(SourceWrites.CONTENTION);
@@ -33,7 +33,7 @@ public class GitHubUserProcessor {
     private @Nullable EntityManager entityManager;
 
     public GitHubUserProcessor(
-            UserRepository userRepository, ErasedScmPeople erased, TransactionTemplate transactionTemplate) {
+            ProviderUserRepository userRepository, ErasedScmPeople erased, TransactionTemplate transactionTemplate) {
         this.userRepository = userRepository;
         this.erased = erased;
         this.requiresNewTransaction =
@@ -45,7 +45,7 @@ public class GitHubUserProcessor {
      * A caller that already owns a transaction must retry its whole use case after contention: suspending it would
      * still retain its connection and locks during backoff. Standalone calls retry only after an attempt rolls back.
      */
-    public @Nullable User findOrCreate(GitHubUserDTO dto, Long serverId) {
+    public @Nullable ProviderUser findOrCreate(GitHubUserDTO dto, Long serverId) {
         return findOrCreate(dto, serverId, false);
     }
 
@@ -54,11 +54,11 @@ public class GitHubUserProcessor {
      * row here, and nowhere else. The item triggers know an erased author only by that row: without it, the item would
      * keep its text under no author (#6208).
      */
-    public @Nullable User findOrCreateAuthor(GitHubUserDTO dto, Long serverId) {
+    public @Nullable ProviderUser findOrCreateAuthor(GitHubUserDTO dto, Long serverId) {
         return findOrCreate(dto, serverId, true);
     }
 
-    private @Nullable User findOrCreate(GitHubUserDTO dto, Long serverId, boolean itemAuthor) {
+    private @Nullable ProviderUser findOrCreate(GitHubUserDTO dto, Long serverId, boolean itemAuthor) {
         if (dto == null || dto.getDatabaseId() == null) return null;
         var write = new UserWrite(dto, Objects.requireNonNull(dto.getDatabaseId()), serverId, itemAuthor);
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -98,8 +98,8 @@ public class GitHubUserProcessor {
                 dto.updatedAt());
     }
 
-    private @Nullable User load(UserWrite write) {
-        User user = userRepository
+    private @Nullable ProviderUser load(UserWrite write) {
+        ProviderUser user = userRepository
                 .findByNativeIdAndServerId(write.userId(), write.serverId())
                 .orElse(null);
         if (user != null) entityManager().refresh(user);
@@ -117,11 +117,11 @@ public class GitHubUserProcessor {
     }
 
     /** The stored person of {@code dto}, for a removal: it must not store someone only to remove them. */
-    public Optional<User> stored(GitHubUserDTO dto, long serverId) {
+    public Optional<ProviderUser> stored(GitHubUserDTO dto, long serverId) {
         return userRepository.findByNativeIdAndServerId(Objects.requireNonNull(dto.getDatabaseId()), serverId);
     }
 
-    public @Nullable User ensureExists(GitHubUserDTO dto, Long serverId) {
+    public @Nullable ProviderUser ensureExists(GitHubUserDTO dto, Long serverId) {
         return findOrCreate(dto, serverId);
     }
 

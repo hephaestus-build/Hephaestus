@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
@@ -125,7 +125,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -1120,7 +1120,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private long userId(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
     }
 

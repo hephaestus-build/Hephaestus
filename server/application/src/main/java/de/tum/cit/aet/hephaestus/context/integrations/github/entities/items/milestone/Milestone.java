@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.milestone;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import jakarta.persistence.Column;
@@ -76,7 +76,7 @@ public class Milestone extends GitHubEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id")
     @ToString.Exclude
-    private @Nullable User creator;
+    private @Nullable ProviderUser creator;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "repository_id")

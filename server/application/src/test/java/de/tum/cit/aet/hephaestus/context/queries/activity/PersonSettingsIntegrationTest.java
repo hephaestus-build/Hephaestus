@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -34,7 +34,7 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Workspace workspace = new Workspace();
     private long machine;
-    private User person = new User();
+    private ProviderUser person = new ProviderUser();
 
     @BeforeEach
     void aWorkspaceWithAMachine() {

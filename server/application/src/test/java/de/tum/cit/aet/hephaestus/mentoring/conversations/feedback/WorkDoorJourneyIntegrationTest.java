@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.context.commands.declared.StampIntegration.Stam
 import de.tum.cit.aet.hephaestus.context.commands.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.PointsOnWork.Points;
@@ -192,7 +192,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         tool.reset();
         when(points.hold(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
         when(points.read(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
-        User person = persistUser("door-author");
+        ProviderUser person = persistUser("door-author");
         author = accountId(person);
         ws = createWorkspace(SLUG, "Door", "door-org", AccountType.ORG, person).getId();
         connection = Objects.requireNonNull(

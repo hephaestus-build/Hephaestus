@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -19,7 +19,7 @@ class ModelAssignmentsPathRoutingIntegrationTest extends AbstractWorkspaceIntegr
     private WebTestClient webTestClient;
 
     private Workspace setupWorkspace() {
-        User owner = persistUser("routing-owner");
+        ProviderUser owner = persistUser("routing-owner");
         Workspace workspace = createWorkspace("routing-ws", "Routing Workspace", "routing-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;

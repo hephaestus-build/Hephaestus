@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.spi;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -10,11 +10,11 @@ import java.util.Optional;
  * its read models render them, so these are the mirror's entities; only the SCM module writes them.
  */
 public interface ActivityScmFacts {
-    Optional<User> user(long userId);
+    Optional<ProviderUser> user(long userId);
 
     /** The mirrored users among {@code userIds}; an unknown id has no element. */
-    List<User> users(Collection<Long> userIds);
+    List<ProviderUser> users(Collection<Long> userIds);
 
     /** A reference for an activity row's actor, without a read. */
-    User userReference(long userId);
+    ProviderUser userReference(long userId);
 }

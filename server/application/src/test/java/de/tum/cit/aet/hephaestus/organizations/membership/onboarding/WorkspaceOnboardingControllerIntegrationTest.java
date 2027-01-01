@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -113,7 +113,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
-    private Workspace workspace(String slug, User member) {
+    private Workspace workspace(String slug, ProviderUser member) {
         var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
         ensureOwnerMembership(workspace);
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
@@ -474,7 +474,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     /** The status of a skip that waits for the row while {@code change} commits. */
-    private int skipWhileTheRowChanges(Workspace workspace, User user, Consumer<Membership> change) throws Exception {
+    private int skipWhileTheRowChanges(Workspace workspace, ProviderUser user, Consumer<Membership> change) throws Exception {
         long accountId = accountId(user);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var skipping = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {

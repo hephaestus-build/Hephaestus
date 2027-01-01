@@ -43,8 +43,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressLink;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -193,7 +193,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private ApplicationEventPublisher publisher;
@@ -1609,7 +1609,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         verify(stored, never()).sources(argThat(ids -> ids != null && ids.contains(row)));
     }
 
-    private long comment(ItemRef pullRef, User author, String body, String createdAt) {
+    private long comment(ItemRef pullRef, ProviderUser author, String body, String createdAt) {
         return message(jdbc, workOf(pullRef), author.getId(), body, Instant.parse(createdAt));
     }
 
@@ -1773,7 +1773,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     /** An earlier check about a change whose one commit links nobody as its author. */
     private ReviewCheck committedBy(
-            Fixture fixture, ItemRef pullRef, String digit, User committer, String authorEmail) {
+            Fixture fixture, ItemRef pullRef, String digit, ProviderUser committer, String authorEmail) {
         var commit = commit(fixture, digit, null, committer);
         jdbc.update(
                 "UPDATE git_commit SET author_email=?,committer_email=? WHERE id=?",
@@ -1789,16 +1789,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
     }
 
-    private static PersonScope scopeOf(Fixture fixture, User person) {
+    private static PersonScope scopeOf(Fixture fixture, ProviderUser person) {
         return new PersonScope(null, List.of(identityOf(fixture, person)), List.of(person.getId()));
     }
 
-    private static PersonIdentity identityOf(Fixture fixture, User person) {
+    private static PersonIdentity identityOf(Fixture fixture, ProviderUser person) {
         return new PersonIdentity(
                 Objects.requireNonNull(fixture.provider().getId()), Long.toString(person.getNativeId()), null);
     }
 
-    private void erase(Fixture fixture, User person) {
+    private void erase(Fixture fixture, ProviderUser person) {
         var administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
         long adminId =
@@ -1914,7 +1914,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A check about {@code developer}, whose provider identity is linked to the account that the check names. */
-    private ReviewCheck checkOn(Fixture fixture, ItemRef item, User developer) {
+    private ReviewCheck checkOn(Fixture fixture, ItemRef item, ProviderUser developer) {
         var scenario = parentScenario(fixture, item);
         link(fixture, developer, scenario.account());
         return checkData.check(scenario, CheckOutcome.MET, Instant.now().minusSeconds(30));
@@ -1938,7 +1938,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private long commitOn(Fixture fixture, ItemRef pullRef, User author) {
+    private long commitOn(Fixture fixture, ItemRef pullRef, ProviderUser author) {
         var commit = new Commit();
         commit.setSha("c".repeat(40));
         commit.setMessage("Part of the change");
@@ -1951,7 +1951,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         return commitId;
     }
 
-    private static PersonCopyIdentity copy(Fixture fixture, User person) {
+    private static PersonCopyIdentity copy(Fixture fixture, ProviderUser person) {
         return new PersonCopyIdentity(
                 fixture.provider().getType().name(),
                 Objects.requireNonNull(fixture.provider().getId()),
@@ -1959,7 +1959,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 null);
     }
 
-    private Account link(Fixture fixture, User user, Account account) {
+    private Account link(Fixture fixture, ProviderUser user, Account account) {
         var identity = new Identity();
         identity.setAccount(account);
         identity.setServerId(Objects.requireNonNull(fixture.provider().getId()));
@@ -1972,7 +1972,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", account.getId());
     }
 
-    private User memberWithNoAi(Fixture fixture) {
+    private ProviderUser memberWithNoAi(Fixture fixture) {
         var user = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "refuser-" + UUID.randomUUID(),
@@ -2400,7 +2400,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         completed));
     }
 
-    private void assign(Work change, User person) {
+    private void assign(Work change, ProviderUser person) {
         jdbc.update("INSERT INTO " + change.table() + "_assignee VALUES (?,?)", change.id(), person.getId());
     }
 
@@ -2606,7 +2606,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         return StoredWorkFixtures.selectReview(pull.workspaceId(), pull.itemId(), review);
     }
 
-    private long review(Work change, User reviewer, String body, String commit, Instant at) {
+    private long review(Work change, ProviderUser reviewer, String body, String commit, Instant at) {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var time = Timestamp.from(at);
         return Objects.requireNonNull(jdbc.queryForObject(
@@ -2626,7 +2626,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 time));
     }
 
-    private long lineNote(Work change, User reviewer) {
+    private long lineNote(Work change, ProviderUser reviewer) {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var time = Timestamp.from(Instant.now());
         long discussion = Objects.requireNonNull(jdbc.queryForObject(
@@ -2802,14 +2802,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private User person(Fixture fixture, String login) {
+    private ProviderUser person(Fixture fixture, String login) {
         return users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 login + "-" + UUID.randomUUID(),
                 fixture.provider()));
     }
 
-    private Commit commit(Fixture fixture, String digit, @Nullable User author, @Nullable User committer) {
+    private Commit commit(
+            Fixture fixture, String digit, @Nullable ProviderUser author, @Nullable ProviderUser committer) {
         var commit = new Commit();
         commit.setSha(digit.repeat(40));
         commit.setMessage("Work on the repository");
@@ -2876,7 +2877,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private record Fixture(
-            Workspace workspace, IdentityProvider provider, Place repository, long monitorId, User author) {}
+            Workspace workspace, IdentityProvider provider, Place repository, long monitorId, ProviderUser author) {}
 
     private Workspace connectedWorkspace(IdentityProviderType type, String url, String slug) {
         return type == IdentityProviderType.GITHUB

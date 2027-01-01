@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.OAuthBrowserBinding;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -123,7 +123,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldConnectAnInstallationTheAdministratorOwns() {
-        User admin = accountHolder("owner");
+        ProviderUser admin = accountHolder("owner");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         givenOwnedByTheAuthorizingPerson();
 
@@ -159,7 +159,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** The proof of the earlier grant does not count anymore, so its readers go in the same transaction. */
     @Test
     void shouldEndTheProofOfARepositoryWhenThePersonCompletesTheSameInstallationAgain() {
-        User admin = accountHolder("again");
+        ProviderUser admin = accountHolder("again");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         givenOwnedByTheAuthorizingPerson();
         assertThat(installed(state(workspace, admin), installationId)).hasParameter("status", "success");
@@ -198,7 +198,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldLeaveThePersonsWorkspaceTheOnlyOneWhenTheWebhookFollowsTheCallback() {
-        User admin = accountHolder("callback-first");
+        ProviderUser admin = accountHolder("callback-first");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         givenOwnedByTheAuthorizingPerson();
         browserCallback(
@@ -221,7 +221,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldLeaveTheRosterOfAnotherWorkspaceUnchangedWhenConnecting() {
         Workspace other = workspaceOwnedBy(accountHolder("binds-organization"), "Other");
         bindOrganization(other);
-        User admin = accountHolder("second-workspace");
+        ProviderUser admin = accountHolder("second-workspace");
         Workspace workspace = workspaceOwnedBy(admin, "Second");
         givenOwnedByTheAuthorizingPerson();
 
@@ -242,7 +242,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldNotConnectWhenTheCallbackArrivesInABrowserThatDidNotStartTheFlow() {
-        User admin = accountHolder("other-browser");
+        ProviderUser admin = accountHolder("other-browser");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         givenOwnedByTheAuthorizingPerson();
 
@@ -258,7 +258,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldNotConnectAnInstallationIdThatArrivesWithoutAnAuthorization() {
-        User admin = accountHolder("forger");
+        ProviderUser admin = accountHolder("forger");
         Workspace workspace = workspaceOwnedBy(admin, "Forger");
 
         URI location = browserCallback(
@@ -273,7 +273,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldNotConnectAnInstallationTheAdministratorCannotAccess() {
-        User admin = accountHolder("outsider");
+        ProviderUser admin = accountHolder("outsider");
         Workspace workspace = workspaceOwnedBy(admin, "Outsider");
         when(userAuthorization.exchangeCode("code-1")).thenReturn("ghu_user");
         when(userAuthorization.findAccessibleInstallation("ghu_user", installationId))
@@ -293,7 +293,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace holder = workspaceOwnedBy(accountHolder("holder"), "Holder");
         if (holderBindsTheOrganization) bindOrganization(holder);
         Connection held = connectInstallation(holder, ConnectionState.ACTIVE);
-        User stranger = accountHolder("stranger");
+        ProviderUser stranger = accountHolder("stranger");
         Workspace target = workspaceOwnedBy(stranger, "Target");
         givenOwnedByTheAuthorizingPerson();
 
@@ -305,7 +305,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldConnectTwoVerifiedInstallationsWithoutChangingTheFirstOrTheRoster() {
-        User admin = accountHolder("multiple-installations");
+        ProviderUser admin = accountHolder("multiple-installations");
         Workspace workspace = workspaceOwnedBy(admin, "Two accounts");
         givenOwnedByTheAuthorizingPerson();
         var firstLanding = installed(state(workspace, admin), installationId);
@@ -342,7 +342,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldRefuseAnUnconfirmedAccountWithoutRequestingAnUninstall() {
-        User admin = accountHolder("different-installation");
+        ProviderUser admin = accountHolder("different-installation");
         Workspace workspace = workspaceOwnedBy(admin, "Existing installation");
         Connection first = connectInstallation(workspace, ConnectionState.ACTIVE);
         long firstId = installationId;
@@ -366,7 +366,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseAnotherAccountInAWorkspaceThatWasConnectedBefore(boolean accountIdRecorded) {
-        User admin = accountHolder("another-account");
+        ProviderUser admin = accountHolder("another-account");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         Connection earlier = connectInstallation(workspace, ConnectionState.DISCONNECTED);
         if (accountIdRecorded) recordAccountOf(workspace);
@@ -394,8 +394,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldConnectBothAccountsWhenTwoAdminsConnectAtTheSameTime() throws Exception {
-        User admin = accountHolder("first-of-two");
-        User other = accountHolder("second-of-two");
+        ProviderUser admin = accountHolder("first-of-two");
+        ProviderUser other = accountHolder("second-of-two");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         ensureMembership(workspace, other, Membership.WorkspaceRole.ADMIN);
         givenOwnedByTheAuthorizingPerson();
@@ -448,7 +448,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldFollowTheAccountToItsNewLoginWhenTheAppIsInstalledAgain() {
-        User admin = accountHolder("renamed-account");
+        ProviderUser admin = accountHolder("renamed-account");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         connectInstallation(workspace, ConnectionState.DISCONNECTED);
         recordAccountOf(workspace);
@@ -473,7 +473,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldFindTheAccountByTheIdThatItsTokenConnectionStored(boolean newerConnectionWithoutId) {
-        User admin = accountHolder("token-before");
+        ProviderUser admin = accountHolder("token-before");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         Connection token =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null, organization));
@@ -497,7 +497,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldRejectTheSameLoginWhenNoConnectionStoredItsId() {
-        User admin = accountHolder("no-account-id");
+        ProviderUser admin = accountHolder("no-account-id");
         Workspace workspace = workspaceOwnedBy(admin, "Acme");
         connectInstallation(workspace, ConnectionState.DISCONNECTED);
         installationId++;
@@ -655,7 +655,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         return Objects.requireNonNull(location);
     }
 
-    private ProblemDetail jsonCallback(Workspace workspace, User caller, int status) {
+    private ProblemDetail jsonCallback(Workspace workspace, ProviderUser caller, int status) {
         String issued = state(workspace, caller);
         ProblemDetail problem = webTestClient
                 .get()
@@ -677,19 +677,19 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         return Objects.requireNonNull(problem);
     }
 
-    private String state(Workspace workspace, User caller) {
+    private String state(Workspace workspace, ProviderUser caller) {
         return oauthStateService
                 .issue(workspace.getId(), IntegrationKind.GITHUB, accountId(caller))
                 .value();
     }
 
-    private User accountHolder(String prefix) {
-        User user = persistUser(prefix + "-" + System.nanoTime());
+    private ProviderUser accountHolder(String prefix) {
+        ProviderUser user = persistUser(prefix + "-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identityLinks, user);
         return user;
     }
 
-    private Workspace workspaceOwnedBy(User owner, String displayName) {
+    private Workspace workspaceOwnedBy(ProviderUser owner, String displayName) {
         String slug = "github-oauth-" + System.nanoTime();
         return createWorkspace(slug, displayName, slug, AccountType.ORG, owner);
     }

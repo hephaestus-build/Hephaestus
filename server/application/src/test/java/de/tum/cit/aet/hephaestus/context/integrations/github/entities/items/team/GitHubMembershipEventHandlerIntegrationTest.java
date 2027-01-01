@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
@@ -99,7 +99,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     private TeamRepository teamRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -241,7 +241,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Add a user to remove
         if (event.member() != null) {
-            User member = new User();
+            ProviderUser member = new ProviderUser();
             member.setNativeId(required(event.member().id()));
             member.setServerId(Objects.requireNonNull(gitProvider.getId()));
             member.setLogin(event.member().login());

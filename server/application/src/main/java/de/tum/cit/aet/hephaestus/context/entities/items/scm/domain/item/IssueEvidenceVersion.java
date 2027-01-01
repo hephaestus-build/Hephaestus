@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import java.time.Instant;
@@ -54,7 +54,7 @@ public class IssueEvidenceVersion {
         parts.addAll(work.labels().stream().sorted().toList());
         parts.add(null);
         parts.addAll(work.assignees().stream()
-                .map(User::getLogin)
+                .map(ProviderUser::getLogin)
                 .filter(Objects::nonNull)
                 .sorted()
                 .toList());

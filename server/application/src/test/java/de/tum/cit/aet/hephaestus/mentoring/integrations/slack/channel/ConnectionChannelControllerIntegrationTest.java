@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -125,7 +125,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private JdbcTemplate fixtureRows;
 
     private Workspace workspace;
-    private User owner;
+    private ProviderUser owner;
 
     @AfterEach
     void resetSlackMessageService() {
@@ -599,7 +599,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithMentorUser
     @DisplayName("non-admin cannot activate a channel → 403, state unchanged")
     void activate_asNonAdmin_forbidden() {
-        User personal = persistUser("personal");
+        ProviderUser personal = persistUser("personal");
         ensureMembership(workspace, personal, WorkspaceRole.MEMBER);
         seedChannel(workspace.getId(), "C1", ConsentState.PENDING, null);
 

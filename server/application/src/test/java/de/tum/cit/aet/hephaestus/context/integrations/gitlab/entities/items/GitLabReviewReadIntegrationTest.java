@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
@@ -286,7 +286,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         return issue;
     }
 
-    private ItemSnapshot merged(@Nullable User by) {
+    private ItemSnapshot merged(@Nullable ProviderUser by) {
         var change = mergeRequest(7, true);
         change.setState(MergeRequest.State.MERGED);
         change.setMergedAt(MERGED);
@@ -321,7 +321,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         return StoredWorkFixtures.mirrorId(pinned.item());
     }
 
-    private long account(User user) {
+    private long account(ProviderUser user) {
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, user);
         long account = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT account_id FROM identity WHERE server_id = ? AND provider_user_key = ?",

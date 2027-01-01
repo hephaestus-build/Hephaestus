@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.InstalledRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing.InstallationRepository;
@@ -34,7 +34,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     private final ActiveConnections sources;
     private final WorkspaceRoots workspaces;
     private final OrganizationService organizations;
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final ErasedScmPeople erased;
     private final WorkspaceRepositoryMonitorService monitors;
     private final WorkspaceScopeFilter scopeFilter;

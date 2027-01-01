@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.ite
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Page;
@@ -234,7 +234,7 @@ public class GitHubCollaboratorSyncService {
         Set<Long> syncedUserIds = new HashSet<>();
         int synced = 0;
         for (ListedCollaborator entry : fetched) {
-            User user = userProcessor.findOrCreate(entry.user(), serverId);
+            ProviderUser user = userProcessor.findOrCreate(entry.user(), serverId);
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
             if (user == null
                     || erased.erased(
@@ -256,7 +256,7 @@ public class GitHubCollaboratorSyncService {
      * @param user       the user
      * @param permission the permission level
      */
-    private void upsertCollaborator(Repository repository, User user, String permission) {
+    private void upsertCollaborator(Repository repository, ProviderUser user, String permission) {
         Optional<RepositoryCollaborator> existing =
                 collaboratorRepository.findByRepositoryIdAndUserId(repository.getId(), user.getId());
 

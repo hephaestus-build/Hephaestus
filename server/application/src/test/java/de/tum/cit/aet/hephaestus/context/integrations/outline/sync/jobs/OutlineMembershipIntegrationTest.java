@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.CollectionAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.DocumentUser;
@@ -108,9 +108,9 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Connection connection;
     private OutlineCollection collection;
     private OutlineDocumentSnapshot listedDocument;
-    private User reader;
-    private User peer;
-    private User stranger;
+    private ProviderUser reader;
+    private ProviderUser peer;
+    private ProviderUser stranger;
     private String readerSubject;
     private Identity peerLink;
 
@@ -476,18 +476,18 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         }));
     }
 
-    private User member(String login) {
+    private ProviderUser member(String login) {
         var user = persistUser(login);
         ensureMembership(workspace, user, WorkspaceRole.MEMBER);
         return user;
     }
 
     /** A person who signed in and linked this account of the connection's Outline team. */
-    private Identity link(User user, String subject) {
+    private Identity link(ProviderUser user, String subject) {
         return link(user, subject, "https://wiki.example.com");
     }
 
-    private Identity link(User user, String subject, String server) {
+    private Identity link(ProviderUser user, String subject, String server) {
         var account = accountRepository.findById(accountId(user)).orElseThrow();
         if (account.getStatus() == Account.Status.UNCLAIMED) {
             account.claim();
@@ -510,11 +510,11 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         return "$.content[?(@.person.key=='" + memberKey(peer) + "')]";
     }
 
-    private String memberKey(User user) {
+    private String memberKey(ProviderUser user) {
         return "member." + accountId(user);
     }
 
-    private Consumer<HttpHeaders> as(User user) {
+    private Consumer<HttpHeaders> as(ProviderUser user) {
         long account = accountId(user);
         return headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account);
     }

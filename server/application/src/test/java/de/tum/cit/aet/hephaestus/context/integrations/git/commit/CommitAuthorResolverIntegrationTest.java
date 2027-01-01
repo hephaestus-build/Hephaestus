@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.Locale;
@@ -28,7 +28,7 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     private long github;
     private long gitlab;
@@ -143,14 +143,14 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     private long user(long serverId, String login, String name, @Nullable String email) {
-        var user = new User();
+        var user = new ProviderUser();
         user.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, 1_000_000_000_000_000_000L));
         user.setLogin(login);
         user.setName(name);
         if (email != null) user.setEmail(email);
         user.setAvatarUrl("https://example.com/" + login + ".png");
         user.setHtmlUrl("https://example.com/" + login);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         user.setServerId(serverId);

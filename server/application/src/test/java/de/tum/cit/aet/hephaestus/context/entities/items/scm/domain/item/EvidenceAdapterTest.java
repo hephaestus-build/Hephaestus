@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredRepositories;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
@@ -182,7 +182,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
         review.setNativeId(REVIEW);
         review.setServerId(PROVIDER);
         review.setState(PullRequestReview.State.APPROVED);
-        review.setAuthor(new User());
+        review.setAuthor(new ProviderUser());
         review.setPullRequest(work);
         when(reviews.findAllByIdWithPeople(List.of(REVIEW))).thenReturn(List.of(review));
         item(ScmItemEvents.PULL_REQUEST_REVIEW);

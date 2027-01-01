@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStra
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
@@ -166,7 +166,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @BeforeEach
     void setUp() {
         String suffix = Long.toString(System.nanoTime());
-        User owner = persistUser("disconnect-erase-owner-" + suffix);
+        ProviderUser owner = persistUser("disconnect-erase-owner-" + suffix);
         workspace = createWorkspace(
                 "disconnect-erase-" + suffix, "Disconnect Erase", "erase-org-" + suffix, AccountType.ORG, owner);
         ensureAdminMembership(workspace);
@@ -432,7 +432,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldEraseTheOtherExpiredCredentialsWhenOneConnectionCannotBeErased() {
         connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect(connection);
-        User otherOwner = persistUser("disconnect-erase-poisoned-" + System.nanoTime());
+        ProviderUser otherOwner = persistUser("disconnect-erase-poisoned-" + System.nanoTime());
         Workspace other = createWorkspace(
                 "disconnect-poisoned-" + System.nanoTime(),
                 "Disconnect Poisoned",
@@ -665,7 +665,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldKeepTheConnectionWhenTheAdminLosesTheRoleWhileTheDisconnectWaits() throws Exception {
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
         var request = preparedDisconnect(webTestClient, connection, etag());
         var demotion = HeldTransaction.holdIn(

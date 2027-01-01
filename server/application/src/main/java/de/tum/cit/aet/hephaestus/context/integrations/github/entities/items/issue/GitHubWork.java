@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.Label;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.milestone.Milestone;
@@ -96,10 +96,10 @@ public abstract class GitHubWork extends GitHubEntity {
     @JoinColumn(name = "closed_by_id", insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     @ToString.Exclude
-    private @Nullable User closedBy;
+    private @Nullable ProviderUser closedBy;
 
     /** Who closed the work then. Work that was closed again since names only its last closer. */
-    public @Nullable User closedByAt(Instant at) {
+    public @Nullable ProviderUser closedByAt(Instant at) {
         return closedAt != null && closedAt.truncatedTo(ChronoUnit.SECONDS).equals(at.truncatedTo(ChronoUnit.SECONDS))
                 ? closedBy
                 : null;
@@ -136,7 +136,7 @@ public abstract class GitHubWork extends GitHubEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude
-    private @Nullable User author;
+    private @Nullable ProviderUser author;
 
     /** Each subclass names its own table of labels. */
     @ManyToMany
@@ -146,7 +146,7 @@ public abstract class GitHubWork extends GitHubEntity {
     /** Each subclass names its own table of assignees. */
     @ManyToMany
     @ToString.Exclude
-    private Set<User> assignees = new HashSet<>();
+    private Set<ProviderUser> assignees = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "milestone_id")

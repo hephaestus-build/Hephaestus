@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
@@ -71,9 +71,9 @@ final class ToolChanges {
         void setDraft(boolean draft);
 
         @Nullable
-        User getAuthor();
+        ProviderUser getAuthor();
 
-        Set<User> getAssignees();
+        Set<ProviderUser> getAssignees();
 
         @Nullable
         String getHtmlUrl();
@@ -108,7 +108,7 @@ final class ToolChanges {
 
         void setMergedAt(@Nullable Instant at);
 
-        void merge(User merger, Instant at);
+        void merge(ProviderUser merger, Instant at);
 
         ScmEventPayload.PullRequestData data();
     }
@@ -219,7 +219,7 @@ final class ToolChanges {
     }
 
     /** An open change that is not stored yet. */
-    Change open(IdentityProviderType type, StoredRepository repository, int number, User author) {
+    Change open(IdentityProviderType type, StoredRepository repository, int number, ProviderUser author) {
         if (type == IdentityProviderType.GITLAB) {
             var row = new MergeRequest();
             row.setNativeId(nativeId());
@@ -264,7 +264,7 @@ final class ToolChanges {
         return new OfGitHub(row);
     }
 
-    StoredReview comment(long changeId, User reviewer, String body) {
+    StoredReview comment(long changeId, ProviderUser reviewer, String body) {
         if (!(findById(changeId).orElseThrow() instanceof OfGitHub(PullRequest change)))
             throw new IllegalArgumentException("Only a GitHub review has its own item");
         var review = submitted(change, reviewer, PullRequestReview.State.COMMENTED, Instant.now());
@@ -278,7 +278,7 @@ final class ToolChanges {
     record ApprovalRef(long id, long nativeId) {}
 
     /** GitLab has one approval of a person, so a second one replaces the first. It names no commit. */
-    ApprovalRef approve(long changeId, User approver, Instant at, String commit) {
+    ApprovalRef approve(long changeId, ProviderUser approver, Instant at, String commit) {
         return switch (findById(changeId).orElseThrow()) {
             case OfGitLab(MergeRequest change) -> {
                 var approval = approvals().findByMergeRequest_Id(changeId).stream()
@@ -333,7 +333,7 @@ final class ToolChanges {
     }
 
     private static PullRequestReview submitted(
-            PullRequest change, User reviewer, PullRequestReview.State state, Instant at) {
+            PullRequest change, ProviderUser reviewer, PullRequestReview.State state, Instant at) {
         var review = new PullRequestReview();
         review.setServerId(change.getServerId());
         review.setNativeId(nativeId());
@@ -401,12 +401,12 @@ final class ToolChanges {
         }
 
         @Override
-        public @Nullable User getAuthor() {
+        public @Nullable ProviderUser getAuthor() {
             return row.getAuthor();
         }
 
         @Override
-        public Set<User> getAssignees() {
+        public Set<ProviderUser> getAssignees() {
             return row.getAssignees();
         }
 
@@ -476,7 +476,7 @@ final class ToolChanges {
         }
 
         @Override
-        public void merge(User merger, Instant at) {
+        public void merge(ProviderUser merger, Instant at) {
             row.setState(MergeRequest.State.MERGED);
             row.setMergedAt(at);
             row.setMergeUser(merger);
@@ -540,12 +540,12 @@ final class ToolChanges {
         }
 
         @Override
-        public @Nullable User getAuthor() {
+        public @Nullable ProviderUser getAuthor() {
             return row.getAuthor();
         }
 
         @Override
-        public Set<User> getAssignees() {
+        public Set<ProviderUser> getAssignees() {
             return row.getAssignees();
         }
 
@@ -615,7 +615,7 @@ final class ToolChanges {
         }
 
         @Override
-        public void merge(User merger, Instant at) {
+        public void merge(ProviderUser merger, Instant at) {
             row.setState(Issue.State.MERGED);
             row.setMerged(true);
             row.setMergedAt(at);

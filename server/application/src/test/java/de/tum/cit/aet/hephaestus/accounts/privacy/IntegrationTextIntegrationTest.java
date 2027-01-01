@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -31,7 +31,7 @@ class IntegrationTextIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
-    private record People(IdentityProvider provider, User person, User other) {}
+    private record People(IdentityProvider provider, ProviderUser person, ProviderUser other) {}
 
     @Test
     void shouldFindTheCommentsOfThePersonOnGitHubOnlyInTheWorkspaceThatHasThem() {
@@ -85,7 +85,7 @@ class IntegrationTextIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private interface Writes {
-        void store(Place place, User author, String words);
+        void store(Place place, ProviderUser author, String words);
     }
 
     private void assertOnlyTheWordsOfEachWorkspace(People people, String name, Writes writes) {

@@ -40,8 +40,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -248,7 +248,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private IdentityRepository links;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -2486,8 +2486,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     entry.getValue().getId(),
                     entry.getKey());
         }
-        User target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", scm));
-        User other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", scm));
+        ProviderUser target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", scm));
+        ProviderUser other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", scm));
         link(targetAccount, scm, "42", null);
         link(otherAccount, scm, "84", null);
         List<DerivedConversation> targetDerived = new ArrayList<>();
@@ -3236,7 +3236,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://cache-gitlab.example.org"));
         IdentityProvider slack =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
-        User target = users.saveAndFlush(TestUserFactory.createUser(42L, "cached-person", scm));
+        ProviderUser target = users.saveAndFlush(TestUserFactory.createUser(42L, "cached-person", scm));
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("cached-person"));
         membership(workspace, target);
         message(workspace, "TCACHE", "100.1", "100.1", "UCACHE", target, "Captured contribution");
@@ -3256,7 +3256,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldRejectErasureAuthorizedByAnAdministratorWhoseRoleWasRevokedAfterPreview() {
         IdentityProvider scm = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://role-gitlab.example.org"));
-        User target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", scm));
+        ProviderUser target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", scm));
         Account administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
         administrator = accounts.saveAndFlush(administrator);
@@ -3398,7 +3398,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         return Objects.requireNonNull(links.saveAndFlush(link).getId());
     }
 
-    private Account accountFor(User user) {
+    private Account accountFor(ProviderUser user) {
         var existing = links.findActiveByProviderSubject(
                 user.getServerId(), user.getNativeId().toString(), null);
         if (existing.isPresent()) return existing.get().getAccount();
@@ -3411,7 +3411,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         return account;
     }
 
-    private void membership(Workspace workspace, User user) {
+    private void membership(Workspace workspace, ProviderUser user) {
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountFor(user).getId()));
@@ -3419,7 +3419,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     private SlackThread slackThread(
-            Workspace workspace, long connection, String team, String root, User... participants) {
+            Workspace workspace, long connection, String team, String root, ProviderUser... participants) {
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspace.getId());
         thread.setConnectionId(connection);
@@ -3446,7 +3446,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             String root,
             String timestamp,
             String nativeUser,
-            User member,
+            ProviderUser member,
             String text) {
         SlackMessage message = new SlackMessage();
         message.setWorkspaceId(workspace.getId());
@@ -3463,7 +3463,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private record DerivedConversation(
             List<UUID> practiceCheckIds, UUID preparedId, UUID deliveredId, UUID jobId, long workspaceId) {}
 
-    private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId, User owner) {
+    private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId, ProviderUser owner) {
         var item = WorkFixtures.supply(
                 workspace.getId(),
                 WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD),
@@ -3474,7 +3474,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     private DerivedConversation seedDerivedConversation(
-            Workspace workspace, ItemRef item, User owner, boolean withProblem) {
+            Workspace workspace, ItemRef item, ProviderUser owner, boolean withProblem) {
         var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId() + "-" + owner.getId(), item);
         var first = withProblem
                 ? modelFixtures.checkWithProblem(

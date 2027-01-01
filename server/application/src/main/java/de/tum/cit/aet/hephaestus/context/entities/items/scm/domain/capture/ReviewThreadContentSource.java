@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -30,7 +30,7 @@ public final class ReviewThreadContentSource {
         String author = login(review.author());
         if (author != null) {
             node.put("author", author);
-            if (review.author() != null && review.author().getType() == User.Type.BOT) {
+            if (review.author() != null && review.author().getType() == ProviderUser.Type.BOT) {
                 node.put("bot", true);
             }
         }
@@ -68,7 +68,7 @@ public final class ReviewThreadContentSource {
         return text == null || text.isBlank();
     }
 
-    private static @Nullable String login(@Nullable User user) {
+    private static @Nullable String login(@Nullable ProviderUser user) {
         if (user == null) {
             return null;
         }

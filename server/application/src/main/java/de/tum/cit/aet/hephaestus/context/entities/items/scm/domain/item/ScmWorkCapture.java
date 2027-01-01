@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.Linke
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -38,7 +38,7 @@ public class ScmWorkCapture {
     private final ScmRetainedOccasionEvidence occasionEvidence;
 
     /** Names {@code people} as contributors, with one read of their providers. */
-    Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
+    Function<ProviderUser, ScmCaptureConsent.Contributor> contributorsFor(Collection<ProviderUser> people) {
         return contributors.contributorsFor(people);
     }
 

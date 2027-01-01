@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -34,7 +34,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     @FixtureSql.Rows
@@ -60,7 +60,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLinkTheUserWhenItsLocalIdDiffersFromItsProviderId() {
         long nativeId = nativeId();
-        User user = user(github, nativeId);
+        ProviderUser user = user(github, nativeId);
         assertThat(user.getId()).isNotEqualTo(nativeId);
         long commit = commit(repository(github));
 
@@ -71,7 +71,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLinkNobodyWhenTheProviderIdEqualsAnotherProvidersLocalId() {
-        User otherProvider = user(gitlab, nativeId());
+        ProviderUser otherProvider = user(gitlab, nativeId());
         long commit = commit(repository(github));
 
         contributors.upsertContributorByNativeUserId(commit, otherProvider.getId(), "AUTHOR", "A", email, 0);
@@ -102,7 +102,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheLinkWhenTheContributorIsStoredAgainWithNoProviderId() {
         long nativeId = nativeId();
-        User user = user(github, nativeId);
+        ProviderUser user = user(github, nativeId);
         long commit = commit(repository(github));
         contributors.upsertContributorByNativeUserId(commit, nativeId, "AUTHOR", "A", email, 0);
 
@@ -126,15 +126,15 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         return ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
     }
 
-    private User user(IdentityProvider provider, long nativeId) {
+    private ProviderUser user(IdentityProvider provider, long nativeId) {
         String login = "native-" + UUID.randomUUID();
-        var user = new User();
+        var user = new ProviderUser();
         user.setNativeId(nativeId);
         user.setLogin(login);
         user.setName(login);
         user.setAvatarUrl("https://example.com/" + login + ".png");
         user.setHtmlUrl("https://example.com/" + login);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         user.setServerId(Objects.requireNonNull(provider.getId()));

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.Note;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.Approval;
@@ -52,7 +52,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -160,7 +160,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(996905L);
     }
 
-    private void approve(MergeRequest request, User user) {
+    private void approve(MergeRequest request, ProviderUser user) {
         var approval = new Approval();
         approval.setMergeRequest(request);
         approval.setUser(user);

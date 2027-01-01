@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemS
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -112,7 +112,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     private IssueCommentRepository comments;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     @FixtureSql.Rows
@@ -123,7 +123,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     private long serverId;
     private Repository repository;
     private ItemRef root;
-    private User author;
+    private ProviderUser author;
 
     @BeforeEach
     void connectARepository() {
@@ -338,7 +338,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         comments.saveAndFlush(comment);
     }
 
-    private PullRequestReview review(PullRequest pull, User reviewer, PullRequestReview.State state) {
+    private PullRequestReview review(PullRequest pull, ProviderUser reviewer, PullRequestReview.State state) {
         var review = new PullRequestReview();
         review.setServerId(serverId);
         review.setNativeId(nativeId());

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
@@ -88,7 +88,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUpItem() {
-        User author = persistUser("people-maya");
+        ProviderUser author = persistUser("people-maya");
         ws = createWorkspace("people", "Hephaestus", "people-org", AccountType.ORG, author)
                 .getId();
         maya = accountId(author);

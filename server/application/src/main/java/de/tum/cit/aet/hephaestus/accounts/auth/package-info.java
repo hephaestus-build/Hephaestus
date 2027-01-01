@@ -14,7 +14,7 @@
  *   <li><b>{@link de.tum.cit.aet.hephaestus.accounts.auth.domain.Account Account}</b> — the
  *       Hephaestus-native principal. One row per human, including unclaimed roster accounts. Holds
  *       {@code app_role}, contact email, preferences. <em>Not</em> the same as the git-provider
- *       actor mirror ({@code context.entities.items.scm.domain.user.User}).
+ *       actor mirror ({@code context.entities.items.scm.domain.user.ProviderUser}).
  *   <li><b>{@link de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity Identity}</b> — exact
  *       provider identity; includes {@code provider_team_id} for team-scoped subjects. Active keys are
  *       unique on {@code (server_id, provider_user_key, provider_team_id)}. Lookup is <em>always</em> by

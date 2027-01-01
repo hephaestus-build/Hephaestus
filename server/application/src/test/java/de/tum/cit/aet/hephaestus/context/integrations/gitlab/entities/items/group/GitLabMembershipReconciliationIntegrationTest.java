@@ -41,8 +41,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelectio
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ToolOrganizationRoster;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
@@ -239,7 +239,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private MembershipReviewSelection reviewSelection;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private GitLabGraphQlResponseHandler responseHandler;
@@ -310,7 +310,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private Workspace workspace;
     private Group course;
     private long serverId;
-    private User owner;
+    private ProviderUser owner;
 
     @Override
     public long serviceWorkspaceId() {
@@ -767,11 +767,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        User ownerOnGitHub = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitHub));
+        ProviderUser ownerOnGitHub = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitHub));
         membershipService.createMembership(workspace, ensureAccount(ownerOnGitHub), WorkspaceRole.OWNER);
-        User studentOnGitHub = users.save(TestUserFactory.createUser(STUDENT, "student", gitHub));
+        ProviderUser studentOnGitHub = users.save(TestUserFactory.createUser(STUDENT, "student", gitHub));
         // An earlier GitLab account under the same username; GitLab identifies people by id, not by name.
-        User formerStudentName = storeUser(2001L, "student");
+        ProviderUser formerStudentName = storeUser(2001L, "student");
         gitLab.members(COURSE, member(STUDENT, "student", 30));
 
         sync();
@@ -1120,7 +1120,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldCreateNoAccountForAProviderDepartureOfAPersonWithoutOne() {
-        User tutor = storeUser(TUTOR, "tutor");
+        ProviderUser tutor = storeUser(TUTOR, "tutor");
 
         ProviderSyncs.grant(transactionTemplate, providerSyncLocks, providerMembers, workspace, tutor.getId(), null);
 
@@ -1501,7 +1501,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldNotEnrollFromASyncThatReadTheWorkspaceBeforeItSelectedItsProjects() throws Exception {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long workspaceId = workspace.getId();
 
@@ -1580,7 +1580,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     @EnumSource(ProviderWriter.class)
     void shouldLockTheWorkspaceBeforeWaitingForTheConnectionToChangeProviderAccess(ProviderWriter writer)
             throws Exception {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         long accountId = ensureAccount(student);
         membershipService.createMembership(workspace, accountId, WorkspaceRole.MEMBER);
         storeMember(course, student, MemberOrigin.DIRECT, "MAINTAINER");
@@ -1680,7 +1680,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldRequireTheReadingGrantAndTheDesignatedSourceBeforeChangingTheMembers() {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long id = workspace.getId();
         var original = currentGrant();
@@ -1740,7 +1740,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldNotEnrollFromTheOldGroupOnceTheWorkspaceIsRelinkedWhileItWaits() throws Exception {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long replacementNativeId = COURSE_ID + 100;
         storeGroup(replacementNativeId, COURSE + "-next", null);
@@ -1848,7 +1848,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             long nativeUserId,
             GitLabEventPreparation.ReportedMembership reported,
             Runnable handling) {
-        String username = user(nativeUserId).map(User::getLogin).orElse("person-" + nativeUserId);
+        String username = user(nativeUserId).map(ProviderUser::getLogin).orElse("person-" + nativeUserId);
         var profile = new GitLabUserLookup(
                 "gid://gitlab/User/" + nativeUserId, username, username, null, GITLAB_URL + "/" + username, null, null);
         GitLabRouteTestFixtures.handleMembership(
@@ -1946,17 +1946,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return projects.saveAndFlush(project);
     }
 
-    private User storeUser(long nativeId, String login) {
+    private ProviderUser storeUser(long nativeId, String login) {
         return users.save(TestUserFactory.createUser(
                 nativeId, login, providers.findById(serverId).orElseThrow()));
     }
 
-    private void storeMember(Group group, User user, MemberOrigin origin, String level) {
+    private void storeMember(Group group, ProviderUser user, MemberOrigin origin, String level) {
         transactionTemplate.executeWithoutResult(
                 status -> groupMembers.store(group.getId(), user.getId(), origin.name(), level, null, null));
     }
 
-    private void storeMember(Project project, User user, MemberOrigin origin, String level) {
+    private void storeMember(Project project, ProviderUser user, MemberOrigin origin, String level) {
         transactionTemplate.executeWithoutResult(
                 status -> projectMembers.store(project.getId(), user.getId(), origin.name(), level, null, null));
     }
@@ -2018,14 +2018,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return user(nativeId).flatMap(user -> workspaceRoleOf(user));
     }
 
-    private Optional<WorkspaceRole> workspaceRoleOf(User user) {
+    private Optional<WorkspaceRole> workspaceRoleOf(ProviderUser user) {
         return accountId(user)
                 .flatMap(id -> memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), id))
                 .filter(member -> member.getLeftAt() == null)
                 .map(Membership::getRole);
     }
 
-    private Optional<User> user(long nativeId) {
+    private Optional<ProviderUser> user(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, serverId);
     }
 
@@ -2033,7 +2033,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return user(nativeId).orElseThrow().getId();
     }
 
-    private long ensureAccount(User user) {
+    private long ensureAccount(ProviderUser user) {
         return people.ensureHuman(
                         new PersonIdentity(user.getServerId(), Long.toString(user.getNativeId()), null),
                         user.getLogin())
@@ -2044,7 +2044,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return accountId(users.findById(storedUserId).orElseThrow()).orElseThrow();
     }
 
-    private Optional<Long> accountId(User user) {
+    private Optional<Long> accountId(ProviderUser user) {
         return accountIdentities.resolveAccountId(user.getServerId(), Long.toString(user.getNativeId()), null);
     }
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -33,7 +33,7 @@ public class ActivityAutomation {
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
     @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fk_activity_automation_user"))
-    private User user;
+    private ProviderUser user;
 
     @Embeddable
     @Getter

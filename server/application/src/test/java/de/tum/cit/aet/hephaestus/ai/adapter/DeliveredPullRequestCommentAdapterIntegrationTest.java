@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup.CommentIds;
@@ -68,7 +68,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     private Workspace workspace;
     private Workspace elsewhere;
-    private User owner;
+    private ProviderUser owner;
 
     @BeforeEach
     void setUp() {

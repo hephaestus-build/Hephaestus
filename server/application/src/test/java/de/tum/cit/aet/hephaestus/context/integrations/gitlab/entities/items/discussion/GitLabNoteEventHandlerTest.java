@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommandStored;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabDeliveries;
@@ -237,7 +237,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         @ValueSource(strings = {"approved this merge request", "unapproved this merge request", "requested changes"})
         void shouldRecordAReviewDecisionSystemNoteOnAMergeRequest(String body) {
             GitLabNoteEventDTO event = createMergeRequestSystemNote(body);
-            User author = new User();
+            ProviderUser author = new ProviderUser();
             author.setNativeId(90001L);
             MergeRequest mergeRequest = new MergeRequest();
             when(userService.findOrCreateUser(any(GitLabWebhookUser.class), eq(1L)))

@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;
@@ -250,7 +250,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         slackCalls = LocalSlack.calls(slackApi, grants);
         slack = new SlackMessageService(grants, slackCalls, EgressGuards.open(), new SlackMetrics(slackMeters));
 
-        User developer = persistUser("slack-ask-developer");
+        ProviderUser developer = persistUser("slack-ask-developer");
         developerId = accountId(developer);
         workspace = createWorkspace("slack-ask", "Slack Hephaestus", "slack-ask", AccountType.ORG, developer);
         otherWorkspace =

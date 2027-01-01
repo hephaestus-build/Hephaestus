@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,7 +39,7 @@ public class GitLabReviewDecisions {
      * @return whether the reviews of the merge request need a new read
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean record(MergeRequest mergeRequest, User author, String body, Instant at, boolean live) {
+    public boolean record(MergeRequest mergeRequest, ProviderUser author, String body, Instant at, boolean live) {
         if (!REQUESTED_CHANGES.equals(body.strip())) return live && isDecision(body);
         Reviewer reviewer = reviewers
                 .findById(new Reviewer.Id(mergeRequest.getId(), author.getId()))

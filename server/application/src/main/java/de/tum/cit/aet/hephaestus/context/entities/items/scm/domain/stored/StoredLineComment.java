@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -23,7 +23,7 @@ public record StoredLineComment(
         @Nullable Boolean outdated,
         @Nullable String commit,
         @Nullable Position position,
-        @Nullable User author,
+        @Nullable ProviderUser author,
         @Nullable String body,
         boolean authoredTextErased,
         @Nullable Instant createdAt,
@@ -45,7 +45,7 @@ public record StoredLineComment(
     public record Parent(
             long id,
             long nativeId,
-            @Nullable User author,
+            @Nullable ProviderUser author,
             @Nullable String body) {}
 
     public record Position(

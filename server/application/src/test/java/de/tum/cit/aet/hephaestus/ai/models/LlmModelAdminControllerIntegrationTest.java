@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -634,9 +634,9 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         LlmConnection connection = seedConnection();
         LlmModelDTO model = createModel(connection.getId(), "sharing-model");
 
-        User owner = persistUser("sharing-owner");
+        ProviderUser owner = persistUser("sharing-owner");
         Workspace workspaceA = createWorkspace("sharing-ws-a", "Sharing A", "sharing-org-a", AccountType.ORG, owner);
-        User ownerB = persistUser("sharing-owner-b");
+        ProviderUser ownerB = persistUser("sharing-owner-b");
         Workspace workspaceB = createWorkspace("sharing-ws-b", "Sharing B", "sharing-org-b", AccountType.ORG, ownerB);
 
         var grantRequest = new UpdateLlmModelSharingRequestDTO(ModelVisibility.GRANTED, List.of(workspaceA.getId()));
@@ -697,7 +697,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         LlmConnection connection = seedConnection();
         LlmModelDTO model = createModel(connection.getId(), "bound-model");
 
-        User owner = persistUser("delete-guard-owner");
+        ProviderUser owner = persistUser("delete-guard-owner");
         Workspace workspace =
                 createWorkspace("delete-guard-ws", "Delete Guard", "delete-guard-org", AccountType.ORG, owner);
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();

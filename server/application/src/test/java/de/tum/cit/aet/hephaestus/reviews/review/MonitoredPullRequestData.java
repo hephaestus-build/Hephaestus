@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -35,7 +35,7 @@ public class MonitoredPullRequestData {
     private final ConnectionRepository connections;
     private final IdentityProviderRepository providers;
     private final JdbcTemplate jdbc;
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final IdentityRepository identities;
     private final PullRequestRepository pulls;
     private final ItemRepository itemRows;
@@ -111,7 +111,10 @@ public class MonitoredPullRequestData {
 
     /** An open pull request or merge request in a place that the workspace takes through the given connection. */
     ReviewIntegrationData.Scenario pullRequest(
-            ReviewIntegrationData.Scenario seed, IdentityProvider provider, @Nullable User author, long connectionId) {
+            ReviewIntegrationData.Scenario seed,
+            IdentityProvider provider,
+            @Nullable ProviderUser author,
+            long connectionId) {
         long workspaceId = seed.workspace().getId();
         var place = StoredWorkFixtures.place(
                 jdbc,
@@ -124,7 +127,11 @@ public class MonitoredPullRequestData {
     }
 
     private ReviewIntegrationData.Scenario pullRequest(
-            ReviewIntegrationData.Scenario seed, Place place, @Nullable User author, int number, long connectionId) {
+            ReviewIntegrationData.Scenario seed,
+            Place place,
+            @Nullable ProviderUser author,
+            int number,
+            long connectionId) {
         var work = StoredWorkFixtures.work(jdbc, place, true, number, "Standing work", "A monitored change.");
         if (author != null)
             jdbc.update("UPDATE " + work.table() + " SET author_id = ? WHERE id = ?", author.getId(), work.id());

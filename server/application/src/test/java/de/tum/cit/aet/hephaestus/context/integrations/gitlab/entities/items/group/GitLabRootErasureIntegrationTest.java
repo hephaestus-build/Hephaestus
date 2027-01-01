@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -66,7 +66,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectedProjectRepository connected;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     /** The owner of the tables, because row security hides what a workspace set. */
     private final JdbcTemplate jdbc = PostgreSQLTestContainer.ownerJdbc();

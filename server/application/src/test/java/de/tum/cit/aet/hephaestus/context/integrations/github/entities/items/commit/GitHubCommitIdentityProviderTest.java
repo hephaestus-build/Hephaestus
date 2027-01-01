@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Question;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop.Pause;
@@ -53,7 +53,8 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     private static GitHubUserDTO account(long databaseId) {
-        return new GitHubUserDTO(null, databaseId, "login" + databaseId, null, null, null, null, User.Type.USER);
+        return new GitHubUserDTO(
+                null, databaseId, "login" + databaseId, null, null, null, null, ProviderUser.Type.USER);
     }
 
     private Map<Question, Answer> ask(List<CommitActor> actors) {
@@ -64,7 +65,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheAccountOfTheActorWithTheEmail() {
-        var local = new User();
+        var local = new ProviderUser();
         local.setId(3L);
         when(users.ensureExists(any(), any())).thenReturn(local);
 
@@ -149,7 +150,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldDeferAnEmailThatAThrottledCommitLeftWithoutAnAnswerAndAnswerTheNamedOne() {
-        var local = new User();
+        var local = new ProviderUser();
         local.setId(3L);
         when(users.ensureExists(any(), any())).thenReturn(local);
         Question committer = new Question(SHA, "committer@example.com");

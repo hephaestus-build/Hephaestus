@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceSlugConflictException;
@@ -51,7 +51,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldRedirectToCurrentSlugWithQueryWhenHistoryIncludesMultipleRenames() {
-        User owner = persistUser("chain-owner");
+        ProviderUser owner = persistUser("chain-owner");
         Workspace workspace = createWorkspace("chain-first", "Chain", "chain", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
         workspaceService.renameSlug(workspace.getId(), "chain-second");
@@ -71,7 +71,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldRedirectLegacyInvalidSlugWhenItWasMigrated() {
-        User owner = persistUser("migrated-slug-owner");
+        ProviderUser owner = persistUser("migrated-slug-owner");
         Workspace workspace = createWorkspace("migrated-current", "Migrated", "migrated", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
         var history = new WorkspaceSlugHistory();
@@ -94,7 +94,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void ownerCanRenameSlugAndHistoryIsStored() {
-        User owner = persistUser("slug-owner");
+        ProviderUser owner = persistUser("slug-owner");
         Workspace workspace = createWorkspace("old-slug", "Old", "old", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 
@@ -114,7 +114,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldKeepAllHistoryWhenWorkspaceIsRenamedMoreThanFiveTimes() {
-        User owner = persistUser("slug-prune-owner");
+        ProviderUser owner = persistUser("slug-prune-owner");
         Workspace workspace = createWorkspace("slug-0", "Slug", "slug", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 
@@ -134,8 +134,8 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldRejectRenameWhenSlugIsInAnotherWorkspaceHistory() {
-        User ownerA = persistUser("owner-a");
-        User ownerB = persistUser("owner-b");
+        ProviderUser ownerA = persistUser("owner-a");
+        ProviderUser ownerB = persistUser("owner-b");
 
         Workspace workspaceA = createWorkspace("alpha", "Alpha", "alpha", AccountType.ORG, ownerA);
         Workspace workspaceB = createWorkspace("beta", "Beta", "beta", AccountType.ORG, ownerB);
@@ -153,7 +153,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void creatingWorkspaceCollidingWithHistoryIsRejected() {
-        User ownerA = persistUser("owner-a-history");
+        ProviderUser ownerA = persistUser("owner-a-history");
         persistUser("owner-b-history");
 
         Workspace workspaceA = createWorkspace("history-alpha", "Alpha", "alpha", AccountType.ORG, ownerA);
@@ -179,8 +179,8 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void installationKeepsTheChosenSlugWhenItsLoginMatchesAFormerSlug() {
-        User owner = persistUserWithAccount("install-owner");
-        User installationAccount = persistUser("install-alpha");
+        ProviderUser owner = persistUserWithAccount("install-owner");
+        ProviderUser installationAccount = persistUser("install-alpha");
         Workspace workspace = createWorkspace("install-alpha", "Alpha", "alpha", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 
@@ -201,7 +201,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void installationWithTheSameOrganizationIdentityPreservesTheWorkspaceAndSlug() {
-        User existingOwner = persistUserWithAccount("existing-owner");
+        ProviderUser existingOwner = persistUserWithAccount("existing-owner");
         Workspace existing = createWorkspace("collision", "Collision", "collision", AccountType.ORG, existingOwner);
         ensureOwnerMembership(existing);
         workspaceRepository.saveAndFlush(existing);
@@ -229,7 +229,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldRejectReuseWhenHistoryIsOld() {
-        User owner = persistUser("expired-owner");
+        ProviderUser owner = persistUser("expired-owner");
         Workspace workspace = createWorkspace("ttl-old", "Old", "old", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 

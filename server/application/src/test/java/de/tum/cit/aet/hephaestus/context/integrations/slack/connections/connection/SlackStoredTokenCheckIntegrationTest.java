@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTokenStateDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -57,7 +57,7 @@ class SlackStoredTokenCheckIntegrationTest extends AbstractWorkspaceIntegrationT
     @BeforeEach
     void setUp() {
         reset(slackOAuthClient);
-        User owner = persistUser("slack-scopes-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("slack-scopes-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "slack-scopes-" + System.nanoTime(), "Slack Scopes Test", "slack-scopes-org", AccountType.ORG, owner);
     }

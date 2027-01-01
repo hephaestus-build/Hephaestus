@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmReviewFixtures
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext;
@@ -117,7 +117,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
     private GitLabLabelRepository labelRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private ProjectRepository repositoryRepository;
@@ -826,13 +826,13 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
             GitLabIssue issue = issueRepository
                     .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
-            User assignee = new User();
+            ProviderUser assignee = new ProviderUser();
             assignee.setNativeId(990_101L);
             assignee.setLogin("former-assignee");
             assignee.setName("Former Assignee");
             assignee.setAvatarUrl("");
             assignee.setHtmlUrl("https://gitlab.lrz.de/former-assignee");
-            assignee.setType(User.Type.USER);
+            assignee.setType(ProviderUser.Type.USER);
             assignee.setServerId(Objects.requireNonNull(savedProvider.getId()));
             issue.getAssignees().add(userRepository.save(assignee));
             issueRepository.save(issue);

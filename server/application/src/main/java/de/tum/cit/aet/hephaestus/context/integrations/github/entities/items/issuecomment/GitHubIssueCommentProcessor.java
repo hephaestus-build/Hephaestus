@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.iss
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncedReviewCommand;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
@@ -65,7 +65,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             IssueCommentRepository commentRepository,
             IssueRepository issueRepository,
             PullRequestRepository pullRequestRepository,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
             GitHubIssueProcessor issueProcessor,
@@ -259,7 +259,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         // Link author if present and not already set. A marked row takes none: the trigger discards it, so the
         // event must not name it (#6208).
         if (dto.author() != null && comment.getAuthor() == null && !comment.isAuthoredTextErased()) {
-            User author = findOrCreateAuthor(dto.author(), serverId);
+            ProviderUser author = findOrCreateAuthor(dto.author(), serverId);
             if (author != null) {
                 comment.setAuthor(author);
                 changedFields.add("author");

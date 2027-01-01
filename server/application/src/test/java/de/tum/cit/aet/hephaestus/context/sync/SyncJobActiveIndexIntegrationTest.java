@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.sync.api.SyncJobDTO;
 import de.tum.cit.aet.hephaestus.context.sync.api.SyncStatusService;
@@ -92,7 +92,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @BeforeEach
     void setUp() {
-        User owner = persistUser("sync-index-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("sync-index-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "sync-index-ws-" + System.nanoTime(),
                 "Sync Active Index Test",

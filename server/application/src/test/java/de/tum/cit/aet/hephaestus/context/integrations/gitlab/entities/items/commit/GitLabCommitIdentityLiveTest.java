@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecy
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionJob;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionProperties;
@@ -98,7 +98,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private SyncTargetProvider targets;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private CommitRepository commits;
@@ -143,7 +143,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             fixture.rename();
             seedAndRun(scope);
             long account = author(captured);
-            User resolved = users.findById(account).orElseThrow();
+            ProviderUser resolved = users.findById(account).orElseThrow();
             assertThat(resolved.getNativeId()).isEqualTo(fixture.userId());
             assertThat(resolved.getLogin()).isEqualTo(fixture.username());
             assertThat(resolved.getId()).isEqualTo(mirrored);
@@ -166,7 +166,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                     .isNull();
             assertCorrection(scope, old, null, "NO_ACCOUNT", "no_account");
             long account = author(current);
-            User resolved = users.findById(account).orElseThrow();
+            ProviderUser resolved = users.findById(account).orElseThrow();
             assertThat(resolved.getNativeId()).isEqualTo(fixture.userId());
             assertThat(resolved.getEmail()).isEqualTo(fixture.email());
             assertCorrection(scope, current, account, "RESOLVED", "resolved");
@@ -227,11 +227,11 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                 .orElseThrow();
         repositoryIds.add(project.getId());
         var monitor = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
-        var wrong = new User();
+        var wrong = new ProviderUser();
         wrong.setServerId(Objects.requireNonNull(provider.getId()));
         wrong.setNativeId(1_000_000_000L + fixture.userId());
         wrong.setLogin("wrong-" + fixture.groupPath());
-        wrong.setType(User.Type.USER);
+        wrong.setType(ProviderUser.Type.USER);
         wrong = users.saveAndFlush(wrong);
         return new Scope(
                 workspace.getId(),

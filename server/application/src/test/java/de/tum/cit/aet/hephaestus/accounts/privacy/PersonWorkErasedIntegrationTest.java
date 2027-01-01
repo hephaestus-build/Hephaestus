@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -42,9 +42,9 @@ class PersonWorkErasedIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUpAPersonWhoWroteOnlyInSlack() {
-        User owner = persistUser("work-erased-owner");
+        ProviderUser owner = persistUser("work-erased-owner");
         workspace = createWorkspace("work-erased", "Hephaestus", "work-erased-org", AccountType.ORG, owner);
-        User user = persistUser("work-erased-developer");
+        ProviderUser user = persistUser("work-erased-developer");
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         developer = accountId(user);
         administrator =

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -18,7 +18,7 @@ public final class GitLabUserClassifier {
 
     /** The type GitLab states, or {@code null} when the read did not carry its {@code bot} flag. */
     public static @Nullable String nativeType(@Nullable Boolean bot) {
-        return bot == null ? null : (bot ? User.Type.BOT : User.Type.USER).name();
+        return bot == null ? null : (bot ? ProviderUser.Type.BOT : ProviderUser.Type.USER).name();
     }
 
     /** The type to record for a user seen for the first time: GitLab's, or else a guess from the login. */
@@ -27,6 +27,9 @@ public final class GitLabUserClassifier {
         if (stated != null) {
             return stated;
         }
-        return (login != null && BOT_LOGIN_PATTERN.matcher(login).matches() ? User.Type.BOT : User.Type.USER).name();
+        return (login != null && BOT_LOGIN_PATTERN.matcher(login).matches()
+                        ? ProviderUser.Type.BOT
+                        : ProviderUser.Type.USER)
+                .name();
     }
 }

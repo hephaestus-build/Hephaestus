@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent;
@@ -350,7 +350,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest implements Ser
         var separately = new TransactionTemplate(transactions);
         separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var users = context.getBean(GitHubUserProcessor.class);
-        var stored = context.getBean(UserRepository.class);
+        var stored = context.getBean(ProviderUserRepository.class);
         var observed = mock(GitHubUserProcessor.class);
         List<Long> attempts = new ArrayList<>();
         when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.DiscussionRepository;
@@ -58,8 +58,8 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private long space;
     private long connection;
     private long provider;
-    private User author;
-    private User reviewer;
+    private ProviderUser author;
+    private ProviderUser reviewer;
     private Project project;
     private MergeRequest request;
     private Discussion discussion;

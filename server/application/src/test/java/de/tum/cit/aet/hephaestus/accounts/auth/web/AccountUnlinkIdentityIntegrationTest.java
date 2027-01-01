@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -75,7 +75,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     private PeopleRegistry people;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Test
     void shouldReadExactProviderProfilesForTheCurrentAccountAndLinkedIdentities() {

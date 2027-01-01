@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +22,7 @@ import org.mockito.Mock;
 class CommitAuthorResolverTest extends BaseUnitTest {
 
     @Mock
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Mock
     private ErasedScmPeople erased;
@@ -36,8 +36,8 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
     // Helper
 
-    private User createUser(Long id) {
-        User user = new User();
+    private ProviderUser createUser(Long id) {
+        ProviderUser user = new ProviderUser();
         user.setId(id);
         return user;
     }
@@ -170,7 +170,7 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
         @Test
         void shouldReturnUserIdWhenLoginFound() {
-            User user = createUser(33L);
+            ProviderUser user = createUser(33L);
             when(userRepository.findByLogin("testuser")).thenReturn(Optional.of(user));
 
             Long result = resolver.resolveByLogin("testuser", null);

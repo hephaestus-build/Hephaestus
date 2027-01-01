@@ -31,7 +31,7 @@ class PersonRowIntegrationTest extends BaseIntegrationTest {
     private static final String SLACK = "https://slack.com";
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityProviderRepository providers;

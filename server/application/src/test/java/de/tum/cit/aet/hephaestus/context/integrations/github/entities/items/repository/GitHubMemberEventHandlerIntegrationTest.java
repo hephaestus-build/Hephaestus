@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContextFactory;
@@ -114,7 +114,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -237,7 +237,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Given - first add a member
         GitHubMemberEventDTO addEvent = loadPayload("member.added");
         if (addEvent.member() != null) {
-            User member = new User();
+            ProviderUser member = new ProviderUser();
             member.setNativeId(required(addEvent.member().id()));
             member.setServerId(Objects.requireNonNull(gitProvider.getId()));
             member.setLogin(addEvent.member().login());
@@ -508,7 +508,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     private Optional<RepositoryCollaborator> storedCollaborator() {
         Long userId = userRepository
                 .findByNativeIdAndServerId(231_938_035L, gitServerId())
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElse(null);
         return userId == null
                 ? Optional.empty()

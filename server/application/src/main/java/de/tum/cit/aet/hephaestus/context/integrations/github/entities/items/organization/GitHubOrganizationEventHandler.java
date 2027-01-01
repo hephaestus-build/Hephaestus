@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
@@ -39,7 +39,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
     private final GitHubUserProcessor userProcessor;
     private final IdentityProviderLookup identityProviders;
     private final OrganizationMembershipRepository membershipRepository;
-    private final UserRepository userRepository;
+    private final ProviderUserRepository userRepository;
     private final WorkspaceOrganizationMembershipAdapter membershipListener;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
@@ -50,7 +50,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             GitHubUserProcessor userProcessor,
             IdentityProviderLookup identityProviders,
             OrganizationMembershipRepository membershipRepository,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             WorkspaceOrganizationMembershipAdapter membershipListener,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
@@ -206,7 +206,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
                 // A return would commit the step, and no later delivery of the event could store the member.
                 throw new ConnectionEndedException(grant.workspaceId());
             }
-            User user = userProcessor.ensureExists(userDto, serverId);
+            ProviderUser user = userProcessor.ensureExists(userDto, serverId);
             if (user == null) {
                 // An erased person with no mirror row: there is nothing to store, and nothing stored to remove.
                 log.debug(

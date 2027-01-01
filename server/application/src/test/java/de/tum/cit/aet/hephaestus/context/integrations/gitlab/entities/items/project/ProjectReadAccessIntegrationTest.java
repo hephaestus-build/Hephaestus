@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -123,7 +123,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private IdentityProvider gitLab = new IdentityProvider();
     private Workspace workspace = new Workspace();
-    private User reader = new User();
+    private ProviderUser reader = new ProviderUser();
 
     @BeforeEach
     void connectGitLab(@Autowired IdentityRepository identities) {
@@ -613,7 +613,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** A merge request of the reader that {@code merger} merged. */
-    private StoredWorkFixtures.Work merged(Project project, User merger) {
+    private StoredWorkFixtures.Work merged(Project project, ProviderUser merger) {
         var place = new StoredWorkFixtures.Place(
                 false,
                 Objects.requireNonNull(project.getId()),
@@ -750,7 +750,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** A complete list of the project's members, who all have the role Reporter. */
-    private void completeMembers(Project project, User... listed) {
+    private void completeMembers(Project project, ProviderUser... listed) {
         var from = observations.databaseTime();
         transactions.executeWithoutResult(status -> {
             long generation = projects.findById(project.getId()).orElseThrow().getReadersGeneration();
@@ -761,12 +761,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         });
     }
 
-    private void listed(Workspace target, Project project, User... readers) {
+    private void listed(Workspace target, Project project, ProviderUser... readers) {
         record(
                 target,
                 project,
                 new ReaderListing.Listed(
-                        Arrays.stream(readers).map(User::getNativeId).collect(Collectors.toSet())));
+                        Arrays.stream(readers).map(ProviderUser::getNativeId).collect(Collectors.toSet())));
     }
 
     private void record(Workspace target, Project project, ReaderListing listing) {
@@ -779,11 +779,11 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 listing);
     }
 
-    private User user(String login) {
+    private ProviderUser user(String login) {
         return userRepository.save(TestUserFactory.createUser(NATIVE_IDS.incrementAndGet(), login, gitLab));
     }
 
-    private static long id(User user) {
+    private static long id(ProviderUser user) {
         return Objects.requireNonNull(user.getId());
     }
 }

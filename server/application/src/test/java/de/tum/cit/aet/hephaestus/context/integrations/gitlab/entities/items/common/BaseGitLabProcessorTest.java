@@ -6,8 +6,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -36,7 +36,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
     private GitLabUserService gitLabUserService;
 
     @Mock
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     private TestProcessor processor;
 
@@ -101,7 +101,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         @Test
         void findsOrCreatesUserFromWebhook() {
-            User user = new User();
+            ProviderUser user = new ProviderUser();
             user.setId(-90001L);
             user.setLogin("ab12cde");
 
@@ -110,7 +110,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
             when(gitLabUserService.findOrCreateUser(dto, 1L)).thenReturn(user);
 
-            User result = processor.callFindOrCreateUser(dto);
+            ProviderUser result = processor.callFindOrCreateUser(dto);
 
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(-90001L);
@@ -119,21 +119,21 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         @Test
         void returnsNullForNullUser() {
-            User result = processor.callFindOrCreateUser((GitLabWebhookUser) null);
+            ProviderUser result = processor.callFindOrCreateUser((GitLabWebhookUser) null);
             assertThat(result).isNull();
         }
 
         @Test
         void returnsNullForNullUserId() {
             GitLabWebhookUser dto = new GitLabWebhookUser(null, "ab12cde", "Muster, Max (Erika)", null, null);
-            User result = processor.callFindOrCreateUser(dto);
+            ProviderUser result = processor.callFindOrCreateUser(dto);
             assertThat(result).isNull();
         }
 
         @Test
         void returnsNullForNullUsername() {
             GitLabWebhookUser dto = new GitLabWebhookUser(90001L, null, "Muster, Max (Erika)", null, null);
-            User result = processor.callFindOrCreateUser(dto);
+            ProviderUser result = processor.callFindOrCreateUser(dto);
             assertThat(result).isNull();
         }
     }
@@ -143,15 +143,15 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         @Test
         void shouldAssignNoErasedPersonAndKeepTheOthers() {
-            User erased = new User();
+            ProviderUser erased = new ProviderUser();
             erased.setId(-90002L);
-            User other = new User();
+            ProviderUser other = new ProviderUser();
             other.setId(-90003L);
             GitLabWebhookUser erasedDto = new GitLabWebhookUser(90002L, "erased", "Erased", null, null);
             GitLabWebhookUser otherDto = new GitLabWebhookUser(90003L, "other", "Other", null, null);
             when(gitLabUserService.erased(1L, 90002L)).thenReturn(true);
             when(gitLabUserService.findOrCreateUser(otherDto, 1L)).thenReturn(other);
-            Set<User> assignees = new HashSet<>(Set.of(erased));
+            Set<ProviderUser> assignees = new HashSet<>(Set.of(erased));
 
             boolean changed = processor.callUpdateAssignees(List.of(erasedDto, otherDto), assignees);
 
@@ -162,7 +162,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         @Test
         void shouldSkipANullEntryAndKeepTheOtherAssignees() {
-            User other = new User();
+            ProviderUser other = new ProviderUser();
             other.setId(-90004L);
             GitLabWebhookUser otherDto = new GitLabWebhookUser(90004L, "other", "Other", null, null);
             when(gitLabUserService.findOrCreateUser(otherDto, 1L)).thenReturn(other);
@@ -171,7 +171,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
                     .readValue(
                             "[null, {\"id\": 90004, \"username\": \"other\", \"name\": \"Other\"}]",
                             GitLabWebhookUser[].class));
-            Set<User> assignees = new HashSet<>();
+            Set<ProviderUser> assignees = new HashSet<>();
 
             boolean changed = processor.callUpdateAssignees(listed, assignees);
 
@@ -185,7 +185,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         @Test
         void findsOrCreatesUserFromGraphQL() {
-            User user = new User();
+            ProviderUser user = new ProviderUser();
             user.setId(-90001L);
 
             GitLabUserLookup expectedLookup = GitLabUserLookup.of(
@@ -197,7 +197,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
                     null);
             when(gitLabUserService.findOrCreateUser(expectedLookup, 1L)).thenReturn(user);
 
-            User result = processor.callFindOrCreateUser(
+            ProviderUser result = processor.callFindOrCreateUser(
                     "gid://gitlab/User/90001",
                     "ab12cde",
                     "Muster, Max (Erika)",
@@ -210,13 +210,14 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
         @Test
         void returnsNullForInvalidGlobalId() {
-            User result = processor.callFindOrCreateUser("invalid", "ab12cde", "Muster, Max (Erika)", null, null);
+            ProviderUser result =
+                    processor.callFindOrCreateUser("invalid", "ab12cde", "Muster, Max (Erika)", null, null);
             assertThat(result).isNull();
         }
 
         @Test
         void returnsNullForNullGlobalId() {
-            User result = processor.callFindOrCreateUser(null, "ab12cde", "Muster, Max (Erika)", null, null);
+            ProviderUser result = processor.callFindOrCreateUser(null, "ab12cde", "Muster, Max (Erika)", null, null);
             assertThat(result).isNull();
         }
     }
@@ -257,7 +258,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
     private static class TestProcessor extends BaseGitLabProcessor {
 
-        TestProcessor(GitLabUserService gitLabUserService, UserRepository userRepository) {
+        TestProcessor(GitLabUserService gitLabUserService, ProviderUserRepository userRepository) {
             super(gitLabUserService, userRepository);
         }
 
@@ -267,12 +268,12 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
         }
 
         @Nullable
-        User callFindOrCreateUser(@Nullable GitLabWebhookUser dto) {
+        ProviderUser callFindOrCreateUser(@Nullable GitLabWebhookUser dto) {
             return findOrCreateUser(dto, 1L);
         }
 
         @Nullable
-        User callFindOrCreateUser(
+        ProviderUser callFindOrCreateUser(
                 @Nullable String globalId,
                 String username,
                 String name,
@@ -281,7 +282,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
             return findOrCreateUser(GitLabUserLookup.of(globalId, username, name, avatarUrl, webUrl, null), 1L);
         }
 
-        boolean callUpdateAssignees(List<GitLabWebhookUser> dtos, Set<User> assignees) {
+        boolean callUpdateAssignees(List<GitLabWebhookUser> dtos, Set<ProviderUser> assignees) {
             return updateAssignees(dtos, assignees, 1L);
         }
     }

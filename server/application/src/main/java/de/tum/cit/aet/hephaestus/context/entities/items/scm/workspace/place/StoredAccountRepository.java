@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The accounts of the source-control tools. They stand in one table for every tool. */
 @Transactional(readOnly = true)
-interface StoredAccountRepository extends Repository<User, Long> {
+interface StoredAccountRepository extends Repository<ProviderUser, Long> {
     /** These stored accounts. An account whose person was erased is left out. */
     @Query(value = "SELECT" + StoredAccount.COLUMNS + """
         FROM public.provider_user u WHERE u.id = ANY(CAST(:users AS bigint[])) AND u.type IN ('USER', 'BOT')

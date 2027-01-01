@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.Revie
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -186,7 +186,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         } else {
             add(roles, AboutRole.AUTHOR, work.author());
             work.assignees().stream()
-                    .sorted(Comparator.comparing(User::getId))
+                    .sorted(Comparator.comparing(ProviderUser::getId))
                     .forEach(u -> add(roles, AboutRole.ASSIGNEE, u));
             if (change != null) {
                 add(roles, AboutRole.MERGER, change.mergedBy());
@@ -265,16 +265,17 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         var review = observed.work().review();
         var stored = change.work();
         // Every person the record names, whatever their role: the author, assignees, merger and reviewer.
-        List<User> copied = new ArrayList<>(stored.assignees());
+        List<ProviderUser> copied = new ArrayList<>(stored.assignees());
         if (stored.author() != null) copied.add(stored.author());
         if (change.mergedBy() != null) copied.add(change.mergedBy());
         if (review != null && review.author() != null) copied.add(review.author());
         var contributor = workCapture.contributorsFor(copied);
         var participants = copied.stream()
-                .collect(Collectors.toMap(User::getId, user -> user, (first, second) -> first, LinkedHashMap::new))
+                .collect(Collectors.toMap(
+                        ProviderUser::getId, user -> user, (first, second) -> first, LinkedHashMap::new))
                 .values()
                 .stream()
-                .sorted(Comparator.comparing(User::getId))
+                .sorted(Comparator.comparing(ProviderUser::getId))
                 .map(user -> ScmOccasionEvidence.Participant.of(user, contributor.apply(user)))
                 .toList();
         Instant observedAt = clock.instant();
@@ -408,13 +409,13 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         }
     }
 
-    private static void add(List<RoleHolder> roles, AboutRole role, @Nullable User user) {
+    private static void add(List<RoleHolder> roles, AboutRole role, @Nullable ProviderUser user) {
         if (user != null)
             roles.add(new RoleHolder(
                     role,
                     new PersonIdentity(user.getServerId(), Long.toString(user.getNativeId()), null),
-                    user.getType() == User.Type.USER,
-                    user.getType() == User.Type.BOT));
+                    user.getType() == ProviderUser.Type.USER,
+                    user.getType() == ProviderUser.Type.BOT));
     }
 
     /**

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ConnectionMembersDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -80,8 +80,8 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** A connection that an admin added later. */
     private long added;
 
-    private User alex;
-    private User sam;
+    private ProviderUser alex;
+    private ProviderUser sam;
 
     @BeforeEach
     void setUp() {
@@ -409,26 +409,29 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         transactions.executeWithoutResult(status -> sources.change(id, connection, true, owner));
     }
 
-    private void complete(long connection, Map<User, ProviderMembers.Role> roles) {
+    private void complete(long connection, Map<ProviderUser, ProviderMembers.Role> roles) {
         var byId = roles.entrySet().stream()
                 .collect(Collectors.toMap(entry -> entry.getKey().getId(), Map.Entry::getValue));
         apply(connection, roles.keySet(), new ProviderMembers.Complete(byId));
     }
 
-    private void one(long connection, User user, ProviderMembers.@Nullable Role role) {
+    private void one(long connection, ProviderUser user, ProviderMembers.@Nullable Role role) {
         apply(connection, Set.of(user), new ProviderMembers.One(user.getId(), Optional.ofNullable(role)));
     }
 
-    private void apply(long connection, Set<User> people, ProviderMembers.Update update) {
+    private void apply(long connection, Set<ProviderUser> people, ProviderMembers.Update update) {
         transactions.executeWithoutResult(status -> provider.apply(
-                locks.lockUsers(id, people.stream().map(User::getId).toList()).orElseThrow(), connection, update));
+                locks.lockUsers(id, people.stream().map(ProviderUser::getId).toList())
+                        .orElseThrow(),
+                connection,
+                update));
     }
 
-    private Optional<WorkspaceRole> roleOf(User user) {
+    private Optional<WorkspaceRole> roleOf(ProviderUser user) {
         return identityOwner(user).flatMap(account -> memberships.findStandingRole(id, account));
     }
 
-    private Optional<Long> identityOwner(User user) {
+    private Optional<Long> identityOwner(ProviderUser user) {
         var actor = actor(user);
         return jdbc
                 .queryForList(
@@ -441,12 +444,12 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .findFirst();
     }
 
-    private PersonIdentity identity(User user) {
+    private PersonIdentity identity(ProviderUser user) {
         var actor = actor(user);
         return new PersonIdentity(actor.serverId(), actor.providerUserKey(), null);
     }
 
-    private void workspaceRole(User user, WorkspaceRole role, RoleSource source) {
+    private void workspaceRole(ProviderUser user, WorkspaceRole role, RoleSource source) {
         jdbc.update(
                 "UPDATE membership SET role=?, role_source=? WHERE workspace_id=? AND account_id=?",
                 role.name(),

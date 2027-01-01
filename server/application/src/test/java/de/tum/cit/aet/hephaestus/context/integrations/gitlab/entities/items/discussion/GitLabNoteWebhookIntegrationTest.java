@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.UnstoredNotes;
@@ -496,7 +496,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     /** The same note after {@code editor} changed it. */
-    private static ObjectNode edited(ObjectNode payload, String words, User editor) {
+    private static ObjectNode edited(ObjectNode payload, String words, ProviderUser editor) {
         attributes(payload)
                 .put("action", "update")
                 .put("note", words)
@@ -505,7 +505,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         return payload;
     }
 
-    private static void by(ObjectNode payload, User person) {
+    private static void by(ObjectNode payload, ProviderUser person) {
         payload.putObject("user")
                 .put("id", person.getNativeId())
                 .put("username", person.getLogin())
@@ -583,7 +583,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", head, change.getId());
     }
 
-    private void erase(User person) {
+    private void erase(ProviderUser person) {
         databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 

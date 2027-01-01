@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.queries.people;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.StoredAccount;
 import java.util.List;
 import java.util.Set;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * that the workspace connected, so an id from a request reaches nothing else.
  */
 @Transactional(readOnly = true)
-interface GitHubPlaceRepository extends Repository<User, Long> {
+interface GitHubPlaceRepository extends Repository<ProviderUser, Long> {
     interface Reader extends StoredAccount {
         long getRepositoryId();
 

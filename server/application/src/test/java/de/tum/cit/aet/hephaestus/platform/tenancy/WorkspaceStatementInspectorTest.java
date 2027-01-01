@@ -515,7 +515,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void backslashEscapedPostgresCastDoesNotPropagate() {
         // @Query native queries can contain Postgres casts like
         // CONCAT(:id\:\:text, ...). The inspector MUST NOT propagate exceptions on those —
-        // would brick UserRepository.tryAcquireLoginLock and the whole context.
+        // would brick ProviderUserRepository.tryAcquireLoginLock and the whole context.
         WorkspaceStatementInspector inspector = newInspector();
         String sql = "SELECT pg_try_advisory_xact_lock(hashtext(CONCAT(?\\:\\:text, ':', LOWER(?))))";
         String returned = inspector.inspect(sql);

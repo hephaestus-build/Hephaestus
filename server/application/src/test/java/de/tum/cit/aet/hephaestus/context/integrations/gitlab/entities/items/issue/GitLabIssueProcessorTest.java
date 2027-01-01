@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabItemIdentity;
@@ -84,7 +84,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 issueRepository,
                 milestones,
                 mock(EntityManager.class),
-                mock(UserRepository.class),
+                mock(ProviderUserRepository.class),
                 eventPublisher,
                 new GitLabItemIdentity(new SimpleMeterRegistry()),
                 mock(GitLabDeletedItems.class),
@@ -253,7 +253,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         GitLabIssue issue = createIssueEntity();
 
         when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
-        User author = createUserEntity();
+        ProviderUser author = createUserEntity();
         when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
                 .thenReturn(author);
 
@@ -314,7 +314,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 .thenReturn(Optional.of(issue))
                 .thenReturn(Optional.of(issue));
 
-        User author = createUserEntity();
+        ProviderUser author = createUserEntity();
         when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
                 .thenReturn(author);
 
@@ -734,8 +734,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         return issue;
     }
 
-    private User createUserEntity() {
-        User user = new User();
+    private ProviderUser createUserEntity() {
+        ProviderUser user = new ProviderUser();
         user.setId(ENTITY_USER_ID);
         user.setLogin("ab12cde");
         user.setName("Muster, Max (Erika)");

@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
@@ -45,7 +45,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var removals = mock(Removals.class);
         var consent = new ScmCaptureConsent(
                 mock(PersonIdentityResolver.class), mock(People.class), removals, providers(provider));
-        var users = mock(UserRepository.class);
+        var users = mock(ProviderUserRepository.class);
         var range = mock(ScmRangeAuthors.class);
         var reviewed =
                 new ReviewRepositoryPreparer.PreparedReview(new RepositoryKey(2L, 3L), "a".repeat(40), "b".repeat(40));
@@ -221,12 +221,12 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         return lookup;
     }
 
-    private User person(IdentityProvider provider, long nativeId) {
-        var user = new User();
+    private ProviderUser person(IdentityProvider provider, long nativeId) {
+        var user = new ProviderUser();
         if (provider.getId() != null) user.setServerId(Objects.requireNonNull(provider.getId()));
         user.setNativeId(nativeId);
         user.setLogin("person-" + nativeId);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         return user;
     }
 }

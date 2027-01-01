@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -76,7 +76,7 @@ public class GitLabMilestone {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id", foreignKey = @ForeignKey(name = "fk_milestone_creator"))
     @ToString.Exclude
-    private @Nullable User creator;
+    private @Nullable ProviderUser creator;
 
     /** The database sets and keeps it. A writer cannot take it back. */
     @Column(nullable = false, insertable = false, updatable = false)

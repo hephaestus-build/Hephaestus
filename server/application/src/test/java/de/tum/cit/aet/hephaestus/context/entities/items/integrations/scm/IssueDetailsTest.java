@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -43,9 +43,9 @@ class IssueDetailsTest extends BaseUnitTest {
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final IssueDetails details = new IssueDetails(stored, deliveries, consent, catalog);
-    private final User ada = user(55);
+    private final ProviderUser ada = user(55);
     private final StoredIssue issue = issue(ada);
-    private final User declined = user(56);
+    private final ProviderUser declined = user(56);
 
     @BeforeEach
     void setUp() {
@@ -117,7 +117,7 @@ class IssueDetailsTest extends BaseUnitTest {
                 .discussion();
     }
 
-    private static StoredIssue issue(@Nullable User author) {
+    private static StoredIssue issue(@Nullable ProviderUser author) {
         var repository = new StoredRepository(2, 8, 5, "atlas/maps", null, null);
         var work = new StoredWork(
                 3,
@@ -141,12 +141,12 @@ class IssueDetailsTest extends BaseUnitTest {
         return new StoredIssue(work, "NOT_PLANNED", null, false, new StoredIssue.Children(3, 1, "provider"));
     }
 
-    private static StoredMessage comment(long nativeId, User author, String body) {
+    private static StoredMessage comment(long nativeId, ProviderUser author, String body) {
         return new StoredMessage(nativeId, author, body, false, NOW.plusSeconds(nativeId), null);
     }
 
-    private static User user(long nativeId) {
-        var user = new User();
+    private static ProviderUser user(long nativeId) {
+        var user = new ProviderUser();
         user.setId(nativeId);
         user.setNativeId(nativeId);
         user.setServerId(8L);

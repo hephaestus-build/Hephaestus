@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -23,8 +23,8 @@ public record StoredWork(
         @Nullable String title,
         @Nullable String body,
         @Nullable State state,
-        @Nullable User author,
-        List<User> assignees,
+        @Nullable ProviderUser author,
+        List<ProviderUser> assignees,
         List<String> labels,
         @Nullable String milestone,
         boolean authoredTextErased,

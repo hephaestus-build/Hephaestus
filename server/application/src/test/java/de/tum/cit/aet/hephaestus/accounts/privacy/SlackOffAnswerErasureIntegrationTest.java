@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -40,9 +40,9 @@ class SlackOffAnswerErasureIntegrationTest extends AbstractSlackAndOutlineOffInt
 
     @Test
     void shouldWaitForTheAnswerAndThenListItAndFinishOnlyAfterTheAdministratorResolvesIt() {
-        User owner = persistUser("slack-off-owner");
+        ProviderUser owner = persistUser("slack-off-owner");
         var workspace = createWorkspace("slack-off", "Hephaestus", "slack-off-org", AccountType.ORG, owner);
-        User user = persistUser("testuser");
+        ProviderUser user = persistUser("testuser");
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         long developer = accountId(user);
         var admin = new Account("Administrator");

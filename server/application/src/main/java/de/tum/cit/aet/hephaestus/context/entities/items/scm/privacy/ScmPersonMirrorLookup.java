@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderPersonLookup;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class ScmPersonMirrorLookup implements ProviderPersonLookup {
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final JdbcTemplate jdbc;
 
     @Override
@@ -36,13 +36,13 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
                 identity.teamId());
     }
 
-    /** Leaves out the stand-ins of an erasure and of {@link UserRepository#freeLoginConflicts}. */
+    /** Leaves out the stand-ins of an erasure and of {@link ProviderUserRepository#freeLoginConflicts}. */
     @Override
     public Optional<String> shownLogin(PersonIdentity identity) {
         return users.findByServerIdAndProviderUserKeyAndProviderTeamId(
                         identity.serverId(), identity.subject(), Objects.requireNonNullElse(identity.teamId(), ""))
                 .filter(user -> !("RENAMED_" + user.getId()).equals(user.getLogin()))
-                .map(User::getLogin)
+                .map(ProviderUser::getLogin)
                 .filter(login -> !login.startsWith(ScmPersonDataCatalog.ERASED_LOGIN));
     }
 

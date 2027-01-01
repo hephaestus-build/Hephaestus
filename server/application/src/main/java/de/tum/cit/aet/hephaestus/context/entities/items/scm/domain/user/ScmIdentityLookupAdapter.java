@@ -14,16 +14,16 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ScmIdentityLookupAdapter implements ScmIdentityLookup {
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final IdentityProviderLookup providers;
 
     @Override
     public Map<Long, ActorProfile> actors(Collection<Long> actorIds) {
         if (actorIds.isEmpty()) return Map.of();
         var rows = users.findAllById(actorIds);
-        var instances =
-                providers.requireByIds(rows.stream().map(User::getServerId).collect(Collectors.toSet()));
-        return rows.stream().collect(Collectors.toUnmodifiableMap(User::getId, user -> {
+        var instances = providers.requireByIds(
+                rows.stream().map(ProviderUser::getServerId).collect(Collectors.toSet()));
+        return rows.stream().collect(Collectors.toUnmodifiableMap(ProviderUser::getId, user -> {
             var provider = Objects.requireNonNull(instances.get(user.getServerId()));
             return new ActorProfile(
                     user.getId(),
@@ -33,7 +33,7 @@ class ScmIdentityLookupAdapter implements ScmIdentityLookup {
                     user.getProviderUserKey(),
                     user.getLogin(),
                     user.getName() == null ? user.getLogin() : user.getName(),
-                    user.getType() == User.Type.USER);
+                    user.getType() == ProviderUser.Type.USER);
         }));
     }
 

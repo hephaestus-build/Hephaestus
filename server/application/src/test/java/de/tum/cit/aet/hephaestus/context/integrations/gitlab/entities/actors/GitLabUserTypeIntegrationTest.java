@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlResponseHandler;
@@ -51,7 +51,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     private static final long TOKEN_BOT = 88_212L;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private IdentityProviderRepository identityProviderRepository;
@@ -90,7 +90,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     void shouldRecordTheTypeGitLabReportsWhateverTheLogin() {
         // An access-token bot recorded from its login alone, before GitLab said otherwise.
         store(new GitLabUserLookup(gid(TOKEN_BOT), "group_319719_bot_8abdb42c", "Token", null, null, null, null));
-        assertThat(type(TOKEN_BOT)).isEqualTo(User.Type.BOT);
+        assertThat(type(TOKEN_BOT)).isEqualTo(ProviderUser.Type.BOT);
 
         Map<Long, GitLabUserLookup> reported = canonicalUsers(List.of(
                 node(SERVICE_ACCOUNT, "heph_course_fixture_tutor_e2e", true),
@@ -98,9 +98,9 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
                 node(TOKEN_BOT, "group_319719_bot_8abdb42c", false)));
         reported.values().forEach(this::store);
 
-        assertThat(type(SERVICE_ACCOUNT)).isEqualTo(User.Type.BOT);
-        assertThat(type(STUDENT)).isEqualTo(User.Type.USER);
-        assertThat(type(TOKEN_BOT)).isEqualTo(User.Type.USER);
+        assertThat(type(SERVICE_ACCOUNT)).isEqualTo(ProviderUser.Type.BOT);
+        assertThat(type(STUDENT)).isEqualTo(ProviderUser.Type.USER);
+        assertThat(type(TOKEN_BOT)).isEqualTo(ProviderUser.Type.USER);
     }
 
     @ParameterizedTest
@@ -111,7 +111,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         "heph_course_fixture_tutor_e2e, true"
     })
     void shouldKeepTheTypeGitLabStatedThroughWritesThatDoNotSayItUntilGitLabStatesAnother(String login, boolean bot) {
-        User.Type stated = bot ? User.Type.BOT : User.Type.USER;
+        ProviderUser.Type stated = bot ? ProviderUser.Type.BOT : ProviderUser.Type.USER;
         store(canonicalUsers(List.of(node(SERVICE_ACCOUNT, login, bot))).get(SERVICE_ACCOUNT));
         assertThat(type(SERVICE_ACCOUNT)).isEqualTo(stated);
 
@@ -137,7 +137,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         assertThat(type(SERVICE_ACCOUNT)).isEqualTo(stated);
 
         store(canonicalUsers(List.of(node(SERVICE_ACCOUNT, login, !bot))).get(SERVICE_ACCOUNT));
-        assertThat(type(SERVICE_ACCOUNT)).isEqualTo(bot ? User.Type.USER : User.Type.BOT);
+        assertThat(type(SERVICE_ACCOUNT)).isEqualTo(bot ? ProviderUser.Type.USER : ProviderUser.Type.BOT);
     }
 
     @Test
@@ -172,7 +172,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     void shouldRecordAFirstSeenAccountWhoseTypeIsUnknownAsAUser() {
         storeHookUser(new GitLabWebhookUser(STUDENT, "ab12cde", "Muster, Max (Erika)", null, null));
 
-        assertThat(type(STUDENT)).isEqualTo(User.Type.USER);
+        assertThat(type(STUDENT)).isEqualTo(ProviderUser.Type.USER);
     }
 
     /** What GitLab reports for {@code nodes} through the canonical user read, decoded as in production. */
@@ -209,7 +209,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
                 status -> gitLabUserService.findOrCreateUser(Objects.requireNonNull(lookup), serverId));
     }
 
-    private User.Type type(long nativeId) {
+    private ProviderUser.Type type(long nativeId) {
         return userRepository
                 .findByNativeIdAndServerId(nativeId, serverId)
                 .orElseThrow()

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.ModelVisibility;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -43,7 +43,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
     private LlmModelRepository llmModelRepository;
 
     private Workspace setupWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Binding Workspace", slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;
@@ -306,7 +306,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
         // SecurityConfig permits anonymous GET under a workspace slug, so @RequireAtLeastWorkspaceAdmin
         // on listModelAssignments is pinned here and nowhere else. Against a REAL workspace: an unknown slug 404s
         // during resolution, which would pass this assertion without reaching the authentication check.
-        User owner = persistUser("binding-anon-owner");
+        ProviderUser owner = persistUser("binding-anon-owner");
         Workspace workspace =
                 createWorkspace("binding-anon", "Binding Workspace", "binding-anon-org", AccountType.ORG, owner);
 
@@ -326,7 +326,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
         Workspace workspace = setupWorkspace("binding-member");
         // Login must match @WithMentorUser's default "mentor" principal so the membership resolver
         // finds this exact row.
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -353,7 +353,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @DisplayName("a plain member cannot turn an agent off")
     void aWorkspaceMemberCannotDeleteABinding() {
         Workspace workspace = setupWorkspace("binding-member-del");
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -375,7 +375,7 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
     void aWorkspaceAdminWithNoMembershipHereGetsNotFound() {
         // A genuine (non-superadmin) workspace ADMIN. @WithAdminUser would carry the instance-wide
         // app_admin elevation and pass this call for the wrong reason.
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace own = createWorkspace("binding-own-ws", "Own", "binding-own-org", AccountType.ORG, admin);
         ensureMembership(own, admin, WorkspaceRole.ADMIN);
 

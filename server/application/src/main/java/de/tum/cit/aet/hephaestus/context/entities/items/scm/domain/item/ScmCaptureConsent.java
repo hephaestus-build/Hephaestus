@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
@@ -52,7 +52,7 @@ public class ScmCaptureConsent {
      * their content is recorded under. A retained occasion stores both, so it needs no mirror row of the person.
      */
     public record Contributor(PersonIdentity identity, PersonCopyIdentity copy) {
-        static Contributor of(User user, IdentityProviderLookup.Provider provider) {
+        static Contributor of(ProviderUser user, IdentityProviderLookup.Provider provider) {
             String key = Long.toString(user.getNativeId());
             return new Contributor(
                     new PersonIdentity(provider.id(), key, null),
@@ -61,8 +61,8 @@ public class ScmCaptureConsent {
     }
 
     /** Names {@code users} as contributors, with one read of their providers. */
-    public Function<User, Contributor> contributorsFor(Collection<User> users) {
-        var ids = users.stream().map(User::getServerId).collect(Collectors.toSet());
+    public Function<ProviderUser, Contributor> contributorsFor(Collection<ProviderUser> users) {
+        var ids = users.stream().map(ProviderUser::getServerId).collect(Collectors.toSet());
         if (ids.contains(null))
             throw new ItemCaptureException(
                     ItemCaptureCode.STORED_RECORD_INVALID, "Contributor provider identity is unavailable");
@@ -71,7 +71,7 @@ public class ScmCaptureConsent {
     }
 
     /** Whether AI may read this person's words in the work of others, such as in a label; it records no copy. */
-    public boolean mayRead(User user, IdentityProviderLookup.Provider provider) {
+    public boolean mayRead(ProviderUser user, IdentityProviderLookup.Provider provider) {
         return provider.id() == user.getServerId() && mayRead(Contributor.of(user, provider));
     }
 

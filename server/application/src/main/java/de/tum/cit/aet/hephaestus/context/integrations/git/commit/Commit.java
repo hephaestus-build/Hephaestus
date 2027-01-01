@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -247,7 +247,7 @@ public class Commit {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude
-    private @Nullable User author;
+    private @Nullable ProviderUser author;
 
     /**
      * The user who committed the commit (may differ from author in cherry-picks, rebases, etc.).
@@ -256,7 +256,7 @@ public class Commit {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "committer_id")
     @ToString.Exclude
-    private User committer;
+    private ProviderUser committer;
 
     /**
      * The file changes in this commit.

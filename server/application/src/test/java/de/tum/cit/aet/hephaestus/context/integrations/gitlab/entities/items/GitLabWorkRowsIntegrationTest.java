@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkRows;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ChangeCopies;
@@ -167,14 +167,14 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(replies.getFirst().outdated()).isFalse();
     }
 
-    private User person() {
+    private ProviderUser person() {
         return users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "person-" + UUID.randomUUID(),
                 providers.findById(serverId).orElseThrow()));
     }
 
-    private void approve(MergeRequest change, User person) {
+    private void approve(MergeRequest change, ProviderUser person) {
         var approval = new Approval();
         approval.setMergeRequest(change);
         approval.setUser(person);
@@ -182,7 +182,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         approvals.saveAndFlush(approval);
     }
 
-    private void reviewer(MergeRequest change, User person, @Nullable String state) {
+    private void reviewer(MergeRequest change, ProviderUser person, @Nullable String state) {
         jdbc.update(
                 "INSERT INTO gitlab.reviewer (merge_request_id, user_id, state) VALUES (?, ?, ?)",
                 change.getId(),
@@ -190,7 +190,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 state);
     }
 
-    private void erase(User person) {
+    private void erase(ProviderUser person) {
         jdbc.update(
                 "INSERT INTO identity_restriction (id, kind, server_id, provider_user_key, provider_team_id)"
                         + " VALUES (gen_random_uuid(), 'ERASED', ?, ?, '')",

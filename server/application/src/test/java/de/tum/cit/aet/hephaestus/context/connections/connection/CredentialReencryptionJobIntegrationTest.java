@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -48,7 +48,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldCommitHealthyRowsAndExcludeCorruptRowsFromLaterBatches() {
-        User owner = persistUser("rotation-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("rotation-owner-" + System.nanoTime());
         Workspace workspace = createWorkspace(
                 "rotation-ws-" + System.nanoTime(), "Rotation Test", "rotation-org", AccountType.ORG, owner);
         CredentialBundleConverter oldConverter = new CredentialBundleConverter(OLD_KEY);

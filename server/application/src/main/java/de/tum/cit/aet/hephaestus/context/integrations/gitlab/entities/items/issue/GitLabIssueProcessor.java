@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
@@ -68,7 +68,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             GitLabIssueRepository issueRepository,
             GitLabMilestoneProcessor milestones,
             EntityManager entityManager,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
             GitLabDeletedItems deletedItems,
@@ -152,7 +152,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return new Processed(stored, !current, payload(stored));
         }
         var previous = row.created() || filling ? null : payload(stored);
-        User author = findAuthor(attrs.authorId(), event.user(), context.serverId());
+        ProviderUser author = findAuthor(attrs.authorId(), event.user(), context.serverId());
 
         GitLabIssue issue = stored;
         apply(
@@ -381,7 +381,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         boolean isNew = row.created();
         var previous = isNew || filling ? null : payload(issue);
         // Resolve author
-        User author = findOrCreateAuthor(
+        ProviderUser author = findOrCreateAuthor(
                 GitLabUserLookup.of(
                         data.authorGlobalId(),
                         data.authorUsername(),
@@ -484,7 +484,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         var attrs = event.objectAttributes();
         if (attrs == null || event.user() == null) return;
         Instant at = parseGitLabTimestamp(attrs.closedAt());
-        User by = at == null ? null : findOrCreateUser(event.user(), context.serverId());
+        ProviderUser by = at == null ? null : findOrCreateUser(event.user(), context.serverId());
         if (at != null
                 && by != null
                 && sameClose(at, work.getClosedAt())
@@ -519,7 +519,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     private EventContext actorContext(GitLabIssueEventDTO event, ProcessingContext context) {
-        User actor = event.user() != null ? findOrCreateUser(event.user(), context.serverId()) : null;
+        ProviderUser actor = event.user() != null ? findOrCreateUser(event.user(), context.serverId()) : null;
         return context.withActorUserId(actor != null ? actor.getId() : null).event();
     }
 
@@ -537,7 +537,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             @Nullable Instant created,
             @Nullable Instant updated,
             @Nullable Instant closed,
-            @Nullable User author,
+            @Nullable ProviderUser author,
             @Nullable GitLabMilestone milestone) {
         issue.setProject(context.project());
         issue.setServerId(context.serverId());

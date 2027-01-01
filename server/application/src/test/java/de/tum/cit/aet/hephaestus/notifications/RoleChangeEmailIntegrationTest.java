@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.adapter.ActionPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
@@ -132,15 +132,15 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithMentorUser
     void shouldQueueAnEmailForTheAffectedPersonAndEachOtherOwnerWhenAWorkspaceAdminIsGrantedAndRemoved() {
-        User owner = persistUser("role-notice-owner");
+        ProviderUser owner = persistUser("role-notice-owner");
         Workspace workspace = createWorkspace("role-notice", "Role notice", "role-notice", AccountType.ORG, owner);
-        User other = persistUser("role-notice-second-owner");
+        ProviderUser other = persistUser("role-notice-second-owner");
         workspaceMembershipService.createMembership(workspace, accountId(other), WorkspaceRole.OWNER);
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.ADMIN);
-        User target = persistUser("role-notice-target");
+        ProviderUser target = persistUser("role-notice-target");
         workspaceMembershipService.createMembership(workspace, accountId(target), WorkspaceRole.MEMBER);
-        for (User user : List.of(owner, other, mentor, target)) verified(accountId(user));
+        for (ProviderUser user : List.of(owner, other, mentor, target)) verified(accountId(user));
 
         assign(workspace, target, WorkspaceRole.ADMIN);
         assign(workspace, target, WorkspaceRole.ADMIN);
@@ -181,11 +181,11 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithMentorUser
     void shouldQueueNothingWhenOnlyAMemberJoinsOrLeaves() {
-        User owner = persistUser("member-notice-owner");
+        ProviderUser owner = persistUser("member-notice-owner");
         Workspace workspace =
                 createWorkspace("member-notice", "Member notice", "member-notice", AccountType.ORG, owner);
         ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
-        User joining = persistUser("member-notice-joining");
+        ProviderUser joining = persistUser("member-notice-joining");
         verified(accountId(owner));
         verified(accountId(joining));
         ensureMembership(workspace, joining, WorkspaceRole.MEMBER);
@@ -210,11 +210,11 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithMentorUser
     void shouldQueueOneEmailWhenAResetRoleChangesAtTheNextSyncButNoneForTheResetItself() {
-        User owner = persistUser("reset-notice-owner");
+        ProviderUser owner = persistUser("reset-notice-owner");
         Workspace workspace = createWorkspace("reset-notice", "Reset notice", "reset-notice", AccountType.ORG, owner);
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.ADMIN);
-        User target = persistUser("reset-notice-target");
+        ProviderUser target = persistUser("reset-notice-target");
         workspaceMembershipService.createMembership(workspace, accountId(target), WorkspaceRole.MEMBER);
         verified(accountId(owner));
         verified(accountId(target));
@@ -260,9 +260,9 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKeepTheInitialRosterSilentAndNotifyLaterGrantsAndDepartures() {
-        User owner = persistUser("sync-notice-owner");
+        ProviderUser owner = persistUser("sync-notice-owner");
         Workspace workspace = createWorkspace("sync-notice", "Sync notice", "sync-notice", AccountType.ORG, owner);
-        User member = persistUser("sync-notice-member");
+        ProviderUser member = persistUser("sync-notice-member");
         ProviderSyncs.ensure(
                 transactionTemplate,
                 providerSyncLocks,
@@ -270,7 +270,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace,
                 Set.of(Objects.requireNonNull(member.getId())),
                 Set.of());
-        User newcomer = persistUser("sync-notice-newcomer");
+        ProviderUser newcomer = persistUser("sync-notice-newcomer");
         verified(accountId(owner));
         verified(accountId(member));
         verified(accountId(newcomer));
@@ -297,7 +297,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the connection's initial roster import stays silent for a newly discovered member")
                 .isEmpty();
 
-        User later = persistUser("sync-notice-later");
+        ProviderUser later = persistUser("sync-notice-later");
         verified(accountId(later));
         ProviderSyncs.sync(
                 transactionTemplate,
@@ -337,9 +337,9 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldNotifyAnInstanceAdminWhoAssignsThemselvesAWorkspaceAdminRole() {
-        User owner = persistUser("self-grant-owner");
+        ProviderUser owner = persistUser("self-grant-owner");
         Workspace workspace = createWorkspace("self-grant", "Self grant", "self-grant", AccountType.ORG, owner);
-        User actor = persistUser("admin");
+        ProviderUser actor = persistUser("admin");
         // A former member, whom the instance role lets into the administration of the workspace.
         ensureMembership(workspace, actor, WorkspaceRole.MEMBER);
         workspaceMembershipService.leave(workspace.getId(), accountId(actor));
@@ -424,7 +424,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(recipients(target)).containsExactlyInAnyOrder(target, other, target, other);
     }
 
-    private void assign(Workspace workspace, User user, WorkspaceRole role) {
+    private void assign(Workspace workspace, ProviderUser user, WorkspaceRole role) {
         webTestClient
                 .put()
                 .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId(user))

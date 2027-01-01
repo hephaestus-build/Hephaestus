@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.ai.models.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.UpdatePracticeRequestDTO;
@@ -129,7 +129,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldTagNeitherLedgerWhenTheSameChangeIsMadeByAWorkspaceMember() {
         Workspace workspace = setupWorkspace("audit-member");
-        User member = persistUser("audit-member-admin");
+        ProviderUser member = persistUser("audit-member-admin");
         ensureMembership(workspace, member, Membership.WorkspaceRole.ADMIN);
         Account account = accountRepository.findById(accountId(member)).orElseThrow();
         if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
@@ -618,7 +618,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace setupWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Audit Workspace", slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;

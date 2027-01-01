@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -98,7 +98,7 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
     @DisplayName("both edits take the workspace lock before writing their budgets")
     void shouldPreserveBothChoicesWhenAdminsEditAtOnce(String scenario) throws Exception {
         boolean instanceAdminHoldsTheRow = scenario.startsWith("the instance admin");
-        User owner = persistUser("cap-race-owner-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"));
+        ProviderUser owner = persistUser("cap-race-owner-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"));
         Workspace workspace = createWorkspace(
                 "cap-race-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"),
                 "Cap Race",

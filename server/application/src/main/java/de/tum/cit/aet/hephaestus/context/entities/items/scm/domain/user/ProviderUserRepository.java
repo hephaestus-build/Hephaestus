@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface ProviderUserRepository extends JpaRepository<ProviderUser, Long> {
     interface IdentityProfileView {
         long getId();
 
@@ -40,66 +40,66 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("""
         SELECT u.id AS id, u.serverId AS serverId, u.nativeId AS nativeId, u.login AS login,
                u.name AS displayName, u.avatarUrl AS avatarUrl, u.htmlUrl AS profileUrl
-        FROM User u WHERE u.serverId IN :serverIds AND u.nativeId IN :nativeIds
+        FROM ProviderUser u WHERE u.serverId IN :serverIds AND u.nativeId IN :nativeIds
         """)
     List<IdentityProfileView> findIdentityProfiles(
             @Param("serverIds") Collection<Long> serverIds, @Param("nativeIds") Collection<Long> nativeIds);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin(u.serverId, u.providerUserKey, u.login)
-        FROM User u WHERE u.id IN :ids AND u.login IS NOT NULL
+        FROM ProviderUser u WHERE u.id IN :ids AND u.login IS NOT NULL
         """)
     List<ProviderLogin> findProviderLogins(@Param("ids") Collection<Long> ids);
 
     @Query("""
             SELECT u
-            FROM User u
+            FROM ProviderUser u
             WHERE LOWER(u.login) = LOWER(:login)
             ORDER BY u.id
         """)
-    List<User> findAllByLogin(@Param("login") String login);
+    List<ProviderUser> findAllByLogin(@Param("login") String login);
 
     /**
      * Finds a user by login. If multiple providers have the same login, returns the first match.
      */
-    default Optional<User> findByLogin(String login) {
-        List<User> users = findAllByLogin(login);
+    default Optional<ProviderUser> findByLogin(String login) {
+        List<ProviderUser> users = findAllByLogin(login);
         return users.isEmpty() ? Optional.empty() : Optional.of(users.get(0));
     }
 
     @Query("""
             SELECT u
-            FROM User u
+            FROM ProviderUser u
             WHERE LOWER(u.login) = LOWER(:login)
               AND u.serverId = :serverId
         """)
-    Optional<User> findByLoginAndServerId(@Param("login") String login, @Param("serverId") Long serverId);
+    Optional<ProviderUser> findByLoginAndServerId(@Param("login") String login, @Param("serverId") Long serverId);
 
     @Query("""
             SELECT u
-            FROM User u
+            FROM ProviderUser u
             WHERE LOWER(u.email) = LOWER(:email)
               AND u.serverId = :serverId
             ORDER BY u.id
         """)
-    List<User> findAllByEmailAndServerId(@Param("email") String email, @Param("serverId") Long serverId);
+    List<ProviderUser> findAllByEmailAndServerId(@Param("email") String email, @Param("serverId") Long serverId);
 
     @Query("""
             SELECT u.id
-            FROM User u
+            FROM ProviderUser u
             WHERE u.nativeId = :nativeId
               AND u.serverId = :serverId
         """)
     Optional<Long> findIdByNativeIdAndServerId(@Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 
     /** Only a verified actor pinned by the workspace boundary or a non-HTTP caller identifies the developer. */
-    default Optional<User> getCurrentUser() {
+    default Optional<ProviderUser> getCurrentUser() {
         return CurrentScmIdentityHolder.getUserId().flatMap(this::findById);
     }
 
-    Optional<User> findByNativeIdAndServerId(Long nativeId, Long serverId);
+    Optional<ProviderUser> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
-    Optional<User> findByServerIdAndProviderUserKeyAndProviderTeamId(
+    Optional<ProviderUser> findByServerIdAndProviderUserKeyAndProviderTeamId(
             long serverId, String providerUserKey, String providerTeamId);
 
     /**
@@ -111,7 +111,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         String team = Objects.requireNonNullElse(person.teamId(), "");
         return findByServerIdAndProviderUserKeyAndProviderTeamId(person.serverId(), person.subject(), team)
                 .filter(stored -> name == null || stored.getName() != null)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseGet(() -> storeName(person.serverId(), person.subject(), team, name));
     }
 
@@ -132,9 +132,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** The human users of the provider with these native ids. */
     @Query("""
-        SELECT u.id FROM User u
+        SELECT u.id FROM ProviderUser u
         WHERE u.serverId = :serverId AND u.nativeId IN :nativeIds
-            AND u.type = de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User$Type.USER
+            AND u.type = de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser$Type.USER
         """)
     List<Long> findHumanIdsByServerIdAndNativeIds(
             @Param("serverId") long serverId, @Param("nativeIds") Collection<Long> nativeIds);
@@ -233,7 +233,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                 avatarUrl,
                 htmlUrl,
                 type,
-                type != null ? type : User.Type.USER.name(),
+                type != null ? type : ProviderUser.Type.USER.name(),
                 email,
                 createdAt,
                 updatedAt);

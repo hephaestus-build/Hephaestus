@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
@@ -172,9 +172,9 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @BeforeEach
     void connect() {
-        User owner = persistUser("grant-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("grant-owner-" + System.nanoTime());
         workspace = createWorkspace("grant-" + System.nanoTime(), "Grant", "grant-org", AccountType.ORG, owner);
-        User member = persistUser("personal");
+        ProviderUser member = persistUser("personal");
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, member);
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
@@ -414,7 +414,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRevokeWhenTheOwnerUnlinksThatSlackAccount() {
         put().expectStatus().isOk().expectBody(Void.class);
 
-        User other = persistUser("grant-neighbor-" + System.nanoTime());
+        ProviderUser other = persistUser("grant-neighbor-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long neighbor = accountId(other);
@@ -485,7 +485,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldShowAndChangeOnlyTheCallersOwnGrant() {
-        User other = persistUser("grant-other-" + System.nanoTime());
+        ProviderUser other = persistUser("grant-other-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);
@@ -617,7 +617,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     /** The routes read the caller's own membership, so an instance admin gets the answer of any other non-member. */
     @Test
     void shouldAnswerAnInstanceAdminWhoIsNoMemberLikeAnyNonMemberOnBothRoutesAndWriteNothing() {
-        User outsider = persistUser("grant-outsider-" + System.nanoTime());
+        ProviderUser outsider = persistUser("grant-outsider-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, outsider);
         long outsiderAccount = accountId(outsider);
         link("UOUTSIDER", outsiderAccount);
@@ -633,7 +633,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldRefuseAnAccountThatIsNoMemberAndWriteNothing() {
-        User outsider = persistUser("grant-outsider-" + System.nanoTime());
+        ProviderUser outsider = persistUser("grant-outsider-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, outsider);
         long outsiderAccount = accountId(outsider);
         link("UOUTSIDER", outsiderAccount);
@@ -649,7 +649,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     /** The turn-off of a person without a grant is a no-op, also when another member of the workspace holds one. */
     @Test
     void shouldNotChangeAnotherMembersGrantWhenTheCallerHoldsNone() {
-        User other = persistUser("grant-other-" + System.nanoTime());
+        ProviderUser other = persistUser("grant-other-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);

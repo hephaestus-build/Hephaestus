@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.milestone;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -149,7 +149,7 @@ public class GitHubMilestoneProcessor {
 
         // Set creator if provided
         if (creatorDto != null) {
-            User creator = findOrCreateCreator(creatorDto, Objects.requireNonNull(context.serverId()));
+            ProviderUser creator = findOrCreateCreator(creatorDto, Objects.requireNonNull(context.serverId()));
             milestone.setCreator(creator);
         }
 
@@ -201,7 +201,7 @@ public class GitHubMilestoneProcessor {
     }
 
     @Nullable
-    private User findOrCreateCreator(GitHubUserDTO dto, Long serverId) {
+    private ProviderUser findOrCreateCreator(GitHubUserDTO dto, Long serverId) {
         return gitHubUserProcessor.findOrCreateAuthor(dto, serverId);
     }
 }

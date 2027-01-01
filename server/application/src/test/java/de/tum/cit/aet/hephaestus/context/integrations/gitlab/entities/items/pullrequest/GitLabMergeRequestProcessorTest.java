@@ -13,8 +13,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -82,7 +82,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private GitLabUserService users;
 
     @Mock
-    private UserRepository storedUsers;
+    private ProviderUserRepository storedUsers;
 
     @Mock
     private MergeRequestRepository mergeRequests;
@@ -174,7 +174,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @Test
         void shouldStoreTheAuthorThatGitLabNamesWhenSomeoneElseActs() {
             emptyNumber();
-            User author = user(4_242L, NATIVE_USER_ID + 1);
+            ProviderUser author = user(4_242L, NATIVE_USER_ID + 1);
             when(users.findOrCreateReportedUser(NATIVE_USER_ID + 1, PROVIDER_ID))
                     .thenReturn(author);
 
@@ -275,7 +275,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @Test
         void shouldStoreAMergeWithItsMergerAndLeaveTheOfferForLater() {
             MergeRequest stored = stored();
-            User merger = user(200L, NATIVE_USER_ID);
+            ProviderUser merger = user(200L, NATIVE_USER_ID);
             when(users.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
                     .thenReturn(merger);
 
@@ -516,7 +516,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldFillANamedRowAndReportNothing() {
             MergeRequest named = stored();
             named.setTitle(null);
-            User approver = user(300L, NATIVE_APPROVER_ID);
+            ProviderUser approver = user(300L, NATIVE_APPROVER_ID);
             // The read also looks up the author.
             lenient()
                     .when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
@@ -1200,13 +1200,13 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         return approval;
     }
 
-    private static User user(long id, long nativeId) {
-        var user = new User();
+    private static ProviderUser user(long id, long nativeId) {
+        var user = new ProviderUser();
         user.setId(id);
         user.setServerId(PROVIDER_ID);
         user.setNativeId(nativeId);
         user.setLogin("user" + nativeId);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         return user;
     }
 

@@ -10,9 +10,9 @@ The implementation column gives exact code names for those separate concepts.
 |---|---|---|---|
 | **`Account`** | The Hephaestus-native principal: one row per human that has authenticated. Carries `app_role`, `status`, contact email, preferences. | `accounts.auth.domain.Account` | surrogate `id` (BIGINT) |
 | **Identity** | A provider login linked to a native account. Lookup uses the exact provider, native key and team key. Disabled authority survives roster sync. | `accounts.auth.domain.Identity` | Active provider/native/team identity is unique |
-| **External actor** | A person, bot or organization as a provider names it. Authors activity (PRs, issues, reviews, messages, documents). **Not a principal** — does not authenticate. Activity references this row. Native account choices do not. | `context.entities.items.scm.domain.user.User`; SQL table `provider_user` | `(server_id, provider_user_key, provider_team_id)` |
+| **External actor** | A person, bot or organization as a provider names it. Authors activity (PRs, issues, reviews, messages, documents). **Not a principal** — does not authenticate. Activity references this row. Native account choices do not. | `context.entities.items.scm.domain.user.ProviderUser`; SQL table `provider_user` | `(server_id, provider_user_key, provider_team_id)` |
 | **Account vs provider actor** | Accounts own membership, native choices and authentication. Provider actors own authored source activity and may be bots. Exact identity resolution links human activity to an account without changing provider facts. | Native account and SCM user mirror | Different keys and authority |
-| **Provider actor** | A mirror of source attribution, including bots. It is not the workspace principal. Exact provider/native identity resolves its account when appropriate. | `context.entities.items.scm.domain.user.User` | Provider and native identity |
+| **Provider actor** | A mirror of source attribution, including bots. It is not the workspace principal. Exact provider/native identity resolves its account when appropriate. | `context.entities.items.scm.domain.user.ProviderUser` | Provider and native identity |
 | **Membership** | Joins an account to a workspace with a role, review selection and retained left state. | `workspaces.Membership` | Workspace and account |
 | **`AccountFeature`** | Per-account feature opt-in. | `accounts.auth.domain.AccountFeature` | composite `(account_id, flag)` |
 | **`AuthEvent`** | Append-only authentication and privileged-access event. Monthly RANGE-partitioned on `occurred_at`, managed by `pg_partman` (create-ahead + 12-month retention; maintenance via `AuthEventPartitionMaintenance`). On an earlier `USER_VIEW` row, `viewed_actor_id` keeps the exact provider disclosure and `viewed_account_id` the native account. [Earlier user views](./contributor/instance-admin.mdx#earlier-user-views) has the row's attribution. INSERT-only at the SQL-grant level in non-test environments. | `accounts.auth.audit.AuthEvent` | composite `(id, occurred_at)` (Postgres partitioning requires it) |
@@ -37,7 +37,7 @@ The implementation column gives exact code names for those separate concepts.
 (`ai.attempt`) and the GitHub App installation token. Cookie-session JWTs are a separate path and do not use it.
 
 Login lookup never queries by email — the identity repository deliberately has no `findByEmail`, the
-nOAuth defence. `UserRepository.findAllByEmailAndServerId` resolves a *commit author* to a
+nOAuth defence. `ProviderUserRepository.findAllByEmailAndServerId` resolves a *commit author* to a
 mirrored git-provider account; it is not an authentication lookup.
 
 ## JWT claim shape

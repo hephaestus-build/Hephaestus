@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersi
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -314,11 +314,11 @@ class ChangeEvidenceTest {
                                 10, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "17"),
                         new ToolChangeEvidence.ThreadState(
                                 9, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "16")));
-        User writer = mock();
+        ProviderUser writer = mock();
         when(writer.getId()).thenReturn(45L);
         when(writer.getNativeId()).thenReturn(42L);
         when(comments.commentsForRead(eq(3L), any())).thenAnswer(call -> {
-            Predicate<User> refused = call.getArgument(1);
+            Predicate<ProviderUser> refused = call.getArgument(1);
             return refused.test(writer) ? json.createArrayNode() : rows;
         });
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);

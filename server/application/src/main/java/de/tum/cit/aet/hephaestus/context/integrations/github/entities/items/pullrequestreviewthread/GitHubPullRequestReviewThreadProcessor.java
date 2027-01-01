@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewthread;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
@@ -44,7 +44,7 @@ public class GitHubPullRequestReviewThreadProcessor {
     public boolean resolve(
             Long pullRequestId,
             GitHubPullRequestReviewThreadEventDTO.GitHubThreadDTO event,
-            @Nullable User resolvedBy,
+            @Nullable ProviderUser resolvedBy,
             Instant resolvedAt,
             @Nullable Instant eventAt,
             @NonNull ProcessingContext context) {

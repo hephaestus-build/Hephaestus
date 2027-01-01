@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.P
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredLineComment;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.LeftOutWords;
@@ -78,13 +78,13 @@ public class PullRequestContentSource {
         if (author != null) {
             result.put("author", author.getLogin());
             result.put("author_id", author.getNativeId());
-            if (author.getType() == User.Type.BOT) result.put("author_bot", true);
+            if (author.getType() == ProviderUser.Type.BOT) result.put("author_bot", true);
         }
         if (change.mergedBy() != null) result.put("merged_by", change.mergedBy().getLogin());
         ArrayNode labels = result.putArray("labels");
         stored.labels().stream().sorted().forEach(labels::add);
         ArrayNode assignees = result.putArray("assignees");
-        stored.assignees().stream().map(User::getLogin).sorted().forEach(assignees::add);
+        stored.assignees().stream().map(ProviderUser::getLogin).sorted().forEach(assignees::add);
         if (stored.milestone() != null) result.put("milestone", stored.milestone());
         result.setAll(change.checksOf(reviewedHead));
         if (change.reviewDecision() != null) result.put("review_decision", change.reviewDecision());
@@ -96,7 +96,7 @@ public class PullRequestContentSource {
         if (instant != null) node.put(field, instant.toString());
     }
 
-    public JsonNode commentsForRead(long changeId, Predicate<@Nullable User> leftOut) {
+    public JsonNode commentsForRead(long changeId, Predicate<@Nullable ProviderUser> leftOut) {
         var comments = new ArrayList<>(stored.lineComments(changeId, 48));
         comments.removeIf(comment -> ReviewCommand.matches(comment.body()));
         comments.sort(

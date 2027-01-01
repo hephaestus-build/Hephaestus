@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextFilter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
@@ -39,7 +39,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void workspaceContextIsInjectedForMembers() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace workspace = createWorkspace("alpha-space", "Alpha", "alpha", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -80,7 +80,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @WithMentorUser
     void shouldAnswerNotFoundWhenSignedInAccountIsNotAMember() {
         persistUser("mentor");
-        User workspaceOwner = persistUser("workspace-owner");
+        ProviderUser workspaceOwner = persistUser("workspace-owner");
         Workspace workspace = createWorkspace("beta-space", "Beta", "beta", AccountType.ORG, workspaceOwner);
 
         webTestClient
@@ -144,8 +144,8 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         // visitor of a zero-membership workspace must NOT be silently seeded as ADMIN. A
         // non-member,
         // non-super-admin visitor gets not found, and no membership row is created.
-        User visitor = persistUser("mentor");
-        User workspaceOwner = persistUser("empty-membership-owner");
+        ProviderUser visitor = persistUser("mentor");
+        ProviderUser workspaceOwner = persistUser("empty-membership-owner");
         Workspace workspace = createWorkspace("empty-seed", "Empty", "emptyseed", AccountType.ORG, workspaceOwner);
         // createWorkspace seeds an OWNER membership; strip it so the workspace is genuinely
         // zero-membership — the exact org-sync-churn / admin-only-seeded state A5 guards against.
@@ -172,7 +172,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void emergencyAccessGivesAdminButNeverOwner() {
         var admin = persistUser("admin");
-        User workspaceOwner = persistUser("admin-workspace-owner");
+        ProviderUser workspaceOwner = persistUser("admin-workspace-owner");
         Workspace workspace = createWorkspace("gamma-space", "Gamma", "gamma", AccountType.ORG, workspaceOwner);
         grantEmergencyAccess(workspace, accountId(admin));
 
@@ -186,7 +186,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void superAdminElevationDoesNotResurrectSuspendedWorkspace() {
         persistUser("admin");
-        User owner = persistUser("suspended-elev-owner");
+        ProviderUser owner = persistUser("suspended-elev-owner");
         Workspace workspace = createWorkspace("suspended-elev", "Suspended", "suspendedelev", AccountType.ORG, owner);
         workspace.suspend();
         workspaceRepository.save(workspace);
@@ -204,7 +204,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void workspaceContextDoesNotLeakBetweenRequests() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace first = createWorkspace("gamma-space", "Gamma", "gamma", AccountType.ORG, owner);
         Workspace second = createWorkspace("delta-space", "Delta", "delta", AccountType.ORG, owner);
 
@@ -220,7 +220,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void suspendedWorkspaceBlocksScopedChildRoutes() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace workspace = createWorkspace("omega-space", "Omega", "omega", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -240,7 +240,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void suspendedWorkspaceAllowsBaseReadRequests() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace workspace = createWorkspace("zeta-space", "Zeta", "zeta", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -286,7 +286,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void unauthenticatedAccessToPrivateWorkspaceIsUnauthorized() {
-        User owner = persistUser("private-owner");
+        ProviderUser owner = persistUser("private-owner");
         Workspace workspace = createWorkspace("private-space", "Private", "private", AccountType.ORG, owner);
         workspaceRepository.save(workspace);
 
@@ -302,7 +302,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void oldSlugRespondsWithPermanentRedirect() {
-        User owner = persistUser("redirect-owner");
+        ProviderUser owner = persistUser("redirect-owner");
         Workspace workspace = createWorkspace("old-space", "Old", "old", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -335,7 +335,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void oldSlugRedirectsOnPostPreservingLocation() {
-        User owner = persistUser("redirect-owner-post");
+        ProviderUser owner = persistUser("redirect-owner-post");
         Workspace workspace = createWorkspace("old-space-post", "Old", "old", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 
@@ -365,7 +365,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldRejectAnonymousRequestsBeforeResolvingOldSlugs() {
-        User owner = persistUser("redirect-owner-private");
+        ProviderUser owner = persistUser("redirect-owner-private");
         Workspace workspace = createWorkspace("secret-space", "Secret", "secret", AccountType.ORG, owner);
 
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
@@ -388,7 +388,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldRejectAnonymousRequestsWhenRedirectHistoryIsOld() {
-        User owner = persistUser("redirect-owner-private");
+        ProviderUser owner = persistUser("redirect-owner-private");
         Workspace workspace = createWorkspace("old-private", "Private", "private", AccountType.ORG, owner);
 
         WorkspaceSlugHistory history = new WorkspaceSlugHistory();
