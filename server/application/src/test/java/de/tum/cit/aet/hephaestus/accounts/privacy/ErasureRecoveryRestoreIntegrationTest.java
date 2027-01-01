@@ -84,7 +84,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
@@ -993,8 +993,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
         var backup = Backup.of(jdbc, workspace.getId());
-        beans.getBean(MentorSlack.class)
-                .revise(workspace.getId(), new MentorSlack.Message("T-restore", "D-restore", ts), "", null, null);
+        beans.getBean(SlackConversation.class)
+                .revise(workspace.getId(), new SlackConversation.Message("T-restore", "D-restore", ts), "", null, null);
         assertThat(held).isEmpty();
         var fact = jdbc.queryForMap(
                 "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"

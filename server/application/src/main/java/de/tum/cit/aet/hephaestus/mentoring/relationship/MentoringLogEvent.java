@@ -6,9 +6,9 @@ package de.tum.cit.aet.hephaestus.mentoring.relationship;
  */
 public enum MentoringLogEvent {
     OPERATION_FAILED("mentoring.operation.failed", "A mentoring operation failed"),
-    PERSONAL_TURN_DECIDED("mentoring.mentor_turn.decided", "A turn of a Mentor ended"),
-    PERSONAL_TURN_FAILED("mentoring.mentor_turn.failed", "A turn of a Mentor failed"),
-    PERSONAL_TURN_LIMITED("mentoring.mentor_turn.limited", "A turn of a Mentor used all its steps"),
+    PERSONAL_TURN_DECIDED("mentoring.personal_turn.decided", "A personal turn ended"),
+    PERSONAL_TURN_FAILED("mentoring.personal_turn.failed", "A personal turn failed"),
+    PERSONAL_TURN_LIMITED("mentoring.personal_turn.limited", "A personal turn used all its steps"),
     SHARED_TURN_DECIDED("mentoring.work_turn.decided", "A turn of a shared session ended"),
     SHARED_TURN_FAILED("mentoring.work_turn.failed", "A turn of a shared session failed"),
     SHARED_TURN_LIMITED("mentoring.work_turn.limited", "A turn of a shared session used all its steps"),

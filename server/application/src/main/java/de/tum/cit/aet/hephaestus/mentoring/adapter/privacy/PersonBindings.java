@@ -142,7 +142,7 @@ public class PersonBindings {
             case SCM_SOURCES -> person.scmArtifactIds();
             case CONVERSATIONS -> person.conversationIds();
             case DOCUMENTS -> person.outlineDocumentIds();
-            // The Mentor holds nothing about captured work, and the owner's membership names its workspace.
+            // Hephaestus holds nothing about captured work, and the owner's membership names its workspace.
             case CAPTURED_WORK -> List.of();
         };
     }

@@ -62,7 +62,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private long ws;
     private long item;
     private long jonas;
-    private String mentor;
+    private String personal;
     private String other;
     private String work;
     private String onWork;
@@ -73,7 +73,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Scenario scenario = monitored.of(data.scenario());
         ws = scenario.workspace().getId();
         long maya = Objects.requireNonNull(scenario.account().getId());
-        mentor = Sessions.personal(ws, maya);
+        personal = Sessions.personal(ws, maya);
         jonas = Objects.requireNonNull(data.member(ws).getId());
         other = Sessions.personal(ws, jonas);
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
@@ -101,7 +101,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         call(work, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':%d}]}", work, item, n);
         assertThat(call(work, "inbox", "{'session':'%s'}", work).path("news")).isEmpty();
         // Another session has its own reading.
-        assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
+        assertThat(call(personal, "inbox", "{'session':'%s'}", personal).path("news"))
                 .hasSize(1);
     }
 
@@ -109,14 +109,14 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldTakeTheRemovalOfAnAnswerAndOfAMessageOfATool() {
         for (String message :
                 List.of("reply:12", "1700000002.000001", UUID.randomUUID().toString()))
-            assertThat(call(mentor, "removed", "{'session':'%s','conversation':'main','message':'%s'}", mentor, message)
+            assertThat(call(personal, "removed", "{'session':'%s','conversation':'main','message':'%s'}", personal, message)
                             .path("ok")
                             .asBoolean())
                     .isTrue();
         // The first one is the answer that a tool can still hold.
         assertThat(recorder.of(SessionMessageRemoved.class, SessionMessageRemoved::workspaceId, ws))
                 .hasSize(3)
-                .allSatisfy(removed -> assertThat(removed.session()).isEqualTo(mentor))
+                .allSatisfy(removed -> assertThat(removed.session()).isEqualTo(personal))
                 .first()
                 .extracting(SessionMessageRemoved::conversation, SessionMessageRemoved::message)
                 .containsExactly("main", "reply:12");
@@ -142,8 +142,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                     : "");
         });
 
-        // A Mentor names the items that it read. It marks only the points that it can tell.
-        together.unfinished(ws, mentor, "The turn could not finish.", List.of(Long.toString(item)));
+        // A personal session names the items that it read. It marks only the points that it can tell.
+        together.unfinished(ws, personal, "The turn could not finish.", List.of(Long.toString(item)));
         assertThat(call(work, "look", look, work, item).path("item").path("entries"))
                 .extracting(entry -> entry.path("reason").asString(""))
                 .containsExactlyInAnyOrder(
@@ -154,19 +154,19 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepAnItemFromAMentorWhileItsPersonMayNotOpenIt() {
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
-        String take = "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}";
-        assertThat(call(mentor, "look", look, mentor, item).path("item").path("problems"))
+        String take = "{'item':'%d','personal':'%s','token':'m1','entries':['%s']}";
+        assertThat(call(personal, "look", look, personal, item).path("item").path("problems"))
                 .hasSize(1);
 
         closeTheRepository();
 
-        assertThatThrownBy(() -> call(mentor, "take", take, item, mentor, inPrivate))
+        assertThatThrownBy(() -> call(personal, "take", take, item, personal, inPrivate))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("denied");
-        assertThatThrownBy(() -> call(mentor, "look", look, mentor, item))
+        assertThatThrownBy(() -> call(personal, "look", look, personal, item))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("denied");
-        assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
+        assertThat(call(personal, "inbox", "{'session':'%s'}", personal).path("news"))
                 .isEmpty();
         // The session of the work itself goes on.
         assertThat(call(work, "inbox", "{'session':'%s'}", work).path("news")).hasSize(1);
@@ -174,15 +174,15 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         openTheRepository();
 
-        assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
+        assertThat(call(personal, "inbox", "{'session':'%s'}", personal).path("news"))
                 .hasSize(1);
-        assertThat(call(mentor, "take", take, item, mentor, inPrivate)
+        assertThat(call(personal, "take", take, item, personal, inPrivate)
                         .path("ok")
                         .asBoolean())
                 .isTrue();
     }
 
-    /** The Mentor saw a free point, and then the shared session decided to tell it. One of the two tells it. */
+    /** Hephaestus saw a free point, and then the shared session decided to tell it. One of the two tells it. */
     @Test
     void shouldRefuseAMentorThePointThatTheWorkSessionTookMeanwhile() {
         var telling = new Send(
@@ -199,13 +199,12 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var met = meetings.meet(
                 Tx.stopping(
                         () -> call(
-                                mentor,
+                                personal,
                                 "take",
-                                "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}",
+                                "{'item':'%d','personal':'%s','token':'m1','entries':['%s']}",
                                 item,
-                                mentor,
-                                inPrivate),
-                        "feedback_plan"),
+                                personal,
+                                inPrivate), "feedback_plan"),
                 Tx.running(() -> sends.send(ws, item, telling)));
 
         assertThat(met.second()).isInstanceOf(Answer.Done.class);
@@ -226,7 +225,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
         assertThat(call(other, "look", look, other, item).toString()).contains(P2.toString(), "reviewTone");
-        for (String session : List.of(mentor, work)) {
+        for (String session : List.of(personal, work)) {
             assertThat(call(session, "look", look, session, item).toString())
                     .contains(P1.toString())
                     .doesNotContain(P2.toString(), "reviewTone");
@@ -237,13 +236,13 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseTheMentorOfAPersonWhoseRemovalStarted() {
         jdbc.update(
                 "UPDATE account SET status='DELETING', deleted_at=now() WHERE id=?",
-                Long.valueOf(mentor.split("/", -1)[1]));
+                Long.valueOf(personal.split("/", -1)[1]));
 
         assertThatThrownBy(() -> call(
-                        mentor, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", mentor, item))
+                        personal, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", personal, item))
                 .isInstanceOf(SecurityException.class);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, mentor))
+                        .queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, personal))
                 .isZero();
     }
 
@@ -251,33 +250,33 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseASessionThatIsNotOnTheItemOrNamesAnother() {
         String matter = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
-        assertThat(call(mentor, "look", matter, mentor, item).path("item").path("entries"))
+        assertThat(call(personal, "look", matter, personal, item).path("item").path("entries"))
                 .hasSize(2);
         assertThatThrownBy(() -> call(other, "look", matter, other, item)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> call(other, "look", matter, mentor, item)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> call(work, "quiet", "{'key':'q','mentor':'%s'}", work))
+        assertThatThrownBy(() -> call(other, "look", matter, personal, item)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> call(work, "quiet", "{'key':'q','personal':'%s'}", work))
                 .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldTakeAPointAndFreeItWhenTheAnswerIsNotAboutIt() {
         assertThat(call(
-                                mentor,
+                                personal,
                                 "take",
-                                "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}",
+                                "{'item':'%d','personal':'%s','token':'m1','entries':['%s']}",
                                 item,
-                                mentor,
+                                personal,
                                 inPrivate)
                         .path("ok")
                         .asBoolean())
                 .isTrue();
         assertThat(entry(onWork).path("state").asString()).isEqualTo("planned");
         call(
-                mentor,
+                personal,
                 "spoken",
-                "{'item':'%d','mentor':'%s','token':'m1','outcome':'said','text':'Hello.'}",
+                "{'item':'%d','personal':'%s','token':'m1','outcome':'said','text':'Hello.'}",
                 item,
-                mentor);
+                personal);
 
         assertThat(entry(inPrivate).path("state").asString()).isEqualTo("planned");
         assertThat(entry(onWork).path("state").asString()).isEqualTo("planned");
@@ -310,7 +309,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldShowTheWorkSessionADayOfQuietAndNoReason() {
-        call(mentor, "quiet", "{'key':'q1','mentor':'%s','until':'2099-01-04'}", mentor);
+        call(personal, "quiet", "{'key':'q1','personal':'%s','until':'2099-01-04'}", personal);
 
         JsonNode person = call(
                 work,
@@ -321,7 +320,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 EntryKey.parse(onWork).person());
 
         assertThat(person.path("quietUntil").asString()).isEqualTo("2099-01-04T00:00:00Z");
-        assertThatThrownBy(() -> call(mentor, "quiet", "{'key':'q2','mentor':'%s','until':'soon'}", mentor))
+        assertThatThrownBy(() -> call(personal, "quiet", "{'key':'q2','personal':'%s','until':'soon'}", personal))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

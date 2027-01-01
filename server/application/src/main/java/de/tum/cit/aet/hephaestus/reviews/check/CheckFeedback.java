@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
-/** The feedback that rests on a check, as its developer may see it. The mentor holds the feedback and answers. */
+/** The feedback that rests on a check, as its developer may see it. The personal holds the feedback and answers. */
 @NamedInterface(name = "check", propagate = false)
 public interface CheckFeedback {
 

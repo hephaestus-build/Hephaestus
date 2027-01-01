@@ -41,7 +41,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Query("DELETE FROM SessionRecord s WHERE s.accountId = :accountId")
     void deleteByAccountId(@Param("accountId") long accountId);
 
-    /** The addresses of the Mentors, also of the people who left. */
+    /** The addresses of Hephaestuss, also of the people who left. */
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.accountId IS NOT NULL"
             + " ORDER BY s.address")
     List<String> findPersonalSessions(@Param("workspaceId") long workspaceId);
@@ -50,7 +50,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId ORDER BY s.address")
     List<String> findAddresses(@Param("workspaceId") long workspaceId);
 
-    /** The people who have a Mentor in the workspace, also those who left. */
+    /** The people who have a personal session in the workspace, also those who left. */
     @Query("SELECT s.accountId FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.accountId IS NOT NULL"
             + " ORDER BY s.accountId")
     List<Long> findPeople(@Param("workspaceId") long workspaceId);

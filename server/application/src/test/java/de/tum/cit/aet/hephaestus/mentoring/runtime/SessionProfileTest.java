@@ -70,7 +70,7 @@ class SessionProfileTest {
     @ValueSource(
             strings = {
                 "{}",
-                "{\"op\":\"note\",\"note\":{\"text\":\"Not the Mentor's to write\"}}",
+                "{\"op\":\"note\",\"note\":{\"text\":\"Not Hephaestus's to write\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"id\":\"tests\",\"words\":\"No ID\",\"state\":\"active\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"words\":\" \",\"state\":\"active\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"words\":\"\\u0000\",\"state\":\"active\"}}",

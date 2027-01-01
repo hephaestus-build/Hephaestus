@@ -79,7 +79,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -137,7 +137,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-class AccountErasureIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
+class AccountErasureIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
     @Autowired
     private ExportRunner exportRunner;
 

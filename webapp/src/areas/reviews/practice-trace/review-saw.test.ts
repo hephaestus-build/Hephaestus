@@ -4,10 +4,10 @@ import { outcomeCounts, practicesLabel, type ReviewSaw } from "./review-saw";
 
 const saw = (
 	status: ReviewSaw["status"],
-	results: Partial<ReviewSaw["results"]> = {},
+	checks: Partial<ReviewSaw["checks"]> = {},
 ): ReviewSaw => ({
 	status,
-	results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0, ...results },
+	checks: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0, ...checks },
 });
 
 describe("what a review saw", () => {

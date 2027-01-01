@@ -95,7 +95,6 @@ class AdmittedFindingsService implements AdmittedFindings {
                             check.getPracticeId(),
                             check.getAboutAccountId(),
                             check.getAboutRole(),
-                            check.isMigratedHistory(),
                             newest.getSeen(),
                             finding == null || finding.getSeverity() == null
                                     ? null

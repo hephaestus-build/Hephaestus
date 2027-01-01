@@ -1,25 +1,25 @@
 import type { ReactNode } from "react";
 
-import type { Problem, ResultDetail, ItemRef } from "@/api/types.gen";
+import type { Problem, CheckDetail, ItemRef } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { currentnessCopy } from "@/components/practice-vocabulary/claim-currentness";
 import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { ReviewedPassages } from "@/integrations/citations/ResultEvidence";
+import { ReviewedPassages } from "@/integrations/citations/CheckEvidence";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { isAvailableReference, refKey } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 export interface ProblemFollowUpProps {
-	earlier: ResultDetail;
+	earlier: CheckDetail;
 	problem: Problem;
-	link: ResultDetail["followUps"][number];
-	later: ResultDetail;
+	link: CheckDetail["followUps"][number];
+	later: CheckDetail;
 	open: ReactNode;
 }
 
-function recorded(result: ResultDetail) {
+function recorded(result: CheckDetail) {
 	return (
 		<span className="inline-flex min-w-0 flex-wrap items-center gap-2 text-sm">
 			<time title={formatTime(result.recordedAt)} dateTime={result.recordedAt.toISOString()}>
@@ -57,14 +57,14 @@ const comparisonText = {
 	UPDATED: "This review reported the problem with different details.",
 };
 
-/** A comparison says whether this problem recurred. The later observation alone supplies its outcome. */
+/** A comparison says whether this problem recurred. The later check alone supplies its outcome. */
 export function ProblemFollowUp({ earlier, problem, link, later, open }: ProblemFollowUpProps) {
 	const priorTime = asDate(earlier.recordedAt);
 	const nextTime = asDate(later.recordedAt);
 	if (
-		problem.resultId !== earlier.id ||
+		problem.checkId !== earlier.id ||
 		problem.id !== link.priorProblemId ||
-		later.id !== link.resultId ||
+		later.id !== link.checkId ||
 		earlier.id === later.id ||
 		earlier.practiceSlug !== later.practiceSlug ||
 		!sameWork(earlier.item, later.item) ||
@@ -82,7 +82,7 @@ export function ProblemFollowUp({ earlier, problem, link, later, open }: Problem
 		return null;
 	}
 	const nextProblem = later.problems.find(
-		(entry) => entry.id === link.problemId && entry.resultId === later.id,
+		(entry) => entry.id === link.problemId && entry.checkId === later.id,
 	);
 	const { comparison } = link;
 	if (comparison !== "ABSENT" && comparison !== "UPDATED" && comparison !== "UNCHANGED") {
@@ -94,7 +94,7 @@ export function ProblemFollowUp({ earlier, problem, link, later, open }: Problem
 	const summary = nextProblem?.summary ?? later.summary;
 	const note = currentnessCopy(later)?.note;
 	// A result-wide citation has no problem id. Only offer the two review passages
-	// when the original had one problem and the later observation met the practice.
+	// when the original had one problem and the later check met the practice.
 	const citations =
 		nextProblem?.citations ??
 		(earlier.problems.length === 1 && later.outcome === "MET"
@@ -115,7 +115,7 @@ export function ProblemFollowUp({ earlier, problem, link, later, open }: Problem
 					item={earlier.item.reference}
 					earlier={{
 						request: {
-							resultId: earlier.id,
+							checkId: earlier.id,
 							locator: { piece: "PROBLEM", problemId: problem.id, index: 0 },
 						},
 						version: earlier.itemVersion,
@@ -123,7 +123,7 @@ export function ProblemFollowUp({ earlier, problem, link, later, open }: Problem
 					}}
 					later={{
 						request: {
-							resultId: later.id,
+							checkId: later.id,
 							locator: nextProblem
 								? { piece: "PROBLEM", problemId: nextProblem.id, index: 0 }
 								: { piece: "CITATION", index: 0 },

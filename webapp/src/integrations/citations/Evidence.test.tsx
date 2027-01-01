@@ -4,13 +4,13 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import type { EvidenceCitation, EvidencePiece } from "@/api/types.gen";
 
+import { CheckEvidence, ReviewedPassages } from "./CheckEvidence";
 import { CitationEvidence } from "./CitationEvidence";
 import { PartOnly, ReviewedItem } from "./evidence-scope";
 import { EvidenceExcerpt } from "./EvidenceFrame";
 import { FindingTarget, FindingTargets } from "./FindingTarget";
 import { conversation, diff, discussion, feedback, header, messages, passage } from "./fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "./readers";
-import { ResultEvidence, ReviewedPassages } from "./ResultEvidence";
 import { RunEvidence, TrialEvidence } from "./StoredPassage";
 
 afterEach(cleanup);
@@ -132,7 +132,7 @@ describe("one released piece of evidence", () => {
 	});
 });
 
-describe("the passages that a result cites", () => {
+describe("the passages that a check cites", () => {
 	it("says that a passage was withheld, with or without its location", () => {
 		render(<CitationEvidence citations={[{ ...citation, quote: null }]} />);
 		screen.getByText("Not quoted. The passage was withheld, so only its location was kept.");
@@ -174,11 +174,11 @@ describe("the passages that a result cites", () => {
 	});
 });
 
-const exampleRead = (resultId: string) => ({ resultId, locator: { piece: "EXAMPLE" as const } });
+const exampleRead = (checkId: string) => ({ checkId, locator: { piece: "EXAMPLE" as const } });
 
 describe("evidence that only the developer may read", () => {
 	it("reads nothing outside a workspace", () => {
-		const view = render(<ResultEvidence resultId="r" locator={{ piece: "HEADER" }} />);
+		const view = render(<CheckEvidence checkId="r" locator={{ piece: "HEADER" }} />);
 		expect(view.container.textContent).toBe("");
 	});
 
@@ -189,7 +189,7 @@ describe("evidence that only the developer may read", () => {
 		[{ piece: "HEADER" as const }, "Show work details"],
 		[{ piece: "COMMENT" as const }, "Show feedback text"],
 	])("opens %o and says when the answer is not that", async (locator, label) => {
-		withReader(<ResultEvidence resultId="r" locator={locator} />, () => ({ kind: "UNAVAILABLE" }));
+		withReader(<CheckEvidence checkId="r" locator={locator} />, () => ({ kind: "UNAVAILABLE" }));
 		await userEvent.click(screen.getByRole("button", { name: label }));
 		await screen.findByText("This evidence isn’t available.");
 	});

@@ -110,7 +110,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var workspace = createWorkspace("launch", "Launch", "launch", AccountType.ORG, owner);
         workspace.getFeatures().setPracticesEnabled(true);
         workspaces.saveAndFlush(workspace);
-        var peer = persistUser("mentor");
+        var peer = persistUser("personal");
         ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
         long reader = accountId(owner);
         long former = accountId(peer);
@@ -273,7 +273,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldOpenAThreadToAnotherChannelMemberOnlyAfterTheChannelWasTold() {
         var owner = persistUser("testuser");
         var workspace = createWorkspace("launch", "Launch", "launch", AccountType.ORG, owner);
-        var peer = persistUser("mentor");
+        var peer = persistUser("personal");
         ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
         long silent = accountId(owner);
         long author = accountId(peer);
@@ -337,7 +337,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldListTheThreadsThatAChannelMemberMayOpenAndReadALongOneInParts() {
         var owner = persistUser("testuser");
         var workspace = createWorkspace("launch", "Launch", "launch", AccountType.ORG, owner);
-        var peer = persistUser("mentor");
+        var peer = persistUser("personal");
         ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
         long silent = accountId(owner);
         long author = accountId(peer);

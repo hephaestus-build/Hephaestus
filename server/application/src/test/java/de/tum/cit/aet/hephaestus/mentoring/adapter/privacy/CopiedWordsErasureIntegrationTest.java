@@ -243,15 +243,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(checkIsKept()).isTrue();
     }
 
-    @Test
-    void shouldDeleteAResultFromBeforeTheCurrentResultModelWhenItsReviewCopiedThePerson() {
-        recorded(COMPLETE);
-        asOwnerOfHistory(() -> jdbc.update("UPDATE review_check SET evidence_version=0 WHERE id=?", check.getId()));
-
-        erase(person(check.getReviewId()));
-
-        assertThat(checkIsKept()).isFalse();
-    }
 
     @Test
     void shouldKeepFeedbackWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThem() {

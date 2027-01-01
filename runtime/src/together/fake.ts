@@ -47,7 +47,7 @@ const sorted = (list: readonly string[]) => [...list].toSorted();
 const keyOf = (ref: Ref) => `${ref.kind}:${ref.id}`;
 const kindOf = (address: Address) => address.slice(0, address.indexOf(":"));
 const subjectOf = (address: Address) => address.slice(address.indexOf(":") + 1);
-/** The person of a Mentor's address, `personal:<workspace>/<person>`. */
+/** The person of a personal session's address, `personal:<workspace>/<person>`. */
 const personOf = (address: Address) => address.slice(address.indexOf("/") + 1);
 const work = (item: Id): Address => `shared:${item}`;
 /** The first cause of a chain. */
@@ -74,7 +74,7 @@ function circles(address: Address): Readers[] {
 }
 
 /**
- * A Mentor gets a turn for news on an item only when the news is about its person: a result
+ * A personal session gets a turn for news on an item only when the news is about its person: a result
  * for them, or their reaction. It reads the rest with its next turn.
  */
 function concerns(item: protocol.Item, session: Address, news: protocol.News, about?: Id) {
@@ -126,7 +126,7 @@ export class Database {
 			this.items.set(id, protocol.newItem(facts.workspace, work(id), item.revision));
 			this.followers(`item:${id}`).add(work(id));
 			for (const person of item.people) {
-				this.followers(`item:${id}`).add(this.mentor(person));
+				this.followers(`item:${id}`).add(this.personal(person));
 			}
 		}
 	}
@@ -157,7 +157,7 @@ export class Database {
 
 	// Who may open what.
 
-	mentor(person: Id): Address {
+	personal(person: Id): Address {
 		return `personal:${this.facts.workspace}/${person}`;
 	}
 	people(readers: Readers): Id[] {
@@ -214,14 +214,14 @@ export class Database {
 				: Object.entries(this.facts.items)
 						.filter(([, item]) => role.of.kind === "workspace" || item.place === role.of.id)
 						.map(([id]) => id);
-		const mentors = items.flatMap((id) =>
-			(this.facts.items[id]?.people ?? []).map((person) => this.mentor(person)),
+		const personalSessions = items.flatMap((id) =>
+			(this.facts.items[id]?.people ?? []).map((person) => this.personal(person)),
 		);
 		if (role.role === "personal") {
-			return [...new Set(mentors)];
+			return [...new Set(personalSessions)];
 		}
 		const works = role.of.kind === "item" ? [] : items.map(work);
-		return role.role === "shared" ? works : [...new Set([...works, ...mentors])];
+		return role.role === "shared" ? works : [...new Set([...works, ...personalSessions])];
 	}
 
 	// What Java does without a session.
@@ -329,10 +329,10 @@ export class Database {
 		}
 	}
 	erase(person: Id) {
-		const mentor = this.mentor(person);
+		const personal = this.personal(person);
 		const erased = new Set<Id>();
 		for (const message of this.messages.values()) {
-			if (message.for === person || message.from === mentor) {
+			if (message.for === person || message.from === personal) {
 				message.text = "";
 				erased.add(message.id);
 			}
@@ -347,7 +347,7 @@ export class Database {
 				this.reactions.delete(key);
 			}
 		}
-		this.sessionEnded(mentor);
+		this.sessionEnded(personal);
 	}
 	/** The sender of saved intents: ask the door again, reach the tool, record the receipt. */
 	flush() {
@@ -532,14 +532,14 @@ export class Database {
 	}
 	/**
 	 * A text has the conversation it was written in as a source, whatever it declares. The one
-	 * exception is what a person asks their own Mentor to pass on in their name: the cause is
+	 * exception is what a person asks their own personal session to pass on in their name: the cause is
 	 * that person's turn.
 	 */
 	private sourcesOf(from: Address, conversation: Source, message: Draft): Source[] {
 		const own =
 			message.for !== undefined &&
 			message.cause.source === "person" &&
-			from === this.mentor(message.for) &&
+			from === this.personal(message.for) &&
 			"readers" in conversation &&
 			same(this.people(conversation.readers), [message.for]);
 		return [own ? { kind: "person", id: message.for ?? "" } : conversation, ...message.sources];
@@ -602,8 +602,8 @@ export class Database {
 		return { ok: true } as const;
 	}
 
-	private quiet({ key, mentor, until }: Request<"quiet">) {
-		this.quietFor(key, mentor, personOf(mentor), until);
+	private quiet({ key, personal, until }: Request<"quiet">) {
+		this.quietFor(key, personal, personOf(personal), until);
 		return { ok: true } as const;
 	}
 	/** The time has come. Java's clock calls it. */
@@ -861,7 +861,7 @@ export class Database {
 		const before = item.n;
 		const answer = protocol.take(
 			item,
-			request.mentor,
+			request.personal,
 			request.token,
 			request.entries,
 			request.asked,
@@ -887,7 +887,7 @@ export class Database {
 		const before = this.item(request.item).n;
 		const n = protocol.spoken(
 			this.item(request.item),
-			request.mentor,
+			request.personal,
 			request.token,
 			request.outcome === "said" ? request.text : undefined,
 		);

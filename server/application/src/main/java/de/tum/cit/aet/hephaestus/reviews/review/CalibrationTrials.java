@@ -56,7 +56,7 @@ public class CalibrationTrials {
         var c = cases.forTrial(ws, account, id);
         var pin = rows.material(c).orElseThrow(AvailableCases::unknown).pin();
         return transactions.writeOfWorkspace(ws, () -> {
-            var access = new PinnedSources.Access(ws, account, "calibration", id.toString(), 1, "OPERATIONAL");
+            var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");
             if (!evidence.permitsCase(access, id, pin)) throw AvailableCases.unknown();
             return pin;
         });
@@ -88,7 +88,7 @@ public class CalibrationTrials {
         var material = rows.material(c);
         if (material.isEmpty()) return Optional.empty();
         return transactions.writeOfWorkspace(ws, () -> {
-            var access = new PinnedSources.Access(ws, account, "calibration", id.toString(), 1, "OPERATIONAL");
+            var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");
             if (!evidence.permitsCase(access, id, material.orElseThrow().pin())) return Optional.empty();
             return criterion(ws, id).filter(answer -> answer.changedAt().equals(at));
         });

@@ -5,14 +5,14 @@ import { beforeAll, expect, it, vi } from "vitest";
 import type {
 	EvidenceCitation,
 	ProfileReview,
-	ResultDetail,
+	CheckDetail,
 	ReviewedPractice,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { detailResult, detailReview } from "@/stories/practice-detail-story-mock-data";
+import { detailCheck, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { groups, practiceStandings } from "@/stories/practice-profile-story-mock-data";
 import { openProfileReviewDetail, profileReviews } from "@/stories/profile-reviews-story-mock-data";
 import { expectWholePage, readRoute } from "@/test/confirm-sweep";
@@ -27,15 +27,15 @@ vi.mock("@/lib/page-tools/allow", async (original) => {
 });
 
 const [practice] = practiceStandings;
-const [ownResult] = detailReview.results;
-if (practice === undefined || ownResult === undefined) {
+const [ownCheck] = detailReview.checks;
+if (practice === undefined || ownCheck === undefined) {
 	throw new Error("The fixtures carry a practice with a standing and a review with a result");
 }
 
 /** The reader's review of the work, as the practice's level lists it. */
 const practiceReview: ProfileReview = {
 	...detailReview,
-	results: [{ ...ownResult, practiceSlug: practice.slug, practiceName: practice.name }],
+	checks: [{ ...ownCheck, practiceSlug: practice.slug, practiceName: practice.name }],
 };
 
 const reviewedPractices: ReviewedPractice[] = practiceStandings.map((standing) => ({
@@ -46,11 +46,11 @@ const reviewedPractices: ReviewedPractice[] = practiceStandings.map((standing) =
 	whatGoodLooksLike: null,
 }));
 
-/** The practice profile with an observation open, whose evidence quotes the work and the comments on it. */
+/** The practice profile with a check open, whose evidence quotes the work and the comments on it. */
 const SWEPT_ROUTE = {
 	url: `/w/acme/practices?view=yours&detail=${encodeURIComponent(
 		JSON.stringify([`practice:${practice.slug}`]),
-	)}&practiceTab=results&observation=${ownResult.id}`,
+	)}&practiceTab=checks&check=${ownCheck.id}`,
 	heading: "Practices",
 };
 
@@ -82,10 +82,10 @@ function quoted(citation: Partial<EvidenceCitation>): EvidenceCitation {
 }
 
 /** Every result's evidence quotes the other person's comment, and a problem quotes the secret. */
-function resultWithOtherPerson(id: string): ResultDetail {
-	const [first, ...rest] = detailResult.problems;
+function resultWithOtherPerson(id: string): CheckDetail {
+	const [first, ...rest] = detailCheck.problems;
 	return {
-		...detailResult,
+		...detailCheck,
 		id,
 		problems:
 			first === undefined
@@ -108,7 +108,7 @@ function resultWithOtherPerson(id: string): ResultDetail {
 					],
 		evidence: {
 			citations: [
-				...(detailResult.evidence?.citations ?? []),
+				...(detailCheck.evidence?.citations ?? []),
 				quoted({ quote: OTHER_PERSON.comment }),
 			],
 			openQuestions: [],
@@ -133,9 +133,9 @@ function serve() {
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(ANSWERS)),
 		http.get(
-			"*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/:piece",
+			"*/workspaces/:workspaceSlug/practices/checks/:checkId/evidence/:piece",
 			({ params, request }) => {
-				const result = resultWithOtherPerson(String(params.resultId));
+				const result = resultWithOtherPerson(String(params.checkId));
 				const query = new URL(request.url).searchParams;
 				const citations = new Map([
 					[
@@ -150,8 +150,8 @@ function serve() {
 				);
 			},
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", ({ params }) =>
-			HttpResponse.json(resultWithOtherPerson(String(params.resultId))),
+		http.get("*/workspaces/:workspaceSlug/practices/checks/:checkId", ({ params }) =>
+			HttpResponse.json(resultWithOtherPerson(String(params.checkId))),
 		),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
@@ -189,8 +189,8 @@ function serve() {
 	);
 }
 
-/** The open observation shows its evidence, with the seeded comment and secret. */
-async function showTheObservation() {
+/** The open check shows its evidence, with the seeded comment and secret. */
+async function showTheCheck() {
 	await screen.findAllByText(OTHER_PERSON.comment, { exact: false }, ROUTE_RENDER_WAIT);
 	await screen.findAllByText(OTHER_PERSON.secret, { exact: false }, ROUTE_RENDER_WAIT);
 }
@@ -201,7 +201,7 @@ it("gives the page tools no other person's text and no secret on the practice pr
 	signal,
 }) => {
 	serve();
-	const read = await readRoute(SWEPT_ROUTE, signal, showTheObservation);
+	const read = await readRoute(SWEPT_ROUTE, signal, showTheCheck);
 
 	for (const text of SEEDED) {
 		expect(

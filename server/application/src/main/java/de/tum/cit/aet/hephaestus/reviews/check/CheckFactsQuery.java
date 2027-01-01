@@ -40,7 +40,7 @@ public class CheckFactsQuery implements StoredChecks {
 
     @Override
     public Set<UUID> keepingWords(long workspaceId, Collection<UUID> ids) {
-        return checks.findIdsWithWords(workspaceId, ids.toArray(UUID[]::new));
+        return Set.copyOf(checks.findStoredIds(workspaceId, ids));
     }
 
     @Override

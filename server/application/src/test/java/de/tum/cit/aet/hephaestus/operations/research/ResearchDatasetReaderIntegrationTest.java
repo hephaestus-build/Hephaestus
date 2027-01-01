@@ -11,9 +11,9 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
@@ -85,7 +85,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private ResearchChecks checks;
 
     @Autowired
-    private MentorFigures mentor;
+    private FeedbackFigures mentor;
 
     @Autowired
     private Reviews reviews;
@@ -222,7 +222,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
             return Optional.empty();
         };
         // It answers empty by itself.
-        var tooMuchFeedback = mock(MentorFigures.class);
+        var tooMuchFeedback = mock(FeedbackFigures.class);
 
         for (var reader :
                 List.of(reader(tooManyChecks, mentor, workItems), reader(checks, tooMuchFeedback, workItems))) {
@@ -331,7 +331,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A reader for an instance that runs a research program, behind the transaction that the reader itself declares. */
-    private ResearchDatasetReader reader(ResearchChecks checks, MentorFigures mentor, WorkItems items) {
+    private ResearchDatasetReader reader(ResearchChecks checks, FeedbackFigures mentor, WorkItems items) {
         var proxy = new ProxyFactory(new ResearchDatasetReader(
                 datasetRows,
                 members,

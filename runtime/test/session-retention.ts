@@ -15,7 +15,7 @@ await using world = new World({
 	items: {},
 	history: {},
 });
-const jonas = world.mentor("8");
+const jonas = world.personal("8");
 const day = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * day).toISOString();
 const message = z.object({ text: z.string(), deleted: z.boolean().optional(), sender: z.string() });
@@ -24,7 +24,7 @@ const messages = async (person: string) => {
 		.object({ content: z.array(message) })
 		.parse(
 			await world.inspect(
-				world.mentor(person),
+				world.personal(person),
 				{ op: "entries", conversation: "main", size: 100 },
 				person,
 			),
@@ -47,7 +47,7 @@ const counts = async (person: string, expected: number) => {
 const notes = async (person: string) => {
 	const rows = z
 		.array(z.object({ id: z.string() }))
-		.parse(await world.inspect(world.mentor(person), { op: "notes", after: 0 }, person));
+		.parse(await world.inspect(world.personal(person), { op: "notes", after: 0 }, person));
 	return rows.map((note) => note.id).toSorted();
 };
 
@@ -147,7 +147,7 @@ world.retention = {
 	next: "2100-01-01T00:00:00Z",
 };
 const asked = () =>
-	world.calls.filter((one) => one.op === "retention" && one.owner.includes(world.mentor("9")))
+	world.calls.filter((one) => one.op === "retention" && one.owner.includes(world.personal("9")))
 		.length;
 const first = asked();
 await world.until("the next date", () => asked() > first);

@@ -138,11 +138,11 @@ describe("an open enum value that this build does not know", () => {
 		expect(partialReviewScope(value)).toBeUndefined();
 	});
 
-	it("reads an observation's currentness as unknown, never as current", () => {
+	it("reads a check's currentness as unknown, never as current", () => {
 		expect(currentnessCopy({ currentness: value })).toBe(UNKNOWN_CURRENTNESS);
 		expect(UNKNOWN_CURRENTNESS.badge).toBe("Status unknown");
 		expect(claimCurrentnessNote({ currentness: value })).toBe(
-			"This version of Hephaestus cannot tell whether this observation is current.",
+			"This version of Hephaestus cannot tell whether this check is current.",
 		);
 	});
 

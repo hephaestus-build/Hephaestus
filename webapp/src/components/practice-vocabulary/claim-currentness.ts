@@ -9,7 +9,7 @@ export type Currentness = CheckList["currentness"];
  */
 export interface Freshness {
 	currentness: CheckList["currentness"];
-	/** A listed result leaves a missing value out; a detail read still sends null. */
+	/** A listed check leaves a missing value out; a detail read still sends null. */
 	unverifiableReason?: CheckList["unverifiableReason"] | null;
 	capturedAt?: CheckList["capturedAt"] | null;
 }
@@ -20,9 +20,6 @@ export interface CurrentnessCopy {
 	description: string;
 	note: string;
 }
-
-export const UNVERIFIED_HISTORY_NOTE =
-	"Unverified history from an earlier review. It does not show whether the current standard is met.";
 
 const STALE_NOTE = "The practice or the reviewed work changed after this check.";
 
@@ -55,11 +52,11 @@ const UNVERIFIED: CurrentnessCopy = {
 	badge: "Unverified check",
 	badgeVariant: "outline",
 	description:
-		"We cannot verify this check against the current work. It is not shown as current until we can.",
-	note: "We cannot verify this check against the current work.",
+		"We cannot check this check against the current work. It is not shown as current until we can.",
+	note: "We cannot check this check against the current work.",
 };
 
-const WORK_UNREADABLE_NOTE = "We could not read the current work to verify this check.";
+const WORK_UNREADABLE_NOTE = "We could not read the current work to check this check.";
 const WORK_UNREADABLE_LIMIT = "It is not shown as current until we can check it again.";
 
 /**

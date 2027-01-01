@@ -230,7 +230,7 @@ function versionEvent(version: PracticeVersion): SheetEvent {
 				{version.packageChanges && <PracticePackageChanges changes={version.packageChanges} />}
 				{version.reviewChanged && (
 					<span className="block">
-						What a review checks changed, so earlier observations no longer reflect it.
+						What a review checks changed, so earlier checks no longer reflect it.
 					</span>
 				)}
 				{version.sourceCommit !== null && (

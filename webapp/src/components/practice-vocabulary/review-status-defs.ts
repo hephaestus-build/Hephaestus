@@ -37,7 +37,7 @@ export type KnownReviewStatus = keyof typeof REVIEW_STATUS_DEFS;
 export type ReviewStopReason = NonNullable<ReviewSummary["stopReason"]>;
 export type ReviewPracticeStatus = ReviewPractice["status"];
 
-// Review status describes execution; result outcomes and feedback delivery are separate facts.
+// Review status describes execution; check outcomes and feedback delivery are separate facts.
 export const REVIEW_STATUS_DEFS = {
 	QUEUED: {
 		label: "Queued",
@@ -49,7 +49,7 @@ export const REVIEW_STATUS_DEFS = {
 		label: "Running",
 		icon: LoaderIcon,
 		badgeVariant: "secondary",
-		description: "Being run now. Observations appear as it finishes.",
+		description: "Being run now. Checks appear as it finishes.",
 	},
 	COMPLETE: {
 		label: "Complete",
@@ -61,13 +61,13 @@ export const REVIEW_STATUS_DEFS = {
 		label: "Partial",
 		icon: CircleDashedIcon,
 		badgeVariant: "warning",
-		description: "Its observations cover only the work it reached.",
+		description: "Its checks cover only the work it reached.",
 	},
 	FAILED: {
 		label: "Failed",
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
-		description: "It stopped on an error. Observations it recorded before then still stand.",
+		description: "It stopped on an error. Checks it recorded before then still stand.",
 	},
 	CANCELLED: {
 		label: "Canceled",
@@ -106,7 +106,7 @@ export const OWN_REVIEW_STATUS_DEFS = {
 		label: "Partial",
 		icon: CircleDashedIcon,
 		badgeVariant: "warning",
-		description: "The review’s observations cover only the work it reached.",
+		description: "The review’s checks cover only the work it reached.",
 	},
 	FAILED: {
 		label: "Failed",
@@ -123,12 +123,12 @@ export const OWN_REVIEW_STATUS_DEFS = {
 } satisfies StatusDefs<string>;
 
 /**
- * What a partial review's results cover, beside the recorded stop reason that says why. A partial
+ * What a partial review's checks cover, beside the recorded stop reason that says why. A partial
  * review may have stopped early or run to the end with a practice failed or withheld, so this names
  * only the scope and never the cause.
  */
 export const PARTIAL_REVIEW_SCOPE = {
-	ITEM: "Its observations and feedback cover only the practices it reviewed.",
+	ITEM: "Its checks and feedback cover only the practices it reviewed.",
 	TRIAL: "The trial report includes only the answers Hephaestus accepted.",
 } satisfies Record<string, string>;
 
@@ -141,7 +141,7 @@ export function isActiveReview(status: ReviewStatus): boolean {
 	return status === "QUEUED" || status === "RUNNING";
 }
 
-/** A review that ended without a result of its own: what is missing from it says nothing about the work. */
+/** A review that ended without a check of its own: what is missing from it says nothing about the work. */
 export function endedEarly(status: ReviewStatus): boolean {
 	return status === "FAILED" || status === "CANCELLED";
 }
@@ -156,10 +156,8 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	STALE_ROLLOUT_REVISION: "Review settings changed while it waited.",
 	CANCELLED_BY_ADMIN: "A workspace admin canceled it.",
 	REPLACED: "A newer review of the work measures what this one did not.",
-	LEGACY_FAILURE: "It was canceled before Hephaestus recorded why.",
-	EXECUTION_INCOMPLETE: "The review did not record an observation for every selected practice.",
-	COMPOSITION_UNCONFIRMED:
-		"The observations are kept, but we could not confirm where the feedback went.",
+	EXECUTION_INCOMPLETE: "The review did not record a check for every selected practice.",
+	COMPOSITION_UNCONFIRMED: "The checks are kept, but we could not confirm where the feedback went.",
 	PROVIDER_UNAVAILABLE: "The AI provider was unavailable or rate-limited for too long.",
 	EVIDENCE_TOO_LARGE: "The work’s evidence was larger than a review can read.",
 	SOURCES_MOVED:
@@ -169,13 +167,12 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 		"Something changed while it ran, so it stopped. A later review can measure the rest.",
 	PRACTICES_DISABLED:
 		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
-	RESULT_WITHHELD: "Its candidate observations were withheld.",
+	CHECK_WITHHELD: "Its candidate checks were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	BUDGET: "The review’s budget was used up.",
 	DEADLINE: "The review did not finish before its deadline.",
 	CANCELLED: "It was canceled.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
-	LEGACY_SCOPE_UNKNOWN: "It ran before Hephaestus recorded what it covered.",
 	EMERGENCY_STOP: "An administrator stopped Hephaestus before the review finished.",
 	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
@@ -184,7 +181,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	PERSON_ATTRIBUTION_UNKNOWN:
 		"Hephaestus could not confirm whose data this work holds, so it did not review it.",
 	WORKFLOW_FAILED:
-		"The practice’s workflow has a fault. It did not start, stopped on an error or gave no result.",
+		"The practice’s workflow has a fault. It did not start, stopped on an error or gave no check.",
 	EVIDENCE_NOT_READ: "The review did not read a source that this practice needs.",
 	LINKED_WORK_NOT_ACCESSIBLE:
 		"It needs an issue in another repository that Hephaestus did not read.",
@@ -200,7 +197,7 @@ export function reviewStopReasonSentence(reason: ReviewStopReason): string {
 	);
 }
 
-/** The wire values of the server's `CandidateRefusal`; each withholds an observation that failed that check. */
+/** The wire values of the server's `CandidateRefusal`; each withholds a check that failed that check. */
 const CANDIDATE_REFUSALS = [
 	"malformed_candidate",
 	"outcome_problem_mismatch",
@@ -230,17 +227,17 @@ const CANDIDATE_REFUSALS = [
 ] as const;
 
 const CANDIDATE_REFUSAL_SENTENCE =
-	"The candidate observation failed one of Hephaestus’s checks, so it was not recorded.";
+	"The candidate check failed one of Hephaestus’s checks, so it was not recorded.";
 
 const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	...REVIEW_STOP_REASON_SENTENCES,
 	...Object.fromEntries(CANDIDATE_REFUSALS.map((code) => [code, CANDIDATE_REFUSAL_SENTENCE])),
-	RESULT_WITHHELD: CANDIDATE_REFUSAL_SENTENCE,
+	CHECK_WITHHELD: CANDIDATE_REFUSAL_SENTENCE,
 	EXECUTION_FAILED: "The review gave no usable answer for this practice.",
 	BUDGET: "A budget limit stopped the review of this practice.",
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
-	EARLIER_RESULT: "An earlier review of this work has the result.",
+	EARLIER_RESULT: "An earlier review of this work has the check.",
 	ROLE_UNAVAILABLE:
 		"Not reviewed: nobody whom Hephaestus may review here holds the role that this practice is about.",
 	CONSENT_WITHHELD:
@@ -256,14 +253,10 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	MODEL_UNAVAILABLE: "This practice could not run because no review model was available.",
 	MODEL_PURPOSE_UNKNOWN:
 		"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
-	WORKSPACE_INACTIVE: "The workspace was not active when the candidate observation arrived.",
+	WORKSPACE_INACTIVE: "The workspace was not active when the candidate check arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
-		"Hephaestus could not confirm the record of whose data this review copied, so the candidate observation was not recorded.",
-	LEGACY_AMBIGUOUS_RESULTS:
-		"This review keeps several historical observations for the same practice and work without choosing one as its answer.",
-	LEGACY_REUSE_UNBOUND:
-		"This review referred to an earlier observation that could not be identified exactly.",
+		"Hephaestus could not confirm the record of whose data this review copied, so the candidate check was not recorded.",
 	source_contract_unsupported:
 		"Hephaestus cannot use this practice’s evidence settings for this work. Ask a workspace admin to check them.",
 	item_capability_unsupported:
@@ -276,7 +269,7 @@ export function reviewReasonSentence(code: string | null): string | undefined {
 		: undefined;
 }
 
-/** Where one practice stands inside one review. Withheld is a decision with a reason, not an observation. */
+/** Where one practice stands inside one review. Withheld is a decision with a reason, not a check. */
 export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 	QUEUED: {
 		label: "Queued",
@@ -300,19 +293,19 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		label: "Done",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "Its review finished. Hephaestus recorded each observation or refused it.",
+		description: "Its review finished. Hephaestus recorded each check or refused it.",
 	},
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
-		description: "It was not reviewed, for the recorded reason. This is not an observation.",
+		description: "It was not reviewed, for the recorded reason. This is not a check.",
 	},
 	FAILED: {
 		label: "Failed",
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
-		description: "Reviewing it failed. It recorded no observation.",
+		description: "Reviewing it failed. It recorded no check.",
 	},
 };
 
@@ -327,7 +320,7 @@ export const REVIEW_CONTINUING_DEF: StatusDef = {
 	icon: StepForwardIcon,
 	badgeVariant: "secondary",
 	description:
-		"An attempt finished some practices, and the review continues with the rest. A slow AI provider can take several attempts. Observations appear when the whole review finishes.",
+		"An attempt finished some practices, and the review continues with the rest. A slow AI provider can take several attempts. Checks appear when the whole review finishes.",
 };
 
 export const COMPLETED_WITHOUT_TEXT: StatusDef = {
@@ -335,7 +328,7 @@ export const COMPLETED_WITHOUT_TEXT: StatusDef = {
 	icon: CircleAlertIcon,
 	badgeVariant: "warning",
 	description:
-		"The review finished. Hephaestus could not write the feedback. The observations still stand.",
+		"The review finished. Hephaestus could not write the feedback. The checks still stand.",
 };
 
 /** Filters count the stored status. Only a reader who can see a writing failure sees it beside that status. */
@@ -368,7 +361,7 @@ const SHOWS_COUNT = {
 } satisfies Record<ReviewStage, boolean>;
 
 /**
- * "76 of 200 practices finished", with a result or a recorded reason, while the review is under way.
+ * "76 of 200 practices finished", with a check or a recorded reason, while the review is under way.
  * Nothing before an attempt finished one: "0 of 200" would read as a count that never moves.
  */
 export function reviewProgressWords(

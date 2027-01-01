@@ -34,7 +34,6 @@ public final class CheckTestFixtures {
                 .evidenceCopyId(row.getEvidenceCopyId())
                 .recordedSourceKinds(row.getRecordedSourceKinds())
                 .facts(row.getFacts())
-                .evidenceVersion(row.getEvidenceVersion())
                 .recordedAt(row.getRecordedAt());
     }
 
@@ -54,17 +53,12 @@ public final class CheckTestFixtures {
 
     /** {@code facts} of the same check on another work item. */
     public static CheckFacts onItem(CheckFacts f, long itemId) {
-        return copy(f, itemId, f.practiceVersionId(), f.migratedHistory(), f.sourceKinds());
-    }
-
-    /** {@code facts} of the same check recorded before the current check model. */
-    public static CheckFacts migrated(CheckFacts f) {
-        return copy(f, f.itemId(), f.practiceVersionId(), true, f.sourceKinds());
+        return copy(f, itemId, f.practiceVersionId(), f.sourceKinds());
     }
 
     /** {@code facts} of the same check, recorded under no practice version. */
     public static CheckFacts withoutPracticeVersion(CheckFacts f) {
-        return copy(f, f.itemId(), null, f.migratedHistory(), f.sourceKinds());
+        return copy(f, f.itemId(), null, f.sourceKinds());
     }
 
     /** {@code facts} as a history read loads a row that recorded no source kinds. */
@@ -74,14 +68,13 @@ public final class CheckTestFixtures {
 
     /** {@code facts} of the same check that consulted {@code sourceKinds}. */
     public static CheckFacts withSourceKinds(CheckFacts f, @Nullable List<String> sourceKinds) {
-        return copy(f, f.itemId(), f.practiceVersionId(), f.migratedHistory(), sourceKinds);
+        return copy(f, f.itemId(), f.practiceVersionId(), sourceKinds);
     }
 
     private static CheckFacts copy(
             CheckFacts f,
             long itemId,
             @Nullable Long practiceVersionId,
-            boolean migratedHistory,
             @Nullable List<String> sourceKinds) {
         return new CheckFacts(
                 f.id(),
@@ -94,7 +87,6 @@ public final class CheckTestFixtures {
                 f.about(),
                 f.outcome(),
                 f.summary(),
-                migratedHistory,
                 f.recordedAt(),
                 f.hasExplanation(),
                 sourceKinds);

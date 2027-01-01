@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.SlackPerso
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -83,8 +83,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-/** The owner's grant of ADR 0161, through the app's routes and the port that the mentor holds it with. */
-class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest implements EmptyMentorHistory {
+/** The owner's grant of ADR 0161, through the app's routes and the port that the personal holds it with. */
+class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest implements EmptyConversationHistory {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
     @Autowired
@@ -172,7 +172,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     void connect() {
         User owner = persistUser("grant-owner-" + System.nanoTime());
         workspace = createWorkspace("grant-" + System.nanoTime(), "Grant", "grant-org", AccountType.ORG, owner);
-        User member = persistUser("mentor");
+        User member = persistUser("personal");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
         team = "TGRANT" + TEAMS.incrementAndGet();

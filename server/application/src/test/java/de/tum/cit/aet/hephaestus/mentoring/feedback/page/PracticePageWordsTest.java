@@ -143,7 +143,6 @@ class PracticePageWordsTest {
                 .aboutAccountId(7L)
                 .aboutRole("AUTHOR")
                 .outcome(CheckOutcome.NOT_MET)
-                .evidenceVersion((short) 1)
                 .recordedAt(AT)
                 .build()
                 .facts();

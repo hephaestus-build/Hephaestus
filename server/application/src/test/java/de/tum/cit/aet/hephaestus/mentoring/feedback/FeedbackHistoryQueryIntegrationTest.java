@@ -731,19 +731,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, proof.getPracticeId()));
     }
 
-    @Test
-    void shouldShowTheStoredWordsOfAReceiptThatThe10UpgradeBroughtFrom0x() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = check();
-        bind(row, proof);
-        authorize(proof);
-        ChatReceipts.insert(jdbc, row, "Words that the upgrade kept on the receipt.", null);
-
-        var migrated = ownHistory(row);
-        assertThat(migrated.body())
-                .as("the copy is the only home of a migrated receipt's words")
-                .isEqualTo("Words that the upgrade kept on the receipt.");
-    }
 
     @Test
     void shouldShowNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {
@@ -879,7 +866,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 null,
                 null,
                 null,
-                (short) 1,
                 List.of(sourceJobs),
                 List.of(),
                 List.of(),

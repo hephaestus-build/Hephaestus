@@ -16,8 +16,8 @@ interface Decision {
 	dependsOn: string[];
 	kind: protocol.Intent["kind"];
 }
-/** A Mentor's own object. `spoke` is its transcript; `holding` is lost in a crash. */
-interface MentorState {
+/** A personal session's own object. `spoke` is its transcript; `holding` is lost in a crash. */
+interface PersonalState {
 	alive: boolean;
 	up: boolean;
 	recovered: boolean;
@@ -26,7 +26,7 @@ interface MentorState {
 	spoke: string[];
 }
 export interface World {
-	/** The people on the item, each with a Mentor, and the number of threads. */
+	/** The people on the item, each with a personal session, and the number of threads. */
 	of: { people: string[]; threads: number };
 	db: protocol.Item;
 	/** Comments that the tool holds, by the marker that the sender wrote into them. */
@@ -38,12 +38,12 @@ export interface World {
 		seen: number;
 		view: string[];
 		calls: number;
-		/** The people whose Mentor said "wait" when the shared session read. */
+		/** The people whose personal session said "wait" when the shared session read. */
 		refused: number;
 		checked?: true;
 		last?: Parameters<typeof protocol.send>[1];
 	};
-	mentors: Record<string, MentorState>;
+	personalSessions: Record<string, PersonalState>;
 	/** What really happened, kept apart from the protocol's own records so that the checks do not trust them. */
 	truth: {
 		decisions: Record<string, Decision>;
@@ -64,7 +64,7 @@ export interface Budget {
 	withdraw: number;
 	change: number;
 	crashWork: number;
-	crashMentor: number;
+	crashPersonalSession: number;
 	die: number;
 	fail: number;
 	lose: number;
@@ -93,13 +93,13 @@ export type Fault =
 	| "every news stops always";
 export interface Scenario {
 	problems: number;
-	/** Two people: the first problem is for Maya, the second for Jonas. Each has a Mentor. */
+	/** Two people: the first problem is for Maya, the second for Jonas. Each has a personal session. */
 	people?: 2;
 	/** Two threads: the first problem is in the first thread, the others in the second. */
 	threads?: 2;
 	/**
-	 * The Mentors have left everything to the shared session: all of them, or only the first one.
-	 * Use it where a Mentor is not the subject: it keeps the number of states small.
+	 * The personal sessions have left everything to the shared session: all of them, or only the first one.
+	 * Use it where a personal session is not the subject: it keeps the number of states small.
 	 */
 	quiet?: true | 1;
 	/** The first problem is serious. */
@@ -130,7 +130,7 @@ const none: Budget = {
 	withdraw: 0,
 	change: 0,
 	crashWork: 0,
-	crashMentor: 0,
+	crashPersonalSession: 0,
 	die: 0,
 	fail: 0,
 	lose: 0,
@@ -171,7 +171,7 @@ function start(scenario: Scenario): World {
 		tool: [],
 		net: [],
 		work: { up: true, seen: 0, view: [], calls: 0, refused: 0 },
-		mentors: Object.fromEntries(
+		personalSessions: Object.fromEntries(
 			people.map((person) => [
 				person,
 				{ alive: true, up: true, recovered: true, tokens: 0, spoke: [] },
@@ -475,33 +475,33 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 
 function theMentor(world: World, person: string, fault: Fault | undefined, add: Add, spend: Spend) {
 	const { db } = world;
-	const mentor = mentorOf(person);
-	const guide = world.mentors[person];
+	const personal = mentorOf(person);
+	const guide = world.personalSessions[person];
 	if (guide === undefined) {
 		return;
 	}
-	const mine = (next: World) => next.mentors[person] ?? guide;
+	const mine = (next: World) => next.personalSessions[person] ?? guide;
 	if (!guide.alive) {
-		if (db.gone[mentor] !== true) {
-			add(`the database learns that the Mentor of ${person} ended`, true, (next) => {
-				protocol.ended(next.db, mentor);
+		if (db.gone[personal] !== true) {
+			add(`the database learns that the personal session of ${person} ended`, true, (next) => {
+				protocol.ended(next.db, personal);
 			});
 		}
 		return;
 	}
 	if (!guide.up) {
-		add(`the Mentor of ${person} restarts`, true, (next) => {
+		add(`the personal session of ${person} restarts`, true, (next) => {
 			mine(next).up = true;
 		});
 		return;
 	}
 	if (!guide.recovered) {
-		add(`the Mentor of ${person} asks what it holds`, true, (next) => {
-			for (const { token } of protocol.held(next.db, mentor)) {
+		add(`the personal session of ${person} asks what it holds`, true, (next) => {
+			for (const { token } of protocol.held(next.db, personal)) {
 				if (token !== undefined) {
 					protocol.spoken(
 						next.db,
-						mentor,
+						personal,
 						token,
 						mine(next).spoke.includes(token) ? sayAll(next.db) : undefined,
 					);
@@ -511,10 +511,10 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 		});
 		return;
 	}
-	spend("die", `the Mentor of ${person} ends for good`, (next) => {
+	spend("die", `the personal session of ${person} ends for good`, (next) => {
 		mine(next).alive = false;
 	});
-	spend("crashMentor", `the Mentor of ${person} crashes`, (next) => {
+	spend("crashPersonalSession", `the personal session of ${person} crashes`, (next) => {
 		mine(next).up = false;
 		mine(next).recovered = false;
 		delete mine(next).holding;
@@ -522,12 +522,12 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 	const token = guide.holding;
 	if (token === undefined) {
 		if (open(db, "private", person).length > 0) {
-			add(`the Mentor of ${person} takes what is open in private`, true, (next) => {
+			add(`the personal session of ${person} takes what is open in private`, true, (next) => {
 				const fresh = `m${String(mine(next).tokens)}`;
 				mine(next).tokens += 1;
 				const entries = open(next.db, "private", person);
 				const fresher = entries.filter((key) => next.db.entries[key]?.state === "planned");
-				if (protocol.take(next.db, mentor, fresh, entries).ok) {
+				if (protocol.take(next.db, personal, fresh, entries).ok) {
 					mine(next).holding = fresh;
 					disturbs(next, fresher);
 				}
@@ -536,22 +536,22 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 		return;
 	}
 	if (guide.spoke.includes(token)) {
-		add(`the Mentor of ${person} confirms what it said`, true, (next) => {
-			protocol.spoken(next.db, mentor, token, sayAll(next.db));
+		add(`the personal session of ${person} confirms what it said`, true, (next) => {
+			protocol.spoken(next.db, personal, token, sayAll(next.db));
 			delete mine(next).holding;
 		});
 		return;
 	}
-	add(`the answer of the Mentor of ${person} stands`, true, (next) => {
+	add(`the answer of the personal session of ${person} stands`, true, (next) => {
 		mine(next).spoke.push(token);
-		for (const { key, token: holder } of protocol.held(next.db, mentor)) {
+		for (const { key, token: holder } of protocol.held(next.db, personal)) {
 			if (holder === token && next.db.entries[key]?.receipt === undefined) {
 				next.truth.toldPrivately[key] = (next.truth.toldPrivately[key] ?? 0) + 1;
 			}
 		}
 	});
-	spend("fail", `the answer of the Mentor of ${person} never comes`, (next) => {
-		protocol.spoken(next.db, mentor, token);
+	spend("fail", `the answer of the personal session of ${person} never comes`, (next) => {
+		protocol.spoken(next.db, personal, token);
 		delete mine(next).holding;
 	});
 }

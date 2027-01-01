@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversation.web;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLinkDTO;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
@@ -32,7 +32,7 @@ class ConversationLinks {
     /** Asks the tools of the work, so the caller holds no transaction. */
     List<ConversationLinkDTO> shown(long workspace, JsonNode links) {
         if (links.isEmpty()) return List.of();
-        long account = MentorOperations.account();
+        long account = PersonalSessionOperations.account();
         var read = new LinkedHashMap<JsonNode, Check>();
         for (var link : links)
             assessments

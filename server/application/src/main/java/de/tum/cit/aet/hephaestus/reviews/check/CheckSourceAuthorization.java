@@ -116,7 +116,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
     /**
      * The checks a person's standing may be read off: their own on the Practice profile, and everyone's as counts on
      * Practices across the workspace. The tenant, source, erasure, suppression, account and custody fences are those
-     * of {@link #authorized} and {@link #permitsHistory} for {@link SourceUsePurpose#PRACTICE_FEEDBACK_DELIVERY}.
+     * of {@link #authorized} for {@link SourceUsePurpose#PRACTICE_FEEDBACK_DELIVERY}.
      *
      * <p>Only the AI choice does not apply. <b>No AI</b> refuses new AI processing of a person's work and new feedback
      * about them; a standing read off reviews that already ran is neither (ADR 0093). Nothing this admits becomes
@@ -129,53 +129,34 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                 workspaceId,
                 rows,
                 SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
-                SourceReadAudience.HUMAN_RECORDED_STANDING,
-                true);
+                SourceReadAudience.HUMAN_RECORDED_STANDING);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose) {
-        return admitted(workspaceId, rows, purpose, SourceReadAudience.PROCESSING, false);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<UUID> permitsAllHistory(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose) {
-        if (!CheckProofAccess.readsHistory(purpose)) return Set.of();
-        return admitted(workspaceId, rows, purpose, SourceReadAudience.PROCESSING, true);
+        return admitted(workspaceId, rows, purpose, SourceReadAudience.PROCESSING);
     }
 
     /**
      * Rows that share a work item, a source, a person or an account look each up once, and the rows'
      * assignments and the quotes of their problems load in a bounded number of queries rather than one per row.
-     *
-     * @param history whether a row recorded before the current check model is read as history
      */
     private Set<UUID> admitted(
             long workspaceId,
             Collection<CheckFacts> rows,
             SourceUsePurpose purpose,
-            SourceReadAudience audience,
-            boolean history) {
+            SourceReadAudience audience) {
         var owned = rows.stream()
                 .filter(check -> check.workspaceId() == workspaceId)
                 .toList();
         if (owned.isEmpty()) return Set.of();
         var lookups = lookups(workspaceId);
         var custody = prefetchedCustody(workspaceId, owned, lookups);
-        if (history)
-            lookups.prefetchErasedHistory(
-                    workspaceId,
-                    owned.stream()
-                            .filter(check -> CheckProofAccess.readsAsHistory(check, purpose))
-                            .toList());
         Set<UUID> permitted = new HashSet<>();
         for (var check : owned) {
             var facts = Objects.requireNonNull(custody.get(check.id()));
-            boolean admitted = (history && CheckProofAccess.readsAsHistory(check, purpose))
-                    ? historyAuthorized(check, facts, purpose, audience, lookups)
-                    : authorized(check, facts, purpose, audience, lookups);
+                    boolean admitted = authorized(check, facts, purpose, audience, lookups);
             if (admitted) permitted.add(check.id());
         }
         return permitted;
@@ -271,7 +252,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         private final Map<Long, Optional<People.AccountView>> accounts = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
         private final Map<UUID, Boolean> heldChecks = new HashMap<>();
-        private final Map<UUID, Boolean> erasedHistory = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<PersonKey, List<People.AccountView>> accountsElsewhere = new HashMap<>();
@@ -388,7 +368,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         // Never let an assignment without a matching, live receipt supply proof for a check.
         void readRunCustody(long workspaceId, List<CheckFacts> rows) {
             var ids = rows.stream()
-                    .filter(r -> !r.migratedHistory() && !runCustody.containsKey(r.id()))
+                    .filter(r -> !runCustody.containsKey(r.id()))
                     .filter(r -> producer(r)
                                     .filter(m -> produced(r, m) && m.getJobId() == null)
                                     .isPresent()
@@ -441,16 +421,8 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                     producers.get(new ReviewItem.Id(check.reviewId(), check.practiceId(), check.itemId())));
         }
 
-        /**
-         * The review item whose review produced the check. One that is withheld because its review has several checks
-         * for it still names whose words they copied.
-         */
         Optional<ReviewItem> producingItem(CheckFacts check) {
-            return producer(check)
-                    .filter(m -> produced(check, m)
-                            || (check.migratedHistory()
-                                    && m.getState() == ReviewItemState.WITHHELD
-                                    && ReviewItem.LEGACY_AMBIGUOUS_CHECKS.equals(m.getReason())));
+            return producer(check).filter(m -> produced(check, m));
         }
 
         @Override
@@ -553,30 +525,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         public boolean accountSuppressed(long accountId) {
             return suppressedAccounts.computeIfAbsent(
                     accountId, key -> removals.removedAccounts(Set.of(key)).contains(key));
-        }
-
-        /**
-         * Reads, after the rows' custody, which history rows an active erasure froze for deletion, and then which rows
-         * are gone: an erasure that completed between the two reads cleared its selection (#5649).
-         */
-        void prefetchErasedHistory(long workspaceId, List<CheckFacts> history) {
-            var ids = history.stream()
-                    .map(CheckFacts::id)
-                    .filter(id -> !erasedHistory.containsKey(id))
-                    .distinct()
-                    .toList();
-            if (ids.isEmpty()) return;
-            var frozen = removals.held(Removals.Held.CHECK, ids);
-            var live = ids.stream().filter(id -> !frozen.contains(id)).toList();
-            var stored = new HashSet<UUID>();
-            for (var chunk : chunks(live)) stored.addAll(checks.findStoredIds(workspaceId, chunk));
-            for (var id : ids) erasedHistory.put(id, frozen.contains(id) || !stored.contains(id));
-        }
-
-        /** Whether an erasure froze or already deleted the history row; read alone for a row no batch saw. */
-        boolean erasedHistory(CheckFacts check) {
-            prefetchErasedHistory(check.workspaceId(), List.of(check));
-            return Boolean.TRUE.equals(erasedHistory.get(check.id()));
         }
 
         /**
@@ -709,38 +657,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             if (repository == null || !source(repository, purpose, audience, lookups)) return false;
         }
         return true;
-    }
-
-    /** Migrated words are readable history, never a certificate of complete copy custody. */
-    @Transactional(readOnly = true)
-    public boolean permitsHistory(long workspaceId, UUID checkId, SourceUsePurpose purpose) {
-        if (!CheckProofAccess.readsHistory(purpose)) return false;
-        var lookups = lookups(workspaceId);
-        return checks.findByIdAndWorkspaceId(checkId, workspaceId)
-                .map(ReviewCheck::facts)
-                .map(check -> {
-                    var facts = custody(check, lookups);
-                    return CheckProofAccess.readsAsHistory(check, purpose)
-                            ? historyAuthorized(check, facts, purpose, SourceReadAudience.PROCESSING, lookups)
-                            : authorized(check, facts, purpose, SourceReadAudience.PROCESSING, lookups);
-                })
-                .orElse(false);
-    }
-
-    private boolean historyAuthorized(
-            CheckFacts check,
-            HistoryCustody facts,
-            SourceUsePurpose purpose,
-            SourceReadAudience audience,
-            Lookups lookups) {
-        // A partial erasure deletes the review items that name copied people before their checks (#5223): a check it
-        // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
-        if (lookups.erasedHistory(check)) return false;
-        if (!CheckWorkRefusals.developerPermits(check, audience, lookups)) return false;
-        return visibleSource(check, purpose, audience, lookups)
-                && !refusals.readsWithheldPart(check, check.sourceKinds(), facts, audience, lookups)
-                && custodyAuthorized(
-                        check.workspaceId(), CheckWorkRefusals.developers(check), facts, purpose, audience, lookups);
     }
 
     private boolean sourceAuthorized(

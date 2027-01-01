@@ -278,7 +278,6 @@ public class CheckHistoryQueryService implements CheckHistoryQuery, ReviewContex
                     rests == null || rests.example() == null ? null : json.valueToTree(rests.example()),
                     permitted ? check.getFacts() : null,
                     permitted ? criteria : null,
-                    check.getEvidenceVersion(),
                     custody.sourceJobIds(),
                     custody.copiedIdentities(),
                     custody.repositoryIds(),

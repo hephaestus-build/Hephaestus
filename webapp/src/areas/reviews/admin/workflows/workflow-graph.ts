@@ -117,7 +117,7 @@ export function practiceState(closure: string, span?: WorkSpan) {
 	if (closure === "unchecked" || closure === "partial") {
 		return "failed";
 	}
-	if (closure === "result" || closure === "checked") {
+	if (closure === "check" || closure === "checked") {
 		return span?.state === "reused" ? "reused" : "finished";
 	}
 	// A finished or failed step does not end the check. Only its recorded closure does.

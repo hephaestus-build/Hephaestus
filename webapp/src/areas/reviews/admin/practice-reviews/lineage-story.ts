@@ -14,11 +14,11 @@ import { hasText, countOf } from "@/lib/text";
 import {
 	type LineageFeedback,
 	type LineageRecords,
-	type LineageResult,
+	type LineageCheck,
 	type NumberedResult,
 	numberedResults,
 } from "./lineage-chain";
-import { chainReview, ownResults, type TraceNode } from "./review-trace";
+import { chainReview, ownChecks, type TraceNode } from "./review-trace";
 
 export interface ReviewStepState {
 	def: StatusDef;
@@ -29,11 +29,11 @@ export interface ReviewStepState {
 
 export const ASSESSED_NOTHING = {
 	QUEUED: "The review has not started, so it has recorded nothing yet.",
-	RUNNING: "The review finishes its practice checks before recording observations here.",
-	COMPLETE: "The review ran to the end and recorded no observation.",
-	PARTIAL: "The review closed before it recorded an observation.",
-	FAILED: "The review stopped before it recorded an observation.",
-	CANCELLED: "The review was canceled before it recorded an observation.",
+	RUNNING: "The review finishes its practice checks before recording checks here.",
+	COMPLETE: "The review ran to the end and recorded no check.",
+	PARTIAL: "The review closed before it recorded a check.",
+	FAILED: "The review stopped before it recorded a check.",
+	CANCELLED: "The review was canceled before it recorded a check.",
 } satisfies Record<string, string>;
 
 export function reviewStepState(
@@ -48,7 +48,7 @@ export function reviewStepState(
 	);
 	const known = def !== UNKNOWN_STATUS_DEF;
 	const stopReason = detail?.stopReason ?? null;
-	// A Done practice has a reason only when Hephaestus refused the observation that its run produced.
+	// A Done practice has a reason only when Hephaestus refused the check that its run produced.
 	const withheld =
 		detail?.practices.filter(
 			(practice) =>
@@ -58,15 +58,11 @@ export function reviewStepState(
 		def,
 		title: known ? `Review ${def.label.toLowerCase()}` : "Review status unknown",
 		note: stopReason === null ? undefined : reviewStopReasonSentence(stopReason),
-		// Withheld practices have reasons, not observations; an empty observation list must preserve that distinction.
+		// Withheld practices have reasons, not checks; an empty check list must preserve that distinction.
 		assessedNothing:
 			withheld > 0
-				? `${countOf(withheld, "practice was", "practices were")} withheld with a recorded reason, so no observation stands for ${withheld === 1 ? "it" : "them"}.`
-				: definitionFor(
-						ASSESSED_NOTHING,
-						review.status,
-						"This review has recorded no observation.",
-					),
+				? `${countOf(withheld, "practice was", "practices were")} withheld with a recorded reason, so no check stands for ${withheld === 1 ? "it" : "them"}.`
+				: definitionFor(ASSESSED_NOTHING, review.status, "This review has recorded no check."),
 	};
 }
 
@@ -89,13 +85,13 @@ export type RailItem =
 			event: ItemEvent | undefined;
 	  }
 	| { kind: "review"; key: "review"; at: Date | undefined }
-	| { kind: "results"; key: "results"; at: Date | undefined }
+	| { kind: "checks"; key: "checks"; at: Date | undefined }
 	| { kind: "feedback"; key: string; at: Date | undefined; feedback: LineageFeedback }
 	| {
 			kind: "siblings";
 			key: "siblings";
 			at: undefined;
-			results: number;
+			checks: number;
 			feedback: number;
 	  }
 	| { kind: "end"; key: "end"; at: undefined };
@@ -114,7 +110,7 @@ export const TRACE_COVERS =
 
 /** The siblings the simple story folds into one line. */
 export interface StorySiblings {
-	results: number;
+	checks: number;
 	feedback: number;
 }
 
@@ -145,9 +141,9 @@ export function storyRail(
 		// No review to stand on: its step says what a trace covers.
 		{ kind: "review", key: "review", at: review?.createdAt },
 		{
-			kind: "results",
-			key: "results",
-			at: earliest(ownResults(records).map((entry) => entry.recordedAt)),
+			kind: "checks",
+			key: "checks",
+			at: earliest(ownChecks(records).map((entry) => entry.recordedAt)),
 		},
 	];
 	const feedbackStage: RailItem[] = feedback.map((entry) => ({
@@ -156,7 +152,7 @@ export function storyRail(
 		at: entry.deliveredAt ?? undefined,
 		feedback: entry,
 	}));
-	if (siblings !== undefined && siblings.results + siblings.feedback > 0) {
+	if (siblings !== undefined && siblings.checks + siblings.feedback > 0) {
 		feedbackStage.push({ kind: "siblings", key: "siblings", at: undefined, ...siblings });
 	}
 	return [
@@ -178,10 +174,10 @@ function earliest(times: readonly Date[]): Date | undefined {
 }
 
 export function answeredEarlier(
-	result: Pick<LineageResult, "reviewId">,
+	check: Pick<LineageCheck, "reviewId">,
 	review: ReviewRef | undefined,
 ): boolean {
-	return review !== undefined && result.reviewId !== review.id;
+	return review !== undefined && check.reviewId !== review.id;
 }
 
 export interface StoryFocus {
@@ -196,27 +192,27 @@ export function storyFeedback(
 	expanded: boolean,
 ): StoryFocus {
 	const byLetter = [...records.feedback].sort(letterOrder);
-	if (expanded || (here?.kind !== "result" && here?.kind !== "feedback")) {
+	if (expanded || (here?.kind !== "check" && here?.kind !== "feedback")) {
 		return { shown: byLetter, siblings: [] };
 	}
 	const told = (entry: LineageFeedback) =>
-		here.kind === "result" ? entry.basis.includes(here.id) : entry.id === here.id;
+		here.kind === "check" ? entry.basis.includes(here.id) : entry.id === here.id;
 	return {
 		shown: byLetter.filter(told),
 		siblings: byLetter.filter((entry) => !told(entry)),
 	};
 }
 
-// Filters hide results without renumbering them.
+// Filters hide checks without renumbering them.
 export function storyResults(
-	records: Pick<LineageRecords, "results">,
+	records: Pick<LineageRecords, "checks">,
 	here: TraceNode | undefined,
-	full: Pick<LineageRecords, "results"> = records,
+	full: Pick<LineageRecords, "checks"> = records,
 ) {
-	const shown = new Set(records.results.map((entry) => entry.id));
-	const numbered = numberedResults(full.results).filter((entry) => shown.has(entry.result.id));
+	const shown = new Set(records.checks.map((entry) => entry.id));
+	const numbered = numberedResults(full.checks).filter((entry) => shown.has(entry.check.id));
 	const self =
-		here?.kind === "result" ? numbered.find((entry) => entry.result.id === here.id) : undefined;
+		here?.kind === "check" ? numbered.find((entry) => entry.check.id === here.id) : undefined;
 	return { numbered, self };
 }
 
@@ -240,6 +236,6 @@ export function sourcesOf(
 	numbered: readonly NumberedResult[],
 ): NumberedResult[] {
 	return numbered
-		.filter((entry) => feedback.basis.includes(entry.result.id))
+		.filter((entry) => feedback.basis.includes(entry.check.id))
 		.sort((a, b) => a.number - b.number);
 }

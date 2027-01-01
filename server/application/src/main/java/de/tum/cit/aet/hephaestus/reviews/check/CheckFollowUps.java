@@ -14,6 +14,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import java.util.UUID;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -83,13 +86,19 @@ class CheckFollowUps {
                         .collect(Collectors.toMap(
                                 finding -> new Finding.ForProblem(finding.getCheckId(), finding.requireProblemId()),
                                 Function.identity()));
+        return new Read(head, followUps(prior.getId(), kind, evidence, links, linked, admitted, words));
+    }
+
+    static List<CheckFollowUpDTO> followUps(UUID prior, String kind, Evidence evidence,
+            List<FindingRepository.FollowUp> links, Map<UUID, CheckFacts> linked,
+            Set<UUID> admitted, Map<Finding.ForProblem, Finding> words) {
         var followUps = new ArrayList<CheckFollowUpDTO>();
         for (var link : links) {
             var next = linked.get(link.getCheckId());
             if (next == null || !admitted.contains(next.id())) continue;
             var pinned = next.revision();
             if (pinned == null || pinned.isBlank() || pinned.length() > 1024) continue;
-            var before = words.get(new Finding.ForProblem(prior.getId(), link.getProblemId()));
+            var before = words.get(new Finding.ForProblem(prior, link.getProblemId()));
             var after = words.get(new Finding.ForProblem(next.id(), link.getProblemId()));
             followUps.add(new CheckFollowUpDTO(
                     link.getProblemId(),
@@ -104,7 +113,7 @@ class CheckFollowUps {
                     evidence.reviewedHead(kind, pinned, link.getBaseVersion()),
                     next.recordedAt()));
         }
-        return new Read(head, followUps);
+        return List.copyOf(followUps);
     }
 
     /** Whether two checks say the same about a problem that both saw, whatever lines their quotes are on. */

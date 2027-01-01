@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Finding;
@@ -58,8 +59,7 @@ public class CheckQueriesImpl implements CheckQueries {
     private static final String ACCEPTED =
             "EXISTS(SELECT 1 FROM check_mark m WHERE m.workspace_id=r.workspace_id AND m.check_id=r.id AND"
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
-    private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + EvidenceVersion.MIGRATED
-            + " THEN 'UNVERIFIABLE' WHEN " + CheckRepository.REPLACED
+    private static final String CURRENTNESS = "CASE WHEN " + CheckRepository.REPLACED
             + " THEN 'STALE' WHEN r.practice_version_id IS NULL OR NOT ("
             + ReviewCheck.CAPTURED_PROOF_SQL
             + ") THEN 'UNVERIFIABLE' WHEN " + ReviewPracticeFilters.CURRENT_MEANING
@@ -185,7 +185,7 @@ public class CheckQueriesImpl implements CheckQueries {
                 .createNativeQuery(
                         "SELECT r.id,r.workspace_id,r.review_id,r.practice_id,"
                                 + "r.practice_version_id,r.item_id,r.revision,r.about_account_id,r.about_role,r.outcome,"
-                                + "r.summary,r.evidence_version,r.recorded_at,r.explanation IS NOT NULL,"
+                                + "r.summary,r.recorded_at,r.explanation IS NOT NULL,"
                                 + "r.source_kinds"
                                 + CHECK_FROM + where + " ORDER BY r.recorded_at DESC,r.id DESC",
                         Object[].class)
@@ -215,10 +215,9 @@ public class CheckQueriesImpl implements CheckQueries {
                 new About(row[7] == null ? null : ((Number) row[7]).longValue(), (String) row[8]),
                 CheckOutcome.valueOf((String) row[9]),
                 (String) row[10],
-                ((Number) row[11]).shortValue() == EvidenceVersion.MIGRATED,
-                instant(row[12]),
-                (Boolean) row[13],
-                row[14] == null ? null : kinds(row[14]));
+                instant(row[11]),
+                (Boolean) row[12],
+                row[13] == null ? null : kinds(row[13]));
     }
 
     private static Instant instant(Object value) {

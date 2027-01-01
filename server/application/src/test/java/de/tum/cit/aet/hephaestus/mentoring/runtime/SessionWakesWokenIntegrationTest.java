@@ -33,7 +33,7 @@ class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationT
         when(workspaces.holdActive(anyLong())).thenReturn(true);
         new SessionWakes(
                         requests.client,
-                        mock(MentorAbsorption.class),
+                        mock(PersonalSessionAbsorption.class),
                         mock(Members.class),
                         workspaces,
                         mock(Removals.class),

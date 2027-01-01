@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPerson
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
@@ -409,7 +408,6 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
                 lateFeedback,
-                mock(MigratedProofText.class),
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),

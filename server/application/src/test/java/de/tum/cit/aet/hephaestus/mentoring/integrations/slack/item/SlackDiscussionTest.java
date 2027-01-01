@@ -213,7 +213,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
         assertThat(discussion.authorize(
-                        new SourceOperations.Access(7, 55, "calibration", "1", 1, "PERSONAL"), item, "v"))
+                        new SourceOperations.Access(7, 55, "case", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
         verifyNoInteractions(live, messages, projector);
     }
@@ -234,7 +234,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         var version =
                 ThreadEvents.version(json.writeValueAsBytes(payload), REPLY).value();
         var first = discussion.authorize(access, item, version).orElseThrow();
-        var saved = new SourceOperations.Access(7, 55, "calibration", "1", 1, "OPERATIONAL");
+        var saved = new SourceOperations.Access(7, 55, "case", "1", 1, "OPERATIONAL");
         assertThat(discussion.authorize(saved, item, version)).isEmpty();
         when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
         assertThat(discussion.authorize(saved, item, version).orElseThrow().dependencies())

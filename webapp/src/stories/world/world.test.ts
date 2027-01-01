@@ -184,7 +184,7 @@ const waitingHours = (world: World) =>
 		Math.round((WORLD_NOW.getTime() - request.requestedAt.getTime()) / 3_600_000),
 	);
 const resultSums = (world: World) => {
-	const results = selectWorkspace(world).reviewResults;
+	const results = selectWorkspace(world).reviewChecks;
 	let open = 0;
 	let inPlaces = 0;
 	for (const practice of results.byPractice) {
@@ -336,9 +336,7 @@ describe("the story world", () => {
 		expect(sums.inPlaces).toBe(sums.open);
 		expect(sums.reviewed).toBe(reviewed(normal));
 		expect(sums.text).not.toMatch(/login|displayName|authorId|personId/u);
-		expect(selectPlace(normal, "gh:a/tidewater").reviewResults.reviewed).toBeLessThan(
-			sums.reviewed,
-		);
+		expect(selectPlace(normal, "gh:a/tidewater").reviewChecks.reviewed).toBeLessThan(sums.reviewed);
 	});
 
 	it("gives each tool's structure and its memberships with the same ids", () => {

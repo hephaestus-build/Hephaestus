@@ -37,7 +37,7 @@ const pullRequest = (n: number): ItemRef => ({
 });
 
 const recorded = (n: number) => ({
-	resultId: `0b9c6f0e-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`,
+	checkId: `0b9c6f0e-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`,
 	reviewId: `5d1e2a3b-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`,
 });
 
@@ -55,8 +55,8 @@ const evidence = (n: number, recordedAt: string): PracticePageEvidence => ({
 });
 
 const feedback: PracticePageFeedback = {
-	kind: "FEEDBACK",
 	unverifiedHistory: false,
+	kind: "FEEDBACK",
 	copy: null,
 	id: "f1",
 	headline: "Descriptions name the what, rarely the why",
@@ -106,12 +106,12 @@ describe("toFeedbackCard", () => {
 			body: "#16 and #17 list the files touched.",
 			nextStep: "Write one paragraph on the problem.",
 			group: { slug: "review-ready-work", name: "Packaging work for review", color: "sky" },
-			// Each piece keeps the observation that counted it, which the card opens.
+			// Each piece keeps the check that counted it, which the card opens.
 			cleanWork: [
 				{
 					ref: pullRequest(8),
 					date: new Date("2026-08-25"),
-					observationId: recorded(8).resultId,
+					checkId: recorded(8).checkId,
 				},
 			],
 			cleanNeeded: 3,
@@ -129,19 +129,19 @@ describe("toFeedbackCard", () => {
 				ref: pullRequest(6),
 				date: new Date("2026-08-19"),
 				outcome: "NOT_MET",
-				observationId: recorded(6).resultId,
+				checkId: recorded(6).checkId,
 			},
 			{
 				ref: pullRequest(7),
 				date: new Date("2026-08-13"),
 				outcome: "NOT_MET",
-				observationId: recorded(7).resultId,
+				checkId: recorded(7).checkId,
 			},
 		]);
 	});
 
-	it("keeps observations of equally numbered work on separate hosts distinct", () => {
-		const observations = ["east.example.org", "west.example.org"].map((host, index) => ({
+	it("keeps checks of equally numbered work on separate hosts distinct", () => {
+		const checks = ["east.example.org", "west.example.org"].map((host, index) => ({
 			...evidence(index + 1, "2026-08-19"),
 			item: {
 				id: String(31 + index),
@@ -155,9 +155,9 @@ describe("toFeedbackCard", () => {
 				}),
 			},
 		}));
-		const card = toFeedbackCard({ ...feedback, evidence: observations }, [group]);
+		const card = toFeedbackCard({ ...feedback, evidence: checks }, [group]);
 		expect(card.reviewedWork).toMatchObject(
-			observations.map(({ item, resultId }) => ({ ref: item, observationId: resultId })),
+			checks.map(({ item, checkId }) => ({ ref: item, checkId: checkId })),
 		);
 	});
 

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.model;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckProofAccess;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
@@ -17,30 +15,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class CheckTest {
 
     @Test
-    void shouldReadMigratedHistoryOnlyAsHistory() {
-        ReviewCheck migrated =
-                complete().evidenceVersion(EvidenceVersion.MIGRATED).build();
-
-        assertThat(migrated.facts().carriesCapturedProof()).isFalse();
-        assertThat(migrated.isAdmissibleProof()).isFalse();
-        assertThat(CheckProofAccess.readsAsHistory(migrated.facts(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        assertThat(CheckProofAccess.readsAsHistory(migrated.facts(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
-        assertThat(CheckProofAccess.readsAsHistory(migrated.facts(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
-        assertThat(migrated.facts().migratedHistory()).isTrue();
-    }
-
-    @Test
     void shouldAdmitCapturedProofOnlyWithThePracticeVersionAndTheRevision() {
         ReviewCheck captured = complete().build();
 
         assertThat(captured.facts().carriesCapturedProof()).isTrue();
         assertThat(captured.isAdmissibleProof()).isTrue();
-        assertThat(CheckProofAccess.readsAsHistory(captured.facts(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isFalse();
-        assertThat(captured.facts().migratedHistory()).isFalse();
 
         ReviewCheck withoutPracticeVersion = complete().practiceVersionId(null).build();
         ReviewCheck withoutRevision = complete().revision(null).build();

@@ -18,7 +18,7 @@ import {
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
-	type WorkObservation,
+	type WorkCheck,
 } from "@/integrations/items/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 
@@ -67,8 +67,8 @@ export interface PracticeProfilePageProps {
 	 * asks for the Guide tab, where the practice is explained.
 	 */
 	onOpenPractice?: (practiceSlug: string, tab?: PracticeTab) => void;
-	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
-	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
+	/** Opens the check behind a piece of work on a card, on its practice's Checks tab. */
+	onOpenCheck?: (practiceSlug: string, work: WorkCheck) => void;
 	/** The tab over the feedback cards, from the route's `feedback` search param. */
 	feedbackTab: FeedbackTab;
 	onFeedbackTabChange?: (tab: FeedbackTab) => void;
@@ -154,7 +154,7 @@ export function PracticeProfilePage({
 	removalProps,
 	onOpenGroup,
 	onOpenPractice,
-	onOpenObservation,
+	onOpenCheck,
 	feedbackTab,
 	onFeedbackTabChange,
 	firstRun,
@@ -254,9 +254,8 @@ export function PracticeProfilePage({
 												}
 												onOpenPractice={onOpenPractice}
 												onOpenGroup={onOpenGroup && openGroupBySlug}
-												onOpenObservation={
-													onOpenObservation &&
-													((work) => onOpenObservation(card.practiceSlug, work))
+												onOpenCheck={
+													onOpenCheck && ((work) => onOpenCheck(card.practiceSlug, work))
 												}
 											/>
 										),

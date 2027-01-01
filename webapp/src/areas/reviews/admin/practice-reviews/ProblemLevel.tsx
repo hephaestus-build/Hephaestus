@@ -20,14 +20,14 @@ import { DrawerBody } from "@/components/ui/drawer";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { citationLocation } from "@/areas/reviews/vocabulary/citation-place";
-import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";
-import { resultLevel } from "./review-levels";
+import { checkLevel } from "./review-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 export interface ProblemLevelProps {
@@ -37,9 +37,9 @@ export interface ProblemLevelProps {
 }
 
 /**
- * One problem under a Not met result: what is wrong, where, how bad, the passages that show it and
- * the next step. A mark is an assessment of the whole result, so this sheet offers none: it links to
- * the result, whose sheet does.
+ * One problem under a Not met check: what is wrong, where, how bad, the passages that show it and
+ * the next step. A mark is an assessment of the whole check, so this sheet offers none: it links to
+ * the check, whose sheet does.
  */
 export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps) {
 	const detail = state.status === "ready" ? state.problem : undefined;
@@ -92,14 +92,14 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 									<CitationLocation reference={state.problem.item.reference} location={location} />
 								</DescriptionListRow>
 							)}
-							<DescriptionListRow label="Observation">
+							<DescriptionListRow label="Check">
 								{/* One record sheet stands at a time (`single`): its parent takes its place, and Back returns here. */}
 								<DetailStackLink
-									entry={resultLevel(state.problem.resultId)}
+									entry={checkLevel(state.problem.checkId)}
 									single
 									className="underline-offset-4 hover:underline"
 								>
-									{state.problem.result.summary ?? state.problem.result.practiceName}
+									{state.problem.check.summary ?? state.problem.check.practiceName}
 								</DetailStackLink>
 							</DescriptionListRow>
 						</DescriptionList>
@@ -125,7 +125,7 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 							foldKey={levelFoldKey("problem", "evidence")}
 						>
 							<EvidenceOrigin value={state.problem.item.reference}>
-								<ResultEvidence citations={problem.citations} />
+								<CheckEvidence citations={problem.citations} />
 							</EvidenceOrigin>
 						</Section>
 					)}
@@ -150,8 +150,8 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 					<p className="text-sm text-muted-foreground">The evidence of this problem is hidden.</p>
 				)}
 				<p className="text-sm text-muted-foreground">
-					A mark applies to the whole observation, not to one problem. Open the observation to mark
-					it incorrect or accepted.
+					A mark applies to the whole check, not to one problem. Open the check to mark it incorrect
+					or accepted.
 				</p>
 			</DrawerBody>
 		</>

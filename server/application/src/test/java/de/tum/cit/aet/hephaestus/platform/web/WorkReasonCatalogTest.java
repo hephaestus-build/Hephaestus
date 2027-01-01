@@ -29,10 +29,7 @@ class WorkReasonCatalogTest {
         var registered = EnumSet.noneOf(WorkReason.class);
         register(registered, ActionStopReason.values());
         register(registered, ReviewJobCancellationReason.values());
-        // These two values describe old rows only. HistoryOnlyValuesTest keeps them out of new work.
-        var currentReviewReasons = EnumSet.complementOf(
-                EnumSet.of(ReviewStopReason.LEGACY_FAILURE, ReviewStopReason.LEGACY_SCOPE_UNKNOWN));
-        for (var reason : currentReviewReasons) registered.add(WorkReason.valueOf(reason.name()));
+        for (var reason : ReviewStopReason.values()) registered.add(WorkReason.valueOf(reason.name()));
         register(registered, FeedbackStopReason.values());
         register(registered, CandidateRefusal.values());
         for (var reason : FeedbackThreadStopReason.values()) registered.add(reason.workReason());

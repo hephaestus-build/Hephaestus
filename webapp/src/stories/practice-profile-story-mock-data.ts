@@ -141,7 +141,7 @@ const groupStanding = (
 		standing,
 		direction,
 		trendSupport: direction ? wellSupported : null,
-		results: [],
+		checks: [],
 		sources: standing === "NOT_OBSERVED" ? [] : [{ itemKind: ITEM_KIND.pullRequest, count: 6 }],
 		feedbackSince: standing === "NOT_OBSERVED" ? null : inStoryYear("07-30T09:00"),
 		feedbackSpanDays: standing === "NOT_OBSERVED" ? null : 42,
@@ -472,7 +472,7 @@ export const READY_REVIEW_READINESS: MemberReviewReadiness = {
 export const SHARED_TRANSITION_OVERVIEW: PracticeProfileOverview = {
 	latestReview: LATEST_REVIEW,
 	activeReview: null,
-	finishedWithoutObservations: null,
+	finishedWithoutChecks: null,
 	reviewReadiness: READY_REVIEW_READINESS,
 	reviewedItems: [pullRequest(22)],
 	window: { since: inStoryYear("09-02T09:00"), until: LATEST_REVIEW_AT },
@@ -539,7 +539,7 @@ export const SHARED_TRANSITION_OVERVIEW: PracticeProfileOverview = {
 export const OVERVIEW_FIXTURE: PracticeProfileOverview = {
 	latestReview: LATEST_REVIEW,
 	activeReview: null,
-	finishedWithoutObservations: null,
+	finishedWithoutChecks: null,
 	reviewReadiness: READY_REVIEW_READINESS,
 	reviewedItems: [pullRequest(22)],
 	window: { since: inStoryYear("09-02T09:00"), until: LATEST_REVIEW_AT },

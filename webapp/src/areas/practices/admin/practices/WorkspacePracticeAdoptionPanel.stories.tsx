@@ -162,7 +162,7 @@ export const UnassignedAndOff = meta.story({
 		await expect(screen.getByText("Off")).toBeVisible();
 		await expect(
 			screen.getByText(
-				"Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.",
+				"Reviews still record checks. Hephaestus sends no feedback on the work, on practice pages, or in conversations.",
 			),
 		).toBeVisible();
 	},

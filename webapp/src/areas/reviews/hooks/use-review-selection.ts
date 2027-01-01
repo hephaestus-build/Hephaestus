@@ -4,11 +4,11 @@ import {
 	getItemTraceOptions,
 	getReviewFeedbackOptions,
 	getReviewOptions,
-	getReviewResultOptions,
+	getReviewCheckOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 
-import { resultSummary } from "@/areas/reviews/admin/practice-reviews/result-words";
+import { resultSummary } from "@/areas/reviews/admin/practice-reviews/check-words";
 import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
 import {
 	type RecordRef,
@@ -40,7 +40,7 @@ export interface ReviewSelectionRead {
 
 type SelectionScope = Pick<
 	ReviewScope,
-	"reviewId" | "resultId" | "feedbackId" | "selectedPractice" | "itemId" | "selected"
+	"reviewId" | "checkId" | "feedbackId" | "selectedPractice" | "itemId" | "selected"
 >;
 
 export function useReviewSelection(
@@ -67,11 +67,11 @@ function useRecordRead(
 	const nowMs = useNow();
 	const path = { workspaceSlug };
 
-	const resultId = selection?.kind === "result" ? selection.resultId : undefined;
-	const resultOptions = getReviewResultOptions({ path: { ...path, resultId: resultId ?? "" } });
-	const resultQuery = useQuery({
+	const checkId = selection?.kind === "check" ? selection.checkId : undefined;
+	const resultOptions = getReviewCheckOptions({ path: { ...path, checkId: checkId ?? "" } });
+	const checkQuery = useQuery({
 		...resultOptions,
-		queryFn: resultId === undefined ? skipToken : resultOptions.queryFn,
+		queryFn: checkId === undefined ? skipToken : resultOptions.queryFn,
 	});
 
 	const reviewId = selection?.kind === "review" ? selection.reviewId : undefined;
@@ -136,11 +136,11 @@ function useRecordRead(
 				trace,
 			};
 		}
-		case "result": {
+		case "check": {
 			return {
 				selection,
 				picked,
-				name: panelState(resultQuery, (result) => ({
+				name: panelState(checkQuery, (result) => ({
 					status: "ready" as const,
 					name: resultSummary({ summary: result.summary ?? undefined }),
 				})),

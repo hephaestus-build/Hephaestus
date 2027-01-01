@@ -51,7 +51,6 @@ class FeedbackPublicHistoryTest {
                 .aboutAccountId(7L)
                 .aboutRole("AUTHOR")
                 .outcome(CheckOutcome.NOT_MET)
-                .evidenceVersion((short) 1)
                 .recordedAt(Instant.parse("2026-10-14T00:00:00Z"))
                 .build()
                 .facts();

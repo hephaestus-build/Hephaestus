@@ -66,7 +66,6 @@ public class CheckVisibilityPolicy {
                         .filter(r -> !incorrect.contains(r.id()) && current.containsKey(r.practiceId()))
                         .filter(r -> {
                             var version = pin(r, pinned);
-                            if (r.migratedHistory()) return r.practiceVersionId() == null || version != null;
                             return version != null
                                     && r.carriesCapturedProof()
                                     && Objects.equals(version.meaningKey(), current.get(r.practiceId()));
@@ -119,7 +118,7 @@ public class CheckVisibilityPolicy {
                 .toList();
         Map<Long, PracticeVersionFacts> pinned = pinnedVersions(workspaceId, owned);
         List<CheckFacts> verifiable = owned.stream()
-                .filter(check -> check.migratedHistory() || pin(check, pinned) != null)
+                .filter(check -> pin(check, pinned) != null)
                 .toList();
         return evidenceAuthorization.permitsAll(workspaceId, withoutIncorrect(workspaceId, verifiable), purpose);
     }
@@ -139,7 +138,6 @@ public class CheckVisibilityPolicy {
      */
     public static Freshness freshness(
             CheckFacts check, @Nullable PracticeVersionFacts pinned, PracticeVersionFacts current, Freshness source) {
-        if (check.migratedHistory()) return Freshness.recordMissing();
         if (pinned == null || !matches(check, pinned) || !check.carriesCapturedProof())
             return source.validity() instanceof CheckValidity.Old ? source : Freshness.recordMissing();
         return source.checked(pinned.meaningKey(), current.meaningKey());

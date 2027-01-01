@@ -123,7 +123,6 @@ public class OpenEvidence {
         if (check == null
                 || check.getWorkspaceId() != workspaceId
                 || (check.getAboutAccountId() != null && !CheckRule.isAbout(check, reader))
-                || check.isMigratedHistory()
                 || index < 0
                 || (piece == Piece.PROBLEM) != (problemId != null)
                 || !authorization.permits(workspaceId, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)) return null;

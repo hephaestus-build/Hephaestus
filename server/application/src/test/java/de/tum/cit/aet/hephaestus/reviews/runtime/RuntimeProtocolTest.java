@@ -69,7 +69,7 @@ class RuntimeProtocolTest {
             "scope":"record","matches":0,"query":{"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}}}]}
             """);
         RuntimeProtocol.judgment(judgment);
-        var claim = (ObjectNode) judgment.at("/problems/0");
+        var claim = (ObjectNode) judgment.at("/findings/0");
         claim.put("kind", "observed").remove("search");
         claim.remove("expected");
         claim.remove("scope");

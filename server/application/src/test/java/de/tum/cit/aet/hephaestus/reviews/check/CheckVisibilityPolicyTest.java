@@ -82,26 +82,6 @@ class CheckVisibilityPolicyTest {
                 .containsExactly(current.getId());
     }
 
-    @Test
-    void archivedProofIsUnverifiableForNewClaims() {
-        var r = check();
-        r = resultBuilder(r).evidenceVersion((short) 0).build();
-        assertThat(CheckVisibilityPolicy.freshness(
-                        r.facts(),
-                        practice.current(),
-                        practice.current(),
-                        Freshness.current(Instant.parse("2026-11-01T10:00:00Z"))))
-                .isEqualTo(new Freshness(new CheckValidity.Unverifiable(UnverifiableReason.RECORD_MISSING), null));
-        assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isEmpty();
-        assertThat(CheckVisibilityPolicy.freshness(
-                                r.facts(),
-                                practice.current(),
-                                practice.current(),
-                                Freshness.lapsed(NoLongerHolds.NEWER_CHECK, null))
-                        .currentness())
-                .isEqualTo(Currentness.UNVERIFIABLE);
-    }
 
     @Test
     void shouldKeepWhyTheSourcesAreUnverifiableAndWhenTheyWereLastVerified() {
@@ -292,19 +272,6 @@ class CheckVisibilityPolicyTest {
                 .isEmpty();
     }
 
-    @Test
-    void shouldShowAuthorizedMigratedFeedbackWithoutACertifiedPracticeVersion() {
-        var archived = resultBuilder(check())
-                .evidenceVersion((short) 0)
-                .practiceVersionId(null)
-                .build();
-        when(authorization.permitsAll(1L, facts(List.of(archived)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Set.of(archived.getId()));
-        assertThat(policy.permitsShown(1L, facts(List.of(archived)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .containsExactly(archived.getId());
-        assertThat(policy.permitsAll(1L, facts(List.of(archived)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isEmpty();
-    }
 
     /**
      * A freshness read that knows the currentness of each check's sources. A check's sources are current unless the

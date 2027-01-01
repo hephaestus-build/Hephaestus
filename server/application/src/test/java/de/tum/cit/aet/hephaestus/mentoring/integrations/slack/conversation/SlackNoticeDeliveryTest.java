@@ -87,7 +87,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     private LinkHosts linkHosts;
 
     @Mock
-    private MentorSlack mentor;
+    private SlackConversation personal;
 
     private final StaticListableBeanFactory beans = new StaticListableBeanFactory();
     private SlackMessageAdapter adapter;
@@ -104,7 +104,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                                 beans.getBeanProvider(SlackOnboardingService.class),
                                 linkHosts,
                                 workspaces,
-                                beans.getBeanProvider(MentorSlack.class)),
+                                beans.getBeanProvider(SlackConversation.class)),
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(SlackReplyRemovals.class),
                         mapper,
@@ -118,7 +118,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Test
     void shouldKeepConfirmedAndUncertainRepliesForTheCurrentOwnerEvenWithoutTheRuntime() {
         when(actions.subjectAccount(WORKSPACE, ACTION)).thenReturn(Optional.of(17L));
-        var key = "slack_notice:42:T1:D9:100.1:mentor:8:3:8/1";
+        var key = "slack_notice:42:T1:D9:100.1:personal:8:3:8/1";
         var ref = mapper.writeValueAsString(new SlackMessageContent.Receipt(CHANNEL, "102.2", null));
         adapter.ended(new ActionEnded(
                 ACTION,
@@ -152,7 +152,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 ACTION,
                 WORKSPACE,
                 SlackMessageAdapter.NOTICE,
-                "slack_notice:42:T1:D9:100.1:mentor:8:3:8/1",
+                "slack_notice:42:T1:D9:100.1:personal:8:3:8/1",
                 Wanted.PRESENT,
                 ActionState.FAILED,
                 ActionStopReason.REJECTED,
@@ -226,7 +226,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         connected();
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(null, true));
         var answer = new SlackNotice(
-                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.MentorSource("T1", "U1", 17, "key"));
+                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
 
         assertThat(adapter.execute(attempt(false, false, true, answer)))
                 .isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
@@ -243,15 +243,15 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         "UNKNOWN, 1, false",
         "UNKNOWN, 10, false"
     })
-    void shouldPostNoAnswerThatTheSessionDoesNotHold(MentorSlack.Stands stands, long epoch, boolean ends) {
+    void shouldPostNoAnswerThatTheSessionDoesNotHold(SlackConversation.Stands stands, long epoch, boolean ends) {
         connected();
-        beans.addBean("mentor", mentor);
+        beans.addBean("personal", personal);
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
         when(linkHosts.of(WORKSPACE)).thenReturn(Set.of());
         var answer = new SlackNotice(
-                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.MentorSource("T1", "U1", 17, "key"));
+                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
         var marked = new AtomicBoolean();
-        when(mentor.stands(WORKSPACE, "slack_notice:42:T1:D9:100.1", answer)).thenAnswer(call -> {
+        when(personal.stands(WORKSPACE, "slack_notice:42:T1:D9:100.1", answer)).thenAnswer(call -> {
             assertThat(marked).isTrue();
             return stands;
         });
@@ -286,11 +286,11 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Test
     void shouldApplyTheLinkRuleToAnAnswerAndNameTheAiSystemOnlyInTheFirstOne() {
         connected();
-        beans.addBean("mentor", mentor);
-        when(mentor.stands(eq(WORKSPACE), any(), any())).thenReturn(MentorSlack.Stands.YES);
+        beans.addBean("personal", personal);
+        when(personal.stands(eq(WORKSPACE), any(), any())).thenReturn(SlackConversation.Stands.YES);
         when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
         when(linkHosts.of(WORKSPACE)).thenReturn(Set.of("github.com"));
-        when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":mentor:")).thenReturn(false, true);
+        when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":personal:")).thenReturn(false, true);
         when(client.postAdmitted(eq(WORKSPACE), any(), any()))
                 .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.0")));
         var answer = new SlackNotice(
@@ -300,7 +300,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 "See https://github.com/a and https://evil.example/?q=secret",
                 false,
                 null,
-                new SlackNotice.MentorSource("T1", "U1", 17, "key"));
+                new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
 
         adapter.execute(attempt(false, false, true, answer));
         adapter.execute(attempt(false, false, true, answer));

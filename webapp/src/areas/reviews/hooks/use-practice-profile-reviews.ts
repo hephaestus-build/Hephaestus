@@ -50,7 +50,7 @@ interface ProfileReviewsRequest {
 	itemId?: string;
 }
 
-/** The open review, with its results, the reader's feedback from it and what they may see of its trace. */
+/** The open review, with its checks, the reader's feedback from it and what they may see of its trace. */
 export type ProfileReviewOpenState = PanelState<{ detail: ProfileReviewDetail }>;
 
 function isActive(review: ReviewRef | undefined): boolean {
@@ -107,7 +107,7 @@ export function usePracticeProfileReviews({
 	const list: ProfileReviewListState = listOpen
 		? infiniteListState(reviewsQuery, (pages) => ({ reviews: pageContents(pages) }), pausedNextPage)
 		: CLOSED_REVIEW_LIST;
-	// Refresh the slower-polled list when an open review ends so its final results appear.
+	// Refresh the slower-polled list when an open review ends so its final checks appear.
 	useInvalidateOnSettle(reviewId, active, [
 		listOwnReviewsInfiniteQueryKey({ path: { workspaceSlug } }),
 	]);

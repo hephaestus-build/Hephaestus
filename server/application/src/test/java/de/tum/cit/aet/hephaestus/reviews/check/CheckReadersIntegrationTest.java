@@ -51,7 +51,7 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest {
     CheckReaders readers;
 
     @Autowired
-    AssessmentPort mentor;
+    AssessmentPort personal;
 
     @Autowired
     ItemPlans plans;
@@ -197,13 +197,14 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest {
             assertThat(open.revision()).isEqualTo("version-1");
             assertThat(open.work()).isNotNull();
         });
-        assertThat(mentor.quotedCheck(workspace, account(), check.getId()))
+        assertThat(personal.quotedCheck(workspace, account(), check.getId()))
                 .hasValueSatisfying(
                         open -> assertThat(String.valueOf(open.evidence())).contains("changed();"));
         closeTheRepository();
         assertThat(List.of(
                         check(check),
-                        mentor.quotedCheck(workspace, account(), check.getId()).orElseThrow()))
+                        personal.quotedCheck(workspace, account(), check.getId())
+                                .orElseThrow()))
                 .allSatisfy(closed -> {
                     assertThat(closed.checkId()).isEqualTo(check.getId());
                     assertThat(closed.outcome()).isEqualTo(CheckOutcome.NOT_MET);
@@ -254,13 +255,13 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(evidence(account(), check, problem)).isEmpty();
     }
 
-    /** Takes the person's private entry as their Mentor. The same token gives the same answer again. */
+    /** Takes the person's private entry as Hephaestus. The same token gives the same answer again. */
     private JsonNode evidence(long person, ReviewCheck check, UUID problem) {
         String session = Sessions.personal(workspace, person);
         var request = JsonNodeFactory.instance
                 .objectNode()
                 .put("item", Long.toString(check.getItemId()))
-                .put("mentor", session)
+                .put("personal", session)
                 .put("token", "turn-" + person);
         request.putArray("entries").add(new EntryKey(problem, People.person(person), Place.PRIVATE).text());
         JsonNode taken = together.call(workspace, session, "take", "turn-" + person, request, null);
@@ -280,7 +281,7 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     private AssessmentPort.Check check(ReviewCheck check) {
-        return mentor.checks(workspace, account(), Instant.EPOCH, 10).entries().stream()
+        return personal.checks(workspace, account(), Instant.EPOCH, 10).entries().stream()
                 .filter(entry -> entry.checkId().equals(check.getId()))
                 .findFirst()
                 .orElseThrow();

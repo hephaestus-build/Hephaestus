@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
-import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
+import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -16,14 +16,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What a person removed from their profile. It stays removed after a retry, a late call of the Mentor and a restore. */
+/** What a person removed from their profile. It stays removed after a retry, a late call of Hephaestus and a restore. */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
-public class ProfileRemovalAdapter implements MentorAccountErasure, RestoredRecordDeletions {
+public class ProfileRemovalAdapter implements ConversationAccountErasure, RestoredRecordDeletions {
     private static final String RECORD = "recordId";
     private static final String JOINED = "joinedIds";
 

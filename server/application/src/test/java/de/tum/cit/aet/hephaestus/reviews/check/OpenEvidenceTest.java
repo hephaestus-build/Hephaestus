@@ -83,10 +83,6 @@ class OpenEvidenceTest {
         when(check.getAboutAccountId()).thenReturn(8L);
         assertThat(evidence.own(1, id, OpenEvidence.Piece.HEADER, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
-        when(check.getAboutAccountId()).thenReturn(7L);
-        when(check.isMigratedHistory()).thenReturn(true);
-        assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
-                .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(authorization, items, adapter, feedback);
     }
 

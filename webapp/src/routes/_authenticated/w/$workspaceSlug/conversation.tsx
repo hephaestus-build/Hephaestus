@@ -106,7 +106,7 @@ function ConversationPage() {
 						/>
 					}
 					workspaceName={workspace?.displayName}
-					activityLink={<Link to="/w/$workspaceSlug/mentor" params={{ workspaceSlug }} />}
+					activityLink={<Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />}
 					menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
 				/>
 				{notice ? (

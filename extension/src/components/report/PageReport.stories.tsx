@@ -376,10 +376,10 @@ export const ChecksWithUnverifiedSources = meta.story({
 		const [current, unreadable, missing, older] = checkRows(checks);
 		await expect(current).not.toHaveTextContent(/cannot|could not/u);
 		await expect(unreadable).toHaveTextContent(
-			/We could not read the current work to verify this check\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
+			/We could not read the current work to check this check\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
 		);
 		await expect(missing).toHaveTextContent("We cannot verify what this check was based on.");
-		await expect(older).toHaveTextContent("We cannot verify this check against the current work.");
+		await expect(older).toHaveTextContent("We cannot check this check against the current work.");
 	},
 });
 

@@ -223,10 +223,10 @@ export function ProfileReviewsLevel({
 		}
 	}
 
-	const reviewsLead = "Reviews appear here as soon as they record an observation about your work.";
+	const reviewsLead = "Reviews appear here as soon as they record a check about your work.";
 	const reviewsLine = `${
 		order === "OLDEST" ? "Oldest first" : "Newest first"
-	}. You can open observations while a review is still running.`;
+	}. You can open checks while a review is still running.`;
 
 	return (
 		<>

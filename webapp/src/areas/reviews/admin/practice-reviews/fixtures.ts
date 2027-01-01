@@ -303,7 +303,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 		name: "Thin controllers",
 		kind: ITEM_KIND.pullRequest,
 		group: "code-quality",
-		criteria: "A controller validates its input, delegates, and maps the result. Nothing else.",
+		criteria: "A controller validates its input, delegates, and maps the check. Nothing else.",
 		whyItMatters:
 			"Logic that lives in a controller can only be tested through HTTP, so it tends not to be tested at all.",
 		whatGoodLooksLike:
@@ -510,7 +510,7 @@ interface ReviewSpec {
 	withheld?: { practiceSlug: string; reason: string }[];
 	runs?: number;
 	withoutRuns?: true;
-	results: ResultSpec[];
+	checks: ResultSpec[];
 	feedback: FeedbackSpec[];
 }
 
@@ -661,12 +661,12 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				reason: "The practice reads the review threads, and the provider did not return them.",
 			},
 		],
-		results: [
+		checks: [
 			{
 				id: "55555555-5555-5555-5555-555555555555",
 				summary: "The controller delegates before it does anything else",
 				explanation:
-					"The handler is three statements long: it binds the request, calls ReviewQueryService and maps the result. The caching decision that arrived with this change sits entirely inside the service, so it can be exercised without standing up HTTP.",
+					"The handler is three statements long: it binds the request, calls ReviewQueryService and maps the check. The caching decision that arrived with this change sits entirely inside the service, so it can be exercised without standing up HTTP.",
 				practiceSlug: "thin-controllers",
 				outcome: "MET",
 				recordedAt: "2026-07-28T13:40:00Z",
@@ -675,7 +675,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/reviewoutput/ReviewQueryController.java",
 						61,
 						64,
-						"var page = reviewQueryService.results(workspaceSlug, filter, pageable);\nreturn ResponseEntity.ok(page.map(ReviewResultDTO::from));",
+						"var page = reviewQueryService.checks(workspaceSlug, filter, pageable);\nreturn ResponseEntity.ok(page.map(ReviewCheckDTO::from));",
 					),
 				],
 			},
@@ -798,7 +798,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						removed: {
 							by: reviewAccounts.grace,
 							at: "2026-07-28T15:02:00Z",
-							reason: "The convention was retired last month; the observation stands.",
+							reason: "The convention was retired last month; the check stands.",
 						},
 					},
 					{
@@ -966,7 +966,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						action: "RESTORE",
 						by: reviewAccounts.grace,
 						at: "2026-07-28T15:02:30Z",
-						note: "The observation stands after all, so the card can show again.",
+						note: "The check stands after all, so the card can show again.",
 					},
 				],
 			},
@@ -997,7 +997,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: alan,
 		origin: "BACKFILL",
 		batchId: "0b0b0b0b-1111-4111-8111-111111111111",
-		results: [
+		checks: [
 			{
 				id: "bbbbbbbb-2222-2222-2222-222222222222",
 				summary: "Invoice numbering leaks the ledger’s table name into the public API",
@@ -1092,7 +1092,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-26T16:00:00Z",
 		person: grace,
 		origin: "REQUEST",
-		results: [
+		checks: [
 			{
 				id: "eeeeeeee-3333-3333-3333-333333333333",
 				summary: "The thread ends without naming what was chosen",
@@ -1127,8 +1127,8 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				],
 				evidence: [
 					cited(
-						"hephaestus.result-history",
-						"Earlier observation on this practice",
+						"hephaestus.check-history",
+						"Earlier check on this practice",
 						"An earlier thread in #engineering also closed without a written decision.",
 					),
 				],
@@ -1187,7 +1187,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-25T11:25:00Z",
 		person: barbara,
 		event: "docs.document.published",
-		results: [
+		checks: [
 			{
 				id: "11111111-5555-5555-5555-555555555555",
 				summary: "The runbook opens with the one step that cannot be undone",
@@ -1260,7 +1260,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-29T08:05:00Z",
 		person: katherine,
 		event: "scm.pull_request.synchronized",
-		results: [
+		checks: [
 			{
 				id: "44444444-6666-6666-6666-666666666666",
 				summary: "A dropped delivery is logged at debug and never counted",
@@ -1454,7 +1454,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: grace,
 		event: "scm.pull_request.opened",
 		pending: ["thin-controllers", "errors-carry-context"],
-		results: [],
+		checks: [],
 		feedback: [],
 	},
 	{
@@ -1467,7 +1467,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		event: "scm.pull_request.ready",
 		pending: ["product-language"],
 		withoutRuns: true,
-		results: [],
+		checks: [],
 		feedback: [],
 	},
 	{
@@ -1477,7 +1477,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		startedAt: "2026-07-28T17:05:00Z",
 		person: grace,
 		event: "scm.pull_request_review.submitted",
-		results: [
+		checks: [
 			{
 				id: "dddddddd-8888-8888-8888-888888888888",
 				summary: "Each comment says what to change and why",
@@ -1516,7 +1516,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		person: null,
 		origin: "REQUEST",
 		runs: 4,
-		results: [
+		checks: [
 			{
 				id: "eeeeeeee-9999-9999-9999-999999999999",
 				summary: "Giving up on a delivery names neither the event nor the provider",
@@ -1573,7 +1573,6 @@ function preview(spec: FeedbackSpec) {
 		bodyPreview: body?.slice(0, BODY_PREVIEW_LENGTH) ?? null,
 		bodyTruncated: (body?.length ?? 0) > BODY_PREVIEW_LENGTH,
 		textHidden: false,
-		unverifiedHistory: false,
 	};
 }
 
@@ -1581,7 +1580,7 @@ const at = (iso: string | undefined): Date | null => (hasText(iso) ? new Date(is
 
 const allReviews = REVIEW_FIXTURE;
 const allResultSpecs = allReviews.flatMap((review) =>
-	review.results.map((result) => ({ review, result })),
+	review.checks.map((check) => ({ review, check })),
 );
 const allFeedbackSpecs = allReviews.flatMap((review) =>
 	review.feedback.map((item) => ({ review, item })),
@@ -1596,9 +1595,9 @@ function reviewSpec(reviewId: string): ReviewSpec {
 }
 
 function resultSpec(checkId: string) {
-	const found = allResultSpecs.find(({ result }) => result.id === checkId);
+	const found = allResultSpecs.find(({ check }) => check.id === checkId);
 	if (!found) {
-		throw new Error(`No result ${checkId} in the fixture`);
+		throw new Error(`No check ${checkId} in the fixture`);
 	}
 	return found;
 }
@@ -1667,7 +1666,7 @@ export function feedbackCounts(states: readonly string[]): ReviewFeedbackCounts 
 
 const ZERO_FEEDBACK = feedbackCounts([]);
 
-export function resultCounts(outcomes: readonly ReviewCheck["outcome"][]): ReviewCheckCounts {
+export function checkCounts(outcomes: readonly ReviewCheck["outcome"][]): ReviewCheckCounts {
 	return {
 		met: outcomes.filter((outcome) => outcome === "MET").length,
 		notMet: outcomes.filter((outcome) => outcome === "NOT_MET").length,
@@ -1724,8 +1723,8 @@ function marksOf(checkId: string, spec: ResultSpec): CheckMark[] {
 	}));
 }
 
-export function resultMarks(checkId: string): CheckMark[] {
-	return marksOf(checkId, resultSpec(checkId).result);
+export function checkMarks(checkId: string): CheckMark[] {
+	return marksOf(checkId, resultSpec(checkId).check);
 }
 
 function activeMarkAt(spec: ResultSpec, kind: CheckMark["kind"]): Date | null {
@@ -1776,20 +1775,20 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewCheck {
 	};
 }
 
-export function boundResultOf(result: ReviewBoundCheck): ReviewBoundCheck {
+export function boundResultOf(check: ReviewBoundCheck): ReviewBoundCheck {
 	return {
-		id: result.id,
-		reviewId: result.reviewId,
-		item: result.item,
-		practiceSlug: result.practiceSlug,
-		practiceName: result.practiceName,
-		outcome: result.outcome,
-		severity: result.severity,
-		summary: result.summary,
-		recordedAt: result.recordedAt,
-		currentness: result.currentness,
-		unverifiableReason: result.unverifiableReason,
-		capturedAt: result.capturedAt,
+		id: check.id,
+		reviewId: check.reviewId,
+		item: check.item,
+		practiceSlug: check.practiceSlug,
+		practiceName: check.practiceName,
+		outcome: check.outcome,
+		severity: check.severity,
+		summary: check.summary,
+		recordedAt: check.recordedAt,
+		currentness: check.currentness,
+		unverifiableReason: check.unverifiableReason,
+		capturedAt: check.capturedAt,
 	};
 }
 
@@ -1800,7 +1799,7 @@ function toProblems(spec: ResultSpec): Problem[] {
 	const hidden = spec.evidenceHidden === true;
 	return (spec.problems ?? []).map((problem, position) => ({
 		id: problemIdOf(spec.id, position),
-		findingId: `${spec.id.slice(0, -3)}f${String(position).padStart(2, "0")}`,
+		findingId: `finding-${spec.id}-${position}`,
 		checkId: spec.id,
 		position,
 		key: hidden ? null : `${spec.practiceSlug}:${position}`,
@@ -1814,18 +1813,18 @@ function toProblems(spec: ResultSpec): Problem[] {
 }
 
 function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
-	const result = toResult(review, spec);
+	const check = toResult(review, spec);
 	const hidden = spec.evidenceHidden === true;
 	return (spec.problems ?? []).map((problem, position) => {
 		const [place] = problem.citations;
 		return {
 			id: problemIdOf(spec.id, position),
-			checkId: result.id,
-			reviewId: result.reviewId,
-			item: result.item,
-			practiceSlug: result.practiceSlug,
-			practiceName: result.practiceName,
-			group: groupRefOf(result.practiceSlug),
+			checkId: check.id,
+			reviewId: check.reviewId,
+			item: check.item,
+			practiceSlug: check.practiceSlug,
+			practiceName: check.practiceName,
+			group: groupRefOf(check.practiceSlug),
 			severity: problem.severity,
 			summary: hidden ? HIDDEN_PROBLEM_SUMMARY : problem.summary,
 			path: hidden ? null : (place?.path ?? null),
@@ -1835,22 +1834,22 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			sourceKind: hidden ? null : (place?.sourceKind ?? null),
 			hidden: null,
 			evidenceHidden: hidden,
-			currentness: result.currentness,
-			unverifiableReason: result.unverifiableReason,
-			capturedAt: result.capturedAt,
-			markedIncorrectAt: result.markedIncorrectAt,
-			acceptedAt: result.acceptedAt,
-			recordedAt: result.recordedAt,
+			currentness: check.currentness,
+			unverifiableReason: check.unverifiableReason,
+			capturedAt: check.capturedAt,
+			markedIncorrectAt: check.markedIncorrectAt,
+			acceptedAt: check.acceptedAt,
+			recordedAt: check.recordedAt,
 		};
 	});
 }
 
-export const reviewResults: ReviewCheck[] = allResultSpecs
-	.map(({ review, result }) => toResult(review, result))
+export const reviewChecks: ReviewCheck[] = allResultSpecs
+	.map(({ review, check }) => toResult(review, check))
 	.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
 
 export const reviewProblems: ReviewProblem[] = allResultSpecs
-	.flatMap(({ review, result }) => toProblemRows(review, result))
+	.flatMap(({ review, check }) => toProblemRows(review, check))
 	.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime());
 
 function locationOf(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback["location"] {
@@ -2097,6 +2096,7 @@ function developerOfFeedback(review: ReviewSpec): ReviewPerson {
 
 function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 	return {
+		unverifiedHistory: false,
 		id: spec.id,
 		reviewId: review.id,
 		item: review.item,
@@ -2121,7 +2121,7 @@ export const reviewFeedback: ReviewFeedback[] = allFeedbackSpecs
 
 export function feedbackPracticeSlugs(feedbackId: string): string[] {
 	const found = allFeedbackSpecs.find(({ item }) => item.id === feedbackId);
-	return (found?.item.from ?? []).map((checkId) => resultSpec(checkId).result.practiceSlug);
+	return (found?.item.from ?? []).map((checkId) => resultSpec(checkId).check.practiceSlug);
 }
 
 export function practiceGroupSlug(practiceSlug: string): string | null {
@@ -2141,7 +2141,7 @@ export function feedbackDetail(
 			checkId,
 			problemId: position === undefined ? null : problemIdOf(checkId, position),
 			ordinal,
-			check: boundResultOf(toResult(source.review, source.result)),
+			check: boundResultOf(toResult(source.review, source.check)),
 		};
 	});
 	return {
@@ -2213,9 +2213,9 @@ export function boundFeedbackOf(feedback: ReviewFeedback): ReviewBoundFeedback {
 	};
 }
 
-export function resultDetail(input: string | Partial<ReviewCheckDetail> = {}): ReviewCheckDetail {
+export function checkDetail(input: string | Partial<ReviewCheckDetail> = {}): ReviewCheckDetail {
 	const checkId = typeof input === "string" ? input : "66666666-6666-6666-6666-666666666666";
-	const { review, result: spec } = resultSpec(checkId);
+	const { review, check: spec } = resultSpec(checkId);
 	const {
 		feedback: _tally,
 		problemCount: _count,
@@ -2239,7 +2239,7 @@ export function resultDetail(input: string | Partial<ReviewCheckDetail> = {}): R
 					search: null,
 				},
 		evidenceHidden: hidden,
-		evidenceVersion: spec.unknownProof === true ? 0 : 1,
+		evidenceVersion: 1,
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
 		facts: hidden ? null : (spec.facts ?? null),
@@ -2251,14 +2251,14 @@ export function resultDetail(input: string | Partial<ReviewCheckDetail> = {}): R
 	};
 }
 
-export const reviewResultDetail = resultDetail();
+export const reviewCheckDetail = checkDetail();
 
 export function problemDetail(problemId: string): ReviewProblemDetail {
-	for (const { review, result } of allResultSpecs) {
-		const row = toProblemRows(review, result).find((entry) => entry.id === problemId);
-		const problem = toProblems(result).find((entry) => entry.id === problemId);
+	for (const { review, check } of allResultSpecs) {
+		const row = toProblemRows(review, check).find((entry) => entry.id === problemId);
+		const problem = toProblems(check).find((entry) => entry.id === problemId);
 		if (row !== undefined && problem !== undefined) {
-			return { ...row, problem, check: boundResultOf(toResult(review, result)) };
+			return { ...row, problem, check: boundResultOf(toResult(review, check)) };
 		}
 	}
 	throw new Error(`No problem ${problemId} in the fixture`);
@@ -2291,19 +2291,19 @@ const PRACTICE_STATUS_OF: Record<ReviewStatus, ReviewPractice["status"]> = {
 
 function practicesOf(review: ReviewSpec): ReviewPractice[] {
 	const slugs = [
-		...new Set([...review.results.map((result) => result.practiceSlug), ...(review.pending ?? [])]),
+		...new Set([...review.checks.map((check) => check.practiceSlug), ...(review.pending ?? [])]),
 	];
 	const reviewed = slugs.map((practiceSlug): ReviewPractice => {
 		const practice = practiceOf(practiceSlug);
-		const results = review.results.filter((result) => result.practiceSlug === practiceSlug);
+		const checks = review.checks.filter((check) => check.practiceSlug === practiceSlug);
 		return {
 			practiceSlug,
 			practiceName: practiceNameOf(practiceSlug),
 			practiceVersionId: practice.currentVersion.id,
 			number: practice.currentVersion.number,
-			status: results.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
+			status: checks.length > 0 ? "DONE" : PRACTICE_STATUS_OF[review.status],
 			reason: null,
-			checks: resultCounts(results.map((result) => result.outcome)),
+			checks: checkCounts(checks.map((check) => check.outcome)),
 		};
 	});
 	const withheld = (review.withheld ?? []).map(({ practiceSlug, reason }): ReviewPractice => ({
@@ -2313,7 +2313,7 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		number: practiceOf(practiceSlug).currentVersion.number,
 		status: "WITHHELD",
 		reason,
-		checks: resultCounts([]),
+		checks: checkCounts([]),
 	}));
 	return [...reviewed, ...withheld];
 }
@@ -2355,9 +2355,9 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		createdAt,
 		orderedAt: createdAt,
 		completedAt: finishedAt(review),
-		sealedAt: review.results.length > 0 ? createdAt : null,
+		sealedAt: review.checks.length > 0 ? createdAt : null,
 		practices: practicesOf(review),
-		checks: resultCounts(review.results.map((result) => result.outcome)),
+		checks: checkCounts(review.checks.map((check) => check.outcome)),
 		feedback: feedbackCounts(review.feedback.map((item) => item.state)),
 		jobCount: review.runs ?? 1,
 		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
@@ -2544,9 +2544,9 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 	};
 }
 
-/** What the server's trace adds to a review: what each result says and the feedback that rests on it. */
+/** What the server's trace adds to a review: what each check says and the feedback that rests on it. */
 export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
-	const shown = reviewResults
+	const shown = reviewChecks
 		.filter(({ reviewId }) => reviewId === review.id)
 		.map(({ id, item, outcome, practiceSlug, recordedAt, severity, summary }) => ({
 			id,
@@ -2567,7 +2567,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			.map((feedback) => ({
 				feedback,
 				checkIds: shown
-					.map((result) => result.id)
+					.map((check) => check.id)
 					.filter((checkId) => feedbackIdsFrom(checkId).has(feedback.id)),
 			}));
 	return {
@@ -2644,7 +2644,7 @@ function standaloneReview(
 	const summary: ReviewSummary = {
 		...toReview(reviewSpec("11111111-1111-1111-1111-111111111111")),
 		id,
-		checks: resultCounts([]),
+		checks: checkCounts([]),
 		feedback: ZERO_FEEDBACK,
 		practices: [],
 		...overrides,
@@ -2677,7 +2677,7 @@ export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
 	(summary) => runsOf(summary, 1).map((run) => ({ ...run, startedAt: undefined })),
 );
 
-/** It failed while preparing, before any model call, so it recorded no result and spent nothing. */
+/** It failed while preparing, before any model call, so it recorded no check and spent nothing. */
 export const reviewDetailPreparationFailed: ReviewDetail = {
 	...standaloneReview(
 		"0a0a0a0a-1111-4111-8111-000000000006",
@@ -2741,7 +2741,7 @@ function cycledId(id: string, cycle: number): string {
 }
 
 export function manyResults(count: number): ReviewCheck[] {
-	const base = reviewResults;
+	const base = reviewChecks;
 	const rows = Array.from({ length: count }, (_, index) => {
 		const source = cycled(base, index);
 		const cycle = Math.floor(index / base.length);

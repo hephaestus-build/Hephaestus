@@ -9,10 +9,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -406,26 +404,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
-    @Test
-    void shouldRefuseTheHistoryOfADeveloperWhoChoseNoAiAlsoWhenTheQuotedPersonAllowsAi() {
-        var copy = quotedPerson(7);
-        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
-        var read = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
-        var history = resultBuilder(check)
-                .evidenceVersion((short) 0)
-                .aboutAccountId(5L)
-                .aboutRole("AUTHOR")
-                .reviewId(job)
-                .build();
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(source.permits(item, read)).thenReturn(true);
-        recorded(history, receipt(List.of(copy)));
-        account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
-        assertThat(authorization.permitsHistory(1, history.getId(), read)).isTrue();
-
-        account(5, Account.Status.ACTIVE, AiChoice.NO_AI);
-        assertThat(authorization.permitsHistory(1, history.getId(), read)).isFalse();
-    }
 
     /** A copied identity that the resolver attributes to the account. */
     private PersonCopyIdentity quotedPerson(long accountId) {
@@ -533,165 +511,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         }
     }
 
-    @Test
-    void shouldKeepMigratedHistoryBehindSourceConsentAndErasureChecks() {
-        var history = resultBuilder(check)
-                .recordedSourceKinds(new String[] {"hephaestus.check-history"})
-                .evidenceVersion((short) 0)
-                .aboutAccountId(7L)
-                .aboutRole("AUTHOR")
-                .reviewId(job)
-                .build();
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(accounts.find(7))
-                .thenReturn(Optional.of(
-                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
-        assertThat(authorization.authorized(
-                        history.facts(), receipt(List.of()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-        recorded(history, receipt(List.of()));
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
-        assertThat(authorization.permits(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isFalse();
-        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(false);
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
-        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
-        when(accounts.find(7))
-                .thenReturn(Optional.of(
-                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-        when(accounts.find(7))
-                .thenReturn(Optional.of(
-                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(removals.held(eq(Removals.Held.CHECK), any())).thenReturn(Set.of(history.getId()));
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-    }
-
-    /**
-     * #5649: an erasure that completed between the custody read and the frozen-selection check cleared its selection. A
-     * history row whose custody still names its job is read again by id too, and a deleted one is not served.
-     */
-    @Test
-    void shouldNotServeHistoryWhoseCustodyNamesAJobWhenAnErasureDeletedItAfterTheRead() {
-        var history = resultBuilder(check)
-                .recordedSourceKinds(new String[] {"hephaestus.check-history"})
-                .evidenceVersion((short) 0)
-                .aboutAccountId(7L)
-                .aboutRole("AUTHOR")
-                .reviewId(job)
-                .build();
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(accounts.find(7))
-                .thenReturn(Optional.of(
-                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
-        recorded(history, receipt(List.of()));
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
-
-        doReturn(List.of()).when(checks).findStoredIds(anyLong(), any());
-
-        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-        assertThat(authorization.permitsAllHistory(
-                        1, List.of(history.facts()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldReadEachRepositoryOncePerReadAndRefuseARemovedOne() {
-        var history =
-                resultBuilder(check).evidenceVersion((short) 0).reviewId(job).build();
-        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(source.permits(item, purpose)).thenReturn(true);
-        recorded(history, new HistoryCustody(false, false, List.of(), List.of(9L), List.of(job)));
-        when(itemRows.activeRepositoryIds(1, 9)).thenReturn(List.of(2L));
-        // Two checks of the same check in one read: the second reuses the first one's repository read.
-        assertThat(authorization.asOneRead(
-                        1,
-                        () -> List.of(
-                                authorization.permitsHistory(1, history.getId(), purpose),
-                                authorization.permitsHistory(1, history.getId(), purpose))))
-                .containsExactly(true, true);
-        verify(itemRows, times(1)).activeRepositoryIds(1, 9);
-
-        // A new read asks again, and a removed repository refuses the check.
-        when(itemRows.activeRepositoryIds(1, 9)).thenReturn(List.of());
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
-        verify(itemRows, times(2)).activeRepositoryIds(1, 9);
-    }
-
-    @Test
-    void shouldRetainPrivacyChecksWhenMigratedCustodyIsIncomplete() {
-        var history =
-                resultBuilder(check).evidenceVersion((short) 0).reviewId(job).build();
-        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(source.permits(item, purpose)).thenReturn(true);
-        var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
-        recorded(history, new HistoryCustody(false, false, List.of(copy), List.of(), List.of(job)));
-        when(people.providers())
-                .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
-        when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
-        when(accounts.find(7))
-                .thenReturn(Optional.of(
-                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
-        assertThat(authorization.permits(1, history.getId(), purpose)).isFalse();
-        when(removals.isRemoved(8, "native-7", null)).thenReturn(true);
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
-
-        recorded(history, new HistoryCustody(false, false, List.of(), List.of(9L), List.of(job)));
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
-        when(itemRows.activeRepositoryIds(1, 9)).thenReturn(List.of(2L));
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
-
-        recorded(history, new HistoryCustody(false, true, List.of(), List.of(), List.of()));
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
-    }
-
-    @Test
-    void shouldNotReadTheHistoryOfADeveloperWhoRefusedIsBlockedOrIsBeingErased() {
-        var history = resultBuilder(check)
-                .evidenceVersion((short) 0)
-                .aboutAccountId(7L)
-                .aboutRole("AUTHOR")
-                .reviewId(job)
-                .build();
-        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
-        when(source.permits(item, purpose)).thenReturn(true);
-        recorded(history, receipt(List.of()));
-
-        when(accounts.find(7))
-                .thenReturn(Optional.of(
-                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
-        for (var refusing : List.of(
-                new People.AccountView(7, Account.Status.BLOCKED, "Person", AiChoice.CLOUD, null, true),
-                new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true),
-                new People.AccountView(7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true))) {
-            when(accounts.find(7)).thenReturn(Optional.of(refusing));
-            assertThat(authorization.permitsHistory(1, history.getId(), purpose))
-                    .isFalse();
-        }
-    }
 
     /**
      * The developer is checked by name, not only as a copied identity or an item contributor: a current check whose
@@ -741,13 +560,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .aboutAccountId(7L)
                 .aboutRole("AUTHOR")
                 .build();
-        var history = resultBuilder(check)
-                .id(UUID.randomUUID())
-                .evidenceVersion((short) 0)
-                .reviewId(job)
-                .aboutAccountId(7L)
-                .aboutRole("AUTHOR")
-                .build();
         var producer = ReviewItem.builder()
                 .workspaceId(1)
                 .reviewId(job)
@@ -765,14 +577,11 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .thenReturn(Optional.of(producer));
         when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(job))).thenReturn(List.of(producer));
         when(checks.findByIdAndWorkspaceId(current.getId(), 1)).thenReturn(Optional.of(current));
-        when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
 
-        assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
-                .containsExactlyInAnyOrder(current.getId(), history.getId());
+        assertThat(authorization.permitsHumanStanding(1, List.of(current.facts())))
+                .containsExactlyInAnyOrder(current.getId());
         // Every AI, history and delivery reader keeps the AI choice.
         assertThat(authorization.permits(1, current.getId(), standingPurpose)).isFalse();
-        assertThat(authorization.permitsHistory(1, history.getId(), standingPurpose))
-                .isFalse();
         assertThat(authorization.permitsHumanStanding(
                         2,
                         List.of(
@@ -781,20 +590,30 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .isEmpty();
 
         when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
-        assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
+        assertThat(authorization.permitsHumanStanding(1, List.of(current.facts())))
                 .isEmpty();
         when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(source.permits(item, standingPurpose, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .thenReturn(false);
-        assertThat(authorization.permitsHumanStanding(1, List.of(current.facts(), history.facts())))
+        assertThat(authorization.permitsHumanStanding(1, List.of(current.facts())))
                 .isEmpty();
+    }
+
+    private ReviewItem judged(ReviewCheck row) {
+        return ReviewItem.builder()
+                .state(ReviewItemState.JUDGED)
+                .workspaceId(row.getWorkspaceId())
+                .reviewId(row.getReviewId())
+                .practiceId(row.getPracticeId())
+                .itemId(row.getItemId())
+                .detail(json.createObjectNode().set("custody", json.valueToTree(receipt(List.of()))))
+                .build();
     }
 
     @Test
     void shouldAskTheSourceForTheHumanReadOnlyWhenCountingAStanding() {
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var history = resultBuilder(check)
-                .evidenceVersion((short) 0)
                 .reviewId(job)
                 .aboutAccountId(7L)
                 .aboutRole("AUTHOR")
@@ -803,6 +622,8 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         when(checks.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
+        recorded(history, receipt(List.of()));
+        when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(job))).thenReturn(List.of(judged(history)));
         // The source alone decides: it refuses every AI read of the item and permits only the human standing.
         when(source.permits(item, purpose)).thenReturn(false);
         when(source.permits(item, purpose, SourceReadAudience.HUMAN_RECORDED_STANDING))
@@ -810,7 +631,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
         assertThat(authorization.permitsHumanStanding(1, List.of(history.facts())))
                 .containsExactly(history.getId());
-        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isFalse();
+        assertThat(authorization.permits(1, history.getId(), purpose)).isFalse();
         verify(source, never()).permits(item, purpose, SourceReadAudience.PROCESSING);
     }
 
@@ -820,12 +641,13 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         var audience = SourceReadAudience.HUMAN_RECORDED_STANDING;
         var other = new ItemRef(1, 3, item.kind(), null);
         var open =
-                resultBuilder(check).evidenceVersion((short) 0).reviewId(job).build();
+                resultBuilder(check).reviewId(job).build();
         // It names no practice version, so it counts as a check that could read every part.
         var closed =
                 resultBuilder(open).id(UUID.randomUUID()).itemId(other.itemId()).build();
         when(items.findAll(eq(1L), any())).thenReturn(Map.of(item.itemId(), item, other.itemId(), other));
         when(source.permits(any(), eq(purpose), eq(audience))).thenReturn(true);
+        when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(job))).thenReturn(List.of(judged(open), judged(closed)));
         when(source.partlyWithheld(any(), eq(audience))).thenReturn(Set.of(other));
 
         assertThat(authorization.permitsHumanStanding(1, List.of(open.facts(), closed.facts())))

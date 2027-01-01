@@ -34,11 +34,11 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		description: "The feedback came too late to act on this work.",
 	},
 	RESULT_OUTDATED: {
-		label: "Result out of date",
+		label: "Check out of date",
 		icon: HistoryIcon,
 		badgeVariant: "outline",
 		description:
-			"The practice changed, or Hephaestus could not confirm that the result still applied.",
+			"The practice changed, or Hephaestus could not confirm that the check still applied.",
 	},
 	POLICY: {
 		label: "Policy or settings",
@@ -58,7 +58,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		label: "An admin corrected it",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
-		description: "A workspace admin marked an observation behind it as incorrect.",
+		description: "A workspace admin marked a check behind it as incorrect.",
 	},
 	HOUSEKEEPING: {
 		label: "Housekeeping",
@@ -113,7 +113,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	RECIPIENT_UNAVAILABLE: "HOUSEKEEPING",
 	REACTED_DISAGREE: "PERSON",
 	REACTED_NOT_APPLICABLE: "PERSON",
-	RESULT_MARKED_INCORRECT: "ADMIN_CORRECTION",
+	CHECK_MARKED_INCORRECT: "ADMIN_CORRECTION",
 	COMPOSER_WITHHELD: "HOUSEKEEPING",
 	// The server gives this one reason for the person’s choices and for causes of the pipeline.
 	NOT_SENT_AGAIN: "OTHER",
@@ -149,7 +149,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
 	REVIEWED_VERSION_CHANGED:
-		"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+		"Hephaestus could not confirm that the check still applied, so it did not send this feedback.",
 	WORK_CHANGED: "The work changed before Hephaestus could send this feedback.",
 	PRACTICE_CHANGED: "The practice changed before Hephaestus could send this feedback.",
 	WORK_AND_PRACTICE_CHANGED:
@@ -174,7 +174,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	PUBLIC_SUBJECT_INELIGIBLE: "This destination gets only feedback about the author’s own work.",
 	APPROVAL_STALE: "The approved copies no longer match the content or destination being sent.",
 	APPROVAL_RETIRED:
-		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its results and private feedback stay.",
+		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its checks and private feedback stay.",
 	WORK_COPY_OFF: "Posting on the work is off here, so no copy went to the work.",
 	NO_AI: "The person did not allow AI for their work.",
 	DELIVERY_OFF: "The person turned off feedback.",
@@ -183,8 +183,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	REACTED_DISAGREE: "The person disagreed with the same feedback before, so it was not sent again.",
 	REACTED_NOT_APPLICABLE:
 		"The person said before that the same feedback does not apply, so it was not sent again.",
-	RESULT_MARKED_INCORRECT:
-		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
+	CHECK_MARKED_INCORRECT:
+		"A workspace admin marked a check behind it as incorrect, so nothing more of it was sent.",
 	COMPOSER_WITHHELD: "Hephaestus decided not to send this feedback when it wrote the text.",
 	NOT_SENT_AGAIN: "It was not sent.",
 	NOTHING_NEW: "It said nothing new compared with earlier feedback.",
@@ -242,7 +242,7 @@ const FEEDBACK_WORDS = {
 	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
 	NEWER_REVIEW: "A newer review took its place.",
 	WORK_CHANGED: "The work changed during the review.",
-	OBSERVATIONS_ONLY: "This review records observations only.",
+	CHECKS_ONLY: "This review records checks only.",
 	MODEL_UNAVAILABLE: "No model was available to write your feedback.",
 	WORK_ONLY: "This review gives feedback only on the work.",
 	PERSON_ONLY: "This review gives personal feedback only.",

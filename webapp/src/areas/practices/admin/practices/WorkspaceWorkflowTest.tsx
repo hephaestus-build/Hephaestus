@@ -106,9 +106,9 @@ function TestOutcome({
 		return <p>The test result is no longer available.</p>;
 	}
 	if (trial.withheldReason !== undefined) {
-		// Only RESULT_WITHHELD hides a result. Any other reason says why the run has none.
+		// Only CHECK_WITHHELD hides a result. Any other reason says why the run has none.
 		const reason =
-			trial.withheldReason === "RESULT_WITHHELD"
+			trial.withheldReason === "CHECK_WITHHELD"
 				? undefined
 				: reviewReasonSentence(trial.withheldReason);
 		return <p>{reason ?? "You cannot see the result for this work."}</p>;

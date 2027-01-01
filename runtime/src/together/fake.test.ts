@@ -136,7 +136,7 @@ await test("a text that a reader of the receiver may not open is not delivered, 
 	);
 	assert.equal(claimed.deliveries[0]?.state, "impossible");
 
-	// What Maya asks her Mentor to pass on in her name is hers to give.
+	// What Maya asks her personal session to pass on in her name is hers to give.
 	const asked = sent(
 		db,
 		mayas,
@@ -149,7 +149,7 @@ await test("a text that a reader of the receiver may not open is not delivered, 
 	);
 	assert.equal(asked.deliveries[0]?.state, "waiting");
 	assert.equal(db.call("inbox", { session: work7 }).messages[0]?.for, "maya");
-	// Another person's Mentor cannot use her name, also if it names her conversation.
+	// Another person's personal session cannot use her name, also if it names her conversation.
 	const other = sent(
 		db,
 		jonas,
@@ -384,14 +384,14 @@ await test("the review of an item: what each session gets, and what stays with o
 		false,
 	);
 
-	// Only the Mentor of the person takes it, and gets the evidence.
+	// Only the personal session of the person takes it, and gets the evidence.
 	assert.equal(
-		db.call("take", { item: "pr-7", mentor: mayas, token: "t0", entries: ["P2|jonas|private"] }).ok,
+		db.call("take", { item: "pr-7", personal: mayas, token: "t0", entries: ["P2|jonas|private"] }).ok,
 		false,
 	);
 	const taken = db.call("take", {
 		item: "pr-7",
-		mentor: jonas,
+		personal: jonas,
 		token: "t1",
 		entries: ["P2|jonas|private"],
 	});
@@ -406,7 +406,7 @@ await test("the review of an item: what each session gets, and what stays with o
 	assert.equal(holds.held, "t1");
 	db.call("spoken", {
 		item: "pr-7",
-		mentor: jonas,
+		personal: jonas,
 		token: "t1",
 		outcome: "said",
 		text: "Reasons.",
@@ -438,7 +438,7 @@ await test("the review of an item: what each session gets, and what stays with o
 	});
 	assert.equal(said.ok, true);
 	assert.equal(db.comments.length, 1);
-	// A Mentor gets a turn only for what is about its person: here Maya's reaction and her result.
+	// A personal session gets a turn only for what is about its person: here Maya's reaction and her result.
 	db.takeWakes();
 	db.push("pr-7", "push-1", "B");
 	db.reply("pr-7", "reply-0", "t9");
@@ -452,7 +452,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		db.takeWakes().map((wake) => wake.session),
 		[work7, mayas, work7, mayas],
 	);
-	// Jonas's Mentor still reads all of it with its next turn.
+	// Jonas's personal session still reads all of it with its next turn.
 	assert.equal(
 		db.call("inbox", { session: jonas }).news[0]?.news.some((one) => one.what === "revision"),
 		true,
@@ -470,7 +470,7 @@ await test("the review of an item: what each session gets, and what stays with o
 	);
 });
 
-await test("a person leaves: nothing waits for their Mentor", () => {
+await test("a person leaves: nothing waits for Hephaestus", () => {
 	const db = new Database(facts());
 	review(db);
 	const question = sent(
@@ -634,7 +634,7 @@ await test("private feedback leaves the work open and a person can ask about a c
 	const db = new Database(facts());
 	review(db);
 	const take = (entry: string, more: { asked?: true } = {}) =>
-		db.call("take", { item: "pr-7", mentor: mayas, token: "m1", entries: [entry], ...more });
+		db.call("take", { item: "pr-7", personal: mayas, token: "m1", entries: [entry], ...more });
 	assert.equal(tell(db, "w1", ["P1|maya|work"]).ok, true);
 	assert.partialDeepStrictEqual(take("P1|maya|private"), { ok: false, reason: "told" });
 	assert.equal(take("P1|maya|private", { asked: true }).ok, true);
@@ -643,13 +643,13 @@ await test("private feedback leaves the work open and a person can ask about a c
 	review(other);
 	other.call("take", {
 		item: "pr-7",
-		mentor: mayas,
+		personal: mayas,
 		token: "m1",
 		entries: ["P1|maya|private"],
 	});
 	other.call("spoken", {
 		item: "pr-7",
-		mentor: mayas,
+		personal: mayas,
 		token: "m1",
 		outcome: "said",
 		text: "The retry has no test.",
@@ -664,7 +664,7 @@ await test("not now: every session holds back until the day, and something serio
 		{ problem: "P2", people: ["maya"], state: "open", text: "Deletes all rows", serious: true },
 	]);
 	db.takeWakes();
-	db.call("quiet", { key: "q1", mentor: mayas, until: "2027-01-04" });
+	db.call("quiet", { key: "q1", personal: mayas, until: "2027-01-04" });
 	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
 	// Also on work that she joins later.
 	const picture = personText(
@@ -676,11 +676,11 @@ await test("not now: every session holds back until the day, and something serio
 		pictureText(db.call("look", { session: work7, matter: pr7 })),
 		/P2\|maya\|work: for maya on the work, planned \(serious/u,
 	);
-	// Her own Mentor holds back too, unless she asks.
+	// Her own personal session holds back too, unless she asks.
 	const taken = (more: { asked?: true }) =>
 		db.call("take", {
 			item: "pr-7",
-			mentor: mayas,
+			personal: mayas,
 			token: "m1",
 			entries: ["P1|maya|private"],
 			...more,
@@ -689,13 +689,13 @@ await test("not now: every session holds back until the day, and something serio
 	assert.equal(taken({ asked: true }).ok, true);
 	db.call("spoken", {
 		item: "pr-7",
-		mentor: mayas,
+		personal: mayas,
 		token: "m1",
 		outcome: "said",
 		text: "The retry has no test.",
 	});
 	// A talk in private leaves the serious point open on the work, and the shared session decides.
-	db.call("take", { item: "pr-7", mentor: mayas, token: "m2", entries: ["P2|maya|private"] });
+	db.call("take", { item: "pr-7", personal: mayas, token: "m2", entries: ["P2|maya|private"] });
 	const p2 = "P2|maya|work";
 	assert.equal(db.items.get("pr-7")?.entries[p2]?.state, "planned");
 	const other = structuredClone(db.items.get("pr-7"));

@@ -1487,19 +1487,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey(String.valueOf(fixture.author().getNativeId()));
         identityRows.saveAndFlush(identity);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", author.getId());
-        // Only migration writes historical rows; this one is carried over as an earlier review.
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "UPDATE review_check SET evidence_version=0 WHERE workspace_id=? AND id=?",
-                    workspaceId,
-                    recorded.getId());
-        });
         var row = checks.findByIdAndWorkspaceId(recorded.getId(), workspaceId).orElseThrow();
 
         for (var purpose : SourceUsePurpose.values()) {
             assertThat(sourceAccess.permits(item, purpose)).isFalse();
-            assertThat(authorization.permitsHistory(workspaceId, row.getId(), purpose))
+            assertThat(authorization.permits(workspaceId, row.getId(), purpose))
                     .isFalse();
         }
         assertThat(sourceAccess.permits(
@@ -1948,10 +1940,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var known = checkOn(fixture, pullRef, person(fixture, "fourth"));
         retainCustody(known, copy(fixture, fixture.author()).withMadeChange(false));
         var unnamedSource = checkOn(fixture, pullRef, person(fixture, "eighth"));
-        var migrated = checkOn(fixture, pullRef, person(fixture, "fifth"));
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update("UPDATE review_check SET evidence_version=0 WHERE id=?", migrated.getId());
             jdbc.update("UPDATE review_check SET source_kinds=NULL WHERE id=?", unnamedSource.getId());
         });
         var ofOthers = checkOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
@@ -1969,7 +1959,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(List.of(earlier, withoutRecord, onSubmittedReview, unnamedSource))
                 .allSatisfy(check -> assertThat(stored(check)).isFalse());
-        assertThat(List.of(titleOnly, known, migrated, ofOthers))
+        assertThat(List.of(titleOnly, known, ofOthers))
                 .allSatisfy(check -> assertThat(stored(check)).isTrue());
     }
 

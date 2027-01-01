@@ -33,7 +33,7 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 
 export function outcomeCountNoun(outcome: Outcome, count: number): string {
 	const label = definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase();
-	return `${label} ${count === 1 ? "observation" : "observations"}`;
+	return `${label} ${count === 1 ? "check" : "checks"}`;
 }
 
 export function problemCount(count: number): string {

@@ -121,7 +121,7 @@ export const Default = meta.story({
 		const stages = canvas.getByRole("list", { name: "Stages" }).querySelectorAll(":scope > li");
 		await expect([...stages].map((card) => card.textContent)).toEqual([
 			expect.stringMatching(/^Reviews/u),
-			expect.stringMatching(/^Observations/u),
+			expect.stringMatching(/^Checks/u),
 		]);
 		const delivery = canvas.getByRole("list", { name: "Delivery" }).querySelectorAll(":scope > li");
 		await expect(delivery).toHaveLength(2);
@@ -147,25 +147,23 @@ export const Default = meta.story({
 		await expect(opens("4 withheld")[1]).toBe("WITHHELD,REJECTED");
 		await expect(opens("1 failed to deliver")[1]).toBe("FAILED");
 		await expect(opens("1 replaced by newer")[1]).toBe("REPLACED");
-		const resultsLegend = canvas.getByRole("list", { name: "Observations by outcome" });
+		const resultsLegend = canvas.getByRole("list", { name: "Checks by outcome" });
 		await expect(resultsLegend).toHaveTextContent(
 			"35 met27 not met10 does not apply6 could not determine",
 		);
-		const checked = canvas.getByRole("list", { name: "Observations checked by an admin" });
+		const checked = canvas.getByRole("list", { name: "Checks checked by an admin" });
 		await expect(checked.parentElement).toBe(resultsLegend.parentElement);
 		await expect(checked.querySelector("svg")).toHaveClass("text-muted-foreground");
-		const resultLink = (name: string) =>
+		const checkLink = (name: string) =>
 			new URL(canvas.getByRole<HTMLAnchorElement>("link", { name }).href);
-		await expect(resultLink("27 not met").searchParams.getAll("outcome")).toStrictEqual([
-			"NOT_MET",
-		]);
-		await expect(resultLink("3 marked incorrect").searchParams.get("markedIncorrect")).toBe("true");
-		await expect(resultLink("3 marked incorrect").pathname).toBe(
-			"/w/demo/admin/practices/reviews/results",
+		await expect(checkLink("27 not met").searchParams.getAll("outcome")).toStrictEqual(["NOT_MET"]);
+		await expect(checkLink("3 marked incorrect").searchParams.get("markedIncorrect")).toBe("true");
+		await expect(checkLink("3 marked incorrect").pathname).toBe(
+			"/w/demo/admin/practices/reviews/checks",
 		);
 		// The Reviews tile alike: each outcome, and what is not finished yet, open the Reviews table.
-		await expect(resultLink("3 failed").searchParams.getAll("status")).toStrictEqual(["FAILED"]);
-		await expect(resultLink("3 not finished yet").searchParams.getAll("status")).toStrictEqual([
+		await expect(checkLink("3 failed").searchParams.getAll("status")).toStrictEqual(["FAILED"]);
+		await expect(checkLink("3 not finished yet").searchParams.getAll("status")).toStrictEqual([
 			"QUEUED",
 			"RUNNING",
 		]);
@@ -259,7 +257,7 @@ const COURSE_DAY: ReviewOverview = {
 			group: null,
 			practiceSlug: "thin-controllers",
 			practiceName: "Wiki pages are kept up to date",
-			results: { met: 0, notMet: 0, doesNotApply: 29, couldNotDetermine: 1 },
+			checks: { met: 0, notMet: 0, doesNotApply: 29, couldNotDetermine: 1 },
 			resultsMarkedIncorrect: 0,
 		},
 		...practiceReviewOverview.practices.filter(

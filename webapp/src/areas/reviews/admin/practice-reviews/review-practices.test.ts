@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { ReviewDetail, ReviewPractice } from "@/api/types.gen";
 
-import { resultCounts, reviewDetailCompleted, reviewTraceOf } from "./fixtures";
-import { NO_RECORD_OF_ITS_RUN, onlyObservation, plannedPractice } from "./review-practices";
+import { checkCounts, reviewDetailCompleted, reviewTraceOf } from "./fixtures";
+import { NO_RECORD_OF_ITS_RUN, onlyCheck, plannedPractice } from "./review-practices";
 
 function firstPractice(): ReviewPractice {
 	const [practice] = reviewDetailCompleted.practices;
@@ -27,7 +27,7 @@ function planned(
 describe("why a practice stands where it does", () => {
 	it("gives the reason of the practice, and none where the list itself says that none is given", () => {
 		expect(planned({ status: "DONE" }).reason).toBeNull();
-		expect(planned({ status: "DONE", results: null }).reason).toBeNull();
+		expect(planned({ status: "DONE", checks: null }).reason).toBeNull();
 		expect(planned({ status: "WITHHELD", reason: null }).reason).toBeNull();
 		expect(planned({ status: "WITHHELD", reason: "EXECUTION_FAILED" }).reason).toBe(
 			"The review gave no usable answer for this practice.",
@@ -49,39 +49,37 @@ describe("why a practice stands where it does", () => {
 	});
 });
 
-describe("the only observation of a practice", () => {
+describe("the only check of a practice", () => {
 	const { content } = reviewTraceOf(reviewDetailCompleted);
 	if (content === null) {
 		throw new Error("The trace of a shown review has content");
 	}
 
 	it("comes with the feedback that rests on it, and no other", () => {
-		const observation = onlyObservation(content, first);
-		expect(observation?.result.practiceSlug).toBe(first.practiceSlug);
+		const check = onlyCheck(content, first);
+		expect(check?.check.practiceSlug).toBe(first.practiceSlug);
 		const withOther = {
 			...content,
 			feedback: {
 				...content.feedback,
 				onWork: content.feedback.onWork.flatMap((feedback) => [
 					feedback,
-					{ ...feedback, id: `${feedback.id}-other`, resultIds: ["another-result"] },
+					{ ...feedback, id: `${feedback.id}-other`, checkIds: ["another-check"] },
 				]),
-				onPracticePage: [{ id: "page", resultIds: ["another-result"] }],
+				onPracticePage: [{ id: "page", checkIds: ["another-check"] }],
 			},
 		};
-		expect(onlyObservation(withOther, first)).toStrictEqual({
-			...observation,
+		expect(onlyCheck(withOther, first)).toStrictEqual({
+			...check,
 			onPracticePage: false,
 		});
 	});
 
 	it("is absent where the practice has several, or its counts are private", () => {
+		expect(onlyCheck(content, { ...first, checks: checkCounts(["MET", "MET"]) })).toBeUndefined();
 		expect(
-			onlyObservation(content, { ...first, results: resultCounts(["MET", "MET"]) }),
+			onlyCheck(content, { ...first, checks: checkCounts(["MET", "NOT_MET"]) }),
 		).toBeUndefined();
-		expect(
-			onlyObservation(content, { ...first, results: resultCounts(["MET", "NOT_MET"]) }),
-		).toBeUndefined();
-		expect(onlyObservation(content, { ...first, results: null })).toBeUndefined();
+		expect(onlyCheck(content, { ...first, checks: null })).toBeUndefined();
 	});
 });

@@ -79,7 +79,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(threadRemoval).remove(42L, List.of(5L));
         // Consent registrations (per-channel) are cleared. Each person's own choice stays.
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
-        // The mentor's intake rows of the workspace, of every account.
+        // The personal's intake rows of the workspace, of every account.
         verify(personalContext).deleteByWorkspaceId(42L);
     }
 

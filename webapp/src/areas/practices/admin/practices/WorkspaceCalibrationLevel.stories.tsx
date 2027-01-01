@@ -41,7 +41,7 @@ const quote = {
 		onDelete: fn(),
 	} satisfies WorkspaceSavedCasesProps,
 };
-const results = (changes: Partial<Comparison> = {}) =>
+const checks = (changes: Partial<Comparison> = {}) =>
 	ready({ kind: "report", report: { ...report, ...changes } });
 const meta = preview.meta({
 	component: WorkspaceCalibrationLevel,
@@ -106,7 +106,7 @@ export const NoAccess = meta.story({
 	args: { state: ready({ kind: "unavailable", onChoose: fn() }) },
 });
 export const Restricted = meta.story({
-	args: { state: results({ saved: restrictedCase }) },
+	args: { state: checks({ saved: restrictedCase }) },
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(panel).toHaveTextContent("Work unavailable");
@@ -115,7 +115,7 @@ export const Restricted = meta.story({
 	},
 });
 export const Expired = meta.story({
-	args: { state: results({ saved: { ...savedCase, expiresAt: minutesBefore(1) } }) },
+	args: { state: checks({ saved: { ...savedCase, expiresAt: minutesBefore(1) } }) },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText(/saved work is unavailable/u));
 		const panel = await settledDrawerPanel();
@@ -141,7 +141,7 @@ const second: VersionTest = {
 };
 export const Running = meta.story({
 	args: {
-		state: results({
+		state: checks({
 			tests: [
 				{ ...second, title: "Version 2 · Standard", reviewId: "review-2", state: "running" },
 				second,
@@ -150,11 +150,11 @@ export const Running = meta.story({
 	},
 });
 export const Cancelling = meta.story({
-	args: { state: results({ tests: [finished(2, true), { ...second, cancelling: true }] }) },
+	args: { state: checks({ tests: [finished(2, true), { ...second, cancelling: true }] }) },
 });
 export const Finished = meta.story({
 	args: {
-		state: results({
+		state: checks({
 			tests: [
 				{ ...finished(2, true), calls: <p>The workflow read the description.</p> },
 				{ ...finished(3, false), calls: <p>The workflow read the comments.</p> },
@@ -177,7 +177,7 @@ export const Finished = meta.story({
 });
 export const StoppedAtBudget = meta.story({
 	args: {
-		state: results({
+		state: checks({
 			tests: [
 				finished(2, true),
 				{
@@ -196,9 +196,9 @@ export const StoppedAtBudget = meta.story({
 });
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	args: { state: results() },
+	args: { state: checks() },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
 });
-export const DarkMode = meta.story({ globals: { theme: "dark" }, args: { state: results() } });
+export const DarkMode = meta.story({ globals: { theme: "dark" }, args: { state: checks() } });

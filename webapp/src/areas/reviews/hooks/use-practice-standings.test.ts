@@ -25,7 +25,7 @@ describe("groupsOfStandings", () => {
 			standing: "NOT_OBSERVED",
 			direction: null,
 			trendSupport: null,
-			results: [],
+			checks: [],
 			sources: [],
 			feedbackSince: null,
 			feedbackSpanDays: null,

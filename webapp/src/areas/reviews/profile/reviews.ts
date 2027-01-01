@@ -1,4 +1,4 @@
-import type { OwnFeedbackRef, ProfileReview, ResultList, ReviewRef } from "@/api/types.gen";
+import type { OwnFeedbackRef, ProfileReview, CheckList, ReviewRef } from "@/api/types.gen";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import {
@@ -9,13 +9,13 @@ import {
 import { pageContents } from "@/runtime/tanstack-query/list-pages";
 
 /**
- * What a review's card draws: when the review was and of which work, its observations about the
- * reader and the reader's feedback from it. A listed review carries more; an observation read on its
+ * What a review's card draws: when the review was and of which work, its checks about the
+ * reader and the reader's feedback from it. A listed review carries more; a check read on its
  * own carries only this.
  */
 export interface ReviewEntry {
 	review: Pick<ReviewRef, "id" | "createdAt" | "item">;
-	results: ResultList[];
+	checks: CheckList[];
 	feedback: OwnFeedbackRef[];
 }
 

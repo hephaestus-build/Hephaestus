@@ -8,7 +8,7 @@ export const workflows = [
 				"Understand practice feedback",
 				[
 					["Practices", "mentoring-feedback-practiceprofilepage--default"],
-					["Evidence", "mentoring-feedback-practicedetaillevel--selected-observation"],
+					["Evidence", "mentoring-feedback-practicedetaillevel--selected-check"],
 					["Discuss a reply", "mentoring-conversation-conversationtimeline--reply-in-thread"],
 				],
 			],
@@ -127,8 +127,8 @@ export const recipes = [
 			{ label: "Button", href: primitiveDocs(primitiveFile("Button")) },
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
-				label: "Practice observations",
-				href: "./?path=/docs/product-reviews-standing-practiceobservations--docs",
+				label: "Practice checks",
+				href: "./?path=/docs/product-reviews-standing-practicechecks--docs",
 			},
 		],
 	},

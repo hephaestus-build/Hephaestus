@@ -295,7 +295,7 @@ final class RuntimeProtocol {
                 if (value.has("example")) quote(value.path("example"));
             }
             case "DOES_NOT_APPLY" -> fields(value, "summary outcome evidence");
-            case "NOT_MET" -> fields(value, "summary outcome problems");
+            case "NOT_MET" -> fields(value, "summary outcome findings");
             case "COULD_NOT_DETERMINE" -> {
                 fields(value, "summary outcome evidence question settledBy");
                 text(value, "question");

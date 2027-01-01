@@ -76,7 +76,7 @@ export const PRACTICE_GROUP_STANDING_DEFS: Record<
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description:
-			"This group has no standing from your work in the last 90 days. The observations that count say that a practice did not apply, or that the evidence did not settle the question.",
+			"This group has no standing from your work in the last 90 days. The checks that count say that a practice did not apply, or that the evidence did not settle the question.",
 		predicate: { one: "has no standing yet", many: "have no standing yet" },
 		practicesTitle: "Practices with no standing yet",
 	},
@@ -101,7 +101,7 @@ export const PRACTICE_STANDING_DEFS: Record<PracticeGroupStandingValue, Practice
 		NO_OPPORTUNITY: {
 			...PRACTICE_GROUP_STANDING_DEFS.NO_OPPORTUNITY,
 			description:
-				"This practice has no standing from your work in the last 90 days. The observations that count say that it did not apply, or that the evidence did not settle the question.",
+				"This practice has no standing from your work in the last 90 days. The checks that count say that it did not apply, or that the evidence did not settle the question.",
 		},
 		NOT_OBSERVED: {
 			...PRACTICE_GROUP_STANDING_DEFS.NOT_OBSERVED,

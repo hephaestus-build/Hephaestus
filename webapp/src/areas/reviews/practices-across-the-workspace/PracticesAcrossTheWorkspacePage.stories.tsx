@@ -171,7 +171,7 @@ export const EarlierReviews = meta.story({
 		// One quiet line, not an alert: nothing is wrong, so a screen reader is not interrupted.
 		await expect(canvas.getByText(EARLIER_NOTE)).toBeVisible();
 		await expect(canvas.queryByRole("alert")).toBeNull();
-		// Earlier observations do not establish whether the current criteria are met; the words say so.
+		// Earlier checks do not establish whether the current criteria are met; the words say so.
 		const mark = groupsTable(canvas).getByText(
 			"Based on earlier reviews, the criteria might have changed",
 		);

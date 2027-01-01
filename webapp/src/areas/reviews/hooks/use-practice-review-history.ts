@@ -21,12 +21,12 @@ export interface PracticeReviewHistoryRequest {
 	practiceSlug?: string;
 	/** The developer's practice standings, which name the group of a practice opened on its own. */
 	practiceStandings: PracticeStanding[];
-	/** How far back the open practice's observations reach; absent for every one. */
+	/** How far back the open practice's checks reach; absent for every one. */
 	since?: Date;
 }
 
 /**
- * The reviews behind the open practice's Observations tab: its group's reviews, page by page. A
+ * The reviews behind the open practice's Checks tab: its group's reviews, page by page. A
  * practice opened on its own, as from a review, reads them through the group its standing names.
  */
 export function usePracticeReviewHistory({

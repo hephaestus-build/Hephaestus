@@ -4,6 +4,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemSummaryDTO;
@@ -176,7 +181,7 @@ public class ReviewLineageService {
                                         Objects.requireNonNull(child.getSeverity()),
                                         permitted.contains(r.id())
                                                 ? Objects.requireNonNullElse(
-                                                        child.getStatement(), EvidenceVersion.CLEARED_SUMMARY)
+                                                        child.getStatement(), "Erased text")
                                                 : "Evidence hidden"),
                                 null));
                 edges.add(new ReviewLineageEdgeDTO(checkKey, childKey, "RECORDS"));

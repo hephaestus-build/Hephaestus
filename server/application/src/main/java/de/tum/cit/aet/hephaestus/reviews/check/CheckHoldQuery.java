@@ -63,7 +63,6 @@ class CheckHoldQuery implements Checks {
 
     private static Held held(CheckRepository.HeldState state) {
         if (state.getMarkedIncorrect()) return new Held.MarkedIncorrect();
-        if (state.getEmptied()) return new Held.Emptied();
         // A check whose work is gone is deleted with it, and whether the work changed is a read of the work.
         return state.getReplaced() ? new Held.Lapsed(NoLongerHolds.NEWER_CHECK) : new Held.Stands();
     }

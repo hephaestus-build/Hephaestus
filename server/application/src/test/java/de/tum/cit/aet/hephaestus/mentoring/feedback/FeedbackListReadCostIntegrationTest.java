@@ -37,7 +37,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
@@ -315,32 +314,21 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         for (int index = 2; index < 8; index++) ids.add(recordedFeedback(scenario, index));
     }
 
-    /**
-     * Only feedback that rests on migrated history that staff read carries the earlier-reviews label. Feedback without a
-     * basis counts no check and shows no text, and it costs the list no other read.
-     */
     @Test
-    void shouldLabelMigratedSupportAndReadAnEmptyBasisWithTheSameStatements() {
+    void shouldReadAnEmptyBasisWithTheSameStatements() {
         long workspaceId = scenario.workspace().getId();
-        var migrated = ids.getFirst();
-        migrate(basisCheck(migrated));
         var personal =
                 recordedFeedback(data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(40)));
-        migrate(basisCheck(personal));
         var before = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
         var unbound = feedbackOn(data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(50)));
 
         var after = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
 
         for (var page : List.of(before.value(), after.value())) {
-            assertThat(row(page, migrated).unverifiedHistory()).isTrue();
-            assertThat(row(page, ids.getLast()).unverifiedHistory()).isFalse();
             assertThat(row(page, personal).checkCount()).isZero();
-            assertThat(row(page, personal).unverifiedHistory()).isFalse();
         }
         assertThat(row(after.value(), unbound)).satisfies(row -> {
             assertThat(row.checkCount()).isZero();
-            assertThat(row.unverifiedHistory()).isFalse();
             assertThat(row.bodyPreview()).isNull();
             assertThat(row.textHidden()).isTrue();
         });
@@ -349,22 +337,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(before.cost().statements());
     }
 
-    private UUID basisCheck(UUID feedbackId) {
-        return jdbc.sql("SELECT check_id FROM text_source WHERE feedback_id = :feedback")
-                .param("feedback", feedbackId)
-                .query(UUID.class)
-                .single();
-    }
-
-    /** Only migration writes migrated history; the fixture rewrites the check with the guards off for one transaction. */
-    private void migrate(UUID checkId) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.sql("SET LOCAL session_replication_role = replica").update();
-            jdbc.sql("UPDATE review_check SET evidence_version = 0 WHERE id = :id")
-                    .param("id", checkId)
-                    .update();
-        });
-    }
 
     @Test
     void shouldKeepTotalsOnAnEmptyPage() {

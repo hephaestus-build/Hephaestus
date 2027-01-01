@@ -20,7 +20,7 @@ world.script = ({ asked }) => ({
 	arguments: { text: `You said: ${String(asked)}` },
 });
 await world.open();
-const maya = world.mentor("7");
+const maya = world.personal("7");
 const at = "2026-01-01T00:00:00Z";
 const denied = { ok: false, reason: "denied" };
 const conflict = { ok: false, reason: "conflict" };
@@ -56,7 +56,7 @@ const input = async (key: string, body: object) =>
 const timeline = async (section: string, options: object = {}) =>
 	world.inspect(maya, { op: "timeline", section, ...options }, "7");
 
-// The door. Only the person writes to their Mentor, in their own name and workspace.
+// The door. Only the person writes to Hephaestus, in their own name and workspace.
 {
 	const event = said("door", "Hello");
 	const wrong: Record<string, string>[] = [
@@ -341,7 +341,7 @@ const count = async (n: number, conversation = side) =>
 	assert.match(looked.at(-1)?.[0] ?? "", /"about":\{"item":"46"\}/u);
 	assert.equal(again.includes(heading), false);
 
-	// The Mentor reads the checks of its person. An answer links only to one that this person may read.
+	// The personal session reads the checks of its person. An answer links only to one that this person may read.
 	const given: string[][] = [];
 	const steps = [
 		{ name: "checks", arguments: { request: '{"op":"list"}' } },
@@ -496,7 +496,7 @@ console.log("ok a direct message, a closed history and erasure");
 // An answer in a direct message of a tool knows only what was said there. That tool keeps every
 // message, so nothing of the app gets into it. The app knows what was said in both.
 {
-	const noor = world.mentor("6");
+	const noor = world.personal("6");
 	const surface = { kind: "tool", connection: "T", channel: "D6" };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
 		world.post(
@@ -644,7 +644,7 @@ console.log("ok a direct message knows only what was said there");
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.
 {
-	const lena = world.mentor("9");
+	const lena = world.personal("9");
 	const surface = { kind: "tool", connection: "T", channel: "D9" };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
 		world.post(
@@ -672,7 +672,7 @@ console.log("ok a direct message knows only what was said there");
 	assert.match(world.prompts.at(-1)?.raw ?? "", /See my file\\n\\nThe message had a file\./u);
 	await accepted(write("app-2", "And after that?"));
 	await answered(6);
-	// A message was deleted in the tool, and nobody can say who wrote it. Each Mentor hears it.
+	// A message was deleted in the tool, and nobody can say who wrote it. Each personal session hears it.
 	await accepted(write("ts-0", "Deleted by nobody", { surface }));
 	await answered(8);
 	const unsaid = async (to: typeof lena, person?: string) =>
@@ -690,7 +690,7 @@ console.log("ok a direct message knows only what was said there");
 		);
 	assert.deepEqual(await unsaid(lena, "9"), denied);
 	const others = await world.answers("6");
-	await accepted(unsaid(world.mentor("6")));
+	await accepted(unsaid(world.personal("6")));
 	assert.deepEqual(await world.answers("6"), others);
 	const unsent = await unsaid(lena);
 	assert.ok(unsent.ok);
@@ -729,7 +729,7 @@ console.log("ok a tool that is disconnected");
 
 // A source ended that a tool can have shown, such as a channel. Nothing says which answer copied it.
 {
-	const amir = world.mentor("5");
+	const amir = world.personal("5");
 	const { script } = world;
 	world.script = (view, owner) => {
 		if (view.asked !== "Look at pr1") {

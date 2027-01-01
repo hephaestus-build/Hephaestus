@@ -50,8 +50,8 @@ export function offPath(traced: Traced | undefined, node: TraceNode): boolean {
 	if (traced === undefined) {
 		return false;
 	}
-	if (node.kind === "result") {
-		return !traced.results.has(node.id);
+	if (node.kind === "check") {
+		return !traced.checks.has(node.id);
 	}
 	if (node.kind === "feedback") {
 		return !traced.feedback.has(node.id);

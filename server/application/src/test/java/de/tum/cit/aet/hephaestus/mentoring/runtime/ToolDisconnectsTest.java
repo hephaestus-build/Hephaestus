@@ -64,16 +64,16 @@ class ToolDisconnectsTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final SessionWords words = mock(SessionWords.class);
     private final AnotherLook reviews = mock(AnotherLook.class);
-    private final MentorAbsorption absorption = mock(MentorAbsorption.class);
+    private final PersonalSessionAbsorption absorption = mock(PersonalSessionAbsorption.class);
     private final CopyEnds copies = new CopyEnds(
-            new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+            new PersonalSessionRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
             owners,
             exports,
             new TransactionTemplate(transactions),
             Clock.fixed(at, ZoneOffset.UTC));
     private final ToolDisconnects disconnects = new ToolDisconnects(
-            new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+            new PersonalSessionRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
             owners,
             exports,
@@ -96,10 +96,8 @@ class ToolDisconnectsTest {
     void shouldReachAMentorThatTakesInAHistoryMeanwhile() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        // The claim moves the history of 8 to 7 after the first read. The Mentor of 8 is erased then.
-        when(sessions.findPersonalSessions(11))
-                .thenReturn(List.of("personal:11/8"))
-                .thenReturn(List.of("personal:11/7"));
+        // The claim moves the history of 8 to 7 after the first read. Hephaestus of 8 is erased then.
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/8")).thenReturn(List.of("personal:11/7"));
         var asked = new ArrayList<String>();
         var bodies = new ArrayList<JsonNode>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
@@ -112,7 +110,7 @@ class ToolDisconnectsTest {
                                     : "{\"ok\":true,\"value\":{\"position\":1}}");
                 });
         var event = stored();
-        // The Mentor of 7 could have been told before the history came, so the event stays open for one more run.
+        // Hephaestus of 7 could have been told before the history came, so the event stays open for one more run.
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         assertThat(asked).containsExactly("session:personal:11/8", "session:personal:11/7");
         disconnects.forget(event);
@@ -123,7 +121,7 @@ class ToolDisconnectsTest {
                 .isEqualTo(json.readTree("{\"kind\":\"forget\",\"connection\":\"T\"}"));
     }
 
-    /** The Mentor of 7 is told, and then the history of 8 moves to it. The row of 8 is gone when its turn comes. */
+    /** Hephaestus of 7 is told, and then the history of 8 moves to it. The row of 8 is gone when its turn comes. */
     @Test
     void shouldTellAMentorAgainThatTookInAHistoryAfterItWasTold() {
         var runtime = mock(RuntimeClient.class);

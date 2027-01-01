@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Answers the {@link CheckFeedback} of Reviews from the mentor's feedback. */
+/** Answers the {@link CheckFeedback} of Reviews from the personal's feedback. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

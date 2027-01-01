@@ -51,12 +51,12 @@ export function timelinePieces(
 		...reviewedWork.map((work, index) => ({
 			clean: false,
 			...work,
-			key: `${workKey(work.ref)} ${work.date.getTime()} ${work.observationId ?? index}`,
+			key: `${workKey(work.ref)} ${work.date.getTime()} ${work.checkId ?? index}`,
 		})),
 		...cleanWork.map((clean, index) => ({
 			clean: true,
 			...clean,
-			key: `${workKey(clean.ref)} clean ${clean.date.getTime()} ${clean.observationId ?? index}`,
+			key: `${workKey(clean.ref)} clean ${clean.date.getTime()} ${clean.checkId ?? index}`,
 			outcome: "MET" as const,
 		})),
 	]

@@ -15,18 +15,18 @@ import { traceVerdict, unreviewedVerdict } from "./trace-verdict";
 
 const REVIEW: TraceNode = { kind: "review" };
 const feedbackNode = (id: string): TraceNode => ({ kind: "feedback", id });
-const resultNode = (id: string): TraceNode => ({ kind: "result", id });
+const resultNode = (id: string): TraceNode => ({ kind: "check", id });
 
 function verdictOf(key: string, node: TraceNode = REVIEW) {
 	return traceVerdict(lineageStateCase(key).lineage, node);
 }
 
 function nodesOf(lineage: ReviewLineage): TraceNode[] {
-	const { results, feedback } = lineageRecords(lineage);
+	const { checks, feedback } = lineageRecords(lineage);
 	return [
 		REVIEW,
 		{ kind: "work" },
-		...results.map((entry) => resultNode(entry.id)),
+		...checks.map((entry) => resultNode(entry.id)),
 		...feedback.map((entry) => feedbackNode(entry.id)),
 	];
 }
@@ -58,7 +58,7 @@ describe("traceVerdict on a review", () => {
 			"This review waits in the queue and has recorded nothing yet.",
 		);
 		expect(verdictOf("running")).toMatchObject({
-			sentence: "This review remains open and has recorded 2 observations so far.",
+			sentence: "This review remains open and has recorded 2 checks so far.",
 			end: { kind: "open", label: "Open" },
 		});
 	});
@@ -76,7 +76,7 @@ describe("traceVerdict on a review", () => {
 
 	it("reports the review stopping without inferring what it sent", () => {
 		expect(verdictOf("failed").sentence).toBe(
-			"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
+			"This review failed after 9 min and recorded 1 check, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
 			sentence: "This review was canceled after 1 min with nothing recorded.",
@@ -86,18 +86,18 @@ describe("traceVerdict on a review", () => {
 
 	it("says a partial review closed as partial, not that it stopped or what it left out", () => {
 		expect(verdictOf("many-jobs").sentence).toMatch(
-			/^This review closed as partial after .+ and recorded \d+ observations, with no feedback listed here\.$/u,
+			/^This review closed as partial after .+ and recorded \d+ checks, with no feedback listed here\.$/u,
 		);
 	});
 
-	it("says a review with no result recorded none", () => {
+	it("says a review with no check recorded none", () => {
 		expect(verdictOf("empty")).toMatchObject({
-			sentence: "This review completed after 9 min and recorded no observation.",
+			sentence: "This review completed after 9 min and recorded no check.",
 			end: { kind: "none" },
 		});
 	});
 
-	it("counts only the review's own results, not an earlier review's", () => {
+	it("counts only the review's own checks, not an earlier review's", () => {
 		expect(verdictOf("answered-earlier").sentence).toBe(
 			"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
 		);
@@ -122,7 +122,7 @@ describe("traceVerdict on a review", () => {
 			root: { kind: "ITEM", id: item.id },
 			item,
 			reviews: [review, { ...review, id: "11111111-1111-1111-1111-222222222222" }],
-			results: [],
+			checks: [],
 			feedback: [],
 		});
 		expect(traceVerdict(lineage, { kind: "work" })).toMatchObject({
@@ -132,12 +132,12 @@ describe("traceVerdict on a review", () => {
 	});
 });
 
-describe("traceVerdict on a result", () => {
-	it("leaves delivery unknown for a review and a result with no listed feedback", () => {
+describe("traceVerdict on a check", () => {
+	it("leaves delivery unknown for a review and a check with no listed feedback", () => {
 		const end = { kind: "none", label: "No feedback listed" };
 		expect(verdictOf("not-met-silent").end).toMatchObject(end);
 		expect(verdictOf("not-met-silent", resultNode(STATE_RESULT_ID))).toMatchObject({
-			sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+			sentence: "The practice was not met, and this trace lists no feedback for the check.",
 			end,
 		});
 	});
@@ -151,7 +151,7 @@ describe("traceVerdict on a result", () => {
 	it("counts many different ends by kind, with the best one naming the path", () => {
 		expect(verdictOf("delivery-states", resultNode(STATE_RESULT_ID))).toMatchObject({
 			sentence:
-				"This trace lists 8 pieces of feedback for the observation, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
+				"This trace lists 8 pieces of feedback for the check, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
 			end: { kind: "delivered" },
 		});
 	});
@@ -162,7 +162,7 @@ describe("traceVerdict on a result", () => {
 		["REJECTED", "Partly delivered"],
 		["DELIVERED", "Delivered"],
 	] as const)("labels partial feedback grouped with %s as %s", (state, label) => {
-		const { item, reviews, results, feedback } = lineageRecords(
+		const { item, reviews, checks, feedback } = lineageRecords(
 			lineageStateCase("destination-on-work").lineage,
 		);
 		const [first] = feedback;
@@ -174,7 +174,7 @@ describe("traceVerdict on a result", () => {
 			root: { kind: "REVIEW", id: review.id },
 			item,
 			reviews,
-			results: results.map((result) => ({ result })),
+			checks: checks.map((check) => ({ check })),
 			feedback: [
 				{ feedback: { ...first, state: "FAILED" }, basis: first.basis },
 				{ feedback: { ...first, id: "second", state }, basis: first.basis },
@@ -186,8 +186,8 @@ describe("traceVerdict on a result", () => {
 	});
 
 	it("reports the recorded outcome for a met practice", () => {
-		const { results } = lineageRecords(lineageStateCase("not-met-silent").lineage);
-		const met = results.find((entry) => entry.outcome === "MET");
+		const { checks } = lineageRecords(lineageStateCase("not-met-silent").lineage);
+		const met = checks.find((entry) => entry.outcome === "MET");
 		assert(met !== undefined);
 		expect(verdictOf("not-met-silent", resultNode(met.id)).end).toMatchObject({
 			kind: "none",

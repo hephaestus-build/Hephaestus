@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ResultEvidence } from "@/api/types.gen";
+import type { CheckEvidence } from "@/api/types.gen";
 import { toEvidenceCheck } from "./evidence";
 
-const NO_EVIDENCE: ResultEvidence = {
+const NO_EVIDENCE: CheckEvidence = {
 	citations: [],
 	openQuestions: [],
 	search: null,

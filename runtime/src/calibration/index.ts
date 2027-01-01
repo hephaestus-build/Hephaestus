@@ -15,7 +15,7 @@ import { metered } from "#src/session-model.ts";
 import { conversation, cx, openSession, sessionModels } from "#src/session/index.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
-const owner = z.strictObject({ kind: z.literal("calibration"), id: z.uuid() });
+const owner = z.strictObject({ kind: z.literal("case"), id: z.uuid() });
 const event = z.strictObject({
 	to: owner,
 	cause: z.strictObject({ source: z.literal("admin"), id, at: z.iso.datetime() }),
@@ -156,7 +156,7 @@ export class Calibration extends Erasable<Env> {
 			throw new Error("Stopped");
 		}
 		const reply = await javaRequest(this.env, binding, op, key, {
-			owner: { kind: "calibration", id: binding.owner.slice(12) },
+			owner: { kind: "case", id: binding.owner.slice(12) },
 			input,
 			key,
 		});

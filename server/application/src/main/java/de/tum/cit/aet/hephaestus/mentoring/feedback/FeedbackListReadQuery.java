@@ -164,7 +164,6 @@ public class FeedbackListReadQuery {
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
                 !allowed && !folded && (row.getBody() != null || copies.bodyPresent()),
-                selected.checks().stream().anyMatch(CheckFacts::migratedHistory),
                 (int) selected.edges().stream()
                         .map(FeedbackBasisRepository.ReadRow::checkId)
                         .distinct()

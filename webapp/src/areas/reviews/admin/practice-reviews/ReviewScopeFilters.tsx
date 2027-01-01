@@ -16,8 +16,8 @@ import { workKindFilterLabel } from "@/lib/item-kinds";
 import { nonEmpty } from "@/lib/search-params";
 
 import { AppliedFacetPills, facetPills } from "@/areas/reviews/vocabulary/AppliedFacetPills";
+import type { PracticeFacetOption } from "./CheckFilters";
 import { GlobalScopeRow } from "./GlobalScopeRow";
-import type { PracticeFacetOption } from "./ResultFilters";
 import {
 	ORDERED_TABS,
 	type ReviewScope,
@@ -40,12 +40,12 @@ export interface ScopeFiltersProps {
 	/** Every practice, with its group. A chosen group narrows what the practice facet offers. */
 	practices: FacetSource<PracticeFacetOption>;
 	/**
-	 * The one review, item or result the scope is filtered to, by name — set by a "See
+	 * The one review, item or check the scope is filtered to, by name — set by a "See
 	 * all" link or a link from before. A record picked with a crosshair is the selection bar's instead,
 	 * so it is left out here.
 	 */
 	record?: ScopeRecordFilter;
-	/** An ordering this tab adds after the shared time order, as the results list adds "Most actionable first". */
+	/** An ordering this tab adds after the shared time order, as the checks list adds "Most actionable first". */
 	ownOrder?: OwnOrder;
 }
 
@@ -69,7 +69,7 @@ export interface ReviewScopeFiltersProps extends ScopeFiltersProps {
 
 /** A filter to one record, as its pill names it. */
 export interface ScopeRecordFilter {
-	facet: "review" | "item" | "result";
+	facet: "review" | "item" | "check";
 	/** Its name, once read; until then the kind of record stands in. */
 	name: string | undefined;
 	reference?: ProviderReference;
@@ -79,13 +79,13 @@ export interface ScopeRecordFilter {
 const RECORD_TITLES: Record<ScopeRecordFilter["facet"], string> = {
 	review: "Review",
 	item: "Work",
-	result: "Observation",
+	check: "Check",
 };
 
 const RECORD_UNNAMED: Record<ScopeRecordFilter["facet"], string> = {
 	review: "one review",
 	item: "one piece of work",
-	result: "one observation",
+	check: "one check",
 };
 
 const TIME_ORDER_ITEMS: readonly [ReviewSortItem<TimeOrder>, ...ReviewSortItem<TimeOrder>[]] = [
@@ -256,7 +256,7 @@ function ScopePills({
 				{record.time !== undefined && <> · {record.time}</>}
 			</>
 		),
-		onClear: () => onChange({ reviewId: undefined, resultId: undefined, itemId: undefined }),
+		onClear: () => onChange({ reviewId: undefined, checkId: undefined, itemId: undefined }),
 	};
 	const referencePills = [
 		...referenceScopePills(scope, onChange, useWorkOptions()),

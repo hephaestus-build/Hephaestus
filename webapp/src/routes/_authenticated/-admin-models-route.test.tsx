@@ -683,7 +683,7 @@ describe("instance AI models route", () => {
 				name: /^Selected workspaces/u,
 			});
 			await user.click(selected);
-			// Found by either label, so a save wrongly shown as running still yields an observation.
+			// Found by either label, so a save wrongly shown as running still yields a check.
 			const save = within(secondDialog).getByRole<HTMLButtonElement>("button", {
 				name: /^(?:Save access|Saving…)$/u,
 			});
