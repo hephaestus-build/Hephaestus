@@ -5,17 +5,22 @@ description: Versioned evidence sources, capture states and practice readiness r
 
 Hephaestus may review work against a practice only from evidence with explicit semantics.
 Contract `3.5.0` defines capture states and the evidence that each practice requires.
-A folder index records what was supplied to one run.
-It does not prove that a practice is empirically observable.
+A read receipt identifies the operation and the version that the reader supplied.
+The receipt alone cannot prove that the practice applies.
 
 > If any required evidence clause is unsatisfied, refuse the review and create no result.
 > A source failure is never `DOES_NOT_APPLY`, a strength, or evidence that desired behavior is absent.
 
-## One frozen job folder
+## Read the work at a revision
 
-The server renders permitted database records in one read-only repeatable-read transaction.
-Integration-owned projections and history visibility checks remain the authorization boundary. The folder index records capture facts separately from practice readiness and typed source refusals.
-Another repository's records cannot make a missing primary source ready.
+The server pins the revision of the item before a Review.
+The workflow asks the integration for the parts it needs.
+The reader checks access to the item for that audience.
+The server keeps evidence of the operations, including searches and lists.
+
+A saved Case keeps its own references to evidence.
+When a Run asks for a part that the Case lacks, the server reports the gap.
+It cannot fill the gap from the live item.
 
 ## Contract boundary
 
@@ -25,11 +30,9 @@ The workspace offers the parts that its connected readers can supply.
 A stored practice can still name a source that is no longer available.
 A missing required part prevents a conclusion.
 
-The folder index records the files, time, source identities and capture states for one invocation.
-A path can change without changing the source identity.
-Prompts, practice files, task envelopes, runner code, model settings, and executables are invocation inputs and require separate evaluation provenance.
-
-Runtime components must use the contract version recorded for the capture.
+A receipt identifies the question, the version of the answer and the read time.
+A list can have more than one page.
+A receipt for the first page cannot prove that the list is complete.
 Only declared parts can satisfy a practice requirement.
 
 This contract governs automated-review evidence, not every file used by the separate conversation runtime.
@@ -97,38 +100,18 @@ Another connection to the same provider cannot replace the selected connection.
   Every other source may be validly empty.
 - The board source (`design.work.elements`) reads the copy of a board that a member sent for a review (ADR 0165).
   A review pins the version by its id. The source reads it only while it is available. Otherwise it answers `ITEM_REMOVED`.
-  It reads no provider and never follows the board's link.
-  The source stages the main snapshot's elements at the line numbers that the submission stored.
-  A snapshot that the capturing tool limited makes the source `PARTIAL`.
-  A line beside the result says what was not read.
-  A main snapshot without elements leaves the source unavailable, not empty.
-  Its state also names the `extent` of the copy: `WHOLE_PAGE` or `PART_OF_PAGE` as the sender gave it, or `NOT_KNOWN` when the version stores none.
-  `NOT_KNOWN` never reads as the whole page. The extent is not a limitation.
-  The source also stages `board.json`, a [file derived for scripts](./practice-review-glossary.mdx#review-terms).
-  It holds the board's elements as typed records, each with its lines in the snapshot's text.
-  Who may read the board is the reader's check, not the source's.
-- The checks source (`scm.pull-request.checks`) carries `head_checks`, `head_check_runs`, and `merge_state_status` in `checks.json`.
-  The core record carries none of these fields.
-  It carries `head_check_runs` only when a read listed them for that head.
-  An absent field means that the runs are unknown, not that the head has no runs.
-  A practice that needs the runs and cannot read them returns Could not determine, never Not met.
-  A run with `finished: false` has no result.
-  A claim that depends on its outcome is Could not determine, and admission refuses a citation of it (`unfinished_run_cited`).
-  A run list never proves that a run is absent, because a provider can add runs after the read.
-  `complete: true` says only that the read listed every run the provider knew at `observed_at`.
-  `limitation: AWAITING_APPROVAL` says that the CI waits for a maintainer to approve it, so it has not run.
-  Then `head_checks` is `PENDING`, whatever the provider's rollup says.
-  A result can cite only the listed runs, with the state that they show at `observed_at`.
+  The board retains the extent of the submission.
+  An incomplete submission cannot establish the absence of an element outside that extent.
+  The reader checks access before it discloses an element.
+- A check run can finish after the reader lists the runs for a revision.
+  Use the state at the time of the read.
+  An unfinished run cannot establish a test result.
   GitHub supplies check runs and commit statuses.
-  GitLab supplies none yet, because its pipeline webhooks cannot show which runs finished.
-  Slack threads and Outline documents have no check runs.
-  The [sync lifecycle](./sync-lifecycle.mdx#check-runs-of-the-head) owns how the runs are read.
-- The review discussion source (`scm.review-threads`) carries `review_decision` in `review_threads.json`.
-  The core record carries no aggregate review decision.
-- Two cannot be partial: the pull-request diff and the document core record. An available diff is
-  also pinned. A verified empty range is available evidence.
-  Each practice still needs its own review selection and supported result. Capture readiness assigns neither
-  applicability nor an outcome. Missing, failed or incomplete required captures remain unready.
+  GitLab can supply pipeline and test results.
+  An incomplete list cannot establish that a run is missing.
+- The change reader uses the pinned revision.
+  A verified empty range and an unavailable diff give different answers.
+  Only the verified range can establish that there were no changes.
 
 `ENGINEERING_BASELINE` with `ENGINEERING_APPROVED` records maintainer approval of the shipped, minimized product scope.
 Contract `1.3.0` records explicit maintainer engineering approval of the wider permitted workspace scope in [#1732](https://github.com/hephaestus-build/Hephaestus/issues/1732).
@@ -149,71 +132,19 @@ Thus, a default deployment reviews pull requests, issues, and conversations with
 Privacy class does not gate collection — it records what treatment a source needs.
 
 Changing a source's meaning, selection scope, limit, mapping, identity policy, required capture quality, dependency, or normalization requires a new contract version.
-Contract `1.2.0` introduced a checkout with Git history reachable from the reviewed commit.
-A pull request's checkout holds the reviewed commit, the review base and their history, and no branch or tag, so its captured-refs witness is empty.
-The source's governance and retention policies apply.
-The reviewed commit and tree identify the checkout.
-The folder index also digests the `repos/reviewed/.git/HEAD` and captured-refs witnesses.
 
 ## Capture state
 
-Source absence is separate from quality so the folder index does not collapse unavailable, partial, and empty evidence into one state.
+Read the coverage of the answer before you use it.
+A successful read can return an empty list.
+A gap, a missing page or a refusal cannot prove an empty list.
+To check that a member is absent, follow the cursors for the same question at the same version.
+If a page is unavailable or the version changes, report the limitation.
 
-### Availability
-
-- `AVAILABLE`: capture facts and logical content state are present.
-- `NOT_COLLECTED`: the integration omits this purpose for the source, or collection is
-  switched off for it in this deployment. Never "no practice wanted it".
-  Every source that applies to the item kind is staged for every review.
-  Relevance is not a reason a source can be missing.
-- `UNAVAILABLE`: the source could not be retrieved for a non-error reason.
-- `REDACTED`: the entire source was withheld for privacy or security.
-- `COLLECTION_ERROR`: an attempted collection failed.
-
-A non-available source contains no captured files or source identifiers, and carries a typed `SourceAbsenceReason` saying *why* — `GOVERNANCE_NOT_EFFECTIVE`, `NO_PROVIDER`, `NO_WORKING_COPY`, `CONSENT_NOT_ACTIVE`, and the rest.
-Safe, typed reason codes may be role-filtered.
-Free-form exception text must not enter the folder index.
-
-### Available-source dimensions
-
-Only `AVAILABLE` has:
-
-- logical content: `EMPTY` or `NON_EMPTY`.
-- completeness: `COMPLETE`, `PARTIAL`, or `UNKNOWN`.
-- `extent`: `WHOLE_PAGE`, `PART_OF_PAGE`, or `NOT_KNOWN` when the sender did not say.
-  Only a source whose sender can say how much of the work they sent has it.
-- capture facts: `capturedAt` — the only required one — plus an optional `observedAt`, an optional
-  `sourceEffectiveAt` watermark, and an optional pinned identity.
-- captured files.
-
-Capture facts hold only what could not be known before the capture ran.
-The folder index records citation rules for the captured sources.
-
-Logical content is independent of serialized bytes: a JSON file containing `[]` represents an `EMPTY` source.
-Field-level redaction remains an available, usually partial source.
-Whole-source redaction uses `REDACTED`.
-
-Source age alone cannot prove currentness.
-An age threshold needs a watermark recording when a copy was last *verified* against upstream.
-The mirror records only when a row was last *written*.
-An age derived from it measures time since the last upstream change.
-It reports a correctly mirrored quiet record as stale and a record modified moments ago as current.
-Adding one therefore has a prerequisite: a reconciliation pass that advances a verified-as-of watermark after confirming a record is unchanged.
-
-Until that watermark exists, the system cannot substantiate a currentness guarantee on a mirrored source.
-
-A readiness report names the contract version.
-It names the item kind, the folder index's capture time, and one decision per practice.
-A folder index captured under a contract version the runtime no longer ships is *unreplayable*, not invalid.
-The recorded result stands.
-Only the ability to re-derive it is unavailable.
-
-### Files derived for scripts
-
-The [practice review glossary](./practice-review-glossary.mdx) defines a file derived for scripts.
-The folder index marks that file with `derivedForScripts`.
-The runtime keeps the file out of the required reads and out of the citable files.
-A derived file adds no meaning to its source, so it needs no new contract version.
+A citation identifies a place in a part that the workflow opened.
+A search hit gives the workflow an address to open.
+The server verifies the quote against the evidence of that read.
+A hit alone cannot support a quote.
 
 ## Practice definition and source requirements
 
@@ -224,9 +155,6 @@ Review on selects automatic events and state. Applies when checks every review o
 
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns applicability checks and capture refusal behavior.
 
-SCM capture retains the pinned base, head, changed paths and unified diff in the captured change record of the job context.
-Changed paths include both names of a rename.
-Applicability reads these captured facts without access to the repository mirror.
 The practice's item kind is explicit and need not have an event.
 
 | Need     | Meaning                                                                                     |
@@ -261,12 +189,10 @@ A redacted or failed query cannot support the same practice claim, and a practic
 
 ## Runtime behavior
 
-The runtime resolves exact practice versions before capture.
-It then stages **every governed source the purpose permits in the workspace**, on every review.
-There is no per-run source selection.
-Practice review configuration decides which practices can run, never which sources are captured.
-A source listed as anything other than `AVAILABLE` always gives a typed reason code.
-That reason is never that no practice asked for it.
+The server selects the practice versions and pins the item revision.
+The workflow can open a part, search it or follow a declared relation.
+The reader returns the version and the limits of each answer.
+The server retains the receipts that support the Check.
 
 Readiness is checked for each selected practice.
 An OPTIONAL source failure does not withhold an otherwise eligible practice.
@@ -309,25 +235,13 @@ They compare the [meaning key](./practice-catalog.mdx#meaning-key) of the evalua
 A result with an end time is `STALE`.
 
 Presentation-only edits retain semantic currentness.
-Rows without comparable versioned fingerprints are `UNVERIFIABLE`.
 
-Neither value says whether a later review ran, and pull request work is never compared.
-
-Whether a result still concerns the stored work is a separate fact.
-A result records the item version that its review read in `item_version`.
-A pull request version identifies the base, the head, and a digest of the title and description.
-
-Before admission uses a citation, the server checks the digest of the complete index against the recorded file.
-
-Two server paths end a result with `WORK_CHANGED`:
-
-- For an issue or a pull request, `ResultCurrentness` compares the synchronized source's version with the result's `item_version`.
-  It ends the result when they differ.
-  It checks when an SCM event for the item is recorded.
-  It also checks when the item's source is observed or a result is recorded.
-  Thus, a new result can end when it is recorded.
-- A recorded `scm.pull_request_review.*` event ends current results of its item without a version comparison.
-  It ends only results whose source reviews were ordered no later than the event.
+The version of the work is a separate question.
+Compare the pinned revision and the versions of the parts the Check used.
+A discussion can change while the revision of the code stays the same.
+A Check that used the earlier discussion is stale after an edit.
+A Check that did not read it cannot become stale from that edit alone.
+If the reader cannot check a version, the server cannot confirm that the work changed.
 
 A result of a later-ordered review for the same practice, item and developer ends the earlier one with `REPLACED`.
 The conversation's result history shows `endedAt` and `endReason` of an ended result, beside its recorded outcome.
@@ -335,24 +249,13 @@ It does not name a replacing result, and its bounded sample can omit one.
 
 The history states three more facts of a result whose words it may copy:
 
-- `capturedAt` is the capture time in the source summary of the job that produced the result.
-  Only the assignment of the result's own review, practice and item that records this result names that job.
-  The custody's `sourceJobIds` also list copied dependencies, so they do not name it.
-  When that job is missing, belongs to another review, or has no valid source summary, the capture time is unknown.
-  `recordedAt`, the job's submission time and the provider's edit times are not capture times.
+- `capturedAt` is the time of the first read the Check used.
+  The provider edit time and the time the server recorded the Check cannot replace it.
 - `storedWorkVersion` compares the exact recorded `item_version` with the version of the work that Hephaestus stores now.
-  `ProductItemQuery.currentWorkVersion` reads that version, for an issue or a pull request only.
-  `SAME` means that the two stored versions are equal.
-  It is not a live provider read.
-  The version does not cover every field of the work.
-  A matching version does not show that a review is current or that a problem was repaired.
-  `DIFFERENT` includes an edit of only the title or the description.
-  `UNKNOWN` applies to other kinds and to a source that is unavailable or withheld.
-  It also applies to a result whose words the history may not copy.
-- `notRead` is the line that says what the capture left out.
-  It covers the reviewed work and the other sources that the result names.
-  The server makes it from the capture facts `leftOut` and `ownSources`, never from words of the model.
-  It is absent when Hephaestus knows of nothing that it left out, or when an earlier release captured the result.
+  This comparison covers only the stored revision.
+  It cannot show that every part the Check read is still current.
+- `notRead` describes what the read left out.
+  The server uses the recorded coverage of the answer to produce this line.
 
 A history read ends no result.
 The results of a removed item stay out of the history.
