@@ -79,7 +79,7 @@ function OutlineIntegrationTestContainer({
 			{outline.disconnectProps && (
 				<WorkspaceConnectionDisconnect
 					{...outline.disconnectProps}
-					tool="OUTLINE"
+					kind="OUTLINE"
 					focusAfterId={OUTLINE_HEADING_ID}
 				/>
 			)}

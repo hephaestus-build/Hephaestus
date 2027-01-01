@@ -40,28 +40,27 @@ export const setup = {
 	select: selectForReview,
 	add: { label: "Add organization", rest: `to ${tool.name}` },
 	offers: "Reviews of pull requests, issues, and code in the repositories you choose.",
-	scmDisconnect: (entry) => (entry.managedAtProvider ? "GITHUB_APP" : "GITHUB_TOKEN"),
 	/** An installation ID alone cannot establish the administration URL. */
 	installationUrl: (entry) =>
 		entry.managedAtProvider && isAvailableReference(entry.reference)
 			? address(entry.reference.url)?.href
 			: undefined,
 	credentials: { ...TOKEN, replace: "Enter a new token under Personal access token." },
-	disconnect: {
-		GITHUB_APP: {
-			...common,
-			alternative:
-				"To change which repositories Hephaestus can read, change the app installation on GitHub instead.",
-			stops: "Hephaestus stops syncing this account. The app stays installed on GitHub.",
-			again:
-				"Hephaestus syncs the work again. Erased Checks, Findings and feedback do not come back.",
-		},
-		GITHUB_TOKEN: {
-			...common,
-			alternative: "To use a new token instead, replace the token above.",
-			stops: "Hephaestus stops syncing this GitHub account.",
-			again:
-				"Enter a new token and add each repository again. Hephaestus then syncs the work again. Erased Checks, Findings and feedback do not come back.",
-		},
-	},
+	disconnect: ({ managedAtProvider }) =>
+		managedAtProvider === true
+			? {
+					...common,
+					alternative:
+						"To change which repositories Hephaestus can read, change the app installation on GitHub instead.",
+					stops: "Hephaestus stops syncing this account. The app stays installed on GitHub.",
+					again:
+						"Hephaestus syncs the work again. Erased Checks, Findings and feedback do not come back.",
+				}
+			: {
+					...common,
+					alternative: "To use a new token instead, replace the token above.",
+					stops: "Hephaestus stops syncing this GitHub account.",
+					again:
+						"Enter a new token and add each repository again. Hephaestus then syncs the work again. Erased Checks, Findings and feedback do not come back.",
+				},
 } satisfies Setup;

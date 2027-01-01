@@ -25,9 +25,9 @@ export interface ScmSettings {
 	checksExpiry: boolean;
 }
 
-/** A tool can have more than one way to disconnect. */
-export type ScmDisconnectTool = "GITHUB_APP" | "GITHUB_TOKEN" | "GITLAB";
-export type DisconnectTool = ScmDisconnectTool | "SLACK" | "OUTLINE" | "FIGMA";
+/** What decides the words of a disconnect: the tool, and if the tool itself holds the connection, as an installed app does. */
+export type DisconnectedConnection = Pick<IntegrationCatalogEntry, "kind"> &
+	Partial<Pick<IntegrationCatalogEntry, "managedAtProvider">>;
 
 export interface DisconnectWords {
 	name: string;
@@ -73,8 +73,8 @@ export interface Setup {
 	scm?: ScmSettings;
 	installationUrl?: (entry: IntegrationCatalogEntry) => string | undefined;
 	manualTokenRevocation?: string;
-	scmDisconnect?: (entry: IntegrationCatalogEntry) => ScmDisconnectTool;
-	disconnect?: Partial<Record<DisconnectTool, DisconnectWords>>;
+	/** The words of a disconnect. A tool with more than one way to connect says which way this connection has. */
+	disconnect?: (connection: DisconnectedConnection) => DisconnectWords;
 }
 
 const setups = Object.values(

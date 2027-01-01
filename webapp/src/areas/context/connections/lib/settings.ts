@@ -2,17 +2,16 @@ import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { selectedConnection } from "@/areas/context/connections/lib/live-connection";
 
 import {
+	type DisconnectedConnection,
 	type ScmSettings,
 	workSourceSettings,
 	setupByProvider,
-	type DisconnectTool,
 } from "@/domain/integrations/setup";
 
 export type {
-	DisconnectTool,
+	DisconnectedConnection,
 	DisconnectWords,
 	ScmSettings,
-	ScmDisconnectTool,
 } from "@/domain/integrations/setup";
 
 export function scmSettings(provider: string | undefined) {
@@ -60,24 +59,12 @@ export function installationUrl(entry: IntegrationCatalogEntry | undefined) {
 	return entry && setupByProvider.get(entry.kind)?.installationUrl?.(entry);
 }
 
-export function scmDisconnectTool(entry: IntegrationCatalogEntry) {
-	return setupByProvider.get(entry.kind)?.scmDisconnect?.(entry);
-}
-
 export function needsManualTokenRevocation(kind: string, resourceType: string) {
 	return setupByProvider.get(kind)?.manualTokenRevocation === resourceType;
 }
 
-const instructions = [...setupByProvider.values()].flatMap(({ disconnect }) =>
-	disconnect ? Object.entries(disconnect) : [],
-);
-const disconnectByTool = new Map(instructions);
-if (disconnectByTool.size !== instructions.length) {
-	throw new Error("Duplicate disconnect instructions");
-}
-
-export function disconnectSettings(tool: DisconnectTool) {
-	const words = disconnectByTool.get(tool);
+export function disconnectSettings(connection: DisconnectedConnection) {
+	const words = setupByProvider.get(connection.kind)?.disconnect?.(connection);
 	if (!words) {
 		throw new Error("Missing disconnect instructions");
 	}

@@ -178,7 +178,7 @@ function SlackDisconnected({
 			{erasure && (
 				<DisconnectDialog
 					target={confirming}
-					tool="SLACK"
+					kind="SLACK"
 					ended
 					effects={erasure.effects}
 					onConfirm={erasure.onEraseNow}

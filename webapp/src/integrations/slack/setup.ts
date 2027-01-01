@@ -20,18 +20,16 @@ export const setup = {
 				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 		},
 	},
-	disconnect: {
-		SLACK: {
-			name: tool.name,
-			erasesAllPotentialAnswers: true,
-			stops: "Hephaestus stops reading and answering in Slack.",
-			again:
-				"Add and activate each channel again. Erased Checks, Findings and feedback do not come back.",
-			instead: "To replace only the token, cancel and select Reconnect Slack.",
-			answerSource: "these messages",
-			content: "messages in Slack",
-			results: "these threads",
-			quote: "a message",
-		},
-	},
+	disconnect: () => ({
+		name: tool.name,
+		erasesAllPotentialAnswers: true,
+		stops: "Hephaestus stops reading and answering in Slack.",
+		again:
+			"Add and activate each channel again. Erased Checks, Findings and feedback do not come back.",
+		instead: "To replace only the token, cancel and select Reconnect Slack.",
+		answerSource: "these messages",
+		content: "messages in Slack",
+		results: "these threads",
+		quote: "a message",
+	}),
 } satisfies Setup;

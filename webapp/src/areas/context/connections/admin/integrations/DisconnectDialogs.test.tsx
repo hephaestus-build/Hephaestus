@@ -23,7 +23,7 @@ const pages: {
 		sharesWork: true,
 		page: (target, onDisconnect) => (
 			<WorkspaceConnectionDisconnect
-				tool="GITLAB"
+				kind="GITLAB"
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.GITLAB}
 				onDisconnect={onDisconnect}
@@ -37,7 +37,8 @@ const pages: {
 		sharesWork: true,
 		page: (target, onDisconnect) => (
 			<WorkspaceConnectionDisconnect
-				tool="GITHUB_APP"
+				kind="GITHUB"
+				managedAtProvider
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.GITHUB_APP}
 				onDisconnect={onDisconnect}
@@ -51,7 +52,7 @@ const pages: {
 		sharesWork: false,
 		page: (target, onDisconnect) => (
 			<WorkspaceConnectionDisconnect
-				tool="SLACK"
+				kind="SLACK"
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.SLACK}
 				onDisconnect={onDisconnect}
@@ -65,7 +66,7 @@ const pages: {
 		sharesWork: false,
 		page: (target, onDisconnect) => (
 			<WorkspaceConnectionDisconnect
-				tool="OUTLINE"
+				kind="OUTLINE"
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.OUTLINE}
 				onDisconnect={onDisconnect}

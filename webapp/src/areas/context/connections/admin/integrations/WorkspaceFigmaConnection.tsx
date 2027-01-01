@@ -86,7 +86,10 @@ export interface WorkspaceFigmaConnectionProps extends Pick<
 	/** The permission to comment and the latest design, as `ConnectionReviews`. */
 	reviews?: ReactNode;
 	/** Absent when the connection cannot be ended here. */
-	disconnect?: Omit<ComponentProps<typeof WorkspaceConnectionDisconnect>, "tool" | "focusAfterId">;
+	disconnect?: Omit<
+		ComponentProps<typeof WorkspaceConnectionDisconnect>,
+		"kind" | "managedAtProvider" | "focusAfterId"
+	>;
 	/** What is left to remove at the provider, as a part that renders nothing when nothing is left. */
 	cleanup?: ReactNode;
 }
@@ -201,7 +204,7 @@ export function WorkspaceFigmaConnection({
 				disconnect && (
 					<WorkspaceConnectionDisconnect
 						{...disconnect}
-						tool="FIGMA"
+						kind="FIGMA"
 						focusAfterId={FIGMA_HEADING_ID}
 					/>
 				)

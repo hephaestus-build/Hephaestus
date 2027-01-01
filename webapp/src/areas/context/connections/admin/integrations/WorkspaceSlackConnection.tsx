@@ -120,7 +120,7 @@ export function WorkspaceSlackConnection({
 	const disconnect =
 		app?.state === "connected" && app.disconnectTarget ? (
 			<WorkspaceConnectionDisconnect
-				tool="SLACK"
+				kind="SLACK"
 				target={app.disconnectTarget}
 				disconnectEffects={app.disconnectEffects}
 				onDisconnect={app.onDisconnect}

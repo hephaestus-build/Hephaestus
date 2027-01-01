@@ -33,7 +33,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		target,
-		tool: "GITLAB",
+		kind: "GITLAB",
 		effects: DISCONNECT_EFFECTS.GITLAB,
 		onConfirm: fn(),
 		onClose: fn(),
@@ -65,7 +65,8 @@ export const GitLabTokenThatEnds = meta.story({
 /** Hephaestus removes the app installation itself, so nothing is left to do on GitHub. */
 export const GitHubApp = meta.story({
 	args: {
-		tool: "GITHUB_APP",
+		kind: "GITHUB",
+		managedAtProvider: true,
 		target: exampleDisconnectTarget("GITHUB", "GitHub"),
 		effects: DISCONNECT_EFFECTS.GITHUB_APP,
 	},
@@ -81,7 +82,8 @@ export const GitHubApp = meta.story({
 /** A token stays valid until the admin revokes it. */
 export const GitHubToken = meta.story({
 	args: {
-		tool: "GITHUB_TOKEN",
+		kind: "GITHUB",
+		managedAtProvider: false,
 		target: exampleDisconnectTarget("GITHUB", "GitHub"),
 		effects: DISCONNECT_EFFECTS.GITHUB_TOKEN,
 	},
@@ -97,7 +99,7 @@ export const GitHubToken = meta.story({
 /** Colleagues lose answers too, so the list says how far back they go. */
 export const Slack = meta.story({
 	args: {
-		tool: "SLACK",
+		kind: "SLACK",
 		target: exampleDisconnectTarget("SLACK", "Slack"),
 		effects: DISCONNECT_EFFECTS.SLACK,
 	},
@@ -113,7 +115,7 @@ export const Slack = meta.story({
 /** Slack removed the app itself. The data waits for its date, and an admin erases it earlier. */
 export const DataOfAnEndedConnection = meta.story({
 	args: {
-		tool: "SLACK",
+		kind: "SLACK",
 		target: exampleDisconnectTarget("SLACK", "Slack"),
 		ended: true,
 		effects: { ...DISCONNECT_EFFECTS.SLACK, atProvider: [] },
@@ -141,7 +143,7 @@ export const DataOfAnEndedConnection = meta.story({
 
 export const Outline = meta.story({
 	args: {
-		tool: "OUTLINE",
+		kind: "OUTLINE",
 		target: exampleDisconnectTarget("OUTLINE", "Outline"),
 		effects: DISCONNECT_EFFECTS.OUTLINE,
 	},
@@ -149,7 +151,7 @@ export const Outline = meta.story({
 
 export const Dark = meta.story({
 	args: {
-		tool: "SLACK",
+		kind: "SLACK",
 		target: exampleDisconnectTarget("SLACK", "Slack"),
 		effects: DISCONNECT_EFFECTS.SLACK,
 	},
@@ -159,7 +161,7 @@ export const Dark = meta.story({
 /** The longest list, at the reflow width. */
 export const Narrow = meta.story({
 	args: {
-		tool: "SLACK",
+		kind: "SLACK",
 		target: exampleDisconnectTarget("SLACK", "Slack"),
 		effects: DISCONNECT_EFFECTS.SLACK,
 	},
