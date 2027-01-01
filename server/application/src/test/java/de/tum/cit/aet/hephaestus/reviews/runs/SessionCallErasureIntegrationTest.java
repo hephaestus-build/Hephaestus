@@ -212,10 +212,10 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private PersonDataContributor ledger() {
-        return catalog.contributors().stream()
+        return personDataSteps.of(catalog.contributors().stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow());
     }
 
     private Map<String, @Nullable Object> row(UUID call) {
