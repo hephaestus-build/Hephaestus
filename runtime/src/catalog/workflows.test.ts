@@ -165,12 +165,6 @@ async function run(
 				},
 			};
 		}
-		if (start > 0) {
-			return {
-				pages,
-				receipt: { ...base, status: "partial", omitted: [{ reason: "INCOMPLETE" }] },
-			};
-		}
 		return {
 			pages,
 			receipt:
@@ -224,11 +218,10 @@ async function run(
 			return {
 				...part,
 				result:
-					part.receipt.status === "complete" || part.receipt.status === "partial"
+					part.receipt.status === "complete"
 						? {
 								state: "opened",
 								...args,
-								cursor: part.receipt.cursor,
 								version: pin.revision,
 								kind: "change",
 								common: "change",

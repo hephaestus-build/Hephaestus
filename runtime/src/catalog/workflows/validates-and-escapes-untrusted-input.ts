@@ -32,12 +32,7 @@ export default (async (kit) => {
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
-			if (
-				part.result.state === "opened" &&
-				part.result.cursor === undefined &&
-				part.result.gap === undefined &&
-				part.receipt.matches === part.pages.length
-			) {
+			if (part.receipt.status === "complete") {
 				break;
 			}
 			cursor = part.receipt.cursor;
