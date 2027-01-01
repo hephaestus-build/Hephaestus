@@ -39,7 +39,9 @@ import org.springframework.stereotype.Service;
 
 /** Backfills missing commits across fetched branches without holding a transaction during Git I/O. */
 @Service
-@ConditionalOnProperty(name = {"hephaestus.integration.gitlab.enabled", "hephaestus.git.enabled"}, havingValue = "true")
+@ConditionalOnProperty(
+        name = {"hephaestus.integration.gitlab.enabled", "hephaestus.git.enabled"},
+        havingValue = "true")
 public class GitLabCommitBackfillService {
 
     private final GitLabProjectAdmission admission;

@@ -128,8 +128,8 @@ class GitHubChangesTest extends BaseUnitTest {
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.RETRY_AFTER, "30");
         when(client.send(GitHubWorkRequests.REVISION, PULL.conversation()))
-                .thenThrow(new IllegalStateException(WebClientResponseException.create(
-                        403, "Forbidden", HttpHeaders.EMPTY, new byte[0], null)))
+                .thenThrow(new IllegalStateException(
+                        WebClientResponseException.create(403, "Forbidden", HttpHeaders.EMPTY, new byte[0], null)))
                 .thenThrow(WebClientResponseException.create(403, "Forbidden", headers, new byte[0], null));
         var search = new Search(ROOT, "", new Page(0, 100));
         assertThat(changes.search(PULL, search).gap()).contains(Gap.REFUSED);

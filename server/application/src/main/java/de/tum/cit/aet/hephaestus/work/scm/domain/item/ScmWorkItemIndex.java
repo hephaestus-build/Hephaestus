@@ -111,15 +111,7 @@ public class ScmWorkItemIndex {
                         : ScmItemEvents.PULL_REQUEST_EDITED;
             default -> null;
         };
-        if (name != null)
-            publish(
-                    audience,
-                    event.pullRequest().id(),
-                    CHANGES,
-                    null,
-                    name,
-                    event,
-                    actedAt(event));
+        if (name != null) publish(audience, event.pullRequest().id(), CHANGES, null, name, event, actedAt(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -145,8 +137,15 @@ public class ScmWorkItemIndex {
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
                         && updated.changedFields().contains("state"))) {
-            queries.parentIssue(issue.id()).ifPresent(parent -> publish(
-                    audience(parent.repositoryId()), parent.id(), ISSUES, null, ScmItemEvents.ISSUE_UPDATED, event, actedAt(event)));
+            queries.parentIssue(issue.id())
+                    .ifPresent(parent -> publish(
+                            audience(parent.repositoryId()),
+                            parent.id(),
+                            ISSUES,
+                            null,
+                            ScmItemEvents.ISSUE_UPDATED,
+                            event,
+                            actedAt(event)));
         }
         if (!linkedChange) return;
         for (var source : audience.imports()) {
@@ -156,7 +155,14 @@ public class ScmWorkItemIndex {
                 if (!stored.claimReaders(holder, workspace).contains(source)) continue;
                 var target = new Audience(holder, List.of(source));
                 pending.complete(target.imports(), parent.id());
-                publish(target, parent.id(), CHANGES, null, ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, event, actedAt(event));
+                publish(
+                        target,
+                        parent.id(),
+                        CHANGES,
+                        null,
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
+                        event,
+                        actedAt(event));
             }
         }
     }
@@ -217,7 +223,8 @@ public class ScmWorkItemIndex {
             if (!index.lock(workspace, item.itemId()).equals(item) || !recorded.add(workspace)) continue;
             var occurrence = new ItemEventName(
                     item.kind().value() + name.value().substring(name.value().lastIndexOf('.')));
-            if ((event instanceof ScmDomainEvent.PullRequestSynchronized || event instanceof ScmDomainEvent.PullRequestReady)
+            if ((event instanceof ScmDomainEvent.PullRequestSynchronized
+                            || event instanceof ScmDomainEvent.PullRequestReady)
                     && ScmEventIdentity.covers(
                             ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.value()), event)) continue;
             publisher.publishEvent(new ProviderOccasion(

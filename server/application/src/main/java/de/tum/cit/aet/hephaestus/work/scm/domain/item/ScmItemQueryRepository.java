@@ -46,7 +46,8 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     boolean holdsRepository(long workspaceId, long repositoryId);
 
     @WorkspaceAgnostic("Removals in different workspaces must lock the same provider repository")
-    @NativeQuery("SELECT count(pg_advisory_xact_lock(hashtextextended('repository-removal:' || CAST(:repositoryId AS text), 0)))")
+    @NativeQuery(
+            "SELECT count(pg_advisory_xact_lock(hashtextextended('repository-removal:' || CAST(:repositoryId AS text), 0)))")
     long lockForRemoval(long repositoryId);
 
     @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
