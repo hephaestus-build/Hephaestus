@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -573,8 +574,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             Future<?> insert = Objects.requireNonNull(new TransactionTemplate(transactions).execute(_ -> {
                 commits.markErased(commit, true, false, false);
                 int erasurePid = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                Future<?> waiting = executor.submit(
-                        () -> contributors.upsertContributor(commit, null, "AUTHOR", "Name", ERASED, 0));
+                Future<?> waiting = executor.submit(OrganizationJobs.capture(
+                        () -> contributors.upsertContributor(commit, null, "AUTHOR", "Name", ERASED, 0)));
                 // Ends once the insert waits for the erasure, or has already finished without it.
                 await().atMost(Duration.ofSeconds(30)).until(() -> waiting.isDone() || isBlockedBy(erasurePid));
                 return waiting;
@@ -618,8 +619,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 () -> jdbc.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question),
                 () -> jdbc.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", commit));
 
-        var erasing = CompletableFuture.runAsync(
-                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> new Erasure(erased).run()));
+        var erasing = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> new Erasure(erased).run())));
         correcting.commitAfter(erasing);
         erasing.get(30, TimeUnit.SECONDS);
 
@@ -795,7 +796,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
         private Erasure(long user) {
             scope = new PersonScope(null, List.of(), List.of(user));
-            stores = catalog.contributors().stream()
+            stores = personDataSteps.of(catalog).stream()
                     .filter(store -> store.store().startsWith("git_commit")
                             || List.of("commit_contributor", "commit_file_change")
                                     .contains(store.store()))

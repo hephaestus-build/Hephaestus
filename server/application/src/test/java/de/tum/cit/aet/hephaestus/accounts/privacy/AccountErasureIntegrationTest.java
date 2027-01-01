@@ -68,12 +68,14 @@ import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -688,6 +690,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 {"rows":[{"columns":{"workspace_id":"%d","slack_user_id":"U1"}}]}
                 """.formatted(workspace), PersonDataSelection.class);
         var consent = TestDataOwner.contributors(catalogs).stream()
+                .map(personDataSteps::of)
                 .filter(contributor -> contributor.store().equals(store))
                 .findFirst()
                 .orElseThrow();
@@ -1598,7 +1601,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         assertThat(row.path("account_id").asString()).isEqualTo("4646");
                     });
         } finally {
-            ConnectionFixtures.deleteUnreadable(jdbc, token.getWorkspaceId());
+            ConnectionFixtures.deleteUnreadable(fixtureRows, token.getWorkspaceId());
         }
     }
 
@@ -1678,7 +1681,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             fixtureRows.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspaceId);
             fixtureRows.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);
         });
-        var pass = CompletableFuture.runAsync(() -> personData.run(requestId));
+        var pass = CompletableFuture.runAsync(OrganizationJobs.capture(() -> personData.run(requestId)));
         purge.commitAfter(pass);
         pass.get(30, TimeUnit.SECONDS);
 
@@ -2496,6 +2499,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(target.getId()).toString());
+            new SlackThreadTestSupport(fixtureRows, connection).seedChannel(workspace.getId(), team, "C1", "PENDING");
             SlackThread shared = slackThread(workspace, connection, team, "100.1", target, other);
             sharedThreads.add(shared.getId());
             message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");

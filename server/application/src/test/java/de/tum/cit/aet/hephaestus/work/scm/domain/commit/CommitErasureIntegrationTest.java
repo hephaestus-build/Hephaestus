@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -361,7 +362,8 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
         var held = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager), jdbc, () -> link(commit, Place.AUTHOR, other));
-        var erased = CompletableFuture.supplyAsync(() -> erasure.removeEmail(provider, ERASED));
+        var erased = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> erasure.removeEmail(provider, ERASED)));
         held.commitAfter(erased);
         erased.get(30, TimeUnit.SECONDS);
 
@@ -533,10 +535,10 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(unlinked)).contains(ERASED);
     }
 
-    /** Two rows of one provider can each hold a profile with the address. Both erasures run at the same time. */
+    /** Servers cannot speak for each other, so each erasure removes the address at its own server. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRemoveTheAddressAtEachRowOfTheProvider(boolean anotherErasure) {
+    void shouldRemoveTheAddressAtTheServerOfEachErasure(boolean anotherErasure) {
         long alias = alias();
         long here = commit(repository, "a", Place.AUTHOR);
         long there = commit(repository(alias, 3), "b", Place.AUTHOR);
@@ -553,19 +555,23 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(emailsOf(here))
                     .as("the first erasure still owns this row")
                     .contains(ERASED);
-            restrictions.release(secondRequest);
+            release(secondRequest);
         }
 
         emails.removeUnlinked(person);
-        restrictions.release(request);
+        release(request);
 
         assertThat(emailsOf(here)).containsOnly(OTHER);
-        assertThat(emailsOf(there)).containsOnly(OTHER);
+        if (anotherErasure) assertThat(emailsOf(there)).containsOnly(OTHER);
+        else
+            assertThat(emailsOf(there))
+                    .as("nobody is erased at the other server")
+                    .contains(ERASED);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldLeaveTheAddressOfAPersonAtAnotherRowOfTheProvider(boolean onTheirProfile) {
+    void shouldRemoveTheAddressWhenAPersonAtAnotherServerHasItToo(boolean onTheirProfile) {
         PersonScope person = scope(profile(provider, ERASED_NATIVE_ID));
         long unlinked = commit(repository, "a", Place.AUTHOR);
         suppress(person);
@@ -580,7 +586,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
         emails.removeUnlinked(person);
 
-        assertThat(emailsOf(unlinked)).contains(ERASED);
+        assertThat(emailsOf(unlinked)).containsOnly(OTHER);
     }
 
     /** The profile of a person who is not erased yet: the database keeps no email for an erased one. */
@@ -599,6 +605,10 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> restrictions.suppress(person, request, false, false));
         return request;
+    }
+
+    private void release(UUID request) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> restrictions.release(request));
     }
 
     private UUID request() {
@@ -639,7 +649,8 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         // Only this row says that the person co-wrote the message.
         var held = HeldTransaction.holdIn(
                 writer, jdbc, () -> contributors.upsertContributor(commit, null, "CO_AUTHOR", "Erased", ERASED, 1));
-        var erased = CompletableFuture.supplyAsync(() -> erasure.removeEmail(provider, ERASED));
+        var erased = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> erasure.removeEmail(provider, ERASED)));
         held.commitAfter(erased);
         erased.get(30, TimeUnit.SECONDS);
 

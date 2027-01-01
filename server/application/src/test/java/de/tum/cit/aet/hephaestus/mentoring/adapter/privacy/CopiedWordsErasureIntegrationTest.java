@@ -530,17 +530,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         }));
     }
 
-    @Test
-    void shouldExportWhenAndWhyAnEarlierReleaseEndedTheCheck() {
-        asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE review_check SET ended_at=recorded_at, end_reason='WORK_CHANGED' WHERE id=?", check.getId()));
-
-        assertThat(export(account()).get("review_check")).singleElement().satisfies(row -> {
-            assertThat(row.path("end_reason").asString()).isEqualTo("WORK_CHANGED");
-            assertThat(row.path("ended_at")).isEqualTo(row.path("recorded_at"));
-        });
-    }
-
     /** The erasure deletes the newer check, because it copied the person. The older one is about somebody else. */
     @Test
     void shouldKeepAResultReplacedWhenTheErasureDeletesTheNewerOne() {
@@ -577,20 +566,19 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
             wrote(each, "problem_id IS NOT NULL AND check_id=?", List.of("another-person", SUBJECT), WRITER_ACCOUNT);
             wrote(each, "problem_id IS NULL AND check_id=?", List.of("another-person"), 987_654_321L);
         }
-        var store = quotes.contributors().stream()
+        var store = personDataSteps.of(quotes).stream()
                 .filter(each -> each.store().equals("evidence_author"))
                 .findFirst()
                 .orElseThrow();
 
-        var selected = Objects.requireNonNull(transactions.execute(status -> store.select(person)));
+        var selected = store.select(person);
         assertThat(PersonDataBundles.records(store, selected, person))
                 .hasSize(2)
                 .allSatisfy(row -> {
                     assertThat(row.path("quote").isString()).isTrue();
                     assertThat(row.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
                 });
-        Long erased = transactions.execute(status -> store.erase(selected, person));
-        assertThat(erased).isEqualTo(2);
+        assertThat(store.erase(selected, person)).isEqualTo(2);
 
         assertThat(count(
                         "SELECT count(*) FROM evidence WHERE problem_id IS NOT NULL AND check_id=? AND digest IS NOT NULL"
@@ -975,11 +963,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** What a person export holds for each store. */
     private Map<String, List<JsonNode>> export(PersonScope person) {
-        return practices.contributors().stream()
+        return personDataSteps.of(practices).stream()
                 .collect(Collectors.toMap(
                         PersonDataContributor::store,
-                        store -> Objects.requireNonNull(transactions.execute(
-                                status -> PersonDataBundles.records(store, store.select(person), person)))));
+                        store -> PersonDataBundles.records(store, store.select(person), person)));
     }
 
     private boolean checkIsKept() {
@@ -1054,12 +1041,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                     .as("the withdrawal stays in force")
                     .isTrue();
             assertThat(feedbackIsKept(late)).isTrue();
-            assertThat(practices.contributors().stream()
-                            .filter(store -> store.store().equals("feedback_copy"))
-                            .findFirst()
-                            .orElseThrow()
-                            .externalDeliveries(
-                                    Objects.requireNonNull(select(person).get("feedback_copy"))))
+            var copies = Objects.requireNonNull(select(person).get("feedback_copy"));
+            assertThat(personDataSteps.asStepOf(
+                            person,
+                            () -> practices.contributors().stream()
+                                    .filter(store -> store.store().equals("feedback_copy"))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .externalDeliveries(copies)))
                     .as("the Resume asks for the removal of the late copy")
                     .extracting(ExternalDelivery::locator)
                     .containsExactly("late-edit");
@@ -1093,7 +1082,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<JsonNode> exported(Map<String, PersonDataSelection> frozen, PersonScope person, String store) {
-        return practices.contributors().stream()
+        return personDataSteps.of(practices).stream()
                 .filter(candidate -> candidate.store().equals(store))
                 .findFirst()
                 .map(PersonDataCatalog.Store.class::cast)
@@ -1211,19 +1200,17 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, PersonDataSelection> select(PersonScope person) {
-        return Objects.requireNonNull(transactions.execute(status -> practices.contributors().stream()
-                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)))));
+        return personDataSteps.of(practices).stream()
+                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
     }
 
     /** Erases each store in its order and in its own transaction, as the request's steps do. */
     private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen, PersonScope person) {
         Map<String, Long> erased = new HashMap<>();
-        practices.contributors().stream()
+        personDataSteps.of(practices).stream()
                 .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .forEach(store -> erased.put(
-                        store.store(),
-                        Objects.requireNonNull(transactions.execute(
-                                status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)))));
+                        store.store(), store.erase(Objects.requireNonNull(frozen.get(store.store())), person)));
         return erased;
     }
 

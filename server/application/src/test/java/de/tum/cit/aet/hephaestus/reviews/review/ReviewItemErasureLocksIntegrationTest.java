@@ -87,11 +87,10 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompletableFuture<Long> erase(PersonDataSelection items) {
-        var store = personData.contributors().stream()
+        var store = personDataSteps.of(personData).stream()
                 .filter(step -> step.store().equals("review_item"))
                 .findFirst()
                 .orElseThrow();
-        return CompletableFuture.supplyAsync(() -> Objects.requireNonNull(
-                transactions.execute(tx -> store.erase(items, new PersonScope(person, List.of(), List.of())))));
+        return CompletableFuture.supplyAsync(() -> store.erase(items, new PersonScope(person, List.of(), List.of())));
     }
 }

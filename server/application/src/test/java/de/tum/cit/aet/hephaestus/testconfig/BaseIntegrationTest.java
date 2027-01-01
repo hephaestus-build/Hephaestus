@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSteps;
 import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
@@ -43,6 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureWebTestClient(timeout = "30s")
 @Import({
     FixtureSql.class,
+    PersonDataSteps.class,
     AuditedRequestCheck.class,
     HttpInTransactionCheck.class,
     AuditedEchoController.class,
@@ -95,6 +97,9 @@ import tools.jackson.databind.ObjectMapper;
 public abstract class BaseIntegrationTest {
     @Autowired
     protected FixtureSql fixtureSql;
+
+    @Autowired
+    protected PersonDataSteps personDataSteps;
 
     @Autowired
     protected DatabaseTestUtils databaseTestUtils;

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
@@ -105,9 +105,6 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackRetentionProperties properties;
-
-    @Autowired
-    private OwnerScope owners;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -206,16 +203,18 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAPlaceAfterOneMoreRetentionPeriod() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
+        fixtureSql.asCaller(retention).purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         recordedAt(properties.feedbackRetention().minusDays(1));
-        assertThat(lineages.workspacesWithExpired(cutoff())).doesNotContain(check.getWorkspaceId());
+        assertThat(fixtureSql.asCaller(lineages).workspacesWithExpired(cutoff()))
+                .doesNotContain(check.getWorkspaceId());
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
         assertThat(places()).isEqualTo(2);
 
         recordedAt(properties.feedbackRetention().plusDays(1));
-        assertThat(lineages.workspacesWithExpired(cutoff())).contains(check.getWorkspaceId());
+        assertThat(fixtureSql.asCaller(lineages).workspacesWithExpired(cutoff()))
+                .contains(check.getWorkspaceId());
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
         assertThat(places()).isZero();
@@ -445,11 +444,12 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 check.getId(),
                 developer);
 
-        transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
-                check.getWorkspaceId(),
-                List.of(check.getId()),
-                new FeedbackErasure.Sighted(List.of(), List.of()),
-                CheckErasureCause.WITHDRAWAL));
+        OrganizationJobs.workspace(check.getWorkspaceId())
+                .run(() -> transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
+                        check.getWorkspaceId(),
+                        List.of(check.getId()),
+                        new FeedbackErasure.Sighted(List.of(), List.of()),
+                        CheckErasureCause.WITHDRAWAL)));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
         assertThat(owner.queryForObject(
@@ -485,8 +485,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var selected = asPerson(person, () -> copies().select(person));
 
         var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
-        var claim =
-                CompletableFuture.runAsync(() -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
+        var claim = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity))));
         erasure.commitAfter(
                 claim,
                 () -> assertThat(erasure.blockedStatements())
@@ -536,7 +536,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataContributor store(String name) {
-        return practices.contributors().stream()
+        return personDataSteps.of(practices).stream()
                 .filter(store -> store.store().equals(name))
                 .findFirst()
                 .orElseThrow();
@@ -571,13 +571,13 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, PersonDataSelection> select(PersonScope person) {
-        return practices.contributors().stream()
+        return personDataSteps.of(practices).stream()
                 .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
     }
 
     private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen, PersonScope person) {
         var erased = new HashMap<String, Long>();
-        practices.contributors().stream()
+        personDataSteps.of(practices).stream()
                 .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .forEach(store -> erased.put(
                         store.store(),
@@ -588,10 +588,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     /** Each step of a request runs in a transaction that binds the person's account, if they have one. */
     private <T> T asPerson(PersonScope person, Supplier<T> step) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            if (person.accountId() != null) owners.ofJob(person.accountId());
-            return step.get();
-        }));
+        return personDataSteps.asStepOf(person, step);
     }
 
     private PersonScope developer() {

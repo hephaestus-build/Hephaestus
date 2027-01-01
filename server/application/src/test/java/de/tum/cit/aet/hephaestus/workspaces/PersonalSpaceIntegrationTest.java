@@ -192,7 +192,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         fixtureRows.update(
                 "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, ownerId);
-        var memberships = personData.contributors().stream()
+        var memberships = personDataSteps.of(personData).stream()
                 .filter(store -> store.store().equals("membership"))
                 .findFirst()
                 .orElseThrow();
@@ -204,7 +204,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The conversation copy store deletes the sandboxes of both, the personal space's too.
         assertThat(workspaceMemberships.workspaceIds(ownerId)).containsExactlyInAnyOrder(teamId, spaceId);
         // The personal space store names the space by its slug and creation time, and nothing else of it.
-        var spaces = personData.contributors().stream()
+        var spaces = personDataSteps.of(personData).stream()
                 .filter(store -> store.store().equals("workspace"))
                 .findFirst()
                 .orElseThrow();

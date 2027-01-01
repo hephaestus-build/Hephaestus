@@ -311,6 +311,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             List.of(new ResearchSubjectReference(659L, "released-row", 17L))));
         });
         var store = TestDataOwner.contributors(personDataCatalogs).stream()
+                .map(personDataSteps::of)
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
@@ -409,6 +410,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         });
 
         var store = TestDataOwner.contributors(personDataCatalogs).stream()
+                .map(personDataSteps::of)
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
