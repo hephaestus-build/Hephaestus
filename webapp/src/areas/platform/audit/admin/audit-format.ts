@@ -89,6 +89,7 @@ const labels = {
 	EMERGENCY_STOP_CHANGED: "Emergency stop changed",
 	RESTORE_CHECKS_STOPPED: "Restore checks stopped",
 	RESTORE_HOLD_RAISED: "Sends held again",
+	RESTORE_HOLD_CONFIRMED: "Restore hold released",
 	PUBLIC_ADDRESS_CONFIRMED: "New public address confirmed",
 	PROVIDER_CHANGES_HELD: "Provider changes held",
 	OPERATOR_STATEMENT_CHANGED: "Operator statement changed",
