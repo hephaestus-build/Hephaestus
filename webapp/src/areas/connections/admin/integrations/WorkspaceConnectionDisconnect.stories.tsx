@@ -10,13 +10,13 @@ import {
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 
 import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
-import { WorkspaceRepositoryDisconnect } from "./WorkspaceRepositoryDisconnect";
+import { WorkspaceConnectionDisconnect } from "./WorkspaceConnectionDisconnect";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceRepositoryTokenSettings";
 
 const target = exampleDisconnectTarget("GITLAB", "GitLab");
 
 const meta = preview.meta({
-	component: WorkspaceRepositoryDisconnect,
+	component: WorkspaceConnectionDisconnect,
 	parameters: { layout: "padded" },
 	args: {
 		tool: "GITLAB",
@@ -24,6 +24,7 @@ const meta = preview.meta({
 		disconnectEffects: DISCONNECT_EFFECTS.GITLAB,
 		onDisconnect: fn(),
 		pending: false,
+		focusAfterId: SCM_CONNECTION_HEADING_ID,
 	},
 });
 
@@ -88,7 +89,7 @@ export const Disconnecting = meta.story({
  * The page's part: the disconnect runs, then the page reads GitLab as disconnected and this card
  * leaves. The token card, where GitLab connects again, stays.
  */
-function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceRepositoryDisconnect>) {
+function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceConnectionDisconnect>) {
 	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
 	return (
 		<div className="space-y-4">
@@ -96,7 +97,7 @@ function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceRepositoryDisc
 				Access token
 			</h2>
 			{state !== "disconnected" && (
-				<WorkspaceRepositoryDisconnect
+				<WorkspaceConnectionDisconnect
 					{...props}
 					pending={state === "disconnecting"}
 					onDisconnect={(confirmed) => {

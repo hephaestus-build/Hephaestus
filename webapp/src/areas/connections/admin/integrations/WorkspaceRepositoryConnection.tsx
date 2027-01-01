@@ -2,13 +2,13 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { rendersContent } from "@/lib/react-node";
 
+import { WorkspaceConnectionDisconnect } from "./WorkspaceConnectionDisconnect";
 import {
 	WorkspaceConnectionLevel,
 	type WorkspaceConnectionLevelProps,
 } from "./WorkspaceConnectionLevel";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
-import { WorkspaceRepositoryDisconnect } from "./WorkspaceRepositoryDisconnect";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceRepositoryTokenSettings";
 import { WorkspaceSyncHistory } from "./WorkspaceSyncHistory";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
@@ -38,7 +38,7 @@ export interface WorkspaceRepositoryConnectionProps extends Pick<
 	/** Absent until the workspace stores a connection. */
 	history?: ComponentProps<typeof WorkspaceSyncHistory>;
 	/** Absent when the connection cannot be ended here. */
-	disconnect?: ComponentProps<typeof WorkspaceRepositoryDisconnect>;
+	disconnect?: Omit<ComponentProps<typeof WorkspaceConnectionDisconnect>, "focusAfterId">;
 	/** What is left to remove at the provider. */
 	cleanup?: ReactNode;
 }
@@ -79,7 +79,12 @@ export function WorkspaceRepositoryConnection({
 			end={
 				(disconnect !== undefined || rendersContent(cleanup)) && (
 					<>
-						{disconnect && <WorkspaceRepositoryDisconnect {...disconnect} />}
+						{disconnect && (
+							<WorkspaceConnectionDisconnect
+								{...disconnect}
+								focusAfterId={SCM_CONNECTION_HEADING_ID}
+							/>
+						)}
 						{cleanup}
 					</>
 				)

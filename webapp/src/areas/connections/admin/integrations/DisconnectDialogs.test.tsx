@@ -8,8 +8,7 @@ import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target
 
 import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
 import { OutlineConnectCard } from "./outline/OutlineConnectCard";
-import { WorkspaceRepositoryDisconnect } from "./WorkspaceRepositoryDisconnect";
-import { WorkspaceSlackConnectionSettings } from "./WorkspaceSlackConnectionSettings";
+import { WorkspaceConnectionDisconnect } from "./WorkspaceConnectionDisconnect";
 
 afterEach(cleanup);
 
@@ -24,12 +23,13 @@ const pages: {
 		name: "GitLab",
 		sharesWork: true,
 		page: (target, onDisconnect) => (
-			<WorkspaceRepositoryDisconnect
+			<WorkspaceConnectionDisconnect
 				tool="GITLAB"
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.GITLAB}
 				onDisconnect={onDisconnect}
 				pending={false}
+				focusAfterId="heading"
 			/>
 		),
 	},
@@ -37,12 +37,13 @@ const pages: {
 		name: "GitHub",
 		sharesWork: true,
 		page: (target, onDisconnect) => (
-			<WorkspaceRepositoryDisconnect
+			<WorkspaceConnectionDisconnect
 				tool="GITHUB_APP"
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.GITHUB_APP}
 				onDisconnect={onDisconnect}
 				pending={false}
+				focusAfterId="heading"
 			/>
 		),
 	},
@@ -50,21 +51,13 @@ const pages: {
 		name: "Slack",
 		sharesWork: false,
 		page: (target, onDisconnect) => (
-			<WorkspaceSlackConnectionSettings
-				state="connected"
-				scopeCheck={{
-					status: "ready",
-					accepted: true,
-					missingScopes: [],
-					onRetry: vi.fn(),
-					pending: false,
-				}}
-				onReconnect={vi.fn()}
-				reconnectPending={false}
-				disconnectTarget={target}
+			<WorkspaceConnectionDisconnect
+				tool="SLACK"
+				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.SLACK}
 				onDisconnect={onDisconnect}
-				disconnectPending={false}
+				pending={false}
+				focusAfterId="heading"
 			/>
 		),
 	},

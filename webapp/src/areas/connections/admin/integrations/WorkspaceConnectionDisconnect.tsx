@@ -2,35 +2,40 @@ import { useState } from "react";
 
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
+import { disconnectSettings, type DisconnectTool } from "@/areas/connections/lib/settings";
 import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
-import { disconnectSettings, type ScmDisconnectTool } from "@/areas/connections/lib/settings";
 import { DisconnectDialog } from "./DisconnectDialog";
-import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceRepositoryTokenSettings";
 
-interface WorkspaceRepositoryDisconnectProps {
+export interface WorkspaceConnectionDisconnectProps {
 	/** What the workspace is connected with, which decides what a disconnect leaves to do. */
-	tool: ScmDisconnectTool;
+	tool: DisconnectTool;
 	target: DisconnectTarget;
 	disconnectEffects: DisconnectEffects | undefined;
 	/** The caller reports the outcome. The confirmation closes before it is known. */
 	onDisconnect: (target: DisconnectTarget) => void;
 	pending: boolean;
+	/** Another change of this connection runs, so a disconnect cannot start. */
+	disabled?: boolean;
+	/** The heading that takes the focus when the disconnect removes this section. */
+	focusAfterId: string;
 }
 
-export function WorkspaceRepositoryDisconnect({
+/** The way out of a connection. It is the last section of every connection, and it asks first. */
+export function WorkspaceConnectionDisconnect({
 	tool,
 	target,
 	disconnectEffects,
 	onDisconnect,
 	pending,
-}: WorkspaceRepositoryDisconnectProps) {
+	disabled = false,
+	focusAfterId,
+}: WorkspaceConnectionDisconnectProps) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
-	const { name, alternative } = disconnectSettings(tool);
-	// Once the tool is disconnected, this section leaves with its button.
-	const keepFocusOnPage = useFocusOnLeave(SCM_CONNECTION_HEADING_ID);
+	const { name, stops, alternative } = disconnectSettings(tool);
+	const keepFocusOnPage = useFocusOnLeave(focusAfterId);
 
 	return (
 		<Section
@@ -38,8 +43,8 @@ export function WorkspaceRepositoryDisconnect({
 			title={`Disconnect ${name}`}
 			description={
 				<>
-					Stop syncing this {name} connection and erase the work that Hephaestus synced through it.
-					The workspace, its members and other connections stay. {alternative}
+					{stops} It erases what it read through this connection. The workspace, its members and
+					other connections stay. {alternative}
 				</>
 			}
 		>
@@ -48,6 +53,7 @@ export function WorkspaceRepositoryDisconnect({
 				variant="destructive-outline"
 				onClick={() => setConfirming(target)}
 				pending={pending}
+				disabled={disabled}
 			>
 				{pending ? "Disconnecting…" : `Disconnect ${name}…`}
 			</Button>

@@ -1,6 +1,6 @@
 import type { SlackOptOut } from "@/api/types.gen";
+import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
 	Table,
 	TableBody,
@@ -13,23 +13,23 @@ import {
 import { formatDate } from "@/lib/dates";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
-export interface SlackOptOutsCardProps {
+export interface WorkspaceSlackExcludedSendersProps {
 	optOuts: readonly SlackOptOut[];
 	state: RetainedReadState;
 }
 
 /** The people whose Slack messages Hephaestus does not read. */
-export function SlackOptOutsCard({ optOuts, state }: SlackOptOutsCardProps) {
+export function WorkspaceSlackExcludedSenders({
+	optOuts,
+	state,
+}: WorkspaceSlackExcludedSendersProps) {
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle render={<h2>Excluded Slack senders</h2>} />
-				<CardDescription>
-					Hephaestus skips messages from these people in all monitored channels. Each person can
-					allow future messages from the app’s Home tab in Slack.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-4">
+		<Section
+			level={3}
+			title="Excluded Slack senders"
+			description="Hephaestus skips messages from these people in all monitored channels. Each person can allow future messages from the app’s Home tab in Slack."
+		>
+			<div className="space-y-4">
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
@@ -68,7 +68,7 @@ export function SlackOptOutsCard({ optOuts, state }: SlackOptOutsCardProps) {
 						)}
 					</Table>
 				)}
-			</CardContent>
-		</Card>
+			</div>
+		</Section>
 	);
 }

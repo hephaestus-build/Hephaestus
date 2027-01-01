@@ -12,8 +12,8 @@ import {
 	listConnectionOptOutsOptions,
 } from "@/api/@tanstack/react-query.gen";
 
-import type { SlackOptOutsCardProps } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
+import type { WorkspaceSlackExcludedSendersProps } from "@/areas/connections/admin/integrations/WorkspaceSlackExcludedSenders";
 import { useConnectionChannels } from "@/areas/connections/hooks/use-connection-channels";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import {
@@ -225,7 +225,10 @@ export function useSlackIntegration(
 		jobHistoryProps: sync.jobHistoryProps,
 		connectionSettingsProps: connectionSettings(),
 		optOutsProps: isConnectionActive
-			? ({ optOuts: optOuts.data ?? [], state: optOuts.state } satisfies SlackOptOutsCardProps)
+			? ({
+					optOuts: optOuts.data ?? [],
+					state: optOuts.state,
+				} satisfies WorkspaceSlackExcludedSendersProps)
 			: undefined,
 		channels,
 	};

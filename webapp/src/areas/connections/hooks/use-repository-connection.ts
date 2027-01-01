@@ -15,8 +15,8 @@ import {
 	replaceConnectionTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import type { WorkspaceConnectionDisconnectProps } from "@/areas/connections/admin/integrations/WorkspaceConnectionDisconnect";
 import type { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
-import type { WorkspaceRepositoryDisconnect } from "@/areas/connections/admin/integrations/WorkspaceRepositoryDisconnect";
 import type { WorkspaceRepositoryTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
 import { useConnectionProjects } from "@/areas/connections/hooks/use-connection-projects";
 import { useConnectionRepositories } from "@/areas/connections/hooks/use-connection-repositories";
@@ -302,7 +302,7 @@ function useScmDisconnect(
 	workspaceSlug: string,
 	entry: IntegrationCatalogEntry | undefined,
 	readAgain: () => Promise<void>,
-): ComponentProps<typeof WorkspaceRepositoryDisconnect> | undefined {
+): Omit<WorkspaceConnectionDisconnectProps, "focusAfterId"> | undefined {
 	const tool = entry && scmDisconnectTool(entry);
 	const label = entry?.displayName ?? "connection";
 	const disconnect = useMutation({

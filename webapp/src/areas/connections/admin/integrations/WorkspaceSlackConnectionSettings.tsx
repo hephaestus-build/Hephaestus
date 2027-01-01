@@ -1,21 +1,13 @@
 import { CalendarClockIcon, ExternalLinkIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import type { ConnectionProblem, DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { DocLink } from "@/components/patterns/details/DocLink";
+import { Section } from "@/components/patterns/page/Section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardFooter,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
-import { toolSource } from "@/integrations/tools";
 import type { PanelState } from "@/lib/panel-state";
 
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -24,10 +16,9 @@ import { DisconnectDialog } from "./DisconnectDialog";
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
 
-const SlackIcon = toolSource("SLACK").mark;
-
-/** Takes focus when an erasure removes the controls that started it: the card stays and offers to connect. */
-const SLACK_HEADING_ID = "slack-connection-heading";
+const SLACK_APP_ID = "slack-app";
+/** Takes the focus when a disconnect or an erasure removes the control that started it. */
+export const SLACK_APP_HEADING_ID = `${SLACK_APP_ID}-title`;
 
 /** What Slack said about the token and the scopes it holds; only a reconnect grants a missing one. */
 type SlackScopeCheck = PanelState<{
@@ -38,7 +29,7 @@ type SlackScopeCheck = PanelState<{
 }>;
 
 export type WorkspaceSlackConnectionSettingsProps =
-	/** This instance has not enabled Slack, so the card offers no connect action. */
+	/** This instance has not enabled Slack, so the section offers no connect action. */
 	| {
 			state: "not-enabled";
 			/** When the data of a removed Slack app is due for its erasure. An earlier erasure needs Slack enabled. */
@@ -46,7 +37,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 	  }
 	/** The data of an ended connection is due and still here, so nothing can connect yet. */
 	| { state: "erasing" }
-	/** The server offers no action that this build knows, so the card only says what Slack is for. */
+	/** The server offers no action that this build knows, so the section only says what Slack is for. */
 	| { state: "no-action" }
 	| {
 			state: "disconnected";
@@ -56,7 +47,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 			/** Present while the data of a Slack app that was removed in Slack waits for its erasure. */
 			erasure?: {
 				eraseAfter: Date;
-				/** Absent until the server names the connection: the card then offers no earlier erasure. */
+				/** Absent until the server names the connection: the section then offers no earlier erasure. */
 				target?: DisconnectTarget;
 				effects: DisconnectEffects | undefined;
 				/** The caller reports the outcome. The confirmation closes before it is known. */
@@ -75,7 +66,7 @@ export type WorkspaceSlackConnectionSettingsProps =
 			 */
 			onReconnect: () => void;
 			reconnectPending: boolean;
-			/** Absent until the server names the active connection: the card then offers no disconnect. */
+			/** Absent until the server names the active connection: the level then offers no disconnect. */
 			disconnectTarget?: DisconnectTarget;
 			disconnectEffects: DisconnectEffects | undefined;
 			/** The caller reports the outcome. The confirmation closes before it is known. */
@@ -83,55 +74,50 @@ export type WorkspaceSlackConnectionSettingsProps =
 			disconnectPending: boolean;
 	  };
 
+/**
+ * The Slack app of a workspace: the step that connects it, or the state of the installed app with its
+ * check and its reconnect. `WorkspaceConnectionDisconnect` holds the way out.
+ */
 export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnectionSettingsProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	if (props.state === "connected") {
+		// The notice of the level says that the app is unavailable, and nothing here can repair it.
+		return props.appUnavailable === true ? null : (
+			<Section id={SLACK_APP_ID} level={3} headingRef={heading} title="Slack app">
+				<SlackConnected {...props} />
+			</Section>
+		);
+	}
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle
-					id={SLACK_HEADING_ID}
-					tabIndex={-1}
-					className="flex items-center gap-2"
-					render={
-						<h2>
-							{SlackIcon && <SlackIcon aria-hidden className="size-4" />}
-							{props.state === "connected" ? "Slack app" : "Slack integration"}
-						</h2>
-					}
-				/>
-				{/* The invitation is for a workspace that has not installed the app. */}
-				{props.state !== "connected" && (
-					<CardDescription>
-						Direct messages continue your personal conversation in Hephaestus. In channels you
-						activate, start a message with @Hephaestus to get an answer in the thread.{" "}
-						<DocLink doc="slackPermissions">Set up the Slack app for your team</DocLink> before you
-						connect.
-					</CardDescription>
-				)}
-			</CardHeader>
-
-			{props.state === "connected" && <SlackConnected {...props} />}
+		<Section
+			id={SLACK_APP_ID}
+			level={3}
+			headingRef={heading}
+			// Only a workspace that can connect is told to.
+			title={props.state === "disconnected" ? "Connect Slack" : "Slack app"}
+			description={
+				<>
+					Direct messages continue your personal conversation in Hephaestus. In channels you
+					activate, start a message with @Hephaestus to get an answer in the thread.{" "}
+					<DocLink doc="slackPermissions">Set up the Slack app for your team</DocLink> before you
+					connect.
+				</>
+			}
+		>
 			{props.state === "not-enabled" && (
 				<>
 					{props.eraseAfter !== undefined && (
-						<CardContent>
-							<ErasureDateNotice eraseAfter={props.eraseAfter}>
-								Hephaestus does not use the data. You cannot erase it earlier, because Slack is not
-								enabled on this instance.
-							</ErasureDateNotice>
-						</CardContent>
+						<ErasureDateNotice eraseAfter={props.eraseAfter}>
+							Hephaestus does not use the data. You cannot erase it earlier, because Slack is not
+							enabled on this instance.
+						</ErasureDateNotice>
 					)}
-					<CardFooter>
-						<WorkspaceIntegrationNotEnabled displayName="Slack" doc="slackIntegration" />
-					</CardFooter>
+					<WorkspaceIntegrationNotEnabled displayName="Slack" doc="slackIntegration" />
 				</>
 			)}
-			{props.state === "erasing" && (
-				<CardContent>
-					<WorkspaceIntegrationErasing />
-				</CardContent>
-			)}
+			{props.state === "erasing" && <WorkspaceIntegrationErasing />}
 			{props.state === "disconnected" && <SlackDisconnected {...props} />}
-		</Card>
+		</Section>
 	);
 }
 
@@ -153,27 +139,20 @@ function SlackDisconnected({
 	erasure,
 }: Extract<WorkspaceSlackConnectionSettingsProps, { state: "disconnected" }>) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
-	// Once the data is erased, its date and this button leave the card.
-	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
+	// Once the data is erased, its date and this button leave the section.
+	const keepFocusOnPage = useFocusOnLeave(SLACK_APP_HEADING_ID);
 	const target = erasure?.target;
 
 	return (
 		<>
 			{erasure && (
-				<CardContent>
-					<ErasureDateNotice eraseAfter={erasure.eraseAfter}>
-						Until then, Hephaestus does not use the data. To keep it, connect the same Slack
-						workspace again. To connect a different one, erase the data first.
-					</ErasureDateNotice>
-				</CardContent>
+				<ErasureDateNotice eraseAfter={erasure.eraseAfter}>
+					Until then, Hephaestus does not use the data. To keep it, connect the same Slack workspace
+					again. To connect a different one, erase the data first.
+				</ErasureDateNotice>
 			)}
-			<CardFooter className="flex-wrap gap-2">
-				<Button
-					pending={pending}
-					onClick={onConnect}
-					disabled={erasure?.pending}
-					className="flex-1"
-				>
+			<div className="flex flex-wrap gap-2">
+				<Button pending={pending} onClick={onConnect} disabled={erasure?.pending}>
 					{pending ? (
 						"Redirecting to Slack…"
 					) : (
@@ -194,7 +173,7 @@ function SlackDisconnected({
 						{erasure.pending ? "Erasing…" : "Erase now…"}
 					</Button>
 				)}
-			</CardFooter>
+			</div>
 
 			{erasure && (
 				<DisconnectDialog
@@ -210,7 +189,7 @@ function SlackDisconnected({
 	);
 }
 
-/** What the connected card says about the token, most urgent first. */
+/** What the section says about the token, most urgent first. */
 type TokenStatus =
 	| "unreadable"
 	| "refused"
@@ -279,41 +258,32 @@ function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 }
 
 function SlackConnected({
-	appUnavailable,
 	problem,
 	scopeCheck,
 	onReconnect,
 	reconnectPending,
-	disconnectTarget,
-	disconnectEffects,
-	onDisconnect,
 	disconnectPending,
 }: Extract<WorkspaceSlackConnectionSettingsProps, { state: "connected" }>) {
 	const status = tokenStatusOf(problem, scopeCheck);
 	const needsReconnect =
 		status === "unreadable" || status === "refused" || status === "scopes-missing";
 	const missingScopes = scopeCheck.status === "ready" ? scopeCheck.missingScopes : [];
-	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
-	// Once Slack is disconnected, the connected controls leave with this button.
-	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
 
 	return (
 		<>
-			{appUnavailable !== true && (
-				<CardContent className="space-y-2">
-					<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
-					<p className="text-sm text-muted-foreground">
-						{status === "scopes-missing" ? (
-							<MissingScopes scopes={missingScopes} />
-						) : (
-							TOKEN_DESCRIPTION[status]
-						)}
-					</p>
-				</CardContent>
-			)}
+			<div className="max-w-2xl space-y-2">
+				<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
+				<p className="text-sm text-muted-foreground">
+					{status === "scopes-missing" ? (
+						<MissingScopes scopes={missingScopes} />
+					) : (
+						TOKEN_DESCRIPTION[status]
+					)}
+				</p>
+			</div>
 
-			<CardFooter className="flex-wrap justify-end gap-2">
-				{appUnavailable !== true && scopeCheck.status !== "loading" && status !== "unreadable" && (
+			<div className="flex flex-wrap gap-2">
+				{scopeCheck.status !== "loading" && status !== "unreadable" && (
 					<Button
 						pending={scopeCheck.pending}
 						variant="outline"
@@ -323,43 +293,22 @@ function SlackConnected({
 						{scopeCheck.pending ? "Checking…" : "Check connection"}
 					</Button>
 				)}
-				{appUnavailable !== true && (
-					<Button
-						pending={reconnectPending}
-						variant={needsReconnect ? "default" : "outline"}
-						onClick={onReconnect}
-						disabled={reconnectPending || disconnectPending}
-					>
-						{reconnectPending ? (
-							"Redirecting to Slack…"
-						) : (
-							<>
-								Reconnect Slack
-								<ExternalLinkIcon className="size-3.5" />
-							</>
-						)}
-					</Button>
-				)}
-				{disconnectTarget && (
-					<Button
-						ref={keepFocusOnPage}
-						variant="destructive-outline"
-						onClick={() => setConfirming(disconnectTarget)}
-						disabled={reconnectPending}
-						pending={disconnectPending}
-					>
-						{disconnectPending ? "Disconnecting…" : "Disconnect Slack…"}
-					</Button>
-				)}
-			</CardFooter>
-
-			<DisconnectDialog
-				target={confirming}
-				tool="SLACK"
-				effects={disconnectEffects}
-				onConfirm={onDisconnect}
-				onClose={() => setConfirming(null)}
-			/>
+				<Button
+					pending={reconnectPending}
+					variant={needsReconnect ? "default" : "outline"}
+					onClick={onReconnect}
+					disabled={reconnectPending || disconnectPending}
+				>
+					{reconnectPending ? (
+						"Redirecting to Slack…"
+					) : (
+						<>
+							Reconnect Slack
+							<ExternalLinkIcon className="size-3.5" />
+						</>
+					)}
+				</Button>
+			</div>
 		</>
 	);
 }

@@ -6,6 +6,7 @@ import type { ConnectionDetail, ConnectionSyncStatus, SyncJob } from "@/api/type
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { setupByProvider } from "@/integrations/setup";
 import { toolSource } from "@/integrations/tools";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { InLevelStack } from "@/stories/level-stack";
@@ -20,8 +21,8 @@ import {
 
 import { ConnectionReviews } from "./ConnectionReviews";
 import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
+import type { WorkspaceConnectionDisconnectProps } from "./WorkspaceConnectionDisconnect";
 import { WorkspaceConnectionList } from "./WorkspaceConnectionList";
-import type { WorkspaceRepositoryDisconnect } from "./WorkspaceRepositoryDisconnect";
 import { WorkspaceRepositoryTokenSettings } from "./WorkspaceRepositoryTokenSettings";
 import type { WorkspaceSyncHistory } from "./WorkspaceSyncHistory";
 import type { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
@@ -64,8 +65,18 @@ export function levelTool(
 	return { ...toolSource(kind), kind, scope, connection, reference };
 }
 
-/** The Integrations page with the connection of the story, which stays in view beside the level. */
-function IntegrationsBehind({ tool }: { tool: ReturnType<typeof levelTool> }) {
+/**
+ * The Integrations page with the tool of the story, which stays in view beside the level. Before the
+ * tool is connected, its row offers the first step.
+ */
+function IntegrationsBehind({
+	tool,
+	connected,
+}: {
+	tool: ReturnType<typeof levelTool>;
+	connected: boolean;
+}) {
+	const add = setupByProvider.get(tool.kind)?.add;
 	return (
 		<PageLayout>
 			<PageHeader title="Integrations" />
@@ -76,18 +87,29 @@ function IntegrationsBehind({ tool }: { tool: ReturnType<typeof levelTool> }) {
 						name: tool.name,
 						mark: tool.mark,
 						scope: tool.scope,
-						connections: [
-							{
-								connection: tool.connection,
-								link: (
-									<Link
-										to="."
-										search={{ detail: [`connection:${LEVEL_CONNECTION_ID}`] }}
-										resetScroll={false}
-									/>
-								),
-							},
-						],
+						add:
+							connected || add === undefined
+								? undefined
+								: {
+										...add,
+										link: (
+											<Link to="." search={{ detail: [`add:${tool.kind}`] }} resetScroll={false} />
+										),
+									},
+						connections: connected
+							? [
+									{
+										connection: tool.connection,
+										link: (
+											<Link
+												to="."
+												search={{ detail: [`connection:${LEVEL_CONNECTION_ID}`] }}
+												resetScroll={false}
+											/>
+										),
+									},
+								]
+							: [],
 					},
 				]}
 			/>
@@ -99,17 +121,24 @@ function IntegrationsBehind({ tool }: { tool: ReturnType<typeof levelTool> }) {
 export function OverIntegrations({
 	tool,
 	level,
+	connected = true,
 	children,
 }: {
 	tool: ReturnType<typeof levelTool>;
 	level: Pick<LevelHeaderProps, "path">;
+	/** Whether the workspace has the connection. Without it the level is the step that connects the tool. */
+	connected?: boolean;
 	children: (level: Pick<LevelHeaderProps, "nested" | "path">) => ReactElement;
 }) {
 	return (
 		<>
-			<IntegrationsBehind tool={tool} />
+			<IntegrationsBehind tool={tool} connected={connected} />
 			<InLevelStack
-				entry={{ kind: "connection", id: String(LEVEL_CONNECTION_ID) }}
+				entry={
+					connected
+						? { kind: "connection", id: String(LEVEL_CONNECTION_ID) }
+						: { kind: "add", id: tool.kind }
+				}
 				path={level.path}
 			>
 				{children}
@@ -261,8 +290,8 @@ export function levelToken(
 
 export function disconnectProps(
 	tool: ReturnType<typeof levelTool>,
-	as: ComponentProps<typeof WorkspaceRepositoryDisconnect>["tool"],
-): ComponentProps<typeof WorkspaceRepositoryDisconnect> {
+	as: WorkspaceConnectionDisconnectProps["tool"],
+): Omit<WorkspaceConnectionDisconnectProps, "focusAfterId"> {
 	return {
 		tool: as,
 		target: exampleDisconnectTarget(tool.kind, tool.name),

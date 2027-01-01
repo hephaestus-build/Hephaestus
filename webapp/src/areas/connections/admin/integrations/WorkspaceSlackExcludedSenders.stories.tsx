@@ -1,10 +1,10 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { SlackOptOutsCard } from "./SlackOptOutsCard";
+import { WorkspaceSlackExcludedSenders } from "./WorkspaceSlackExcludedSenders";
 
 const meta = preview.meta({
-	component: SlackOptOutsCard,
+	component: WorkspaceSlackExcludedSenders,
 	parameters: { layout: "padded" },
 	args: {
 		optOuts: [

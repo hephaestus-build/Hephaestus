@@ -10,7 +10,6 @@ import {
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { daysAfter } from "@/stories/story-clock";
-import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { DISCONNECT_EFFECTS, exampleDisconnectTarget } from "./disconnect-fixtures";
 import {
@@ -61,31 +60,15 @@ const meta = preview.meta({
 	parameters: { layout: "centered" },
 });
 
-export const AppUnavailable = meta.story({
-	args: { ...connected, appUnavailable: true },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Disconnect Slack…" })).toBeEnabled();
-		await expect(canvas.queryByRole("button", { name: "Reconnect Slack" })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Check connection" })).toBeNull();
-	},
-});
-
 export const Default = meta.story({
 	args: connected,
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		// An installed app is not invited to install.
 		await expect(canvas.getByRole("heading", { name: "Slack app" })).toBeVisible();
 		await expect(canvas.queryByText(/^Direct messages continue/u)).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Slack…" }));
-		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
-		await expectSettledVisible(dialog);
-		await expect(
-			within(dialog).getByText("Questions asked in Slack and their answers"),
-		).toBeVisible();
-		await expect(onDisconnect).not.toHaveBeenCalled();
-		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect Slack" }));
-		await expect(onDisconnect).toHaveBeenCalledOnce();
-		await expectDismissed("alertdialog");
+		await expect(canvas.getByText("Connected")).toBeVisible();
+		// The way out is the last section of the level, not a button beside Reconnect.
+		await expect(canvas.queryByRole("button", { name: /Disconnect/u })).toBeNull();
 	},
 });
 
@@ -110,65 +93,6 @@ export const CheckingAgain = meta.story({
 	},
 });
 
-/**
- * The page's part: the disconnect runs, then the page reads Slack as disconnected and the connected
- * controls leave.
- */
-function DisconnectThatEnds() {
-	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
-	if (state === "disconnected") {
-		return (
-			<WorkspaceSlackConnectionSettings state="disconnected" onConnect={fn()} pending={false} />
-		);
-	}
-	return (
-		<WorkspaceSlackConnectionSettings
-			{...connected}
-			disconnectPending={state === "disconnecting"}
-			onDisconnect={(resource) => {
-				onDisconnect(resource);
-				setState("disconnecting");
-				void standInRequest().then(() => setState("disconnected"));
-			}}
-		/>
-	);
-}
-
-/**
- * Disconnecting from the keyboard. Escape closes only the confirmation. A confirm closes it too, and
- * the button keeps focus while the disconnect runs. Then the connected controls leave, and focus goes
- * to the card's heading, above Connect Slack workspace, not to the page.
- */
-export const DisconnectByKeyboard = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	render: () => <DisconnectThatEnds />,
-	play: async ({ canvas, canvasElement, userEvent }) => {
-		const trigger = canvas.getByRole("button", { name: "Disconnect Slack…" });
-		const dialog = await openConfirmByKeyboard(trigger, "Disconnect Slack?");
-		await userEvent.tab();
-		await expect(within(dialog).getByRole("button", { name: "Disconnect Slack" })).toHaveFocus();
-		await userEvent.keyboard("{Enter}");
-		await expect(onDisconnect).toHaveBeenCalledOnce();
-		await expectDismissed("alertdialog");
-		await waitFor(async () => expect(trigger).toHaveFocus());
-		await expectPendingKeepsFocus(canvasElement, "Disconnecting…");
-
-		await waitFor(async () =>
-			expect(canvas.getByRole("heading", { name: "Slack integration" })).toHaveFocus(),
-		);
-		await expect(canvas.getByRole("button", { name: /Connect Slack workspace/u })).toBeVisible();
-	},
-});
-
-/** The server has not named the connection, so there is nothing a disconnect could act on. */
-export const WithoutConnectionId = meta.story({
-	args: { ...connected, disconnectTarget: undefined },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: /Disconnect/u })).not.toBeInTheDocument();
-		await expect(canvas.getByRole("button", { name: "Reconnect Slack" })).toBeEnabled();
-	},
-});
-
 export const NotConnected = meta.story({
 	args: { state: "disconnected", onConnect, pending: false },
 	play: async ({ canvas, userEvent }) => {
@@ -187,7 +111,7 @@ export const NotConnected = meta.story({
 });
 
 /**
- * Someone removed the app in Slack. The card names the erasure date and both ways out: connect the same
+ * Someone removed the app in Slack. The section names the erasure date and both ways out: connect the same
  * Slack workspace again, or erase the data now, which asks first.
  */
 export const RemovedInSlack = meta.story({
@@ -233,7 +157,7 @@ function ErasureThatEnds() {
 	);
 }
 
-/** Erasing from the keyboard. The dialog closes at once. Then the notice and its button leave, and focus goes to the card's heading. */
+/** Erasing from the keyboard. The dialog closes at once. Then the notice and its button leave, and focus goes to the heading of the section. */
 export const EraseNowByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: () => <ErasureThatEnds />,
@@ -249,13 +173,13 @@ export const EraseNowByKeyboard = meta.story({
 		await expectPendingKeepsFocus(canvasElement, "Erasing…");
 
 		await waitFor(async () =>
-			expect(canvas.getByRole("heading", { name: "Slack integration" })).toHaveFocus(),
+			expect(canvas.getByRole("heading", { name: "Connect Slack" })).toHaveFocus(),
 		);
 		await expect(canvas.queryByText(/^Slack data is erased on /u)).toBeNull();
 	},
 });
 
-/** The erasure is due and not finished, so nothing can connect yet and the card offers no action. */
+/** The erasure is due and not finished, so nothing can connect yet and the section offers no action. */
 export const Erasing = meta.story({
 	args: { state: "erasing" },
 	play: async ({ canvas }) => {
@@ -264,7 +188,7 @@ export const Erasing = meta.story({
 	},
 });
 
-/** The card cuts off what does not fit, so the page itself never gets too wide: each element is measured. */
+/** The section cuts off what does not fit, so the page itself never gets too wide: each element is measured. */
 export const RemovedInSlackNarrow = meta.story({
 	args: removed,
 	globals: { viewport: { value: "reflow" } },
@@ -275,7 +199,7 @@ export const RemovedInSlackNarrow = meta.story({
 	},
 });
 
-/** Slack was turned off on the instance while data waits: an admin cannot erase it earlier, so the card offers no erasure. */
+/** Slack was turned off on the instance while data waits: an admin cannot erase it earlier, so the section offers no erasure. */
 export const RemovedAndNotEnabled = meta.story({
 	args: { state: "not-enabled", eraseAfter: daysAfter(6) },
 	play: async ({ canvas }) => {
@@ -284,7 +208,7 @@ export const RemovedAndNotEnabled = meta.story({
 	},
 });
 
-/** This instance has not enabled Slack: the card offers no install, and says why. */
+/** This instance has not enabled Slack: the section offers no install, and says why. */
 export const NotEnabled = meta.story({
 	args: { state: "not-enabled" },
 	play: async ({ canvas }) => {
@@ -295,11 +219,11 @@ export const NotEnabled = meta.story({
 	},
 });
 
-/** The server offers nothing that this build knows: the card says what Slack is for and offers no action. */
+/** The server offers nothing that this build knows: the section says what Slack is for and offers no action. */
 export const NoAction = meta.story({
 	args: { state: "no-action" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack integration")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Slack app" })).toBeVisible();
 		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
 	},
 });
@@ -355,7 +279,7 @@ export const CheckRefusesToken = meta.story({
 
 /**
  * A token from an authorization before Hephaestus asked for a scope lacks it until an admin reconnects,
- * so the card names the scope and makes Reconnect the main action.
+ * so the section names the scope and makes Reconnect the main action.
  */
 export const MissingScopes = meta.story({
 	args: {
@@ -378,7 +302,7 @@ export const MissingScopes = meta.story({
 	},
 });
 
-/** Until Slack answers, the card claims neither that the token can post nor that it lacks a scope. */
+/** Until Slack answers, the section claims neither that the token can post nor that it lacks a scope. */
 export const CheckingPermissions = meta.story({
 	args: { ...connected, scopeCheck: { status: "loading" } },
 	play: async ({ canvas }) => {
@@ -402,7 +326,7 @@ export const PermissionCheckFailed = meta.story({
 	},
 });
 
-/** The most buttons that the card ever has, at the width of a small phone. */
+/** The most buttons that the section ever has, at the width of a small phone. */
 export const PermissionCheckFailedNarrow = meta.story({
 	args: {
 		...connected,
@@ -412,7 +336,7 @@ export const PermissionCheckFailedNarrow = meta.story({
 	parameters: { layout: "padded", chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Check connection" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Disconnect Slack…" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Reconnect Slack" })).toBeVisible();
 		await expectNoOverflowingElement();
 	},
 });
@@ -430,7 +354,7 @@ export const PermissionCheckRetrying = meta.story({
 	},
 });
 
-/** While the page leaves for Slack, neither action can start a second request. */
+/** While the page leaves for Slack, the button cannot start a second request. */
 export const Reconnecting = meta.story({
 	args: {
 		...connected,
@@ -442,6 +366,5 @@ export const Reconnecting = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Disconnect Slack…" }));
 	},
 });
