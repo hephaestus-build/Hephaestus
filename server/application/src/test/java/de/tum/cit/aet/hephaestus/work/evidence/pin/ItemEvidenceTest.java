@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
-import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
@@ -77,12 +76,8 @@ class ItemEvidenceTest {
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence =
             new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = spy(new NotebookProvider(
-            new HashMap<>(Map.of(
-                    "3",
-                    new Note(
-                            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true))),
-            mock(NotebookTables.class)));
+    private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of(
+            "3", new Note("3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
     private long blocked = -1;
     private boolean crash;
 
@@ -196,13 +191,19 @@ class ItemEvidenceTest {
             assertThat(evidence.references(destination)).containsExactly(ref);
         }
         provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
-        assertThat(evidence.open(trace, ref.address())).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        var identity = Objects.requireNonNull(rows.values().iterator().next().metadata())
+                .pin()
+                .required("identity")
+                .asString();
+        when(index.version(1, identity)).thenReturn(Optional.of(ref.object()));
+        assertThat(evidence.open(trace, ref.address())).isEqualTo(original);
         evidence.release(1, Owner.WORK, work.cause());
         evidence.release(1, Owner.TRACE, trace.cause());
         doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
         var later = new ItemEvidence(
                 bindings, index, fence, Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC), objects);
         assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        assertThat(later.open(finding, ref.address())).isEqualTo(original);
         for (var destination : List.of(finding, saved)) {
             assertThat(later.open(destination, ref)).isEqualTo(original);
             later.release(1, destination.owner(), destination.cause());
@@ -295,9 +296,8 @@ class ItemEvidenceTest {
     private final Set<Long> unavailable = new HashSet<>();
 
     private Read bound(long connection, String item, String body) {
-        var notes = new NotebookProvider(
-                Map.of(item, new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)),
-                mock(NotebookTables.class));
+        var notes =
+                new NotebookProvider(Map.of(item, new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
         var grants = new ItemReads.Grants() {
             @Override
             public Reader check(Request request) {
@@ -494,5 +494,30 @@ class ItemEvidenceTest {
             assertThat(receipts).hasSize(1);
             verify(objects, times(1)).put(eq(1L), any(), any());
         }
+    }
+
+    @Test
+    void allAudiencesDiscoverSearchAndReadAnAdditionalPartWithoutANewTool() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        var tools = new WorkTools(evidence, items, bindings);
+        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        for (var reader : List.of(read(0, "REVIEW"), read(0, "SHARED"), read(3, "PERSONAL"))) {
+            var first = tools.invoke(reader, List.of(), "find", find).at("/items/0");
+            assertThat(first.required("parts").has("book")).isTrue();
+            var ask = EvidenceService.JSON
+                    .createObjectNode()
+                    .put("item", first.required("item").asString())
+                    .put("part", "book")
+                    .put("version", "v1");
+            var result =
+                    tools.invoke(reader, List.of(), "search", ask.deepCopy().put("text", "book"));
+            assertThat(result.at("/items/0/part").asString()).isEqualTo("book");
+            var opened = tools.invoke(reader, List.of(), "open", ask);
+            assertThat(opened.at("/content/0/content").asString()).isEqualTo("book");
+            assertThat(opened.toString()).doesNotContain("@chosen");
+        }
+        assertThat(rows).hasSize(1);
+        assertThat(receipts).hasSize(3);
     }
 }
