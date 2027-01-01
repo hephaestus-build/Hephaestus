@@ -48,6 +48,10 @@ class OrganizationDirectory implements ApplicationRunner {
     }
 
     Optional<OrganizationContext> active(String host) {
-        return rows.active(host);
+        return forRequest(host).filter(context -> !context.suspended());
+    }
+
+    Optional<OrganizationContext> forRequest(String host) {
+        return rows.forRequest(host);
     }
 }

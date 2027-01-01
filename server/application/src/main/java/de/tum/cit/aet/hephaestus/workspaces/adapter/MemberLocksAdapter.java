@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,14 +23,16 @@ class MemberLocksAdapter implements MemberLocks {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdAdmin(long workspaceId, long accountId) {
+        var grant = WorkspaceElevationContext.grant(workspaceId);
+        if (grant.isPresent()) {
+            return memberships.holdEmergencyAccess(workspaceId, accountId).equals(grant)
+                    && workspaces
+                            .findById(workspaceId)
+                            .filter(team -> !team.isPersonal())
+                            .isPresent();
+        }
         var role = accounts.hold(accountId);
         if (role == HeldRole.NOT_ACTIVE) return false;
-        if (memberships.isAdministrator(workspaceId, accountId)) return true;
-        return role == HeldRole.INSTANCE_ADMIN
-                && memberships.holdEmergencyAccess(workspaceId, accountId).isPresent()
-                && workspaces
-                        .findById(workspaceId)
-                        .filter(workspace -> !workspace.isPersonal())
-                        .isPresent();
+        return memberships.isAdministrator(workspaceId, accountId);
     }
 }

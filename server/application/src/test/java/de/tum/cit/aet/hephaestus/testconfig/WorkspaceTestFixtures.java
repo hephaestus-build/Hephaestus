@@ -491,7 +491,7 @@ public final class WorkspaceTestFixtures {
                 INSERT INTO integration_server(organization_id,type,server_url)
                 SELECT w.organization_id,c.kind,c.server_url FROM connection c JOIN workspace w ON w.id=c.workspace_id
                 WHERE c.id=? AND c.workspace_id=?
-                ON CONFLICT (organization_id,workspace_id,type,server_url) DO NOTHING
+                ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
                 """, connectionId, workspaceId);
         return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT p.id FROM connection c JOIN workspace w ON w.id=c.workspace_id

@@ -305,7 +305,7 @@ export async function seedIdentity(
 	await database.query("BEGIN");
 	try {
 		const provider = await database.query(
-			"INSERT INTO integration_server (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT (organization_id, workspace_id, type, server_url) DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
+			"INSERT INTO integration_server (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT ON CONSTRAINT uq_integration_server DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
 			[config.provider.toUpperCase(), scmOrigin],
 		);
 		const providerId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");

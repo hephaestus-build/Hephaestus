@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
@@ -59,7 +60,7 @@ public class WorkspaceQueryService {
         this.providers = providers;
     }
 
-    public WorkspaceDTO createdWorkspace(long workspaceId) {
+    public WorkspaceDTO workspaceById(long workspaceId) {
         return toWorkspaceDTO(workspaceRepository.findById(workspaceId).orElseThrow());
     }
 
@@ -67,16 +68,21 @@ public class WorkspaceQueryService {
         var context = WorkspaceContextHolder.getContext();
         var sources = provider.activeSources(workspace.getId());
         boolean current = context != null && context.id() == workspace.getId().longValue();
+        String addressSlug = context != null && WorkspaceElevationContext.isElevated(workspace.getId())
+                ? context.slug()
+                : workspace.getWorkspaceSlug();
         return WorkspaceDTO.from(
                 workspace,
+                addressSlug,
                 sources.size() == 1 ? sources.getFirst() : null,
-                addresses.of(workspace.getWorkspaceSlug()),
+                addresses.of(addressSlug),
                 workspace.followsRoster()
                         && sources.stream()
                                 .anyMatch(source ->
                                         Objects.equals(source.connectionId(), workspace.getMembershipConnectionId())),
                 current && CurrentScmIdentityHolder.getUserId().isPresent(),
-                current ? ownActivitySources(sources) : List.of());
+                current ? ownActivitySources(sources) : List.of(),
+                WorkspaceElevationContext.visit(workspace.getId()).orElse(null));
     }
 
     private List<String> ownActivitySources(List<ConnectedProvider.Provider> sources) {

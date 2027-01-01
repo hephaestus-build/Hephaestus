@@ -81,7 +81,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
     /** The real logger over a mocked writer: a mocked logger would assert nothing about what reaches the ledger. */
     private final AuthEventWriter authEventWriter = mock(AuthEventWriter.class);
 
-    private final AuthEventLogger authEventLogger = new AuthEventLogger(authEventWriter, _ -> false);
+    private final AuthEventLogger authEventLogger = new AuthEventLogger(authEventWriter, _ -> null);
 
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
 

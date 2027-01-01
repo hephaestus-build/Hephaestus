@@ -48,7 +48,7 @@ class ConfigAuditElevationTest extends BaseUnitTest {
         authenticate();
         var elevation = mock(ElevatedAccess.class);
         if (workspaceId != null) {
-            when(elevation.reached(workspaceId)).thenReturn(expected);
+            when(elevation.grantId(workspaceId)).thenReturn(expected ? 86L : null);
         }
 
         var settings = mock(ConfigAuditEventRepository.class);
@@ -76,21 +76,23 @@ class ConfigAuditElevationTest extends BaseUnitTest {
         var event = ArgumentCaptor.forClass(AuthEventData.class);
         verify(writer).write(event.capture());
         assertThat(event.getValue().workspaceId()).isEqualTo(workspaceId);
-        assertThat(event.getValue().elevatedViaInstanceAdmin()).isEqualTo(expected);
+        assertThat(event.getValue().emergencyAccessId()).isEqualTo(expected ? 86L : null);
+        assertThat(change.getValue().getEmergencyAccessId())
+                .isEqualTo(event.getValue().emergencyAccessId());
 
         if (workspaceId == null) {
             verifyNoInteractions(elevation);
         } else {
-            verify(elevation, times(2)).reached(workspaceId);
+            verify(elevation, times(2)).grantId(workspaceId);
         }
     }
 
     @Test
     void shouldKeepUnauthenticatedBackgroundWorkAsSystemAndUnelevated() {
-        ConfigAuditActor actor = ConfigAuditActor.fromSecurityContext(true);
+        ConfigAuditActor actor = ConfigAuditActor.fromSecurityContext(86L);
 
         assertThat(actor.kind()).isEqualTo(ConfigAuditActorKind.SYSTEM);
-        assertThat(actor.elevatedViaInstanceAdmin()).isFalse();
+        assertThat(actor.emergencyAccessId()).isNull();
     }
 
     private static void authenticate() {

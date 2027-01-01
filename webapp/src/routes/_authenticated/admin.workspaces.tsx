@@ -3,11 +3,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, useDeferredValue, useState } from "react";
 import { z } from "zod";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { queryLoadState } from "@/lib/panel-state";
+import { panelState, queryLoadState } from "@/lib/panel-state";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	adminListWorkspacesOptions,
+	listEmergencyAccessOptions,
 	appointWorkspaceOwnerMutation,
 	listMembershipsOptions,
 	listWorkspacesQueryKey,
@@ -15,6 +16,7 @@ import {
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import type { OwnerCandidate } from "@/areas/workspaces/admin/workspaces/AppointOwnerDialog";
+import { EmergencyAccessHistory } from "@/areas/workspaces/admin/workspaces/EmergencyAccessHistory";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -58,6 +60,17 @@ function AdminWorkspacesPage() {
 	const list = retainedRead(listQuery);
 	const all: AdminWorkspaceView[] = list.data ?? [];
 
+	const [team, setTeam] = useState<number>();
+	const selected = all.find((w) => w.id === team)?.id;
+	const historyOptions = listEmergencyAccessOptions({ path: { workspaceId: selected ?? 0 } });
+	const history = useQuery({
+		...historyOptions,
+		enabled: selected !== undefined,
+		gcTime: 0,
+		staleTime: 0,
+	});
+	useQueryReadRefusal(historyOptions.queryKey, history.isError, history.error);
+
 	const term = deferredSearch.trim().toLowerCase();
 	const workspaces = term
 		? all.filter((ws) =>
@@ -75,7 +88,7 @@ function AdminWorkspacesPage() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["instance-workspaces"]}
-				description="View every workspace on this instance, with its owner and status."
+				description="View the workspaces in this organization, their owners and their status."
 			/>
 
 			<div className="w-full sm:max-w-sm">
@@ -103,6 +116,14 @@ function AdminWorkspacesPage() {
 				onAppointOwner={appoint.open}
 			/>
 
+			{all.length > 0 && (
+				<EmergencyAccessHistory
+					teams={all}
+					selected={selected}
+					onSelect={setTeam}
+					history={panelState(history, (grants) => ({ status: "ready" as const, grants }))}
+				/>
+			)}
 			<LoadOnOpen open={appoint.dialog.workspace !== null}>
 				<AppointOwnerDialog {...appoint.dialog} />
 			</LoadOnOpen>

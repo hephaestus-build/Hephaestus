@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 public interface EmergencyAccessRepository extends JpaRepository<EmergencyAccess, Long> {
+    List<EmergencyAccess> findByWorkspaceIdOrderByStartedAtDesc(long workspaceId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<EmergencyAccess> findByWorkspaceIdAndInstanceAdminIdAndEndedAtIsNullOrderById(
             long workspaceId, long instanceAdminId);

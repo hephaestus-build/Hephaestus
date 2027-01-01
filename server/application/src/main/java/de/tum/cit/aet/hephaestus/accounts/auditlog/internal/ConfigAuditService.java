@@ -107,6 +107,7 @@ class ConfigAuditService implements ConfigAuditQuery {
                 e.getAction(),
                 e.getActorKind(),
                 e.isElevatedViaInstanceAdmin(),
+                e.getEmergencyAccessId(),
                 e.getActorAccountId(),
                 e.getActingAccountId(),
                 refOf(e.getActorAccountId(), identities),

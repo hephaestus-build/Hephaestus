@@ -139,7 +139,7 @@ public final class WorkFixtures {
                 SELECT w.organization_id,c.kind,coalesce(c.server_url,c.origin),CASE WHEN c.kind='OUTLINE' THEN c.origin END
                 FROM connection c JOIN workspace w ON w.id=c.workspace_id
                 WHERE c.workspace_id=? AND c.id=? AND c.server_id IS NULL
-                ON CONFLICT (organization_id,workspace_id,type,server_url) DO NOTHING
+                ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
                 """).params(workspaceId, connectionId).update();
         jdbc.sql("""
                 UPDATE connection c SET server_id=s.id FROM integration_server s,workspace w

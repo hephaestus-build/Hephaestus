@@ -674,7 +674,12 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedTurnOf(ws, "U2", null, "100.2", "Tomorrow morning.");
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
 
-        long otherProvider = providers.resolveProviderId(type, serverUrl);
+        Long otherProvider = fixtureRows.queryForObject(
+                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) ON CONFLICT ON CONSTRAINT uq_integration_server"
+                        + " DO UPDATE SET server_url = EXCLUDED.server_url RETURNING id",
+                Long.class,
+                type,
+                serverUrl);
         fixtureRows.update("UPDATE identity SET provider_id = ? WHERE account_id = ?", otherProvider, refusing);
 
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isTrue();
