@@ -291,20 +291,28 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
     /** Without a team, the choice counts at the linked server only, for each way in which a document names a person. */
     @ParameterizedTest
-    @ValueSource(strings = {"created_by_subject", "updated_by_subject", "collaborator_subjects"})
+    @ValueSource(strings = {"created_by_subject", "updated_by_subject", "collaborator_subject"})
     void shouldKeepADocumentFromAiWhenAPersonThatItNamesChoseNoAiAtItsServer(String named) {
         var document = document(connect(FORMER, TEAM));
         var elsewhere = document(connect(PRESENT, TEAM));
-        for (String other : List.of("created_by_subject", "updated_by_subject", "collaborator_subjects")) {
-            if (!other.equals(named)) {
-                for (var row : List.of(document, elsewhere)) {
-                    OrganizationJobs.workspace(row.getWorkspaceId())
-                            .run(() -> jdbc.update(
-                                    "UPDATE outline.document SET " + other + " = NULL WHERE workspace_id=? AND id=?",
-                                    row.getWorkspaceId(),
-                                    row.getId()));
-                }
-            }
+        for (var row : List.of(document, elsewhere)) {
+            OrganizationJobs.workspace(row.getWorkspaceId()).run(() -> {
+                if (!named.equals("created_by_subject"))
+                    jdbc.update(
+                            "UPDATE outline.document SET created_by_subject=NULL WHERE workspace_id=? AND id=?",
+                            row.getWorkspaceId(),
+                            row.getId());
+                if (!named.equals("updated_by_subject"))
+                    jdbc.update(
+                            "UPDATE outline.document SET updated_by_subject=NULL WHERE workspace_id=? AND id=?",
+                            row.getWorkspaceId(),
+                            row.getId());
+                if (!named.equals("collaborator_subject"))
+                    jdbc.update(
+                            "DELETE FROM outline.document_collaborator WHERE workspace_id=? AND document_id=?",
+                            row.getWorkspaceId(),
+                            row.getId());
+            });
         }
         long person = signedIn("Person", former, "");
         assertThat(projected(document, withoutTeam(document))).as("no answer").isTrue();
