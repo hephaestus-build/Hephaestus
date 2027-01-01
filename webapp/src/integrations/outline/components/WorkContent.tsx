@@ -198,9 +198,6 @@ export function WorkContent({ detail, level, origin }: WorkContentProps) {
 	const threads = commentThreads(detail.comments.filter((entry) => sameSource(entry.author)));
 	const { text } = detail;
 	const hasBody = text !== undefined && text.trim() !== "";
-	if (!hasBody && threads.length === 0) {
-		return null;
-	}
 	const Heading = level === 2 ? "h2" : "h3";
 	const Subheading = level === 2 ? "h3" : "h4";
 	return (
@@ -208,10 +205,14 @@ export function WorkContent({ detail, level, origin }: WorkContentProps) {
 			<Heading className="sr-only">Document</Heading>
 			<Surface register="native">
 				<div className={styles.paper}>
-					{hasBody && (
+					{hasBody ? (
 						<div className={styles.document} dir="auto">
 							<Sections parts={sections(text)} level={level} />
 						</div>
+					) : (
+						<p className={styles.document}>
+							{text === undefined ? "Document text is unavailable." : "This document is empty."}
+						</p>
 					)}
 					{threads.length > 0 && (
 						<section className={styles.discussion}>

@@ -833,10 +833,6 @@ hephaestus:
                 # corpus's first sync. A collection that ran out of budget stays PENDING (no watermark, no
                 # tombstones) and a later sync continues it. 500 covers most corpora in one pass.
                 export-budget: ${OUTLINE_SYNC_EXPORT_BUDGET:500}
-            cache:
-                # Per-workspace cap on the total size of mirrored Markdown bodies; least-recently-materialized
-                # bodies are evicted (the row survives as a directory marker) once the mirror grows past it.
-                max-size-mb: ${OUTLINE_CACHE_MAX_SIZE_MB:200}
             # How long a document that has vanished upstream is kept as a tombstone before its row is dropped.
             removed-document-retention: ${OUTLINE_REMOVED_DOCUMENT_RETENTION:30d}
 

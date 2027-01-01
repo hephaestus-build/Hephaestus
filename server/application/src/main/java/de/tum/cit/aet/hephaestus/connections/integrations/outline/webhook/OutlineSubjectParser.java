@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,8 +42,8 @@ public class OutlineSubjectParser implements SubjectParser {
         }
         // The deriver replaces '.' in the event with '~'.
         String event = parts[2];
-        if (Resource.of(event.replace('~', '.')).isEmpty()) {
-            throw new IllegalArgumentException("Outline subject has no document or collection event");
+        if (!OutlineWebhookEvents.SUBSCRIBED_EVENTS.contains(event.replace('~', '.'))) {
+            throw new IllegalArgumentException("Unknown Outline event");
         }
         return KEY;
     }

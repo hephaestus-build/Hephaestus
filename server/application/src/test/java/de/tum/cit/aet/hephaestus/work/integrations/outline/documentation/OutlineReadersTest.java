@@ -76,8 +76,8 @@ class OutlineReadersTest {
         var ids = List.of(4L, 5L, 6L);
         when(documents.writers(1, 2, ids))
                 .thenReturn(List.of(
-                        new OutlineDocumentAccess(1, 4, 2, "author", "editor", null, null),
-                        new OutlineDocumentAccess(1, 5, 2, "author", null, null, null)));
+                        new OutlineDocumentAccess(1, 4, 2, "author", "editor", new String[0], null),
+                        new OutlineDocumentAccess(1, 5, 2, "author", null, new String[0], null)));
         var author = new PersonCopyIdentity("OUTLINE", URL, "author", "team");
         var editor = new PersonCopyIdentity("OUTLINE", URL, "editor", "team");
         when(choices.permittedWriters(Set.of(author, editor))).thenReturn(Set.of(author));

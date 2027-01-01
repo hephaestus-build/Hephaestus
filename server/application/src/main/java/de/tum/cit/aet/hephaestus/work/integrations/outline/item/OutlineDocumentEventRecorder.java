@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OutlineDocumentEventRecorder {
     private final ItemIndexService items;
+    private final OutlineDocumentRepository documents;
 
     private final ConnectionLocks locks;
 
@@ -54,8 +55,8 @@ public class OutlineDocumentEventRecorder {
             return Optional.empty();
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
-        var item = items.importRoot(
-                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null), grant.connectionId());
+        var item = documents.selected(workspaceId,grant.connectionId(),document.id());
+        if (item.isEmpty()) return Optional.empty();
         var version = document.itemVersion(hash);
         Instant nativeTime = switch (outlineEventName == null ? "" : outlineEventName) {
             case "documents.publish" -> document.publishedAt();
@@ -64,7 +65,7 @@ public class OutlineDocumentEventRecorder {
         };
         return Optional.of(items.record(new ItemEventInput(
                 workspaceId,
-                item.itemId(),
+                item.get(),
                 event,
                 version.value(),
                 nativeTime == null ? occurredAt : nativeTime,

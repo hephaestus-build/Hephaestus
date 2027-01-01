@@ -17,12 +17,33 @@ public interface OutlineContent {
     Catalog catalog(Access access, CatalogMode mode);
 
     /** The authenticated subject of this exact grant, only when Outline confirms its team. */
-    Optional<String> reader(Access access, Mode mode);
+    Optional<String> apiKeyOwner(Access access, Mode mode);
 
     /** An absent list was refused or incomplete and cannot prove that a prior row was removed. */
     Optional<List<Comment>> comments(Access access, String documentId, Mode mode);
 
     Optional<List<Revision>> revisions(Access access, String documentId, Mode mode);
+
+    /**
+     * Who can open a collection beside the permission of everybody: people directly, and groups without their members.
+     * An absent answer was refused or incomplete. It proves no absence.
+     */
+    Optional<CollectionAccess> collectionAccess(Access access, String collectionId, Mode mode);
+
+    /** The subjects of the members of a group. An absent answer was refused or incomplete. */
+    Optional<List<String>> groupMembers(Access access, String groupId, Mode mode);
+
+    record DocumentUser(String id, boolean guest) {}
+
+    List<DocumentUser> listDocumentUsers(Access access, String documentId, @Nullable String userId, Mode mode);
+
+    CollectionAccess listDocumentMemberships(Access access, String documentId, Mode mode);
+
+    record CollectionAccess(List<PersonAccess> people, List<GroupAccess> groups) {}
+
+    record PersonAccess(String subject, String permission) {}
+
+    record GroupAccess(String id, String name, String permission) {}
 
     /** What Outline said about two revisions. {@link Absent} if it refused them. */
     sealed interface Compared permits Comparison, Absent, Failed {}
@@ -34,7 +55,7 @@ public interface OutlineContent {
         }
     }
 
-    Compared compare(Access access, String reader, String document, UUID from, UUID to);
+    Compared compare(Access access, String document, UUID from, UUID to);
 
     record Revision(String id, Instant createdAt, String author) {}
 
@@ -103,6 +124,12 @@ public interface OutlineContent {
             @Nullable BigDecimal revision,
             @Nullable String text)
             implements Content {
+        /** A published document that moves out of scope has no deletion or unpublication time. */
+        public @Nullable Instant removalTime() {
+            if (deletedAt != null) return deletedAt;
+            return publishedAt == null ? updatedAt : null;
+        }
+
         public @Nullable Long number() {
             if (revision == null || revision.signum() < 0) return null;
             try {

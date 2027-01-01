@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentNotice;
@@ -66,7 +67,12 @@ public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
         Delivery delivery = parse(root);
         String event = delivery.event();
         Resource type = Resource.of(event).orElse(null);
-        if (type == Resource.DOCUMENT) {
+        if (event.startsWith("comments.")) {
+            var id = root.path("payload").path("model").path("documentId").asString("");
+            if (!id.isBlank()) syncService.refreshComments(grant, id, attempt);
+        } else if (OutlineWebhookEvents.changesAccess(event)) {
+            syncService.refreshAccess(grant, attempt);
+        } else if (type == Resource.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
                 syncService.syncWorkspace(grant, attempt);

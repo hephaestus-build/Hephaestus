@@ -20,11 +20,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class OutlinePersonSubjects {
-    /** The JSON of {@link #of} as rows {@code i}, for native SQL. */
-    public static final String ROWS = """
-            jsonb_to_recordset(CAST(:subjects AS jsonb)) AS i("workspaceId" bigint,"connectionId" bigint,subject text)
-            """;
-
     private final IdentityProviderLookup providers;
     private final Outline sources;
 

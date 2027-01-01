@@ -126,7 +126,7 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     void shouldSayThatOutlineDidNotAnswerOnlyForAnOutage(int status, boolean outage) {
         var reader = refusing(HttpStatus.valueOf(status), null, new AtomicInteger());
 
-        assertThat(reader.compare(GRANT, "reader", "doc", UUID.randomUUID(), UUID.randomUUID()))
+        assertThat(reader.compare(GRANT, "doc", UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(outage ? Failed.class : Absent.class);
     }
 
@@ -135,7 +135,7 @@ class GrantedOutlineContentTest extends BaseUnitTest {
         var calls = new AtomicInteger();
         var reader = refusing(HttpStatus.FORBIDDEN, "2", calls);
 
-        assertThatThrownBy(() -> reader.compare(GRANT, "reader", "doc", UUID.randomUUID(), UUID.randomUUID()))
+        assertThatThrownBy(() -> reader.compare(GRANT, "doc", UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(ThrottleException.class);
         assertThat(calls).hasValue(1);
     }

@@ -103,9 +103,16 @@ export const TextOnly = meta.story({
 });
 
 export const Empty = meta.story({
+	args: { detail: { ...empty, author, publishedAt, text: "" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This document is empty.")).toBeVisible();
+	},
+});
+
+export const TextUnavailable = meta.story({
 	args: { detail: { ...empty, author, publishedAt } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading")).toBeNull();
+		await expect(canvas.getByText("Document text is unavailable.")).toBeVisible();
 	},
 });
 
@@ -250,6 +257,14 @@ export const RemovedCommenter = meta.story({
 		await expect(canvas.getByText("Removed account")).toBeVisible();
 		await expect(canvas.queryByText("Jean Park")).toBeNull();
 		await expect(canvas.getByText("Can I try the new filter?")).toBeVisible();
+	},
+});
+
+export const CommentsWithoutText = meta.story({
+	args: { detail: { ...empty, author, publishedAt, comments: history.comments } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Document text is unavailable.")).toBeVisible();
+		await expect(canvas.getByText("I added the keyboard check.")).toBeVisible();
 	},
 });
 

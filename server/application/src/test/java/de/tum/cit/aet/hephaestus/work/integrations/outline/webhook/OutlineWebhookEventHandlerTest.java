@@ -107,6 +107,18 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         when(deliveries.isCurrent(GRANT)).thenReturn(true);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"comments.create", "comments.update", "comments.delete"})
+    void refreshesOnlyTheDocumentThatOwnsTheComment(String event) {
+        admits("sub-1");
+        deliver(handler(), """
+            {"webhookSubscriptionId":"sub-1","event":"%s",
+             "payload":{"id":"comment","model":{"documentId":"doc-9"}}}
+            """.formatted(event));
+        verify(syncService).refreshComments(eq(GRANT), eq("doc-9"), any());
+        verify(syncService, never()).syncWorkspace(any(), any());
+    }
+
     @Test
     void documentEventWithPayloadId_refreshesThatDocument() {
         admits("sub-1");
