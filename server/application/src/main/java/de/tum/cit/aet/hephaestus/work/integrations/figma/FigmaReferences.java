@@ -4,7 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import java.util.stream.Collectors;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -46,16 +47,24 @@ record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
     static Optional<AdmittedWorkItemDTO> file(Authorized reader,String item,Address target) {
         var title = new Address(FigmaSync.KIND,item,"metadata",Optional.empty(),Optional.empty());
         if (!reader.provider().equals("figma") || !(reader.open(title) instanceof Content content)) return Optional.empty();
-        var link = reader.link(new Target(target,target.member()));
-        if (link.isEmpty()) return Optional.empty();
+        // The metadata already names this authorized file. Resolving each row would open each remote document.
+        var fields = content.value().parts().stream().collect(Collectors.toMap(ItemContent.Part::place,part -> part));
+        var name = fields.get("name");
+        var type = fields.get("editor");
+        var selected = fields.get("scope");
+        if (name==null || type==null || selected==null || name.links().size()!=1) return Optional.empty();
+        var url = name.links().getFirst();
+        if (target.part().equals("frame") && target.member().isPresent()) {
+            var file = FigmaFileLink.parse(url).orElseThrow();
+            url = new FigmaFileLink(file.key(),target.member(),target.version()).uri(type.content());
+        }
         var origin = Origin.connection(reader.connectionId(),IntegrationKind.FIGMA,FigmaApi.ORIGIN.toString());
-        var fields = content.value().parts();
-        var noun = fields.get(1).content().equalsIgnoreCase("figjam")
+        var noun = type.content().equalsIgnoreCase("figjam")
                 ? new Noun("FigJam board","FigJam boards") : new Noun("Figma design","Figma designs");
-        var scope = fields.get(2).content();
+        var scope = selected.content();
         String project = scope.startsWith("folder:") ? "Project "+scope.substring(7) : null;
         var reference = new Visible("AVAILABLE",item,FigmaSync.KIND,origin,noun,null,
-                fields.getFirst().content(),project,link.orElseThrow().toASCIIString(),null,null,null,null,item);
+                name.content(),project,url.toASCIIString(),null,null,null,null,item);
         return Optional.of(new AdmittedWorkItemDTO(item,FigmaSync.KIND,reference,null,null));
     }
 

@@ -166,7 +166,8 @@ class FigmaCourseTest {
         for (int i = 0; i < 2; i++)
             assertThatThrownBy(() -> client.send(FigmaApi.FILE, "abc123"))
                     .isInstanceOf(ProviderReply.ThrottleException.class);
-        assertThat(calls).hasSize(4);
+        assertThat(calls).extracting(request -> request.url().getPath())
+                .containsExactly("/v1/me","/v1/images/abc123","/v1/files/abc123");
     }
 
     @Test

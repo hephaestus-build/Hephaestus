@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkItemPageDTO;
@@ -92,6 +93,10 @@ public class FigmaFileController {
             @RequestParam(defaultValue="pages") @Pattern(regexp="pages|frame|comments|versions") String part,
             @RequestParam(required=false) @Pattern(regexp="[0-9]{1,30}(:[0-9]{1,20})?") @Nullable String member,
             @RequestParam(required=false) @Pattern(regexp="[A-Za-z0-9_-]{1,128}") @Nullable String version) {
+        if (part.equals("frame") && (member==null || !member.matches("[0-9]{1,20}:[0-9]{1,20}")))
+            throw new InvalidInputException("Choose a frame in this file.");
+        if (member!=null && !part.equals("frame") && !(part.equals("comments") && member.matches("[0-9]{1,30}")))
+            throw new InvalidInputException("Choose a frame or a comment thread.");
         long numericId;
         try {
             numericId=Long.parseLong(itemId);

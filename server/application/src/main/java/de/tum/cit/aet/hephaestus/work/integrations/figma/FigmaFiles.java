@@ -34,7 +34,8 @@ class FigmaFiles {
 
     record Selected(String item, String key, String name, String editor, String version, UUID selection, boolean shared,String scope) {
         ItemContent title() {
-            return new ItemContent(item,version,List.of(new ItemContent.Part("name",ItemContent.Kind.TEXT,name,List.of()),
+            var address = new FigmaFileLink(key,Optional.empty(),Optional.empty()).uri(editor);
+            return new ItemContent(item,version,List.of(new ItemContent.Part("name",ItemContent.Kind.TEXT,name,List.of(address)),
                     new ItemContent.Part("editor",ItemContent.Kind.TEXT,editor,List.of()),
                     new ItemContent.Part("scope",ItemContent.Kind.TEXT,scope,List.of())));
         }
