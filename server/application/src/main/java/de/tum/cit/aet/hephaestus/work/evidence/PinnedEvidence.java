@@ -24,6 +24,10 @@ public interface PinnedEvidence {
 
     JsonNode read(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode body);
 
+    /** The caller authenticates the assignment and supplies the operation separately from its arguments. */
+    JsonNode read(
+            PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input);
+
     /**
      * @param cited the sources that the closure quotes, by their source
      * @param sections the texts of the pin, also those that the closure does not quote. The other files of a

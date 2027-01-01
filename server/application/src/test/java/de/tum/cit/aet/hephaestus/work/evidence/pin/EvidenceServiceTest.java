@@ -11,9 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.time.Clock;
@@ -49,8 +49,14 @@ class EvidenceServiceTest {
     private final AtomicReference<Optional<ArtifactIndex.Stored>> stored = new AtomicReference<>(Optional.empty());
     private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
-    private final EvidenceService evidence =
-            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90));
+    private final EvidenceService evidence = new EvidenceService(
+            sources,
+            index,
+            objects,
+            fence,
+            Clock.fixed(now, ZoneOffset.UTC),
+            new Retention(24, 90),
+            org.mockito.Mockito.mock());
 
     private JsonNode capture() {
         prepare(owner);
@@ -170,8 +176,13 @@ class EvidenceServiceTest {
     void shouldKeepAReviewByReferenceAndRecheckAccessAfterTheFirstProof() {
         prepare(owner, now.plusSeconds(60));
         var pin = evidence.pin(owner, review, 4, "a");
-        verify(index).retainCapture(eq(7L), eq(UUID.fromString(pin.at("/manifest/id").asString())),
-                eq("TRACE"), eq(review), anyString());
+        verify(index)
+                .retainCapture(
+                        eq(7L),
+                        eq(UUID.fromString(pin.at("/manifest/id").asString())),
+                        eq("TRACE"),
+                        eq(review),
+                        anyString());
         assertThat(stored.get().orElseThrow().expiresAt()).isNull();
     }
 
@@ -183,7 +194,13 @@ class EvidenceServiceTest {
         var pin = evidence.saveCase(admin, review, 4, "a");
         assertThat(stored.get().orElseThrow().expiresAt()).isNull();
         var later = new EvidenceService(
-                sources, index, objects, fence, Clock.fixed(now.plus(Duration.ofDays(31)), ZoneOffset.UTC), new Retention(24, 90));
+                sources,
+                index,
+                objects,
+                fence,
+                Clock.fixed(now.plus(Duration.ofDays(31)), ZoneOffset.UTC),
+                new Retention(24, 90),
+                org.mockito.Mockito.mock());
         var query = body(pin).required("query");
         assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
                 .isEqualTo("old");
