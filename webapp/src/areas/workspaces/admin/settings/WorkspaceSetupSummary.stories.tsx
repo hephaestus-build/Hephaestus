@@ -108,7 +108,9 @@ export const FreshWorkspace = meta.story({
 			"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
 		);
 		await expect(
-			canvas.getByText("Only practices that need no model can run until a review model is ready."),
+			canvas.getByText(
+				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
@@ -201,7 +203,9 @@ export const NoReviewModel = meta.story({
 			"To do",
 		);
 		await expect(
-			canvas.getByText("Only practices that need no model can run until a review model is ready."),
+			canvas.getByText(
+				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
+			),
 		).toBeVisible();
 	},
 });

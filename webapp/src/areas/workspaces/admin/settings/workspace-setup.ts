@@ -207,7 +207,7 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 				"reviewModel",
 				title,
 				"to-do",
-				"Only practices that need no model can run until a review model is ready.",
+				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
 			);
 }
 
