@@ -96,6 +96,10 @@ export const NothingInFocus = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
 		await expect(canvas.getByText(/^Choose a competency/u)).toBeVisible();
+		// A goal belongs to the account. The section says how far it goes before the reader writes one.
+		await expect(
+			canvas.getByText(/A goal without a competency goes with you to each workspace\.$/u),
+		).toBeVisible();
 		// A goal that the reader reached is not in focus. The link to every goal is the way back to it.
 		await expect(canvas.getByRole("link", { name: "All goals and preferences" })).toHaveAttribute(
 			"href",

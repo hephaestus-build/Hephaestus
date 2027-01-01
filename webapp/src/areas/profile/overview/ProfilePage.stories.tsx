@@ -7,6 +7,7 @@ import { competencies, storyLink, storyReader } from "@/domain/learning/competen
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { precedes } from "@/test/dom";
 
 import type { FeedbackFromHephaestusProps, ProfileFeedbackTab } from "./FeedbackFromHephaestus";
 import { everyChoice, focusChoices, focusItems, goalsLink } from "./profile-examples";
@@ -73,6 +74,15 @@ export const Default = meta.story({
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toStrictEqual(["From Hephaestus", "In focus", "Development areas"]);
 		await expect(canvas.queryByText(/recent reviews|latest review/iu)).toBeNull();
+		// The page says who can see it before the first section, and also without a card.
+		const who = canvas.getByText(/^Only you can open this page\./u);
+		await expect(who).toHaveTextContent(
+			"Workspace admins can read the text of your feedback cards, and not your goals.",
+		);
+		await expect(
+			precedes(who, canvas.getByRole("heading", { level: 2, name: "From Hephaestus" })),
+		).toBe(true);
+		await expect(within(who).getByRole("link", { name: /Who can see what/u })).toBeVisible();
 		// In focus and Development areas count the questions of a competency from one read.
 		const inFocus = canvas.getByRole("link", { name: "Packaging work for review" });
 		const inAreas = canvas.getByRole("link", { name: /^Packaging work for review.+/u });

@@ -1,3 +1,4 @@
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { type Reader, readerKey } from "@/domain/learning/question-status";
@@ -31,7 +32,18 @@ export function ProfilePage({ feedback, focus, areas, reader }: ProfilePageProps
 		<PageLayout key={readerKey("me", reader)}>
 			<PageHeader
 				title="Profile"
-				description="Feedback from Hephaestus, what you chose to work on, and what reviews say about your work in each competency."
+				description={
+					<>
+						<p>
+							Feedback from Hephaestus, what you chose to work on, and what reviews say about your
+							work in each competency.
+						</p>
+						<p>
+							Only you can open this page. Workspace admins can read the text of your feedback
+							cards, and not your goals. <DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
+						</p>
+					</>
+				}
 			/>
 			<FeedbackFromHephaestus {...feedback} />
 			<InFocus {...focus} questions={questions} />

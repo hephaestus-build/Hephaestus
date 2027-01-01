@@ -341,7 +341,7 @@ export function InFocus({
 			size="lg"
 			title="In focus"
 			headingRef={heading}
-			description="What you chose to work on. Hephaestus keeps your goals in mind when it talks with you."
+			description="What you chose to work on. Hephaestus keeps your goals in mind when it talks with you. A goal without a competency goes with you to each workspace."
 			// While nothing is in focus, the empty state holds the button.
 			actions={ready && items.length > 0 ? add : undefined}
 		>
