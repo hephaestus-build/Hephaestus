@@ -305,10 +305,9 @@ export const AccountMenuOpen = meta.story({
 });
 
 export const HelpOpen = meta.story({
-	args: { reader: "admin", getStarted: { done: 2, total: 4 } },
+	args: { reader: "admin" },
 	play: async ({ canvas }) => {
 		const menu = await openHelp(canvas);
-		await expect(menu.getByRole("menuitem", { name: "Get started 2 of 4" })).toBeVisible();
 		await expect(menu.getByRole("menuitem", { name: "Privacy" })).toHaveAttribute(
 			"href",
 			"/privacy",
@@ -321,28 +320,6 @@ export const HelpOpen = meta.story({
 			"href",
 			"/about",
 		);
-	},
-});
-
-/** The first steps stay in the sidebar until they are done or put away. Help still has them. */
-export const NewMember = meta.story({
-	args: { getStarted: { done: 2, total: 4, next: "Choose how AI works for you" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("progressbar", { name: "Steps done" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Get started" })).toHaveAttribute(
-			"href",
-			"/w/orbit/onboarding#get-started",
-		);
-	},
-});
-
-export const NewMemberPutsTheStepsAway = meta.story({
-	...NewMember.input,
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Hide Get started" }));
-		await expect(canvas.queryByRole("progressbar", { name: "Steps done" })).toBeNull();
-		const menu = await openHelp(canvas);
-		await expect(menu.getByRole("menuitem", { name: "Get started 2 of 4" })).toBeVisible();
 	},
 });
 
@@ -498,7 +475,6 @@ export const PhoneOpen = meta.story({
 		reader: "admin",
 		isAppAdmin: true,
 		waitingReports: 3,
-		getStarted: { done: 2, total: 4, next: "Choose how AI works for you" },
 	},
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {

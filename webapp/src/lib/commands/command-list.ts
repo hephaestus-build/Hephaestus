@@ -219,14 +219,13 @@ export function commandList({
 	);
 	if (chromeWorkspace !== undefined) {
 		page(
-			"get-started",
+			"workspace-ai-choice",
 			"Help",
 			linkOptions({
 				to: "/w/$workspaceSlug/onboarding",
 				params: { workspaceSlug: chromeWorkspace },
-				hash: "get-started",
 			}),
-			["setup", "first steps"],
+			["setup", "first steps", "models", "connect account"],
 		);
 	}
 	const outside = (id: string, label: string, url: string, keywords: readonly string[]) =>

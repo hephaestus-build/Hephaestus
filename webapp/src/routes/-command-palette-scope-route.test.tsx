@@ -72,10 +72,6 @@ function mockWorkspace({
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json([focusedChanges]),
 		),
-		// Get started reads it where practice reviews are on; it is not under test here.
-		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
-			HttpResponse.json(null, { status: 503 }),
-		),
 		...directoryHandlers,
 		...conversation.handlers(),
 	);

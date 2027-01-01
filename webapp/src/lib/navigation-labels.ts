@@ -64,7 +64,7 @@ export const PAGE_LABELS = {
 	"user-settings": settings,
 	"ai-choice": "Your AI choice",
 	"feedback-history": "Feedback you sent",
-	"get-started": "Get started",
+	"workspace-ai-choice": "Your AI choice in this workspace",
 	privacy: "Privacy",
 	imprint: "Imprint",
 	accessibility: "Accessibility",

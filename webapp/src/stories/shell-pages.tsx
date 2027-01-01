@@ -11,8 +11,6 @@ import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures
 import { LandingPage } from "@/areas/site/landing/LandingPage";
 import { WorkCharts } from "@/areas/work/overview/WorkCharts";
 import { WorkPage } from "@/areas/work/WorkPage";
-import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
-import { GetStartedMenuItem } from "@/areas/workspaces/onboarding/GetStartedMenuItem";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
@@ -79,8 +77,6 @@ export interface ShellExampleProps {
 	/** Production where it is absent. */
 	environmentName?: string;
 	build?: RunningBuild;
-	/** Which steps a new member has done. Absent once they are all done, or the card is put away. */
-	getStarted?: { done: number; total: number; next?: string };
 	workspaces: WorkspaceListItem[];
 	workspacesLoading?: boolean;
 	workspaceCreation?: WorkspaceCreation;
@@ -105,7 +101,6 @@ export function ShellExample({
 	conversationUnread = false,
 	environmentName,
 	build = RELEASE,
-	getStarted,
 	workspaces,
 	workspacesLoading = false,
 	workspaceCreation = "allowed",
@@ -118,7 +113,6 @@ export function ShellExample({
 	const matchRoute = useMatchRoute();
 	const narrow = useIsMobile();
 	const [sidebarOpen, setSidebarOpen] = useState(!startsFolded);
-	const [startHidden, setStartHidden] = useState(false);
 	const menuButton = useRef<HTMLButtonElement>(null);
 
 	if (reader === "signed-out") {
@@ -196,23 +190,6 @@ export function ShellExample({
 					}}
 					area={area}
 					areaTitle={organization ? "Organization administration" : undefined}
-					getStarted={
-						getStarted !== undefined &&
-						slug !== undefined &&
-						!startHidden && (
-							<GetStartedCard
-								{...getStarted}
-								pageLink={
-									<Link
-										to="/w/$workspaceSlug/onboarding"
-										params={{ workspaceSlug: slug }}
-										hash="get-started"
-									/>
-								}
-								onHide={() => setStartHidden(true)}
-							/>
-						)
-					}
 					account={
 						<AccountMenu
 							isOrganizationAdmin={isOrganizationAdmin}
@@ -225,13 +202,6 @@ export function ShellExample({
 							waitingReports={waitingReports}
 							help={{
 								isAdmin: isAdmin || isAppAdmin,
-								getStarted: getStarted !== undefined && slug !== undefined && (
-									<GetStartedMenuItem
-										workspaceSlug={slug}
-										done={getStarted.done}
-										total={getStarted.total}
-									/>
-								),
 								build,
 								onShowKeyboardShortcuts: fn(),
 							}}

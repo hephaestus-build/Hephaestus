@@ -40,9 +40,8 @@ beforeEach(() => {
 		requests.push({ url: new URL(request.url) });
 	});
 	server.use(
-		// A reader who hid Get started: the reads below are this page's own, and the corner makes none.
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
-			HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: true }),
+			HttpResponse.json(workspaceOnboarding()),
 		),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),

@@ -89,7 +89,6 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	privacy: PrivacyIcon,
 	imprint: Scale,
 	about: Info,
-	"get-started": ListChecks,
 	"theme-light": Sun,
 	"theme-dark": Moon,
 	"theme-system": Monitor,

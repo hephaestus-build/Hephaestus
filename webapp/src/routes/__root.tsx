@@ -83,13 +83,11 @@ import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
-import type { GetStartedContainerProps } from "./-GetStartedContainer";
 import { PageSectionContainer } from "./-PageSectionContainer";
 
 const PrivacyOnly = lazy(async () => import("./-PrivacyOnly"));
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
 /** The first steps load after the page, for a member. */
-const GetStartedContainer = lazy(async () => import("./-GetStartedContainer"));
 /** The settings load when someone opens them. */
 const SettingsContainer = lazy(async () => import("./-settings/SettingsContainer"));
 /** The restore notice loads after the page, only for someone who signed in. */
@@ -776,7 +774,6 @@ function AppSidebarContainer({
 	const workspaceCreation = useWorkspaceCreation({
 		enabled: !workspaceAccess.isLoading && workspaces.length === 0,
 	});
-	const isMember = chromeWorkspaceSlug !== undefined && role !== undefined;
 
 	const isOrganizationAdmin = hasRole("organization_admin");
 	const organization = organizationPage(pathname, { isOrganizationAdmin });
@@ -825,9 +822,6 @@ function AppSidebarContainer({
 					waitingReports={waitingReports}
 					help={{
 						isAdmin: isAppAdmin || workspaceAccess.isAdmin,
-						getStarted: isMember && (
-							<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="menu" />
-						),
 						build: environment.build,
 						onShowKeyboardShortcuts: () => actions.current?.showKeyboardShortcuts(),
 					}}
@@ -836,15 +830,6 @@ function AppSidebarContainer({
 						void logout();
 					}}
 				/>
-			}
-			getStarted={
-				isMember &&
-				!isAdminConsoleRoute(pathname) &&
-				// The pages that it leads to.
-				pathname !== `/w/${chromeWorkspaceSlug}/onboarding` &&
-				pathname !== `/w/${chromeWorkspaceSlug}/example` && (
-					<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="card" />
-				)
 			}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
@@ -873,17 +858,6 @@ function AppSidebarContainer({
 			workspacesLoading={workspaceAccess.isLoading}
 			workspaceCreation={workspaceCreation}
 		/>
-	);
-}
-
-/** Optional: without its code, the sidebar and Help leave Get started out. Search still finds its page. */
-function GetStarted(props: GetStartedContainerProps) {
-	return (
-		<CatchBoundary getResetKey={() => props.workspaceSlug} errorComponent={ChunkUnavailable}>
-			<Suspense fallback={null}>
-				<GetStartedContainer {...props} />
-			</Suspense>
-		</CatchBoundary>
 	);
 }
 

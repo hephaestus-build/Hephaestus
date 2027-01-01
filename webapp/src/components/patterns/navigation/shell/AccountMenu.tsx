@@ -33,7 +33,6 @@ import {
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
-import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
 import { FEEDBACK_SHORTCUT } from "@/lib/keyboard-shortcuts";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { firstNonBlank, hasText } from "@/lib/text";
@@ -78,7 +77,6 @@ export function AccountMenu({
 	const [helpInPlace, setHelpInPlace] = useState(false);
 	// The entry that the person pressed leaves the menu, so the focus goes to the one in its place.
 	const leftHelp = useRef(false);
-	const choseGetStarted = useRef(false);
 	// These open something over the page, so a phone's navigation closes first.
 	const leaveFor = (open: () => void) => () => {
 		setOpenMobile(false);
@@ -96,12 +94,8 @@ export function AccountMenu({
 		<SidebarMenu>
 			<SidebarMenuItem>
 				<DropdownMenu
-					onAction={(value) => {
-						choseGetStarted.current = value === GET_STARTED_ID;
-					}}
 					onOpenChange={(open) => {
 						if (open) {
-							choseGetStarted.current = false;
 							leftHelp.current = false;
 							setHelpInPlace(false);
 						}
@@ -127,13 +121,7 @@ export function AccountMenu({
 							</>
 						)}
 					</DropdownMenuTrigger>
-					<DropdownMenuContent
-						side="top"
-						align="start"
-						sideOffset={4}
-						className="w-64"
-						finalFocus={() => (choseGetStarted.current ? getStartedHeading() : undefined)}
-					>
+					<DropdownMenuContent side="top" align="start" sideOffset={4} className="w-64">
 						{helpInPlace ? (
 							<>
 								<DropdownMenuItem

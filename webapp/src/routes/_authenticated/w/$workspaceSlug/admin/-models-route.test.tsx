@@ -27,7 +27,6 @@ import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { ConversationFake } from "@/test/conversation-server";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
@@ -524,10 +523,6 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 			]),
 		),
 		...new ConversationFake().handlers(),
-		// Get started beside the conversation reads it.
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
-		),
 	);
 	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/models");
 	await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);

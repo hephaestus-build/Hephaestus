@@ -1,5 +1,5 @@
 import { Link, linkOptions } from "@tanstack/react-router";
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
 import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
@@ -28,7 +28,6 @@ import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import type { NavigationEntry } from "@/lib/commands/navigation-entry";
-import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
@@ -40,8 +39,6 @@ import { WorkspaceSwitcher, type WorkspaceAccount } from "./WorkspaceSwitcher";
 export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/** The mark, the name, and the controls beside them: the same on every page. */
 	brand: SidebarBrandProps;
-	/** What a new member does next, above the foot. */
-	getStarted?: ReactNode;
 	/** The person's row at the foot, with their menu. */
 	account: ReactNode;
 	/** The entries of instance administration, in place of the workspace's. The way back replaces the switcher. */
@@ -88,24 +85,16 @@ export function AppSidebar({
 	workspaceCreation,
 	onClick,
 	brand,
-	getStarted,
 	account,
 	area,
 	areaTitle = PAGE_LABELS["instance-administration"],
 	...props
 }: AppSidebarProps) {
-	const { isMobile, openMobile, setOpenMobile } = useSidebar();
-	const choseGetStarted = useRef(false);
-	useEffect(() => {
-		if (openMobile) {
-			choseGetStarted.current = false;
-		}
-	}, [openMobile]);
+	const { isMobile, setOpenMobile } = useSidebar();
 	const handleSectionClick = (event: MouseEvent<HTMLDivElement>) => {
 		onClick?.(event);
 		const link = event.target instanceof Element ? event.target.closest("a") : null;
 		if (isMobile && link) {
-			choseGetStarted.current = link.hash === `#${GET_STARTED_ID}`;
 			setOpenMobile(false);
 		}
 	};
@@ -214,11 +203,7 @@ export function AppSidebar({
 	}
 
 	return (
-		<Sidebar
-			collapsible="icon"
-			finalFocus={() => (choseGetStarted.current ? getStartedHeading() : undefined)}
-			{...props}
-		>
+		<Sidebar collapsible="icon" {...props}>
 			<SidebarHeader onClick={handleSectionClick}>
 				<SidebarBrand {...brand} />
 				{area === undefined && administrationWorkspaceSlug === undefined && (
@@ -244,12 +229,7 @@ export function AppSidebar({
 				{contextHeader}
 			</SidebarHeader>
 			<SidebarContent onClick={handleSectionClick}>{sidebarContent}</SidebarContent>
-			<SidebarFooter onClick={handleSectionClick}>
-				<div className="flex flex-col gap-1">
-					{getStarted}
-					{account}
-				</div>
-			</SidebarFooter>
+			<SidebarFooter onClick={handleSectionClick}>{account}</SidebarFooter>
 			<SidebarRail />
 		</Sidebar>
 	);

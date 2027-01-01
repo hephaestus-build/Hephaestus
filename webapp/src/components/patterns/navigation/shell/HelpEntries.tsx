@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 
 import {
 	DropdownMenuGroup,
@@ -21,8 +20,6 @@ import { releaseNotesUrl } from "@/lib/source-links";
 export interface HelpEntriesProps {
 	/** An admin of the workspace or of the instance also gets the Admin guide. */
 	isAdmin: boolean;
-	/** The entry of Get started. Absent once every step is done. */
-	getStarted?: ReactNode;
 	/** What runs on this server. */
 	build: RunningBuild;
 	onShowKeyboardShortcuts: () => void;
@@ -32,16 +29,10 @@ export interface HelpEntriesProps {
  * What a person reads to find their way, or about this server, in the Help menu. Only the main menu has
  * icons, so its entries stand out.
  */
-export function HelpEntries({
-	isAdmin,
-	getStarted,
-	build,
-	onShowKeyboardShortcuts,
-}: HelpEntriesProps) {
+export function HelpEntries({ isAdmin, build, onShowKeyboardShortcuts }: HelpEntriesProps) {
 	return (
 		<>
 			<DropdownMenuGroup>
-				{getStarted}
 				<OutboundItem href={docUrl("userGuide")}>User guide</OutboundItem>
 				{isAdmin && <OutboundItem href={docUrl("adminGuide")}>Admin guide</OutboundItem>}
 				<DropdownMenuItem onSelect={onShowKeyboardShortcuts}>

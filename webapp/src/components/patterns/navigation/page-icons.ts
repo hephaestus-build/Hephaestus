@@ -52,4 +52,5 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"user-settings": SettingsIcon,
 	"feedback-history": History,
 	"ai-choice": AiIcon,
+	"workspace-ai-choice": AiIcon,
 };
