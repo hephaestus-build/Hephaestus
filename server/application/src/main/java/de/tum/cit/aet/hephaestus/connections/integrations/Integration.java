@@ -77,6 +77,11 @@ public record Integration<T, P, E, A extends AccessParameters>(
         Set<Observation.Kind> reports();
 
         List<Observation> translate(E verified);
+
+        /** Read the text of one direct message from the verified delivery only when its recipient is known. */
+        default Observation.DirectInput direct(E verified, Observation message) {
+            throw new IllegalStateException("An integration that reports direct messages must supply their text");
+        }
     }
 
     @NamedInterface(name = "integrations", propagate = false)

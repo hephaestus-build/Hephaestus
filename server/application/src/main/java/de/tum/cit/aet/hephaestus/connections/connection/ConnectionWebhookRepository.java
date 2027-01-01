@@ -10,11 +10,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The webhook rows. Row security shows them only to a transaction that bound their workspace, so {@link ConnectionWebhooks}
  * is the one caller. {@link #findHolders} is the exception: a delivery names its webhook before its workspace is known.
  */
+@Transactional(readOnly = true)
 interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID> {
     record HookRow(
             UUID registration,
@@ -50,6 +53,7 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             @Param("hook") UUID hook);
 
     /** The foreign key of the webhooks cascades. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             DELETE FROM ConnectionWebhookRegistration r
@@ -57,6 +61,7 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             """)
     void deleteRegistration(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ConnectionWebhook h WHERE h.workspaceId = :workspaceId AND h.id IN :hooks")
     void deleteHooks(@Param("workspaceId") long workspaceId, @Param("hooks") Collection<UUID> hooks);

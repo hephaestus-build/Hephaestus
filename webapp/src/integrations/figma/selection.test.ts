@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { authorizeAccess, takeDestination } from "./access";
-import { fileKey, selectionScope } from "./selection";
+import { designAddress, fileKey, linkedFrame, selectionScope } from "./selection";
 
 it.each(["file", "design", "board"])(
 	"takes the file key from a %s link, including links to a node",
@@ -48,4 +48,17 @@ it("refuses a corrupted return path and a foreign sign-in page", () => {
 		authorizeAccess("https://www.figma.com.example/oauth?state=" + state, path),
 	).toThrow();
 	expect(takeDestination(state)).toBeUndefined();
+});
+
+it("resolves only the intended frame without sending the share token or the file title", () => {
+	const url = "https://www.figma.com/design/abc123/Payment?node-id=6-7&version-id=41";
+	expect(designAddress(url + "&t=ignored#comment")).toBe(
+		"https://www.figma.com/design/abc123?node-id=6-7&version-id=41",
+	);
+	expect(designAddress(url + "&node-id=1-2")).toBeUndefined();
+	expect(designAddress(url + "&version-id=42")).toBeUndefined();
+	expect(designAddress(url.replace("www.figma.com", "www.figma.com.example"))).toBeUndefined();
+	expect(linkedFrame("frame:6:7@41")).toEqual({ node: "6:7", version: "41" });
+	expect(linkedFrame("frame:6:7")).toEqual({ node: "6:7", version: undefined });
+	expect(linkedFrame("frame:6:7@41/42")).toBeUndefined();
 });

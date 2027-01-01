@@ -22,9 +22,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @NamedInterface(name = "review", propagate = false)
+@Transactional(readOnly = true)
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries {
     String REVIEWED_WORK = "kind='ITEM'";
 
@@ -62,6 +64,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** Pins the board writer. The entity never writes the column. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review SET feedback_producer = 'BOARD'
@@ -160,7 +163,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getCouldNotDetermine();
     }
 
-    @Transactional(readOnly = true)
     @WorkspaceAgnostic("Route unfinished reviews to their workspace before reading protected assignments")
     @Query(value = """
         SELECT DISTINCT workspace_id FROM review WHERE kind IN ('ITEM','TRIAL')
@@ -195,6 +197,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
      * trial's row stays, as every review's does, and job retention removes its jobs and runs. It locks the trials in id
      * order first, the order a workspace purge locks them in.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review SET report=NULL WHERE workspace_id=:workspaceId AND id IN (SELECT id FROM review
@@ -247,6 +250,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<UUID> askedBySessions(long workspaceId, Instant from, Instant to);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(
             value =
@@ -254,6 +258,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     void eraseQuestions(long workspaceId, Collection<UUID> ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (:trials)",

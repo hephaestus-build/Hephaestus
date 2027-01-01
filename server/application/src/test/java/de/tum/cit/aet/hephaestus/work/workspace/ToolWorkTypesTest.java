@@ -61,7 +61,10 @@ class ToolWorkTypesTest extends BaseUnitTest {
         when(connections.activeSources(31L))
                 .thenReturn(List.of(new Source(4L, IdentityProviderType.FIGMA, origin, "")));
         when(boards.permitted(31L)).thenReturn(List.of(IntegrationKind.FIGMA));
+        when(choices.forReview(31L, 7L)).thenReturn(BoardReviewChoices.Answer.NOT_PERMITTED);
         when(choices.forReview(31L, 8L)).thenReturn(BoardReviewChoices.Answer.PERMITTED);
+        when(boards.permitted(32L)).thenReturn(List.of());
+        when(connections.activeSources(32L)).thenReturn(List.of());
         var connected = ProviderReference.Origin.connection(4L, IntegrationKind.FIGMA, origin)
                 .tool(null, false);
         var submitted =

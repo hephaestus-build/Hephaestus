@@ -13,9 +13,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @RawCheckAccess
 @NamedInterface(name = "problem", propagate = false)
+@Transactional(readOnly = true)
 public interface FindingRepository extends JpaRepository<Finding, UUID> {
     /** The problems that each of the checks saw, in the order of the check. */
     @Query("""
@@ -74,6 +77,7 @@ public interface FindingRepository extends JpaRepository<Finding, UUID> {
     List<FollowUp> findFollowUps(@Param("workspaceId") long workspaceId, @Param("prior") UUID prior);
 
     /** Clears the words of every finding of these checks. The database refuses it for a check that no upgrade migrated. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE finding SET statement = NULL, explanation = NULL, basis = NULL, next_step = NULL

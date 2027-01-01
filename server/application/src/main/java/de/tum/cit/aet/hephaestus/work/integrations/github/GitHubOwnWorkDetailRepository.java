@@ -22,11 +22,13 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The queries of {@link GitHubOwnWorkDetails}. {@code users} are the developer's users on the server {@code provider},
  * and {@code repositories} those whose work of other people the developer can read.
  */
+@Transactional(readOnly = true)
 interface GitHubOwnWorkDetailRepository extends Repository<PullRequest, Long> {
     String WRITTEN_COMMENT = """
         SELECT c.native_id,c.body,c.created_at,c.html_url,a.id AS author_id,a.login AS author,a.type AS author_type

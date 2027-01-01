@@ -17,12 +17,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Scoped access to ingested Slack messages. Every finder carries the {@code workspace_id} predicate the tenancy
  * {@code StatementInspector} requires.
  */
+@Transactional(readOnly = true)
 public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long> {
 
     /**
@@ -133,12 +135,14 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     int deleteByWorkspaceIdAndThreadIds(
             @Param("workspaceId") long workspaceId, @Param("threadIds") Collection<Long> threadIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 
     /**
      * Channel erasure: delete every ingested message of one channel promptly (without waiting for the
      * retention sweep) when its consent is withdrawn. Idempotent (returns 0 when the channel had nothing ingested).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
 
     /**
@@ -357,11 +361,13 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         """, nativeQuery = true)
     int replaceDetails(long workspaceId, DetailsMonitor monitor, ObservedMessage message, @Nullable String details);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("UPDATE SlackMessage m SET m.currentDetails=NULL WHERE m.workspaceId=:workspaceId AND"
             + " m.slackTeamId=:teamId AND m.slackChannelId=:channel AND m.slackTs=:ts")
     int clearDetails(long workspaceId, String teamId, String channel, String ts);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE slack.message SET current_details=NULL WHERE workspace_id=:workspaceId AND slack_team_id=:teamId

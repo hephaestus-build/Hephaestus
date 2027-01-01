@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @ConditionalOnServerRole
+@Transactional(readOnly = true)
 public interface WorkCopyGenerationRepository extends Repository<WorkCopyGeneration, WorkCopyGeneration.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     default boolean superseded(long workspaceId, String copyLane, int generation) {
@@ -27,6 +28,7 @@ public interface WorkCopyGenerationRepository extends Repository<WorkCopyGenerat
     Optional<Integer> lockedGeneration(@Param("workspaceId") long workspaceId, @Param("copyLane") String copyLane);
 
     /** The lane rises to {@code generation} and never falls. Empty when the lane belongs to another account. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
         WITH applied AS (
           INSERT INTO work_copy_generation (workspace_id, account_id, copy_lane, last_generation)
@@ -45,6 +47,7 @@ public interface WorkCopyGenerationRepository extends Repository<WorkCopyGenerat
             @Param("generation") int generation);
 
     /** Keeps the existing lane and floor so queued actions can still resolve their marker. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Verified account absorption moves the generation lanes owned by the unclaimed account")
     @Modifying
     @Query(value = """
@@ -52,6 +55,7 @@ public interface WorkCopyGenerationRepository extends Repository<WorkCopyGenerat
         """, nativeQuery = true)
     void absorbAccount(long claimedAccountId, long unclaimedAccountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM WorkCopyGeneration g WHERE g.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);

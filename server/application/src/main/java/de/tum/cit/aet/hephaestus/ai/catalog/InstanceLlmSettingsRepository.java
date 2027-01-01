@@ -10,8 +10,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance LLM settings singleton is global (app_admin-owned), not tenant-scoped.")
+@Transactional(readOnly = true)
 public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlmSettings, Short> {
     /**
      * One row, independently patchable fields: without this lock a concurrent PATCH of the egress
@@ -37,6 +40,7 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
             nativeQuery = true)
     Optional<String> lockPersonalBudget();
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO llm_budget (id, purse, monthly_usd, account_limit_usd, version)
@@ -47,6 +51,7 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
             """, nativeQuery = true)
     void setPersonalCaps(@Param("shared") @Nullable BigDecimal shared, @Param("account") @Nullable BigDecimal account);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("UPDATE InstanceLlmSettings s SET s.updatedByAccountId=NULL WHERE s.updatedByAccountId=:accountId")
     int clearPersonAttribution(@Param("accountId") long accountId);

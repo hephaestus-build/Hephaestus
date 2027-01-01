@@ -9,13 +9,17 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("One row for the whole instance: a CHECK allows only id = 1, and the row names no workspace")
+@Transactional(readOnly = true)
 interface PublicAddressRepository extends JpaRepository<PublicAddress, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM PublicAddress c WHERE c.id = :id")
     Optional<PublicAddress> lockById(@Param("id") long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "INSERT INTO connection_public_address (id, version) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",
@@ -44,6 +48,7 @@ interface PublicAddressRepository extends JpaRepository<PublicAddress, Long> {
      * Stores the address that a recorded webhook showed, only while none is stored and no hold is set. The first of two
      * decisions at once stands.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE connection_public_address SET public_address = :address, version = version + 1"
@@ -56,6 +61,7 @@ interface PublicAddressRepository extends JpaRepository<PublicAddress, Long> {
      * webhook, because a webhook shows the address that the database belongs to. Startup has no workspace, so row
      * security hides the webhooks from a direct query. The database function returns only whether one exists.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE connection_public_address SET public_address = :address, version = version + 1"
@@ -64,6 +70,7 @@ interface PublicAddressRepository extends JpaRepository<PublicAddress, Long> {
             nativeQuery = true)
     int storePublicAddressIfMissingWithoutWebhooks(@Param("address") String address);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"

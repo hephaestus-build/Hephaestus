@@ -14,6 +14,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Identity keys are provider, subject and team—not email. Email lookup belongs to contact data, not
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
+@Transactional(readOnly = true)
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
     /** Read identifiers and registrations in one statement, including in a read-committed erasure. */
     @Query(value = """
@@ -58,6 +61,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("identifier") String identifier,
             @Param("limit") int limit);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE Identity i SET i.identifier = NULL
@@ -65,6 +69,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
         """)
     void clearOidcIdentifiers(@Param("providerId") long providerId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE Identity i SET i.identifier = :identifier
@@ -100,6 +105,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("key") String key,
             @Param("providerTeamId") String providerTeamId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         DELETE FROM Identity i
@@ -159,6 +165,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("teamId") @Nullable String teamId,
             @Param("status") Account.Status status);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE Identity il
@@ -168,6 +175,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     int touchLastLogin(@Param("id") Long id, @Param("now") Instant now);
 
     /** Moves the date of a stored identity up to a later one. The entity cannot: it writes the column once. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE identity SET linked_at = :date
@@ -181,6 +189,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("date") Instant date);
 
     /** Gives an identity that a restore recovery made the date that the lost one had. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "UPDATE identity SET linked_at = :date WHERE id = :id", nativeQuery = true)
     void restoreLinkedAt(@Param("id") long id, @Param("date") Instant date);
@@ -286,6 +295,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("subject") String subject,
             @Param("providerTeamId") String providerTeamId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("UPDATE Identity i SET i.account.id = :target WHERE i.account.id = :source")
     int absorbAccount(@Param("target") long target, @Param("source") long source);

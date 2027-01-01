@@ -69,6 +69,14 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
+    public record DirectInput(String text, boolean unreadFile) {
+        @Override
+        public String toString() {
+            return "DirectInput[redacted]";
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
     public record DirectMessage(long accountId, Observed source) {
         public DirectMessage {
             if (accountId <= 0 || source.event().address() != Address.DIRECT)

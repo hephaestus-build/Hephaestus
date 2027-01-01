@@ -5,11 +5,13 @@ import java.util.List;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Gives the plan entries of an account that nobody could sign in to, to the person who claimed it. A plan names the two
  * by a text, so each text that has the name changes with it.
  */
+@Transactional(readOnly = true)
 interface ClaimedPersonRepository extends Repository<PlanEntry, PlanEntry.Id> {
     /** A session that holds notes about somebody. */
     record Appearance(long workspaceId, String session) {}

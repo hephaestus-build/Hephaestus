@@ -7,8 +7,10 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Threads and their messages for a reader whom {@code ChannelReaders} admitted. Check its proof in the same transaction. */
+@Transactional(readOnly = true)
 public interface SlackThreadRows extends Repository<SlackThread, Long> {
     int BATCH = 100;
 

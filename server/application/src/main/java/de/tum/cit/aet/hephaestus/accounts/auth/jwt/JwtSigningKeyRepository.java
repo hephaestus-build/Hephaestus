@@ -10,9 +10,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("JWT signing keys are system-wide, not workspace-scoped")
+@Transactional(readOnly = true)
 public interface JwtSigningKeyRepository extends JpaRepository<JwtSigningKey, String> {
     /**
      * All active keys (these both sign and verify). Ordered so the freshest is first; the issuer picks
@@ -54,6 +57,7 @@ public interface JwtSigningKeyRepository extends JpaRepository<JwtSigningKey, St
     boolean existsByActiveTrueAndCreatedAtGreaterThanEqual(Instant notBefore);
 
     /** Retires each active key that an active key created after it and before {@code cutoff} replaced. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE JwtSigningKey k SET k.active = false

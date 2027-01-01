@@ -9,8 +9,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The rows of {@link ArtifactRecords}, which binds the owner of each call before it. */
+@Transactional(readOnly = true)
 interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
     interface StoredRow extends CandidateRow {
@@ -106,6 +109,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     Optional<UUID> lockReady(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
     /** One statement makes the copy discoverable by all its contributors before the object write can start. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             WITH inserted AS (
@@ -131,6 +135,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("sources") String[] sources,
             @Param("accounts") Long[] accounts);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE artifact SET unreferenced_at=NULL WHERE workspace_id=:workspaceId AND id=:id AND state='ready'
@@ -157,6 +162,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("authority") String authority,
             @Param("address") String address);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
@@ -183,6 +189,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     List<UUID> owned(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             DELETE FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
@@ -194,6 +201,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("owner") UUID owner,
             @Param("ids") UUID[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE artifact a SET unreferenced_at=now() WHERE a.workspace_id=:workspaceId
@@ -218,6 +226,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     List<String> referring(@Param("workspaceId") long workspaceId, @Param("target") String target);
 
     /** Adds people to the copy whom it does not name yet. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key,account_id)
@@ -247,6 +256,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
               AND ordinal>=""" + ArtifactDependency.FIRST_ADDED)
     List<AddedRow> added(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE artifact SET state='ready',object_version=:version
@@ -255,6 +265,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     int publish(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("version") String version);
 
     /** An expired copy that a review names keeps its people and its link, so that its removal can still be told. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             WITH due AS (
@@ -345,6 +356,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     List<CandidateRow> due(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE artifact SET erased_at=now()
@@ -380,6 +392,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     List<UUID> owners(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("kind") String kind);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
@@ -402,6 +415,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     List<KeyRow> lockKeys(@Param("workspaceId") long workspaceId, @Param("after") UUID after);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery(
             "UPDATE artifact SET object_key=:sealed WHERE workspace_id=:workspaceId AND id=:id AND object_key IS NOT NULL")

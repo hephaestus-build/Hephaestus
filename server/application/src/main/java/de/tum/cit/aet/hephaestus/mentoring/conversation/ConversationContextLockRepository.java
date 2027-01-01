@@ -7,11 +7,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The advisory lock of {@link ConversationContextFence}, which has no table. No statement here flushes: a pending write
  * would lock its rows before the fence, against the order of the locks.
  */
+@Transactional(readOnly = true)
 interface ConversationContextLockRepository extends Repository<SessionRecord, String> {
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(

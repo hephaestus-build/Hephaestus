@@ -193,6 +193,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
                 VALUES (?,?,?,?,?,?,?,?,1,statement_timestamp(),?)
                 ON CONFLICT (workspace_id,connection_id,item_id) DO UPDATE
                    SET name=excluded.name,editor_type=excluded.editor_type,version=excluded.version,
+                       version_author_subject=CASE WHEN f.version=excluded.version THEN f.version_author_subject END,
                        last_touched_at=excluded.last_touched_at,revision=f.revision+1
                  WHERE f.selection_id=excluded.selection_id AND f.last_touched_at<=excluded.last_touched_at
                    AND (f.name,f.editor_type,f.version,f.last_touched_at)

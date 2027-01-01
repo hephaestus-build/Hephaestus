@@ -5,7 +5,10 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ActionSettingRows extends Repository<ActionSetting, ActionSetting.Key> {
     /** What a workspace chose for one action. */
     record Chosen(String tool, String action, boolean enabled) {}
@@ -20,6 +23,7 @@ interface ActionSettingRows extends Repository<ActionSetting, ActionSetting.Key>
             """)
     List<Chosen> chosen(long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             INSERT INTO workspace_action_setting (workspace_id, tool, action, enabled, changed_at)
@@ -28,6 +32,7 @@ interface ActionSettingRows extends Repository<ActionSetting, ActionSetting.Key>
             """, nativeQuery = true)
     void choose(long workspaceId, String tool, String action, boolean enabled);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM workspace_action_setting
@@ -35,6 +40,7 @@ interface ActionSettingRows extends Repository<ActionSetting, ActionSetting.Key>
             """, nativeQuery = true)
     int reset(long workspaceId, String tool, String action);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM workspace_action_setting WHERE workspace_id = :workspaceId", nativeQuery = true)
     int eraseWorkspace(long workspaceId);

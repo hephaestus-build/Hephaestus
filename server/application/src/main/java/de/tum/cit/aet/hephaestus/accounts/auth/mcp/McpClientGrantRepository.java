@@ -13,9 +13,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional(readOnly = true)
 public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, UUID> {
 
     /** Takes the grant's row lock, last in the order account, session, grant. */
@@ -28,7 +30,6 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     /** The grant that a client session holds, read on every MCP request and every refresh. */
     @Query("SELECT g FROM McpClientGrant g WHERE g.clientSessionId = :sessionId AND g.status = 'ACTIVE'")
     @WorkspaceAgnostic("A token names its session, and the grant behind it decides the workspace")
-    @Transactional(readOnly = true)
     Optional<McpClientGrant> findActiveBySession(@Param("sessionId") UUID sessionId);
 
     /** An active grant as the workspace console lists it, with the deadline of the client session it holds. */
@@ -109,6 +110,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     Optional<UUID> findSessionId(@Param("id") UUID id);
 
     /** Revokes an open grant by id; 1 when it was open. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE McpClientGrant g
@@ -121,6 +123,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     int revokeIfOpen(@Param("id") UUID id, @Param("now") Instant now);
 
     /** Account-wide revocation ends every grant of the account, so no workspace lists a grant whose session is gone. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE McpClientGrant g
@@ -132,6 +135,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     int revokeAllForAccount(@Param("accountId") Long accountId, @Param("now") Instant now);
 
     /** As {@link #revokeAllForAccount}, keeping the grant of the session that the caller keeps. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE McpClientGrant g
@@ -147,6 +151,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
             @Param("now") Instant now);
 
     /** An ended client session revokes its grant in the same transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE McpClientGrant g
@@ -162,6 +167,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
      * grant unused for {@link McpClientGrant#IDLE_LAPSE} lapses here. The session pruner may delete the session row
      * first, so an active grant without a live session expires too.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE McpClientGrant g
@@ -175,11 +181,13 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     int expireStale(@Param("now") Instant now, @Param("codeCutoff") Instant codeCutoff);
 
     /** Ends every grant of a removed workspace; the configuration history then no longer names the client. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM McpClientGrant g WHERE g.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     /** Ended grants keep their row for the retention period, so the config history can still name the client. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM McpClientGrant g WHERE g.endedAt < :cutoff")
     @WorkspaceAgnostic("Retention removes ended MCP client grant rows across all workspaces")

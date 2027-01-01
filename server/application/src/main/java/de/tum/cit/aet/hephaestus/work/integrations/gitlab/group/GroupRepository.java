@@ -9,13 +9,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The group tree that one connection reads. */
 @WorkspaceAgnostic("The caller proves the connection before reading its group tree")
+@Transactional(readOnly = true)
 public interface GroupRepository extends JpaRepository<Group, Long> {
     Optional<Group> findByConnectionIdAndProviderIdAndNativeId(long connectionId, long providerId, long nativeId);
 
     /** Concurrent reads of the same group converge within one connection. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, full_path, created_at)
@@ -51,6 +55,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             """, nativeQuery = true)
     List<Long> forErasure(@Param("workspaceId") long workspaceId, @Param("connectionId") @Nullable Long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
@@ -58,6 +63,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             nativeQuery = true)
     int releaseProjects(@Param("ids") Long[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
@@ -66,6 +72,7 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             nativeQuery = true)
     int releaseSubgroups(@Param("ids") Long[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The erasure of a root group names only groups below it that no workspace holds")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM gitlab.\"group\" WHERE id = ANY (CAST(:ids AS bigint[]))", nativeQuery = true)

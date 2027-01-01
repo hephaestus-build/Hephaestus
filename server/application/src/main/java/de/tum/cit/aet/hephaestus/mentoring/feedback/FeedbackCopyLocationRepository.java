@@ -9,8 +9,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation, Long> {
 
     /** What a copy says about its place outside Hephaestus. */
@@ -72,6 +74,7 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
             @Param("locators") String[] locators,
             @Param("recordedAt") Instant recordedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO feedback_copy_location(workspace_id, copy_id, person_account_id, locator)

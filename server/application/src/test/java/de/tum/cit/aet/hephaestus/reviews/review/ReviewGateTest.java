@@ -126,7 +126,7 @@ class ReviewGateTest {
     }
 
     @Test
-    void shouldNotSelectAPracticeWhoseReadsTheSourceCatalogCannotCaptureForTheItem() {
+    void shouldSkipAPracticeWhenTheItemDoesNotDeclareARequiredSource() {
         var original = DefinitionTestFixtures.definition();
         var unreadable = new PracticeDefinition(
                 original.name(),

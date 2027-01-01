@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
@@ -173,7 +174,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private CredentialBundleConverter credentialConverter;
 
-    /** GitHub itself is not reachable here; a token workspace's Add asks it with the token its connection stores. */
+    /* GitHub itself is not reachable here; a token workspace's Add asks it with the token its connection stores. */
     @MockitoBean
     private GitHubGraphQlClientProvider gitHubClients;
 
@@ -265,6 +266,28 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(ConnectedRepository::getNativeId)
+                .containsExactly(92L);
+    }
+
+    @Test
+    void enablingReviewsDuringDiscoveryKeepsTheRepositorySelection() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        repositoryEnumerator.answers(id -> {
+            transactionTemplate.executeWithoutResult(status -> {
+                var connection = connectionRepository
+                        .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow();
+                connection.allowActions(Set.of(Operation.COMMENT, Operation.REPLY));
+                connectionRepository.saveAndFlush(connection);
+            });
+            return List.of(snapshot(92L, "HephaestusTest/during-setup", "during-setup", true));
+        });
+
+        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        INSTALLATION_ID, null, true))
+                .isTrue();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(ConnectedRepository::getNativeId)
                 .containsExactly(92L);
@@ -857,7 +880,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findById(mirror.getId())).isPresent();
     }
 
-    /** Its workspace is the last user, so an accepted removal would erase the repository. */
+    /* Its workspace is the last user, so an accepted removal would erase the repository. */
     @Test
     void shouldKeepThePreviousImportsMonitorWhenTheNextInstallationSyncs() {
         long nextInstallationId = INSTALLATION_ID + 1;
@@ -1157,7 +1180,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .satisfies(monitor -> assertThat(monitor.getNativeId()).isEqualTo(9001L));
     }
 
-    /** As a purge leaves the workspace: its connection ended. */
+    /* As a purge leaves the workspace: its connection ended. */
     private void purge(Workspace workspace) {
         ConnectionFixtures.end(
                 connectionLifecycle,
@@ -1178,7 +1201,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 mock(ConnectionStrategy.class));
     }
 
-    /**
+    /*
      * Holds the lifecycle lock in {@code holder}'s open transaction while each contender, in order, waits behind it.
      * Contenders run like a request, with no transaction around them, so provider calls happen before their writes.
      */
