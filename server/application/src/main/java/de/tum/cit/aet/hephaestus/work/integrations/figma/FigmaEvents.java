@@ -54,7 +54,8 @@ final class FigmaEvents implements EventHandler {
                 integration,
                 event -> new FigmaEvent((FigmaNotice) Objects.requireNonNull(event.connection()), List.of()),
                 transactions,
-                routing);
+                routing,
+                clients::open);
         this.sync = sync;
         this.rows = rows;
         this.clients = clients;
