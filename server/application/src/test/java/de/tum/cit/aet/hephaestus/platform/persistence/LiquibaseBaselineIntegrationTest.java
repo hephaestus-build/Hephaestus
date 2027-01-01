@@ -34,6 +34,21 @@ class LiquibaseBaselineIntegrationTest {
     private static final String TAG = "1.0.0-baseline";
     private static final String GUARD_REFUSAL = "Install Hephaestus 1.0 in an empty PostgreSQL 18 or 19 database.";
 
+    @Test
+    void shouldAllowZeroButNotANegativeDefaultForNewWorkspaceBudgets() throws Exception {
+        var database = emptyDatabase();
+        update(database, "prod");
+        String budget = "SELECT coalesce(new_workspace_monthly_llm_budget_usd::text, 'unset')"
+                + " || '/' || new_workspace_llm_budget_unlimited FROM instance_llm_settings WHERE id = 1";
+        assertThat(query(database, budget)).containsExactly("unset/false");
+        assertThatThrownBy(() -> execute(
+                        database,
+                        "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = -1.00 WHERE id = 1"))
+                .hasMessageContaining("ck_instance_llm_settings_new_workspace_budget");
+        execute(database, "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = 0.00 WHERE id = 1");
+        assertThat(query(database, budget)).containsExactly("0.00/false");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
     void shouldSeedOnlyTheFirstRowsWhenADatabaseIsNew(String context) throws Exception {
