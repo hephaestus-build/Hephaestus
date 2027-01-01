@@ -269,7 +269,7 @@ class FigmaCourseTest {
         answer(conversation);
         var comments = FigmaFileComments.read(client, "abc123");
         var thread = comments.thread("100").content("9");
-        var objection = comments.discussion("9","101");
+        var objection = comments.discussion("9", "101");
         assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
         assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
         assertThat(objection.writers()).hasSize(1);

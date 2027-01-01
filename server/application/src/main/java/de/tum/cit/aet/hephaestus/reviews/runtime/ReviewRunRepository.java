@@ -10,7 +10,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     @Query("""
         select r.runId from ReviewRun r where r.workspaceId=:workspaceId and r.endedAt is null
@@ -19,6 +22,7 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         """)
     List<UUID> pending(long workspaceId, Instant checkBefore);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         update ReviewRun r set r.lastStartAttemptAt= :at

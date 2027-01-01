@@ -138,7 +138,7 @@ export class CourseModel {
 		if (this.stage === "review" && this.example.frameImage !== undefined) {
 			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
 			const item = reads[0]?.receipt.pin.work;
-			assert.ok(item !== undefined && first.includes(this.example.place));
+			assert.ok(item !== undefined && item.length > 0 && first.includes(this.example.place));
 			this.stage = "image";
 			return { name: "open", args: { item, part: "image", member: this.example.place } };
 		}

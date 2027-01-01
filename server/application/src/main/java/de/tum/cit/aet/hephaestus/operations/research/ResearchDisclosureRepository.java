@@ -11,7 +11,10 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface ResearchDisclosureRepository extends JpaRepository<ResearchDisclosure, UUID> {
 
     /** Even a workspace with no receipts yet must serialize its first two releases. */
@@ -53,10 +56,12 @@ public interface ResearchDisclosureRepository extends JpaRepository<ResearchDisc
     boolean hasOpen(@Param("workspaceId") long workspaceId);
 
     /** Closed headers hold no subject identity; workspace purge is the only thing that removes them. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ResearchDisclosure d WHERE d.workspaceId = :workspaceId AND d.closedAt IS NOT NULL")
     int deleteClosed(@Param("workspaceId") long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =

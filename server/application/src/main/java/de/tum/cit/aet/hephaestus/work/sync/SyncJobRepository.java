@@ -16,23 +16,31 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional(readOnly = true)
 public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
 
+    @Transactional(readOnly = true)
     Optional<SyncJob> findByIdAndWorkspaceId(Long id, long workspaceId);
 
     /** Job history page. Callers supply the sort (see {@code SyncStatusService}, {@code createdAt} desc). */
+    @Transactional(readOnly = true)
     Page<SyncJob> findByConnectionIdAndWorkspaceId(long connectionId, long workspaceId, Pageable pageable);
 
     /** For the removal of a workspace. A disconnect keeps the runs. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM SyncJob j WHERE j.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
+    @Transactional(readOnly = true)
     boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
 
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
+    @Transactional(readOnly = true)
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
@@ -45,16 +53,19 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
         WHERE j.workspaceId = :workspaceId AND j.connectionId = :connectionId AND j.type = :type
           AND j.createdAt >= :since AND j.status IN :successful AND j.trigger <> SYSTEM
         """)
+    @Transactional(readOnly = true)
     boolean hasReadSince(
             long workspaceId, long connectionId, SyncJobType type, Instant since, Collection<SyncJobStatus> successful);
 
     /** At most one for each connection. */
+    @Transactional(readOnly = true)
     List<SyncJob> findByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
 
     @Query("""
         SELECT j.connectionId AS connectionId, MAX(j.finishedAt) AS finishedAt FROM SyncJob j
         WHERE j.workspaceId = :workspaceId AND j.status IN :statuses GROUP BY j.connectionId
         """)
+    @Transactional(readOnly = true)
     List<LastFinished> findLastFinished(long workspaceId, Collection<SyncJobStatus> statuses);
 
     interface LastFinished {
@@ -68,6 +79,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
         SELECT j.connectionId AS connectionId, MIN(j.createdAt) AS createdAt FROM SyncJob j
         WHERE j.workspaceId = :workspaceId GROUP BY j.connectionId
         """)
+    @Transactional(readOnly = true)
     List<FirstAsked> findFirstAsked(long workspaceId);
 
     interface FirstAsked {
@@ -77,6 +89,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     }
 
     /** Most recent job that has actually finished — the source for connection health derivation. */
+    @Transactional(readOnly = true)
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
@@ -84,6 +97,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * Asks the runner to stop, and ends a job that no server runs. Guarded so that it never touches a job that already
      * reached a terminal status.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("ID-based cancel flag; jobId is validated against the workspace by the caller first")
     @Modifying(clearAutomatically = true)
     @Query(value = """
@@ -100,6 +114,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      *
      * @return the id of the job that this call closed
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
             UPDATE sync_job SET status = 'CANCELLED', cancel_requested = true, finished_at = now(),
                 error_summary = :reason
@@ -120,6 +135,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * Takes nothing while a database migration runs ({@link MaintenanceBarrier}): the job then stays PENDING. A job that
      * continues keeps its first start, and it finds each source that was added before this claim.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("ID-based PENDING claim; jobId comes from the job created by the caller")
     @Modifying(clearAutomatically = true)
     @Query(
@@ -138,6 +154,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * executed the body (see {@code SyncJobService#runClaimed}), so a cancel request the runner never
      * honored must not turn its reported outcome into CANCELLED.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("ID-based terminal transition; jobId comes from the active in-process handle")
     @Modifying(clearAutomatically = true)
     @Query("UPDATE SyncJob j SET j.status = :status, j.finishedAt = instant, j.errorSummary = :errorSummary, "
@@ -154,6 +171,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
             @Param("activeStatuses") Collection<SyncJobStatus> activeStatuses);
 
     /** The progress of the job, while this hold runs it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Names one claim; the hold comes from the in-process job handle registry")
     @Modifying(clearAutomatically = true)
     @Query("UPDATE SyncJob j SET j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, "
@@ -166,6 +184,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
             @Param("progress") Map<String, Object> progress);
 
     /** Bulk lease touch for every currently-registered in-JVM handle (the 60s heartbeat scheduler). */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Names claims; the holds come from the in-process job handle registry")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
@@ -187,12 +206,14 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     @WorkspaceAgnostic("ID-based cancel-flag refresh; ids come from the in-process job handle registry")
     @Query("SELECT j.id AS id, j.cancelRequested AS cancelRequested, j.heldBy AS heldBy "
             + "FROM SyncJob j WHERE j.id IN :ids")
+    @Transactional(readOnly = true)
     List<CancelFlagProjection> findCancelFlags(@Param("ids") Collection<Long> ids);
 
     /**
      * Keep the newest jobs in the same order as the history page. An active one is never history, and the schedule
      * needs the newest full request.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             DELETE FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId

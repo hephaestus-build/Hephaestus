@@ -6,9 +6,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Per-account feature opt-ins are user-scoped, not workspace-scoped")
+@Transactional(readOnly = true)
 public interface AccountFeatureRepository extends JpaRepository<AccountFeature, AccountFeature.Id> {
     @Query("SELECT f.id.flag FROM AccountFeature f WHERE f.id.accountId = :accountId")
     List<String> findFlagsByAccountId(@Param("accountId") Long accountId);

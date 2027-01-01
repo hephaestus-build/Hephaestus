@@ -12,9 +12,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The milestones of one GitLab server. A caller proves its connection before it asks. */
 @WorkspaceAgnostic("Milestones are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone, Long> {
     Optional<GitLabMilestone> findByProviderIdAndNativeId(long providerId, long nativeId);
 
@@ -46,6 +49,7 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
             int iid, String title, String state, @Nullable String webUrl) {}
 
     /** Stores a milestone that an issue or a merge request names. Another writer can store it at the same time. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.milestone
@@ -63,6 +67,7 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
             @Param("now") Instant now);
 
     /** Gives the work of one milestone to another one. The caller then deletes the first. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -95,6 +100,7 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     List<Long> findUnlisted(@Param("projectId") long projectId, @Param("listed") Long[] listedNativeIds);
 
     /** Takes the milestones off the work of the project. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -107,6 +113,7 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     void takeOffWork(@Param("projectId") long projectId, @Param("ids") Long[] ids);
 
     /** Deletes those of the milestones that no work has any more. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)

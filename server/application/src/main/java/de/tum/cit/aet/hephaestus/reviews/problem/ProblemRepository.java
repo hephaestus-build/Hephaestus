@@ -12,9 +12,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @RawCheckAccess
 @NamedInterface(name = "problem", propagate = false)
+@Transactional(readOnly = true)
 public interface ProblemRepository extends JpaRepository<Problem, UUID> {
     Optional<Problem> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
@@ -47,6 +50,7 @@ public interface ProblemRepository extends JpaRepository<Problem, UUID> {
      * Deletes the ones among {@code problems} that no check sights any more: a problem goes with the last check that
      * says something about it. The caller holds the lock of each problem's item, so no admission adds a finding.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM problem p WHERE p.workspace_id = :workspaceId AND p.id = ANY(CAST(:problems AS uuid[]))

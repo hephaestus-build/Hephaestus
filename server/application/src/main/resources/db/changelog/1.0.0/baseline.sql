@@ -4060,6 +4060,7 @@ END
 $$;
 
 CREATE TABLE public.connection (
+    repository_selection_generation bigint NOT NULL DEFAULT 0,
     app_id uuid,
     slack_team_members_complete boolean NOT NULL DEFAULT false,
     CONSTRAINT ck_slack_app CHECK (kind <> 'SLACK' OR state <> 'ACTIVE' OR app_id IS NOT NULL),
@@ -13738,7 +13739,7 @@ CREATE TABLE figma.file (
     editor_type varchar(255) NOT NULL,
     version varchar(255) NOT NULL,
     reported_version varchar(255) NOT NULL,
-    version_author varchar(255),
+    version_author_subject varchar(255),
     comments_checked_at timestamptz NOT NULL,
     last_touched_at timestamptz NOT NULL,
     revision bigint NOT NULL,
@@ -13776,7 +13777,7 @@ CREATE TABLE figma.file_access (
     workspace_id bigint NOT NULL,
     connection_id bigint NOT NULL,
     item_id bigint NOT NULL,
-    identity_id bigint NOT NULL,
+    identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
     reader_subject varchar(255) NOT NULL,
     expires_at timestamptz NOT NULL,
     CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,reader_subject),

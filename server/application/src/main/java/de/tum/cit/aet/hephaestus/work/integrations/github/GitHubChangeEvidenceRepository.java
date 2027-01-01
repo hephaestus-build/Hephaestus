@@ -9,8 +9,10 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The queries of {@link GitHubChangeEvidence}. The names of the item kinds are parameters. */
+@Transactional(readOnly = true)
 interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
     /** This connection of the workspace reads the item {@code i} now. */
     String READ_NOW = """

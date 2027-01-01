@@ -13,9 +13,13 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Access to the per-purpose {@link WorkspaceModelAssignment}s of a workspace. */
+@Transactional(readOnly = true)
 public interface WorkspaceModelAssignmentRepository extends JpaRepository<WorkspaceModelAssignment, Long> {
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM WorkspaceModelAssignment b WHERE b.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);

@@ -46,7 +46,7 @@ class FigmaFile {
     @Column(nullable = false)
     private String version;
 
-    @Column(name = "version_author")
+    @Column(name = "version_author_subject")
     private @Nullable String versionAuthor;
 
     @Column(name = "comments_checked_at", nullable = false)

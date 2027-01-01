@@ -8,8 +8,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("One row for the whole instance: a CHECK allows only id = 1, and the row names no workspace")
+@Transactional(readOnly = true)
 interface EmergencyStopRepository extends Repository<EmergencyStopRow, Long> {
     @Query(value = "SELECT COALESCE((SELECT engaged FROM emergency_stop WHERE id = 1), FALSE)", nativeQuery = true)
     boolean readEngaged();
@@ -23,6 +26,7 @@ interface EmergencyStopRepository extends Repository<EmergencyStopRow, Long> {
     @Query("SELECT s FROM EmergencyStopRow s WHERE s.id = 1")
     Optional<EmergencyStopRow> find();
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true)
     @Query(value = """
             INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, clock_timestamp())
@@ -35,6 +39,7 @@ interface EmergencyStopRepository extends Repository<EmergencyStopRow, Long> {
     Instant now();
 
     /** Returns 0 when another change came first, or when the stop is off. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true)
     @Query(value = """
             UPDATE emergency_stop SET engaged = FALSE, revision = gen_random_uuid()

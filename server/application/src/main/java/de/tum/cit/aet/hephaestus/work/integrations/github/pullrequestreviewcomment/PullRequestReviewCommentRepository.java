@@ -10,8 +10,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface PullRequestReviewCommentRepository extends JpaRepository<PullRequestReviewComment, Long> {
     Optional<PullRequestReviewComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
@@ -21,6 +24,7 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
     Optional<Long> findPullRequestId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
 
     /** Deletes one shared mirror row. The foreign keys clear its optional links from the thread and surviving replies. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A provider's delete removes the shared mirror row that it names by provider and native id")
     @Modifying
     @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
@@ -39,6 +43,7 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
      *
      * @return 1 when the note still had an author, words or a review, else 0
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "Blanks one shared mirror row by its ID, which the caller found and locked by its provider and the provider's ID")
     @Modifying(flushAutomatically = true)

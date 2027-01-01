@@ -2,73 +2,73 @@
 	"accepted": [
 		{
 			"load": "src/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog.tsx",
-			"growthBytes": 2730,
+			"growthBytes": 2732,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The dialog for missing cache rates loads when it opens. Its code was in the page before."
 		},
 		{
 			"load": "src/areas/mentoring/admin/plans/PlanAudienceDialog.tsx",
-			"growthBytes": 33556,
+			"growthBytes": 33511,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the page of a mentoring plan: the dialog that chooses the people of a plan loads when it opens."
 		},
 		{
 			"load": "src/areas/mentoring/admin/plans/PlanContactDialog.tsx",
-			"growthBytes": 36350,
+			"growthBytes": 36305,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the page of a mentoring plan: the dialog that chooses whom to ask loads when it opens."
 		},
 		{
 			"load": "src/areas/mentoring/profile/ProfileTextDialog.tsx",
-			"growthBytes": 10174,
+			"growthBytes": 10176,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The dialog that writes a goal, a preference or a note loads when it opens, not with the page."
 		},
 		{
 			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallDetail.tsx",
-			"growthBytes": 12159,
+			"growthBytes": 12163,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of model calls: one call with its input and output loads when it opens."
 		},
 		{
 			"load": "src/areas/reviews/admin/workflows/WorkflowEditor.tsx",
-			"growthBytes": 136537,
+			"growthBytes": 136791,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the code editor of a workflow. Only the page of one workflow loads it."
 		},
 		{
 			"load": "src/areas/reviews/live-review/RepeatQuestionDialog.tsx",
-			"growthBytes": 9122,
+			"growthBytes": 9123,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the dialog that asks a question with a new review loads when it opens."
 		},
 		{
 			"load": "src/areas/workspaces/admin/workspaces/AppointOwnerDialog.tsx",
-			"growthBytes": 35087,
+			"growthBytes": 35042,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of workspaces: the dialog that appoints an owner loads when it opens."
 		},
 		{
 			"load": "src/areas/workspaces/people/PersonDrawer.tsx",
-			"growthBytes": 14303,
+			"growthBytes": 14320,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of a person. It loads when a reader opens it."
 		},
 		{
 			"load": "src/areas/workspaces/people/PersonPage.tsx",
-			"growthBytes": 9870,
+			"growthBytes": 9884,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the content of the page of a person. It loads when a reader opens the page."
 		},
 		{
 			"load": "src/areas/workspaces/people/StructureDrawer.tsx",
-			"growthBytes": 7060,
+			"growthBytes": 7061,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of an organization, team or group loads when it opens."
 		},
 		{
 			"load": "src/components/patterns/details/drawer/level-frame.tsx",
-			"growthBytes": 10168,
+			"growthBytes": 10179,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The drawers of the detail levels. On main they were part of each page with a level. They now load when the first level opens."
 		},
@@ -80,85 +80,85 @@
 		},
 		{
 			"load": "src/integrations/citations/EvidenceFrame.tsx",
-			"growthBytes": 36621,
+			"growthBytes": 36576,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The frame of review evidence. It loads when a reader opens evidence."
 		},
 		{
 			"load": "src/integrations/figma/components/SourceSummary.tsx",
-			"growthBytes": 10340,
+			"growthBytes": 10295,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The summary of work of FigJam. It loads only when a reader opens work of FigJam."
 		},
 		{
 			"load": "src/integrations/figma/components/WorkContent.tsx",
-			"growthBytes": 38648,
+			"growthBytes": 38604,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of FigJam. It loads only when a reader opens work of FigJam."
 		},
 		{
 			"load": "src/integrations/figma/components/WorkPage.tsx",
-			"growthBytes": 40544,
+			"growthBytes": 40501,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of FigJam. It loads only when a reader opens work of FigJam."
 		},
 		{
 			"load": "src/integrations/figma/items/board/read-board.ts",
-			"growthBytes": 2017,
+			"growthBytes": 2012,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the board parts that the page and the summary of a FigJam board share."
 		},
 		{
 			"load": "src/integrations/github/artwork.ts",
-			"growthBytes": 24563,
+			"growthBytes": 24567,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the icons of GitHub load only on a page that names GitHub work."
 		},
 		{
 			"load": "src/integrations/github/components/Preview.tsx",
-			"growthBytes": 27502,
+			"growthBytes": 27505,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the preview of a GitHub item, with its changed lines, loads when it is shown."
 		},
 		{
 			"load": "src/integrations/github/components/WorkPage.tsx",
-			"growthBytes": 52723,
+			"growthBytes": 52726,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of GitHub. It loads only when a reader opens work of GitHub."
 		},
 		{
 			"load": "src/integrations/github/components/WorkSummary.tsx",
-			"growthBytes": 4590,
+			"growthBytes": 4591,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The summary of work of GitHub. It loads only when a reader opens work of GitHub."
 		},
 		{
 			"load": "src/integrations/gitlab/artwork.ts",
-			"growthBytes": 15044,
+			"growthBytes": 15048,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the icons of GitLab load only on a page that names GitLab work."
 		},
 		{
 			"load": "src/integrations/gitlab/components/Preview.tsx",
-			"growthBytes": 12403,
+			"growthBytes": 12401,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The preview of GitLab. It loads only when a reader opens work of GitLab."
 		},
 		{
 			"load": "src/integrations/gitlab/components/WorkPage.tsx",
-			"growthBytes": 44706,
+			"growthBytes": 44662,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of GitLab. It loads only when a reader opens work of GitLab."
 		},
 		{
 			"load": "src/integrations/gitlab/components/WorkSummary.tsx",
-			"growthBytes": 4339,
+			"growthBytes": 4342,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The summary of work of GitLab. It loads only when a reader opens work of GitLab."
 		},
 		{
 			"load": "src/integrations/items/ItemPreview.tsx",
-			"growthBytes": 3358,
+			"growthBytes": 3360,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The preview of a reference. It loads when a reader opens the preview."
 		},
@@ -170,25 +170,25 @@
 		},
 		{
 			"load": "src/integrations/outline/components/SourceSummary.tsx",
-			"growthBytes": 10714,
+			"growthBytes": 10667,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The summary of work of Outline. It loads only when a reader opens work of Outline."
 		},
 		{
 			"load": "src/integrations/outline/components/WorkContent.tsx",
-			"growthBytes": 37576,
+			"growthBytes": 37577,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of Outline. It loads only when a reader opens work of Outline."
 		},
 		{
 			"load": "src/integrations/outline/components/WorkPage.tsx",
-			"growthBytes": 49656,
+			"growthBytes": 49613,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of Outline. It loads only when a reader opens work of Outline."
 		},
 		{
 			"load": "src/integrations/outline/items/document/Preview.tsx",
-			"growthBytes": 20863,
+			"growthBytes": 20818,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the preview of an Outline document loads when it is shown."
 		},
@@ -200,7 +200,7 @@
 		},
 		{
 			"load": "src/integrations/slack/components/SourceSummary.tsx",
-			"growthBytes": 11439,
+			"growthBytes": 11392,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The summary of work of Slack. It loads only when a reader opens work of Slack."
 		},
@@ -212,91 +212,91 @@
 		},
 		{
 			"load": "src/integrations/slack/items/thread/Preview.tsx",
-			"growthBytes": 11402,
+			"growthBytes": 11398,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the preview of a Slack thread loads when it is shown."
 		},
 		{
 			"load": "src/integrations/slack/items/thread/read-thread.ts",
-			"growthBytes": 5688,
+			"growthBytes": 5682,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the reads that the page and the summary of a Slack thread share."
 		},
 		{
 			"load": "src/integrations/slack/items/thread/ThreadPage.tsx",
-			"growthBytes": 20274,
+			"growthBytes": 20306,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The view of work of Slack. It loads only when a reader opens work of Slack."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
-			"growthBytes": 1271,
+			"growthBytes": 1053,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "A filter with many choices has a search field and loads more choices."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
-			"growthBytes": 7725,
+			"growthBytes": 7687,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page shows the work that a piece of feedback is about with the evidence part of the tools."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.github-installations.tsx?tsr-split=component",
-			"growthBytes": 2727,
+			"growthBytes": 2679,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.provider-resource-cleanup.tsx?tsr-split=component",
-			"growthBytes": 4233,
+			"growthBytes": 4243,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names each tool with its icon, and loads the setup texts of the tools."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
-			"growthBytes": 2066,
+			"growthBytes": 2026,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Adds the emergency stop and its two dialogs to the operating mode. They load with the page, because an admin who must stop all work cannot wait for more code."
 		},
 		{
 			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
-			"growthBytes": 6002,
+			"growthBytes": 6020,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names the GitHub issue of a report with GitHub's own reference and icons."
 		},
 		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"growthBytes": 17149,
+			"growthBytes": 16997,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-BoardsWork.tsx",
-			"growthBytes": 3548,
+			"growthBytes": 3550,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the list of FigJam boards with its numbers. It adds about 4 kB to Work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-DocumentsWork.tsx",
-			"growthBytes": 7521,
+			"growthBytes": 7526,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the list of Outline documents with its numbers. It adds about 8 kB to Work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-LiveReviewRecord.tsx",
-			"growthBytes": 75763,
+			"growthBytes": 75743,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the stored record of a check or step loads when the reader opens one."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-MemberAccess.tsx",
-			"growthBytes": 36976,
+			"growthBytes": 36921,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the form of a member's access. It loads when an administrator opens it."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-PersonAdministration.tsx",
-			"growthBytes": 2655,
+			"growthBytes": 2710,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: what only an admin can change on the page of a person, so nobody else loads it."
 		},
@@ -308,289 +308,289 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
-			"growthBytes": 173906,
+			"growthBytes": 173721,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page of a review shows its run while it runs: results, workflow runs on one time axis, evidence and the comments on the work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-ThreadsWork.tsx",
-			"growthBytes": 5092,
+			"growthBytes": 5093,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the list of Slack threads with its numbers. It adds about 5 kB to Work."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkListBody.tsx",
-			"growthBytes": 7498,
+			"growthBytes": 7502,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the list level of Work. It loads when a reader opens the level."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 14074,
+			"growthBytes": 14038,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 36599,
+			"growthBytes": 36306,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. The feedback on a practice also shows its stored evidence."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
+			"growthBytes": 20894,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The activity page loads the history of tool calls, notes and conversations when a person opens it."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
-			"growthBytes": 1231,
+			"growthBytes": 1145,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "A filter with many choices has a search field and loads more choices."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-AddRepositoryConnection.tsx",
-			"growthBytes": 24867,
+			"growthBytes": 24876,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the setup of one more organization or group, which loads only when that setup opens."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-former-page.ts",
-			"growthBytes": 3997,
+			"growthBytes": 3999,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: it resolves an emailed link to a former page, and asks the tool registry which kinds are code hosts, which brings code that Integrations, where the link leads, uses too."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-GitLabWizard.tsx",
-			"growthBytes": 27085,
+			"growthBytes": 27090,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the steps of a GitLab connection, which load only when the setup of a connection asks for them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-InstallConnection.tsx",
-			"growthBytes": 4494,
+			"growthBytes": 4506,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: adding a GitHub organization is a dialog, which loads when it opens."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-OutlineConnection.tsx",
-			"growthBytes": 127459,
+			"growthBytes": 126854,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of an Outline connection, which replaces the former `outline` page and loads only when the connection opens."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-RepositoryConnection.tsx",
-			"growthBytes": 113076,
+			"growthBytes": 112790,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of a GitHub or GitLab connection, which replaces the former `scm` page and loads only when the connection opens."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-SlackConnection.tsx",
-			"growthBytes": 108562,
+			"growthBytes": 108065,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of a Slack connection, which replaces the former `slack` page and loads only when the connection opens."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 14612,
+			"growthBytes": 14541,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Opens a connection as a level over the list, and shows the icon of each tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
-			"growthBytes": 18643,
+			"growthBytes": 18569,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The first load of Members is the member table and the invitation, which both show at once; the three dialogs that open later are too small to split."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
-			"growthBytes": 17102,
+			"growthBytes": 17063,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
-			"growthBytes": 13954,
+			"growthBytes": 13917,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A proposal also shows its stored evidence."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
-			"growthBytes": 23244,
+			"growthBytes": 23434,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. The settings also choose the types of work of each tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 23165,
+			"growthBytes": 22893,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A review also shows its workflow runs and stored evidence."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks.tsx?tsr-split=component",
+			"growthBytes": 131081,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The checks page replaces the results page. The route now loads the list, filters and summary under its new name."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 22420,
+			"growthBytes": 22368,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 19361,
+			"growthBytes": 19089,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A review also shows its workflow runs and stored evidence."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 12372,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 17994,
+			"growthBytes": 12291,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run.tsx?tsr-split=component",
-			"growthBytes": 86130,
+			"growthBytes": 86040,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow run with its steps and evidence, for an admin."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.index.tsx?tsr-split=component",
-			"growthBytes": 8417,
+			"growthBytes": 8437,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: the list of workflow runs."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
-			"growthBytes": 20824,
+			"growthBytes": 20735,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. It also lists the automation accounts and the hidden people, and the setup of each tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/setup.tsx?tsr-split=component",
-			"growthBytes": 55020,
+			"growthBytes": 54958,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: steps two and three of creating a workspace. It shows the same list of connections as Integrations, and the invitation."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/workflows.$workflow.tsx?tsr-split=component",
-			"growthBytes": 91176,
+			"growthBytes": 91434,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow with its versions and tests."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/workflows.index.tsx?tsr-split=component",
-			"growthBytes": 4440,
+			"growthBytes": 4448,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: the list of workflows."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 27628,
+			"growthBytes": 27900,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A question can also name the work that it is about, and the entries of a conversation are validated when they arrive."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 31720,
+			"growthBytes": 31525,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. The example feedback also shows its evidence."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/mentor.tsx?tsr-split=component",
-			"growthBytes": 20890,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "New page: what the mentor did and noted for this person."
-		},
-		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
-			"growthBytes": 86030,
+			"growthBytes": 85936,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
-			"growthBytes": 13175,
+			"growthBytes": 13137,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
-			"growthBytes": 19366,
+			"growthBytes": 19323,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. It also names the setup steps of each tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
-			"growthBytes": 55216,
+			"growthBytes": 55197,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one person, over the directory of people."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
-			"growthBytes": 45691,
+			"growthBytes": 45672,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The first load of People is the list, its filters and the trees of the tools, with the frame that levels open in; every level, the person page and the access form load when they open."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=loader",
-			"growthBytes": 9296,
+			"growthBytes": 9249,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The loader reads the organizations, teams and groups of each tool with the names of that tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceSlug.tsx?tsr-split=component",
-			"growthBytes": 33417,
+			"growthBytes": 33428,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one practice with its text."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 177567,
+			"growthBytes": 177393,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
-			"growthBytes": 3295,
+			"growthBytes": 3297,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Opens an item, a practice or a review as a level over the page."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
-			"growthBytes": 121967,
+			"growthBytes": 121889,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one item of work with its review results and feedback."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work.tsx?tsr-split=component",
-			"growthBytes": 7441,
+			"growthBytes": 7446,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The frame of Work: the switch between Yours and Workspace and the filters by tool, type, status, person and time."
 		},
 		{
 			"load": "src/routes/-CommandPaletteContainer.tsx",
-			"growthBytes": 19480,
+			"growthBytes": 19512,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A result also opens as a level over the page."
 		},
 		{
 			"load": "src/routes/-GetStartedContainer.tsx",
-			"growthBytes": 19943,
+			"growthBytes": 19890,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. It also names the setup steps of each tool."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 25515,
+			"growthBytes": 25781,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A question can also name the work that it is about, and the entries of a conversation are validated when they arrive."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 31453,
+			"growthBytes": 31260,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. The example feedback also shows its evidence."
 		},
 		{
 			"load": "src/routes/index.tsx?tsr-split=component",
-			"growthBytes": 1693,
+			"growthBytes": 1702,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names each tool with its icon and its own text."
 		}

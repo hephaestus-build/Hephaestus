@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
-import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
+import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
@@ -34,8 +34,14 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public List<ItemEventDefinition> events() {
-        return List.of(new ItemEventDefinition(UPDATED, "New version", ItemEventDefinition.Trigger.PROVIDER,
-                ItemVersionScheme.CONTENT_DIGEST, true, true, OccasionKind.CONTINUING));
+        return List.of(new ItemEventDefinition(
+                UPDATED,
+                "New version",
+                ItemEventDefinition.Trigger.PROVIDER,
+                ItemVersionScheme.CONTENT_DIGEST,
+                true,
+                true,
+                OccasionKind.CONTINUING));
     }
 
     @Override

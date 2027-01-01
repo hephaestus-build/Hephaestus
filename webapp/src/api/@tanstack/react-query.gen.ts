@@ -273,6 +273,10 @@ export { calibrationWorkflowMutation } from "./react-query/calibrationWorkflow.g
 export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackGet.gen.js";
 export { cancelErasureMutation } from "./react-query/cancelErasure.gen.js";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen.js";
+export {
+	checkFigmaSelectionOptions,
+	checkFigmaSelectionQueryKey,
+} from "./react-query/checkFigmaSelection.gen.js";
 export { checkPracticeFilesMutation } from "./react-query/checkPracticeFiles.gen.js";
 export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemovals.gen.js";
 export { chooseActionSettingMutation } from "./react-query/chooseActionSetting.gen.js";
@@ -281,6 +285,7 @@ export { clearConversationVoteMutation } from "./react-query/clearConversationVo
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen.js";
 export { completeFirstLoginConsentMutation } from "./react-query/completeFirstLoginConsent.gen.js";
+export { confirmFigmaFileMutation } from "./react-query/confirmFigmaFile.gen.js";
 export { confirmPersonalAiScopeMutation } from "./react-query/confirmPersonalAiScope.gen.js";
 export { confirmProductFeedbackCleanupMutation } from "./react-query/confirmProductFeedbackCleanup.gen.js";
 export { continueStartedSetupMutation } from "./react-query/continueStartedSetup.gen.js";
@@ -302,6 +307,7 @@ export { createCheckMarkMutation } from "./react-query/createCheckMark.gen.js";
 export { createConnectionMutation } from "./react-query/createConnection.gen.js";
 export { createHostPairingMutation } from "./react-query/createHostPairing.gen.js";
 export { createMentoringPlanMutation } from "./react-query/createMentoringPlan.gen.js";
+export { createOrganizationMutation } from "./react-query/createOrganization.gen.js";
 export { createPasskeyRecoveryCodesMutation } from "./react-query/createPasskeyRecoveryCodes.gen.js";
 export { createPracticeMutation } from "./react-query/createPractice.gen.js";
 export { createPracticeGroupMutation } from "./react-query/createPracticeGroup.gen.js";
@@ -348,6 +354,7 @@ export { exchangeClientSignInMutation } from "./react-query/exchangeClientSignIn
 export { exchangeMcpTokenMutation } from "./react-query/exchangeMcpToken.gen.js";
 export { fileAllSavedProductFeedbackMutation } from "./react-query/fileAllSavedProductFeedback.gen.js";
 export { fileSavedProductFeedbackMutation } from "./react-query/fileSavedProductFeedback.gen.js";
+export { finishFigmaAccessMutation } from "./react-query/finishFigmaAccess.gen.js";
 export {
 	getAccountAiChoiceOptions,
 	getAccountAiChoiceQueryKey,
@@ -450,6 +457,7 @@ export {
 	getFigJamInsightsOptions,
 	getFigJamInsightsQueryKey,
 } from "./react-query/getFigJamInsights.gen.js";
+export { getFigmaFileOptions, getFigmaFileQueryKey } from "./react-query/getFigmaFile.gen.js";
 export {
 	getGitHubInsightsOptions,
 	getGitHubInsightsQueryKey,
@@ -869,6 +877,16 @@ export {
 	listFigJamBoardsQueryKey,
 } from "./react-query/listFigJamBoards.gen.js";
 export {
+	listFigmaFilesInfiniteOptions,
+	listFigmaFilesInfiniteQueryKey,
+	listFigmaFilesOptions,
+	listFigmaFilesQueryKey,
+} from "./react-query/listFigmaFiles.gen.js";
+export {
+	listFigmaSelectionsOptions,
+	listFigmaSelectionsQueryKey,
+} from "./react-query/listFigmaSelections.gen.js";
+export {
 	listGitHubInstallationsOptions,
 	listGitHubInstallationsQueryKey,
 } from "./react-query/listGitHubInstallations.gen.js";
@@ -1023,6 +1041,12 @@ export {
 	listMyRunEventsQueryKey,
 } from "./react-query/listMyRunEvents.gen.js";
 export { listNotesOptions, listNotesQueryKey } from "./react-query/listNotes.gen.js";
+export {
+	listOrganizationsInfiniteOptions,
+	listOrganizationsInfiniteQueryKey,
+	listOrganizationsOptions,
+	listOrganizationsQueryKey,
+} from "./react-query/listOrganizations.gen.js";
 export {
 	listOutlineCollectionMembersInfiniteOptions,
 	listOutlineCollectionMembersInfiniteQueryKey,
@@ -1296,6 +1320,7 @@ export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDat
 export { removeCheckMarkMutation } from "./react-query/removeCheckMark.gen.js";
 export { removeFeedbackCommentMutation } from "./react-query/removeFeedbackComment.gen.js";
 export { removeFeedbackPreferenceMutation } from "./react-query/removeFeedbackPreference.gen.js";
+export { removeFigmaSelectionMutation } from "./react-query/removeFigmaSelection.gen.js";
 export { removeLearningGoalMutation } from "./react-query/removeLearningGoal.gen.js";
 export { removeMentoringPlanContactMutation } from "./react-query/removeMentoringPlanContact.gen.js";
 export { removeModelAssignmentMutation } from "./react-query/removeModelAssignment.gen.js";
@@ -1332,8 +1357,13 @@ export {
 	resolveWorkAcrossWorkspacesOptions,
 	resolveWorkAcrossWorkspacesQueryKey,
 } from "./react-query/resolveWorkAcrossWorkspaces.gen.js";
+export {
+	resolveWorkLinkOptions,
+	resolveWorkLinkQueryKey,
+} from "./react-query/resolveWorkLink.gen.js";
 export { retryFeedbackMutation } from "./react-query/retryFeedback.gen.js";
 export { retryProductFeedbackFilingMutation } from "./react-query/retryProductFeedbackFiling.gen.js";
+export { revokeFigmaAccessMutation } from "./react-query/revokeFigmaAccess.gen.js";
 export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant.gen.js";
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen.js";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen.js";
@@ -1355,6 +1385,7 @@ export {
 	searchMessagesOptions,
 	searchMessagesQueryKey,
 } from "./react-query/searchMessages.gen.js";
+export { selectFigmaFilesMutation } from "./react-query/selectFigmaFiles.gen.js";
 export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStatus.gen.js";
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
 export { setConnectionReviewsMutation } from "./react-query/setConnectionReviews.gen.js";
@@ -1372,6 +1403,7 @@ export { setReviewScheduleEnabledMutation } from "./react-query/setReviewSchedul
 export { setTestCaseExpectationMutation } from "./react-query/setTestCaseExpectation.gen.js";
 export { settleFeedbackSendMutation } from "./react-query/settleFeedbackSend.gen.js";
 export { signInWithPasskeyMutation } from "./react-query/signInWithPasskey.gen.js";
+export { startFigmaAccessMutation } from "./react-query/startFigmaAccess.gen.js";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
 export { stopMyReviewMutation } from "./react-query/stopMyReview.gen.js";

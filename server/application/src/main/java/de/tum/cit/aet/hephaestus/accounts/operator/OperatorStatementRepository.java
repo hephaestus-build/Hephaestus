@@ -8,8 +8,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("The organization owns the operator statement for its workspaces")
+@Transactional(readOnly = true)
 interface OperatorStatementRepository extends Repository<OperatorStatement, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementState(
@@ -19,6 +22,7 @@ interface OperatorStatementRepository extends Repository<OperatorStatement, Long
     Optional<OperatorStatementState> findState(@Param("organizationId") long organizationId);
 
     /** Returns 0 when another change came first. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE operator_statement SET name = :name, statement_url = :statementUrl,
@@ -32,6 +36,7 @@ interface OperatorStatementRepository extends Repository<OperatorStatement, Long
             @Param("supportResources") @Nullable String supportResources);
 
     /** The first statement of an organization. Returns 0 when another change came first. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO operator_statement (organization_id, name, statement_url, support_resources)

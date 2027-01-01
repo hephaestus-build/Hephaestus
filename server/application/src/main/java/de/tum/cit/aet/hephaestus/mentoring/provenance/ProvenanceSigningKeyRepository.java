@@ -8,9 +8,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Provenance signing keys belong to the instance, not to a workspace")
+@Transactional(readOnly = true)
 interface ProvenanceSigningKeyRepository extends JpaRepository<ProvenanceSigningKey, String> {
 
     /** The key that signs: the newest, with the kid as a tiebreaker so every replica picks the same one. */

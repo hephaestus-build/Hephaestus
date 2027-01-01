@@ -31,8 +31,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional(readOnly = true)
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     static <T> Optional<T> unique(List<T> matches) {
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
@@ -104,6 +107,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * The active connections of a workspace, or the named one in any state, of every kind. The caller chooses the kinds,
      * because Hibernate keeps no plan of a query with a list parameter.
      */
+    @Transactional(readOnly = true)
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
@@ -213,6 +217,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("activeVersion") int activeVersion, @Param("batchSize") int batchSize);
 
     /** Stores the same credential under another key, so its generation stays. The caller holds the row. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                     UPDATE connection
@@ -224,6 +229,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     int storeReencrypted(long id, long workspaceId, byte[] ciphertext, String algorithm, int keyVersion);
 
     /** A purge can release leftover credentials only after the erasure of the local data. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                     UPDATE connection
@@ -243,6 +249,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     int releaseOtherTools(long workspaceId, Collection<String> kinds);
 
     /** The version stays, so a writer that read the connection before does not fail because of a wait. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         UPDATE connection
@@ -255,6 +262,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     void storeWebhookWait(long id, long workspaceId, long lifecycleGeneration, Waiting wait, Long[] projects);
 
     /** It does not flush: the caller can be about to change more of the connection, and that change is one write. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @NativeQuery("""
@@ -440,6 +448,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Boolean> shareAction(long workspaceId, long connectionId, String kind, String operation);
 
     /** Includes ended connections. The caller holds the workspace row. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         UPDATE public.connection SET authorization_generation = authorization_generation + 1
@@ -774,6 +783,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * transaction holds locked — as disconnect does while it revokes the credential it just read — is
      * skipped, and the record is left for a later read.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                     UPDATE connection
@@ -794,6 +804,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("at") Instant at);
 
     /** Clears the record once the same ciphertext reads again, as after the right key is restored. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                     UPDATE connection
@@ -856,6 +867,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Long> findIdsByWorkspaceIdAndKindIn(long workspaceId, Collection<IntegrationKind> kinds);
 
     /** Also removes the ID of the account that a token connection reads: the provider names the login for it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(
             value =

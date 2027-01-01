@@ -92,6 +92,7 @@ import type {
 	GetFeedbackPlanResponse,
 	GetFigJamBoardResponse,
 	GetFigJamInsightsResponse,
+	GetFigmaFileResponse,
 	GetGitHubInsightsResponse,
 	GetGitHubIssueResponse,
 	GetGitHubPullRequestResponse,
@@ -174,6 +175,7 @@ import type {
 	ListFailedEventsResponse,
 	ListFeedbackDecisionsResponse,
 	ListFigJamBoardsResponse,
+	ListFigmaFilesResponse,
 	ListGitHubInstallationsResponse,
 	ListGitHubIssuesResponse,
 	ListGitHubOrganizationMembersResponse,
@@ -6325,6 +6327,28 @@ export const getFigJamBoardResponseTransformer = async (
 	data: any,
 ): Promise<GetFigJamBoardResponse> => {
 	data = figJamBoardPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const figmaFileListSchemaResponseTransformer = (data: any) => {
+	data.files = data.files.map((item: any) => admittedWorkItemSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listFigmaFilesResponseTransformer = async (
+	data: any,
+): Promise<ListFigmaFilesResponse> => {
+	data = figmaFileListSchemaResponseTransformer(data);
+	return data;
+};
+
+const figmaFilePageSchemaResponseTransformer = (data: any) => {
+	data.work = workItemPageSchemaResponseTransformer(data.work);
+	return data;
+};
+
+export const getFigmaFileResponseTransformer = async (data: any): Promise<GetFigmaFileResponse> => {
+	data = figmaFilePageSchemaResponseTransformer(data);
 	return data;
 };
 

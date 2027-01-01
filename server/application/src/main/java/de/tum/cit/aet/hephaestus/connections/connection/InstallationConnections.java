@@ -9,8 +9,11 @@ import org.springframework.modulith.NamedInterface;
 @SourceControlContract
 @NamedInterface(name = "connection", propagate = false)
 public interface InstallationConnections {
+    /** The selection of this installation, independent of changes to the name or allowed actions. */
+    Optional<Long> selectionGeneration(long workspaceId, long connectionId);
+
     /**
-     * Holds the connection and moves its version, so that an enumeration that started before this event is discarded,
+     * Holds the connection and moves the selection generation, so that an enumeration that started before this event is discarded,
      * also when the event changes nothing. Joins the caller's transaction. The caller holds the workspace row first.
      */
     Optional<ConnectionFencingToken> fenceActiveInstallation(long workspaceId, long installationId);

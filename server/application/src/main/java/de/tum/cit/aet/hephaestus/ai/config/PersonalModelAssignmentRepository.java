@@ -6,9 +6,11 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The organization’s personal model assignment, one row for each tier. */
 @WorkspaceAgnostic("Personal conversations have no workspace; the organization assigns one model for each tier")
+@Transactional(readOnly = true)
 public interface PersonalModelAssignmentRepository
         extends JpaRepository<PersonalModelAssignment, PersonalModelAssignment.Key> {
     /** Every assigned tier with its model and the model's connection, which admission reads. */

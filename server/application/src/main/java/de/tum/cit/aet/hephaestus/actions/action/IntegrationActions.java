@@ -194,7 +194,8 @@ public class IntegrationActions implements ActionAdapter {
     public List<Own> own(ConnectionClient client, String item, String editName, Integration.State seen) {
         var owner = client.principal();
         boolean reply = provider(owner).actions().stream()
-                .anyMatch(a -> a.operation() == Operation.REPLY && a.binding().name().equals(editName));
+                .anyMatch(a ->
+                        a.operation() == Operation.REPLY && a.binding().name().equals(editName));
         return rows.own(owner.workspace(), owner.connection(), item).stream()
                 .flatMap(value -> original(owner, item, editName, value).stream())
                 .flatMap(o -> liveText(client, o, seen)
@@ -202,7 +203,9 @@ public class IntegrationActions implements ActionAdapter {
                                 o.source().key(),
                                 o.source().action(),
                                 o.source().cause().at(),
-                                reply ? Optional.of(o.location().object()) : o.source().thread(),
+                                reply
+                                        ? Optional.of(o.location().object())
+                                        : o.source().thread(),
                                 excerpt(text)))
                         .stream())
                 .toList();

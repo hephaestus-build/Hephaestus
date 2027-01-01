@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Repository for CommitContributor entities.
  */
 @Repository
+@Transactional(readOnly = true)
 public interface CommitContributorRepository extends JpaRepository<CommitContributor, Long> {
     /**
      * Upsert a commit contributor. On conflict (same commit, email, role),

@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * agree on a lease. Every write after a claim names the claim's epoch and changes nothing when another claim took the
  * row. The trigger {@code guard_agent_action} refuses what {@link ActionState} does not allow.
  */
+@Transactional(readOnly = true)
 interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     String LIVE_ORIGINAL = """
@@ -61,6 +63,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Transactional(readOnly = true)
     Optional<String> liveOriginal(long workspaceId, String key);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM agent_action WHERE workspace_id=:workspaceId AND kind='INTEGRATION'
@@ -196,6 +199,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     String START_HELD = """
             EXISTS (SELECT 1 FROM restore_barrier b WHERE b.held_since IS NOT NULL AND (b.lifted_at IS NULL OR\s""" + SCOPE_REQUIRES_CHECK + "))";
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Inserts one action under its own workspace; the idempotency key is unique across the instance")
     @Query(value = """
             WITH inserted AS (
@@ -471,12 +475,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         """, nativeQuery = true)
     Optional<BlockedWorkLanes> blockedWorkLanes();
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE agent_action SET uncertainty_resolution = :resolution
             WHERE workspace_id = :workspaceId AND id = :id AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
     int resolveUncertainty(long workspaceId, UUID id, String resolution);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE agent_action SET uncertainty_resolution = 'ERASED'
@@ -486,6 +492,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
     int resolveErased(long workspaceId, String[] prefixes);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A claim moves every action of the unclaimed account, whatever its workspace")
     @Modifying
     @Query(value = """
@@ -530,6 +537,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<AgentAction> lockCopyForRestore(long workspaceId, UUID id, long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE agent_action
@@ -632,6 +640,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     List<UUID> lockSlackAnswers(
             long workspaceId, String team, String channel, @Nullable String deliveryKey, Collection<UUID> ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE agent_action SET slack_retry_block = 'REMOVED'
@@ -690,6 +699,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("restoreTime") @Nullable Instant restoreTime,
             @Param("providerTarget") @Nullable String providerTarget);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Inserts one action under its own workspace, already claimed by its caller")
     @Query(
             value = """
@@ -846,6 +856,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * long that takes, also after a refusal of the provider clears its write fence. A removal keeps its expiry, because
      * somebody waits for its end.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Fences one claimed action by its id and epoch")
     @Modifying
     @Query(value = """
@@ -1051,6 +1062,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     List<UUID> lockByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
     /** Drops only terminal outcomes of the scoped source keys; live actions still settle, and a removal stays known. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             DELETE FROM agent_action
@@ -1065,6 +1077,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * report, and after an erasure until an instance admin finished its step. Only a removal whose search showed that
      * nothing is left goes.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
     @Query(value = """
@@ -1078,6 +1091,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int deleteEndedBefore(@Param("days") int retentionDays);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -1085,10 +1099,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             nativeQuery = true)
     int eraseRecipient(@Param("workspace") long workspaceId, @Param("recipient") String recipient);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM agent_action WHERE workspace_id=:workspace", nativeQuery = true)
     int eraseWorkspace(@Param("workspace") long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM agent_action WHERE workspace_id=:workspace AND kind IN (:kinds)", nativeQuery = true)
     int eraseKinds(@Param("workspace") long workspaceId, @Param("kinds") List<String> kinds);

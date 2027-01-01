@@ -128,7 +128,8 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
                     .filter(entry -> file.version().equals(text(entry, "id")))
                     .map(entry -> text(entry.path("user"), "id"))
                     .filter(id -> !id.isBlank() && id.length() <= 255)
-                    .distinct().toList();
+                    .distinct()
+                    .toList();
             // Version history may lag metadata. Leave the revision outstanding for recovery.
             if (authors.size() != 1) return Optional.empty();
             String author = authors.getFirst();
@@ -137,11 +138,12 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
             if (!Boolean.TRUE.equals(transactions.execute(status -> {
                 if (steps.completed(step)) return true;
                 int changed = jdbc.sql("""
-                        UPDATE figma.file SET reported_version=version,version_author=?
+                        UPDATE figma.file SET reported_version=version,version_author_subject=?
                         WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND version=? AND reported_version<>version
                         """)
                         .params(
-                                author, receiver.workspaceId(),
+                                author,
+                                receiver.workspaceId(),
                                 receiver.connectionId(),
                                 notice.selection(),
                                 after.orElseThrow().item(),

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Workspace slug resolution - operates at workspace management level")
+@Transactional(readOnly = true)
 public interface WorkspaceSlugHistoryRepository extends JpaRepository<WorkspaceSlugHistory, Long> {
     /**
      * Find the redirect for the given old slug.
@@ -19,7 +20,6 @@ public interface WorkspaceSlugHistoryRepository extends JpaRepository<WorkspaceS
      * @param oldSlug the slug to look up
      * @return the most recent history entry, if any
      */
-    @Transactional(readOnly = true)
     Optional<WorkspaceSlugHistory> findFirstByOldSlugOrderByChangedAtDesc(String oldSlug);
 
     boolean existsByOldSlug(String slug);

@@ -18,8 +18,10 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UUID> {
     /**
      * The runs among the ledger rows of {@code e}: one per job attempt and one per conversation turn attempt. Every call of an
@@ -72,6 +74,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * Keep calls without a workspace for the current UTC month. Personal calls also keep the previous month.
      * A personal retry can reuse a previous call. A person's share uses the retained calls of this month.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Retention removes expired usage rows across all workspaces")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
@@ -251,6 +254,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * zero until the call ends; {@code costUsd} is zero for a priced or free model and {@code null} for an unpriced one.
      * The call's upper bound counts in its place ({@link #SPEND}).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(value = """
         INSERT INTO llm_usage_event (
@@ -281,6 +285,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * Writes one personal call {@code OPEN}, dated {@code at}: the grant's own clock, sampled after its locks, so the row
      * falls in the month whose caps the grant checked. The personal purse pays, and the account is its payer.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A personal call has no workspace; the personal purse of the instance pays it")
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -303,6 +308,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("call") LlmUsageRecorder.PersonalOpenCall call, @Param("costUsd") @Nullable BigDecimal costUsd);
 
     /** Raises an open personal call's bound to what its resend may cost, so the increment that a grant checked counts. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A personal call has no workspace; the personal purse of the instance pays it")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
@@ -317,6 +323,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * attempts' calls and report drafts. A settled call keeps its upper bound, so a personal call still counts against both personal caps
      * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "Recovery settles the expired calls of capability probes, report drafts, the personal purse and mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -332,6 +339,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * Settles the open calls of these reviews at their upper bound. An open call may not stay without its review, so
      * this goes before the deletion of the reviews, under their locks: a review that is locked opens no call.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
@@ -342,6 +350,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     int settleCallsOfReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
     /** The calls of the sessions of an unclaimed account belong to the account that claimed it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A claim joins two accounts of one person, in every workspace of their sessions")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE LlmUsageEvent e SET e.sessionAccountId = :claimed WHERE e.sessionAccountId = :unclaimed")
@@ -354,6 +363,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<LlmUsageEvent> lockCall(@Param("id") UUID id, @Param("workspaceId") @Nullable Long workspaceId);
 
     /** Records the first failure only, including on a call whose usage was measured or settled already. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event
@@ -368,6 +378,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("status") @Nullable Integer status);
 
     /** Records the end of a settled call that reported no usage, so the call stays settled. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event SET ended_at = clock_timestamp()
@@ -381,6 +392,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      *
      * The measurement keeps the call's upper bound unless it found a missing price rate.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event SET call_state = 'ENDED', ended_at = COALESCE(ended_at, clock_timestamp()), input_tokens = :#{#measurement.usage().inputTokens()},
@@ -402,7 +414,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * Each attempt's calls for the given reviews. Its cost counts each open or unmeasured call at its upper bound
      * ({@link #SPEND}); it is unknown while one call has neither a price nor a bound.
      */
-    @Transactional(readOnly = true)
     @Query(
             value = """
                       SELECT e.review_id, e.source_id, e.source_attempt,
@@ -473,7 +484,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * The mean of what each of these reviews cost ({@link #SPEND}). A review without a call does not count, and one call
      * of {@link #UNKNOWN} cost leaves the mean unknown.
      */
-    @Transactional(readOnly = true)
     @Query(
             value = "WITH costs AS (SELECT SUM(" + SPEND + ") AS cost, bool_or(" + UNKNOWN + ") AS unknown"
                     + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId"
@@ -562,6 +572,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * price were taken from {@code priced}'s measurement: its tokens and its search units, which no price covers. A
      * row a late call remeasured since in any of them is left for the next pass, which reads the new measurement.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("ID-based price repair; the event id comes from the cross-tenant repricing enumeration")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
