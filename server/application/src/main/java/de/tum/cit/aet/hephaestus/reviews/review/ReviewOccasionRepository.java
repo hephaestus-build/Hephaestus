@@ -17,6 +17,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUID> {
     @Modifying
@@ -104,6 +105,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     boolean reviewed(long workspaceId, long itemId, String version);
 
     @WorkspaceAgnostic("The monitor reads the time of the oldest unfinished wake across all workspaces.")
+    @Transactional(readOnly = true)
     @Query(value = "SELECT public.oldest_review_wake()", nativeQuery = true)
     Optional<Instant> oldestWake();
 

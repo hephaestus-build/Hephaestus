@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
@@ -129,7 +130,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             .handlerKey());
             assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
-            var gauges = new StoredGauges(older.meters, Clock.systemUTC());
+            var gauges = new StoredGauges(older.meters, Clock.systemUTC(), GaugeFixtures.organizations());
             new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
             gauges.sample();
             assertThat(older.meters

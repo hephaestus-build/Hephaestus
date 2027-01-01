@@ -419,6 +419,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @WorkspaceAgnostic(
             "An operator counts the problems of all workspaces; only the count per tool and problem is shown")
+    @Transactional(readOnly = true)
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ActiveConnectionRow(
                c.workspaceId, c.kind, c.state, c.config, c.credentialsReencryptionFailedAt, c.problems)
