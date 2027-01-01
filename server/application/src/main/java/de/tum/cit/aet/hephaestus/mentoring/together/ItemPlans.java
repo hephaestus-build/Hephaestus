@@ -372,7 +372,7 @@ public class ItemPlans {
      * free again. A second call changes nothing.
      */
     @Transactional
-    public long spoken(long workspaceId, long itemId, String by, String token, @Nullable String text) {
+    public long spoken(long workspaceId, long itemId, String by, String token, @Nullable String text, @Nullable UUID receipt) {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
         if (step == null) return 0;
         List<Problem> problems =
@@ -403,10 +403,11 @@ public class ItemPlans {
             EntryKey key = entry.key();
             Long taken = step.arrived("taken:" + key.text() + ":" + token);
             entry.said();
+            // The token identifies this attempt. Only the app confirms a readable transcript entry.
             step.tell(
                     entry,
                     correction ? Intent.Kind.TAKE_BACK : Intent.Kind.TELL,
-                    token,
+                    receipt == null ? "turn:" + token : receipt.toString(),
                     taken == null ? step.n() : taken);
             step.arrive(
                     "spoken:" + token + ":" + key.text(), "said privately", List.of(Touch.entry(key)), Stops.NEVER, by);
