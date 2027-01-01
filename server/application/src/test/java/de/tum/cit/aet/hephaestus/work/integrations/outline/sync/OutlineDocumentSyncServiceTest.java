@@ -312,7 +312,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     /*
-     * Puts {@code docs} in the mirror: the reconcile reads them as body-free snapshots, and a write
+     * Puts docs in the mirror: the reconcile reads them as body-free snapshots, and a write
      * re-reads the row it is about to mutate — so both lookups must resolve to the same instances the
      * test then asserts on.
      */
@@ -516,7 +516,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     /*
-     * #5774 A10: a tree-only node carries no authorship, so the sync reads {@code documents.info} first. The write needs
+     * #5774 A10: a tree-only node carries no authorship, so the sync reads documents.info first. The write needs
      * the people to admit them: the write fence takes a person under an erasure restriction off the document there.
      */
     @Test
@@ -2565,7 +2565,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     /*
      * An aborted enumeration is an incomplete one, so it must take the same exit a budget-exhausted pass
      * takes: PENDING (so a later job resumes it), never COMPLETE, and above all never the
-     * tombstone-by-absence sweep — its {@code seen} set is short by every document it did not reach.
+     * tombstone-by-absence sweep — its seen set is short by every document it did not reach.
      */
     @Test
     void cancellationMidCollection_leavesThePassPending_andTombstonesNothing() {
