@@ -43,7 +43,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -275,7 +275,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void searchesOnlyTheCurrentTextOfTheBoundImport(@Autowired ItemMentions mentions) {
+    void searchesOnlyTheCurrentTextOfTheBoundImport(@Autowired ItemText itemText) {
         long ws = workspace();
         var source = connected(ws, IdentityProviderType.GITHUB, 57);
         var other = connected(ws, IdentityProviderType.GITHUB, 58);
@@ -288,23 +288,23 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         String find = "SELECT public.matching_items(?,?,?)";
         OrganizationJobs.workspace(ws)
                 .run(() -> transactions.executeWithoutResult(status -> {
-                    mentions.stored(
+                    itemText.stored(
                             a,
                             "description",
                             "v1",
                             List.of(),
                             Map.of("title", "Login", "body", "Überprüfung required"));
-                    mentions.stored(b, "description", "v1", List.of(), Map.of("title", "Login"));
+                    itemText.stored(b, "description", "v1", List.of(), Map.of("title", "Login"));
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "LOGIN überprüfung"))
                             .containsExactly(a.itemId());
                     assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Überprüfung"))
                             .isEmpty();
-                    mentions.stored(a, "description", "v2", List.of(), Map.of("body", "Changed decision"));
+                    itemText.stored(a, "description", "v2", List.of(), Map.of("body", "Changed decision"));
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "Überprüfung"))
                             .isEmpty();
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
                             .containsExactly(a.itemId());
-                    mentions.clear(a, "description");
+                    itemText.clear(a, "description");
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
                             .isEmpty();
                     assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Login"))
@@ -339,7 +339,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void savesAReferenceBeforeItsIssueArrivesAndRemovesItOnEdit(
-            @Autowired ItemMentions mentions, @Autowired RelationRows rows) {
+            @Autowired ItemText itemText, @Autowired RelationRows rows) {
         long ws = workspace();
         var github = connected(ws, IdentityProviderType.GITHUB, 52);
         long connection = github.getId();
@@ -356,7 +356,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var query = new Follow(source, "mentions", false, new Page(0, 10));
         OrganizationJobs.workspace(ws).run(() -> {
             transactions.executeWithoutResult(
-                    status -> mentions.stored(
+                    status -> itemText.stored(
                             change,
                             "description",
                             "v1",
@@ -365,7 +365,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                                     "body",
                                     "See #22. See https://github.com/test/repo/issues/22 and https://foreign.example/test/repo/issues/1.")));
             assertThat(rows.unresolved(ws, connection, source)).isTrue();
-            transactions.executeWithoutResult(status -> mentions.stored(
+            transactions.executeWithoutResult(status -> itemText.stored(
                     issue,
                     "description",
                     "v2",
@@ -377,7 +377,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 assertThat(edge.sourcePlace()).isEqualTo("body");
             });
             transactions.executeWithoutResult(
-                    status -> mentions.stored(change, "description", "v3", own, Map.of("body", "Fixed.")));
+                    status -> itemText.stored(change, "description", "v3", own, Map.of("body", "Fixed.")));
             assertThat(rows.links(ws, connection, query)).isEmpty();
         });
     }

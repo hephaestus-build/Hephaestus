@@ -21,16 +21,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ItemMentions {
+public class ItemText {
     private final ObjectProvider<ItemReaders> readers;
     private final ItemRelations relations;
+    private final ItemImports imports;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void clear(ItemRef item, String part) {
-        relations.clear(item.workspaceId(), Objects.requireNonNull(item.connectionId()), item.itemId(), part);
+        remove(item, part);
     }
 
-    /** Supply the current native links and a complete projection from the provider's write transaction. */
+    private void remove(ItemRef item, String part) {
+        relations.clear(item.workspaceId(), Objects.requireNonNull(item.connectionId()), item.itemId(), part);
+        imports.words(item, "");
+    }
+
+    /** Replace links and search terms together. Supply only text visible to every reader of this import. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void stored(ItemRef item, String part, String version, List<URI> own, Map<String, String> places) {
         String id = Long.toString(item.itemId());
@@ -48,9 +54,10 @@ public class ItemMentions {
                     .bind(item.workspaceId(), Objects.requireNonNull(item.connectionId()), 0, ItemReaders.Purpose.WORK);
         } catch (SecurityException unavailable) {
             // A disabled connection cannot supply the origin for the replacement text.
-            relations.clear(item.workspaceId(), Objects.requireNonNull(item.connectionId()), item.itemId(), part);
+            remove(item, part);
             return;
         }
         relations.mentions(reader, address, text, own, true);
+        imports.words(item, String.join("\n", places.values()));
     }
 }
