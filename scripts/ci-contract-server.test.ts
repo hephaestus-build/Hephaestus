@@ -88,7 +88,12 @@ void test("the review shard checks the packaged server against the workflow runt
 		["jobs", "server-integration"],
 		"Verify runtime state in a bucket",
 	);
-	assert.equal(state.get("if"), "env.INTEGRATION_SHARD == 'review'");
+	// A failed worker check must not hide the result of this check. Any other failure still stops it.
+	assert.equal(command.get("id"), "admission");
+	assert.equal(
+		state.get("if"),
+		"${{ !cancelled() && env.INTEGRATION_SHARD == 'review' && (success() || steps.admission.outcome == 'failure') }}",
+	);
 	assert.equal(state.get("run"), "node --test runtime/test/state.ts");
 	const image = /"(?<image>bitnamilegacy\/minio:[^"]+)"/u.exec(
 		await readFile("runtime/test/state.ts", "utf8"),
