@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
-import java.sql.Statement;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -39,7 +38,6 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -91,9 +89,6 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private DataSource dataSource;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @BeforeEach
@@ -107,20 +102,23 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             @Autowired SqlStatementCounter statements) {
         var recipient = workspace("receipt", 20001L);
         var small = measureReceipts(statements, 1);
+        // Each row policy reads the rows of the statement before.
         jdbc.update("""
-                WITH added AS (
-                    INSERT INTO workspace (slug, display_name, account_login, account_type, status)
-                    SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
-                    FROM generate_series(2, 1000) n RETURNING id
-                ), connected AS (
+                INSERT INTO workspace (slug, display_name, account_login, account_type, status)
+                SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
+                FROM generate_series(2, 1000) n
+                """);
+        jdbc.update("""
                     INSERT INTO connection (workspace_id, server_id, kind, credentials_associated_data, state, server_url, origin,
                                             github_installation_id, github_app_id, config)
                     SELECT id, (SELECT server_id FROM connection WHERE github_installation_id=20001), 'GITHUB', CAST(30000 + id AS text), 'ACTIVE', 'https://github.com', 'https://github.com',
                            30000 + id, 42, '{"mode":"GITHUB_APP"}'
-                    FROM added RETURNING workspace_id,id
-                )
+                    FROM workspace WHERE slug LIKE 'other-%'
+                """);
+        jdbc.update("""
                 INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
+                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb
+                FROM connection WHERE workspace_id IN (SELECT id FROM workspace WHERE slug LIKE 'other-%')
                 """);
         jdbc.execute("ANALYZE workspace, connection, github.connected_repository, gitlab.connected_project");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace", Long.class))
@@ -246,19 +244,17 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         workspace("blocked", 20001L);
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread holder = Thread.ofPlatform().start(OrganizationJobs.capture(() -> {
-            try (var connection = dataSource.getConnection()) {
-                connection.setAutoCommit(false);
-                try (Statement statement = connection.createStatement()) {
-                    statement.execute("LOCK TABLE provider_event IN ACCESS EXCLUSIVE MODE");
-                }
-                locked.countDown();
-                release.await(30, TimeUnit.SECONDS);
-                connection.rollback();
-            } catch (Exception failure) {
-                throw new IllegalStateException(failure);
-            }
-        }));
+        Thread holder = Thread.ofPlatform()
+                .start(() -> fixtureSql.write(rows -> {
+                    rows.execute("LOCK TABLE provider_event IN ACCESS EXCLUSIVE MODE");
+                    locked.countDown();
+                    try {
+                        release.await(30, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                }));
         try {
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
             long start = System.nanoTime();
@@ -379,11 +375,15 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 InboxMetricNames.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
         double before = refused.count();
 
-        assertThat(receiver.receive(
-                        IntegrationKind.GITHUB,
-                        new VerifiedEvent(SUBJECT, null, false, List.of()),
-                        "missing-installation",
-                        BODY))
+        // Such an event comes to the address of an organization, which names it.
+        assertThat(fixtureSql
+                        .first()
+                        .bind()
+                        .call(() -> receiver.receive(
+                                IntegrationKind.GITHUB,
+                                new VerifiedEvent(SUBJECT, null, false, List.of()),
+                                "missing-installation",
+                                BODY)))
                 .isEqualTo(new Stored(0));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, recipient.getId()))
@@ -420,8 +420,9 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         "deleted-recipient"))
                 .containsExactly(source.getId());
-        assertThatThrownBy(
-                        () -> transactions.execute(status -> connections.acquireLifecycleLock(id, recipient.getId())))
+        assertThatThrownBy(() -> fixtureSql
+                        .asCaller(transactions)
+                        .execute(status -> connections.acquireLifecycleLock(id, recipient.getId())))
                 .as("Existing lifecycle callers still require a present row")
                 .isInstanceOf(EmptyResultDataAccessException.class);
     }

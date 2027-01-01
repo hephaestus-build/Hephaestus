@@ -15,9 +15,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -139,9 +136,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private ConnectionRepository connectionRepository;
-
-    @Autowired
-    private IdentityProviderRepository identityProviderRepository;
 
     @Autowired
     @FixtureSql.Rows
@@ -473,9 +467,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     private SlackParticipantConsentService consentService() {
-        long slackServerId = Objects.requireNonNull(identityProviderRepository
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
-                .getId());
+        long slackServerId = WorkFixtures.slackServer(workspaceId);
         var subjects = mock(SlackConversationIdentityResolver.class);
         when(subjects.resolveLinkHolderAccountId(TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
         when(subjects.nativeSubject(eq(TEAM), any()))

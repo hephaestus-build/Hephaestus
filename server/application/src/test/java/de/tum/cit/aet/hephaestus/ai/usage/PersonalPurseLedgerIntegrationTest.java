@@ -434,7 +434,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private PersonDataContributor ledgerStore() {
-        return catalog.contributors().stream()
+        return personDataSteps.of(catalog).stream()
                 .filter(contributor -> contributor.store().equals("llm_usage_event"))
                 .findFirst()
                 .orElseThrow();

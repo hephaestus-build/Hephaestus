@@ -182,6 +182,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings = fixtureSql.asCaller(filings);
         accounts = fixtureSql.asCaller(accounts);
         transactionTemplate = fixtureSql.asCaller(transactionTemplate);
+        actions = fixtureSql.asCaller(actions);
+        reportIssues = fixtureSql.asCaller(reportIssues);
+        executor = fixtureSql.asCaller(executor);
         rows = new IssueRows(jdbc, actions, reportIssues, transactionTemplate);
         // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
         transactionTemplate.executeWithoutResult(status -> feedbackErasure.selected(jdbc.query(
@@ -984,15 +987,16 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = report();
         heldForPublic(id);
         jdbc.update("""
-                WITH earlier AS (
-                    INSERT INTO product_feedback (id, account_id, kind, message, created_at, submission_minute)
-                    SELECT gen_random_uuid(), ?, 'BUG', 'Earlier report', now(), now() - n * interval '1 minute'
-                      FROM generate_series(1, ?) n RETURNING id
-                )
+                INSERT INTO product_feedback (id, account_id, kind, message, created_at, submission_minute)
+                SELECT gen_random_uuid(), ?, 'BUG', 'Earlier report', now(), now() - n * interval '1 minute'
+                  FROM generate_series(1, ?) n
+                """, reporterOf(id), FilingService.PUBLIC_PER_ACCOUNT_DAILY);
+        jdbc.update("""
                 INSERT INTO product_feedback_filing (feedback_id, state, route, allow_public, risk_latch, attempt,
                         next_attempt_at, input_tokens, output_tokens, created_at, updated_at, file_disclosed, first_attempt_at)
-                SELECT id, 'HANDED_OVER', 'PUBLIC', true, false, 1, now(), 0, 0, now(), now(), true, now() FROM earlier
-                """, reporterOf(id), FilingService.PUBLIC_PER_ACCOUNT_DAILY);
+                SELECT id, 'HANDED_OVER', 'PUBLIC', true, false, 1, now(), 0, 0, now(), now(), true, now()
+                  FROM product_feedback WHERE account_id = ? AND message = 'Earlier report'
+                """, reporterOf(id));
 
         fileWhatIsDue(id);
 
@@ -1992,7 +1996,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(adminItem.issueUrl()).isEqualTo("https://github.com/acme/feedback-private/issues/92");
         assertThat(adminItem.issueText()).isEqualTo(own.issueText());
 
-        var store = personData.contributors().stream()
+        var store = personDataSteps.of(personData).stream()
                 .filter(contributor -> contributor.store().equals("product_feedback_filing"))
                 .findFirst()
                 .orElseThrow();

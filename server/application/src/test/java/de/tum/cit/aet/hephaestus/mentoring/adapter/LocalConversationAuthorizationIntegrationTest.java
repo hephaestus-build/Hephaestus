@@ -86,6 +86,9 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
     private MembershipService memberships;
 
     @Autowired
+    private MembershipRepository membershipRows;
+
+    @Autowired
     private MeterRegistry meters;
 
     @Autowired
@@ -409,7 +412,7 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldNotHoldAMembershipWhileALeaveIsOpen() throws Exception {
         assertThat(holdMember()).isEqualTo(Recheck.CURRENT);
-        var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> memberships.leave(workspaceId(), account));
+        var leaving = HeldTransaction.holdIn(transactions, jdbc, this::leave);
 
         assertThat(holdMember()).isEqualTo(Recheck.BUSY);
         leaving.commitAfter(CompletableFuture.completedFuture(null));
@@ -441,8 +444,7 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
         assertThat(holdMemberWhileAWriterCommits(() ->
                         fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId())))
                 .isEqualTo(Recheck.CURRENT);
-        assertThat(holdMemberWhileAWriterCommits(() -> memberships.leave(workspaceId(), account)))
-                .isEqualTo(Recheck.STALE);
+        assertThat(holdMemberWhileAWriterCommits(this::leave)).isEqualTo(Recheck.STALE);
     }
 
     /** The writer commits when the first guard reads busy, so the next read sees what it stored. */
@@ -467,6 +469,12 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
         var answer = inTransaction(() -> reader.holdMember(account, workspaceId(), OnBusy.FAIL_WORK));
         assertThat(committed).as("the first read met the writer").isTrue();
         return answer;
+    }
+
+    /** A leave that has sent its write. Hibernate would send it only at the commit, so the row would not be locked. */
+    private void leave() {
+        memberships.leave(workspaceId(), account);
+        membershipRows.flush();
     }
 
     private Recheck holdMember() {
