@@ -21,7 +21,7 @@ const words = new Map<string, ContextWords>([
 	["OUTLINE", outlineWords],
 	["FIGMA", figmaWords],
 ]);
-/** In the app the words of a tool load with its artwork. A story has all five at hand. */
+/** A story has the words of all five tools at hand. */
 export const wordsFor = (provider: string) => words.get(provider);
 
 interface Example {
@@ -121,10 +121,16 @@ const offline = near(openPull, {
 	url: "https://git.example.org/atlas/web/issues/52",
 });
 
-/** A pull request on GitHub: closing keyword, Project item, milestone, cross-reference, review request. */
+/** A pull request on GitHub: cross-reference, closing keyword, Project item, milestone, review request. */
 export const github: Example = {
 	here: openPull,
 	relations: [
+		{
+			from: { reference: offline, part: { type: "comment", key: "issue:2417" } },
+			type: "mentions",
+			to: { reference: openPull },
+			...written,
+		},
 		{ from: { reference: openPull }, type: "closes", to: { reference: issue }, ...provided },
 		{ from: { reference: openPull }, type: "stacked_on", to: { reference: labels }, ...provided },
 		{
@@ -139,12 +145,6 @@ export const github: Example = {
 			type: "github.milestone",
 			to: { reference: release },
 			...provided,
-		},
-		{
-			from: { reference: offline, part: { type: "comment", key: "issue:2417" } },
-			type: "mentions",
-			to: { reference: openPull },
-			...written,
 		},
 		{ from: { reference: moss }, type: "author_of", to: { reference: openPull }, ...provided },
 		{ from: { reference: openPull }, type: "assigned_to", to: { reference: moss }, ...provided },

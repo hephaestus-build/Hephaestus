@@ -8,10 +8,10 @@ import {
 } from "@/domain/items/item-reference";
 
 /** Who states a relation: the tool itself, or words that somebody wrote. */
-export type Origin = "PROVIDER" | "TEXT";
+type Origin = "PROVIDER" | "TEXT";
 
 /** One end of a relation, and what an event is about: an item, a part inside it, or an actor. */
-export interface ContextEnd {
+interface ContextEnd {
 	reference: ProviderReference;
 	/** The part inside the item, by the type and the key that the tool gives it. */
 	part?: { type: string; key: string };
@@ -71,7 +71,7 @@ const MISSING_DEFS = {
 	refused: "The tool refused to give part of this.",
 	too_large: "This is too large to show whole.",
 	unsupported: "The tool does not give this.",
-	incomplete: "This is not read to the end yet.",
+	incomplete: "Hephaestus has not read all of this yet.",
 } as const satisfies Record<Missing, string>;
 
 /** A newer server can name a reason that this build does not know. */
@@ -87,7 +87,7 @@ export const RELATION_GROUPS = [
 	"content",
 	"people",
 ] as const;
-export type RelationGroup = (typeof RELATION_GROUPS)[number];
+type RelationGroup = (typeof RELATION_GROUPS)[number];
 
 /** How a row names a relation, read from each of its two ends. */
 export interface RelationWords {
@@ -106,13 +106,12 @@ export interface EventWords {
 
 /**
  * What one tool has, in its own words. A common type keeps its key and can take the word of the tool.
- * A type that only this tool has is keyed `<tool>.<name>`.
+ * A type without a common name is keyed `<tool>.<name>` and names both of its ends.
  */
 export interface ContextWords {
-	relations: Readonly<Record<string, Partial<RelationWords>>>;
+	relations: Readonly<Record<`${string}.${string}`, RelationWords>> &
+		Readonly<Record<string, Partial<RelationWords>>>;
 	events: Readonly<Record<string, EventWords>>;
-	/** A field of a relation or an event, as the tool labels it: `status` is "Status". */
-	fields?: Readonly<Record<string, string>>;
 	/** A part type, as the tool names one of them: `comment` is "message" in Slack. */
 	parts?: Readonly<Record<string, string>>;
 }
@@ -125,7 +124,17 @@ export function wordsOf(end: ContextEnd, wordsFor?: WordsFor) {
 	return isVisibleReference(end.reference) ? wordsFor?.(end.reference.origin.provider) : undefined;
 }
 
-/** The part types that every tool shares, as a row names one of them. */
+/** The words of a type that nobody named: its key without the tool. */
+export function ownName(type: string) {
+	return type.slice(type.indexOf(".") + 1).replaceAll(/[._]/gu, " ");
+}
+
+/** "a comment", "an attachment". */
+export function withArticle(noun: string) {
+	return `${/^[aeiou]/iu.test(noun) ? "an" : "a"} ${noun}`;
+}
+
+/** The common part types, as a row names one of them. */
 const PART_DEFS: Readonly<Record<string, string>> = {
 	text: "description",
 	comment: "comment",
@@ -142,7 +151,7 @@ const PART_DEFS: Readonly<Record<string, string>> = {
 export function partName(type: string, words?: ContextWords) {
 	return (
 		definitionFor(words?.parts ?? {}, type, undefined) ??
-		definitionFor(PART_DEFS, type, type.slice(type.indexOf(".") + 1).replaceAll("_", " "))
+		definitionFor(PART_DEFS, type, ownName(type))
 	);
 }
 

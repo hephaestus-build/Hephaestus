@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
 	Timeline,
 	TimelineConnector,
@@ -16,6 +15,7 @@ import {
 	missingText,
 	partName,
 	sameEnd,
+	withArticle,
 	wordsOf,
 	type ChangeSide,
 	type ContextEvent,
@@ -40,7 +40,11 @@ export interface ItemEventsProps {
 
 function Side({ side }: { side: ChangeSide }) {
 	if ("reference" in side) {
-		return <ItemReference to={side.reference} level="named" quiet interactive={false} />;
+		return isVisibleReference(side.reference) ? (
+			<ItemReference to={side.reference} level="named" quiet interactive={false} />
+		) : (
+			"not available"
+		);
 	}
 	if ("omitted" in side) {
 		return leftOut(side.omitted);
@@ -48,13 +52,12 @@ function Side({ side }: { side: ChangeSide }) {
 	return <bdi className="text-foreground">{side.text}</bdi>;
 }
 
-function time(moment: Date, ago?: ReactNode) {
-	const exact = `${formatDate(moment)}, ${formatTime(moment)}`;
-	return (
-		<time dateTime={moment.toISOString()} title={ago === undefined ? undefined : exact}>
-			{ago ?? exact}
-		</time>
-	);
+function exact(when: Date) {
+	return `${formatDate(when)}, ${formatTime(when)}`;
+}
+
+function moment(when: Date) {
+	return <time dateTime={when.toISOString()}>{exact(when)}</time>;
 }
 
 function leftOut(reason: string) {
@@ -110,6 +113,8 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 							const words = wordsOf(about, wordsFor);
 							const { label, icon: Icon } = eventWords(type, words);
 							const elsewhere = here === undefined || !sameEnd(about, here);
+							const between = when instanceof Date ? undefined : when;
+							const shown = changes.filter(({ old, new: next }) => old ?? next);
 							return (
 								<TimelineItem key={id}>
 									<TimelineMarker variant="icon">
@@ -118,32 +123,36 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 									<TimelineConnector />
 									<TimelineTitle>
 										{label}
-										{actor !== undefined && (
+										{isVisibleReference(actor) && (
 											<>
 												{" "}
 												· <ItemReference to={actor} level="named" quiet interactive={false} />
 											</>
 										)}
 									</TimelineTitle>
-									<TimelineTime render={<span />}>
-										{when instanceof Date ? (
-											time(when, timeAgo(when, now))
-										) : (
-											<>
-												between {time(when.after)} and {time(when.before)}
-											</>
-										)}
-									</TimelineTime>
-									{(elsewhere || about.part !== undefined || changes.length > 0) && (
+									{when instanceof Date && (
+										<TimelineTime dateTime={when.toISOString()} title={exact(when)}>
+											{timeAgo(when, now)}
+										</TimelineTime>
+									)}
+									{(between !== undefined ||
+										elsewhere ||
+										about.part !== undefined ||
+										shown.length > 0) && (
 										<TimelineDescription>
 											<span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+												{between !== undefined && (
+													<span>
+														between {moment(between.after)} and {moment(between.before)}
+													</span>
+												)}
 												{elsewhere && <ItemReference to={about.reference} level="named" />}
 												{about.part !== undefined && (
-													<span>{partName(about.part.type, words)}</span>
+													<span>in {withArticle(partName(about.part.type, words))}</span>
 												)}
-												{changes.map(({ field, old, new: next }) => (
-													<span key={field}>
-														{fieldLabel(field, words)}: <Change old={old} next={next} />
+												{shown.map(({ field, old, new: next }, index) => (
+													<span key={index}>
+														{fieldLabel(field)}: <Change old={old} next={next} />
 													</span>
 												))}
 											</span>
@@ -161,7 +170,7 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 						`Seen since ${formatDate(coverage.followedSince)}.`,
 						...(coverage.gaps ?? []).map(({ from, until }) =>
 							until === undefined
-								? `Not seen since ${formatDate(from)}.`
+								? `Not seen after ${formatDate(from)}.`
 								: `Not seen from ${formatDate(from)} to ${formatDate(until)}.`,
 						),
 					].join(" ")}

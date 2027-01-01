@@ -17,10 +17,14 @@ function rowsOf(canvas: StoryContext["canvas"]) {
 		.map((row) => row.textContent);
 }
 
-/** A pull request. The status belongs to its place in the Project, and people have their own list. */
+/**
+ * A pull request. The status belongs to its place in the Project, and people have their own list.
+ * The tool gave the mention first. The rows keep the order of the groups, with the mention last.
+ */
 export const GitHub = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, args }) => {
 		const rows = rowsOf(canvas);
+		await expect(args.relations.slice(0, 1)).toMatchObject([{ type: "mentions" }]);
 		await expect(rows).toHaveLength(5);
 		await expect(rows[0]).toMatch(/^Closes.*#41/u);
 		await expect(rows[2]).toMatch(/^Project.*Atlas roadmap.*Status: In review/u);
@@ -48,7 +52,7 @@ export const Slack = meta.story({
 		const rows = rowsOf(canvas);
 		await expect(rows[0]).toMatch(/^In.*maps/u);
 		await expect(rows.find((row) => row.startsWith("Also sent to"))).toMatch(/maps/u);
-		await expect(rows.find((row) => row.startsWith("Shared in"))).toMatch(/message$/u);
+		await expect(rows.find((row) => row.startsWith("Shared in"))).toMatch(/in a message$/u);
 		await expect(rows.find((row) => row.startsWith("Mentions"))).toMatch(
 			/#41.*found in a message/u,
 		);
@@ -77,7 +81,7 @@ export const Figma = meta.story({
 		await expect(rows[1]).toMatch(/^Branch.*Saved stops/u);
 		await expect(rows.find((row) => row.startsWith("Dev resource"))).toMatch(/#18/u);
 		await expect(rows.find((row) => row.startsWith("Instance of"))).toMatch(
-			/Trail library.*layer/u,
+			/Trail library.*in a layer$/u,
 		);
 		await expect(rows.find((row) => row.startsWith("Mentioned in"))).toMatch(
 			/found in a message$/u,
@@ -99,7 +103,7 @@ export const EndNotAvailable = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(rowsOf(canvas)[0]).toMatch(/^Closes/u);
+		await expect(rowsOf(canvas)).toEqual(["ClosesWork unavailable"]);
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
@@ -108,11 +112,50 @@ export const EndNotAvailable = meta.story({
 export const UnknownType = meta.story({
 	args: {
 		relations: github.relations
-			.slice(0, 1)
+			.slice(1, 2)
 			.map((relation) => ({ ...relation, type: "github.tracked_in" })),
 	},
 	play: async ({ canvas }) => {
-		await expect(rowsOf(canvas)[0]).toMatch(/^Tracked in/u);
+		await expect(rowsOf(canvas)[0]).toMatch(/^Tracked in.*#41/u);
+	},
+});
+
+/**
+ * The same type, read from its other end. Nobody knows its words from there.
+ * The row says only that the other work links here, and keeps the name of the type as a note.
+ */
+export const UnknownTypeFromTheOtherEnd = meta.story({
+	args: {
+		relations: github.relations.slice(1, 2).map(({ from, to, ...relation }) => ({
+			...relation,
+			from: to,
+			to: from,
+			type: "github.tracked_in",
+		})),
+	},
+	play: async ({ canvas }) => {
+		await expect(rowsOf(canvas)[0]).toMatch(/^Linked from.*#41.*tracked in$/u);
+	},
+});
+
+/** A read can return relations of the work nearby. Only a relation with one end here is a row. */
+export const OnlyThisWork = meta.story({
+	args: {
+		here: figma.here,
+		relations: [
+			...figma.relations.slice(0, 1),
+			{
+				from: { reference: figma.here, part: { type: "node", key: "12:48" } },
+				type: "figma.instance_of",
+				to: { reference: figma.here, part: { type: "node", key: "3:7" } },
+				fields: {},
+				origin: "PROVIDER",
+			},
+			...github.relations.slice(1, 2),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(rowsOf(canvas)).toEqual([expect.stringMatching(/^Project.*Mobile/u)]);
 	},
 });
 

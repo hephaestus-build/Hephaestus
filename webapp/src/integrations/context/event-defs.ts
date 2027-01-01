@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { capitalise } from "@/lib/text";
-import type { ContextWords, EventWords } from "./context";
+import { ownName, type ContextWords, type EventWords } from "./context";
 
 /** The events that the tools share. A tool can give its own word and icon. */
 const EVENT_DEFS = {
@@ -52,7 +52,7 @@ export function eventWords(type: string, words?: ContextWords): EventWords {
 	return (
 		definitionFor(words?.events ?? {}, type, undefined) ??
 		definitionFor(EVENT_DEFS, type, {
-			label: capitalise(type.slice(type.indexOf(".") + 1).replaceAll("_", " ")),
+			label: capitalise(ownName(type)),
 			icon: HistoryIcon,
 		})
 	);

@@ -1,6 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { isVisibleReference } from "@/domain/items/item-reference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { figma, github, gitlab, outline, slack, wordsFor } from "./fixtures";
 import { ItemPeople } from "./ItemPeople";
@@ -14,7 +15,11 @@ const meta = preview.meta({
 function rolesOf(canvas: StoryContext["canvas"]) {
 	return within(canvas.getByLabelText("People"))
 		.getAllByRole("term")
-		.map((term) => `${term.textContent}: ${term.nextElementSibling?.textContent ?? ""}`);
+		.map((term) => {
+			const group = term.parentElement ?? term;
+			const entries = within(group).getAllByRole("definition");
+			return `${term.textContent}: ${entries.map((entry) => entry.textContent).join(", ")}`;
+		});
 }
 
 /** A pull request. A review is asked of one person and of a team, and each request has a state. */
@@ -40,13 +45,13 @@ export const GitLab = meta.story({
 	},
 });
 
-/** A thread. Slack names who replied. An app that replied is listed with them. */
+/** A thread. Everyone who wrote in it takes part, and an app that wrote is listed with them. */
 export const Slack = meta.story({
 	args: { here: slack.here, relations: slack.relations },
 	play: async ({ canvas }) => {
 		const roles = rolesOf(canvas);
 		await expect(roles[0]).toMatch(/^Author: .*Iza Mora/u);
-		await expect(roles[1]).toMatch(/^Replied: .*Teo Bell.*Nori West.*Switchyard.*App$/u);
+		await expect(roles[1]).toMatch(/^Participant: .*Teo Bell, .*Nori West, .*Switchyard.*App$/u);
 	},
 });
 
@@ -86,7 +91,34 @@ export const PersonNotAvailable = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(rolesOf(canvas)[0]).toMatch(/^Author: \S/u);
+		await expect(rolesOf(canvas)).toEqual(["Author: Not available"]);
+	},
+});
+
+/** A renamed account says so once, beside its name. */
+export const RenamedAccount = meta.story({
+	args: {
+		relations: github.relations
+			.filter(({ type }) => type === "author_of")
+			.map((relation) => ({
+				...relation,
+				from: {
+					reference: isVisibleReference(relation.from.reference)
+						? { ...relation.from.reference, traits: [{ code: "RENAMED", name: "Renamed" }] }
+						: relation.from.reference,
+				},
+			})),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/Renamed/u)).toHaveLength(1);
+	},
+});
+
+/** A read can return the people of the work nearby. Only a person of this work is listed. */
+export const OnlyThisWork = meta.story({
+	args: { here: gitlab.here },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByLabelText("People")).toBeNull();
 	},
 });
 

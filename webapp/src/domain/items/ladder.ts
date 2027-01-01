@@ -219,6 +219,9 @@ function spelling(to: VisibleRef, level: RefLevel, scope: RefIndex) {
 	return { label, suffix, path, tool, server, ordinal, needsOrigin, expanded, text, extra, placed };
 }
 
+/** The traits that a reference shows in words beside its name. Every other trait is in its accessible name only. */
+export const NOTICE_TRAITS: readonly string[] = ["DISCONNECTED", "MOVED", "RENAMED"];
+
 export function describeRef(to: VisibleRef, level: RefLevel, scope: RefIndex) {
 	const words = spelling(to, level, scope);
 	const visual = presentation(to);
@@ -226,9 +229,7 @@ export function describeRef(to: VisibleRef, level: RefLevel, scope: RefIndex) {
 	const status = visual.label;
 	const disconnected = to.traits?.some((trait) => trait.code === "DISCONNECTED") ?? false;
 	const traits = to.traits?.filter((trait) => trait.name !== status) ?? [];
-	const notices = traits.filter((trait) =>
-		["DISCONNECTED", "MOVED", "RENAMED"].includes(trait.code),
-	);
+	const notices = traits.filter((trait) => NOTICE_TRAITS.includes(trait.code));
 	const active = words.ordinal === undefined && !removed && !disconnected;
 	const mark = level === "mark" && active && !collides(scope.byMark.get(visual.icon), refKey(to));
 	const note = join(removed ? status : undefined, ...notices.map((trait) => trait.name));

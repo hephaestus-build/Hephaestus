@@ -14,7 +14,6 @@ import {
 export const context = {
 	relations: {
 		quotes: { from: "Shares", to: "Shared in" },
-		participates_in: { to: "Replied" },
 		"slack.thread_broadcast": {
 			group: "conversation",
 			from: "Also sent to",

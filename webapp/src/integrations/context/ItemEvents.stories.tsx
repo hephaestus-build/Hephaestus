@@ -53,7 +53,7 @@ export const Slack = meta.story({
 	},
 });
 
-/** A document. A move names both collections, and each is a link to the collection. */
+/** A document. A move names both collections. */
 export const Outline = meta.story({
 	args: { here: outline.here, events: outline.events },
 	play: async ({ canvas }) => {
@@ -73,7 +73,7 @@ export const Figma = meta.story({
 		await expect(events[1]).toMatch(
 			/^Dev status changed.*Layer: Stop card.*Status: Ready for dev/u,
 		);
-		await expect(events[3]).toMatch(/^Commented.*Omar Vance.*comment.*Layer: Stop card/u);
+		await expect(events[3]).toMatch(/^Commented.*Omar Vance.*in a comment.*Layer: Stop card$/u);
 	},
 });
 
@@ -141,8 +141,18 @@ export const ValueLeftOut = meta.story({
 	},
 });
 
-/** Hephaestus found the change at a read and the tool gave no time. The row names both reads. */
+/**
+ * Hephaestus found the change at a read and the tool gave no time. The row names both reads.
+ * Two exact times are long: they stand under the title, also in a column of medium width.
+ */
 export const BetweenTwoReads = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="w-104 max-w-full">
+				<Story />
+			</div>
+		),
+	],
 	args: {
 		events: github.events.slice(4, 5).map((event) => ({
 			...event,
@@ -154,6 +164,10 @@ export const BetweenTwoReads = meta.story({
 		await expect(row).toHaveTextContent(/between .+ and .+/u);
 		await expect(row.querySelectorAll("time")).toHaveLength(2);
 		await expect(row).not.toHaveTextContent(/ago/u);
+		const title = within(row).getByText(/^Label added/u);
+		await expect(title.getBoundingClientRect().width).toBeGreaterThan(
+			row.getBoundingClientRect().width / 2,
+		);
 	},
 });
 
@@ -166,7 +180,7 @@ export const SeenSince = meta.story({
 	},
 });
 
-/** Hephaestus was not connected for a time. The list names the gap, and a gap that is still open. */
+/** Hephaestus did not see the work for a time. The list names the gap, and a gap that is still open. */
 export const SeenSinceWithGaps = meta.story({
 	args: {
 		events: github.events.slice(0, 3),
@@ -177,23 +191,58 @@ export const SeenSinceWithGaps = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^Seen since .+\. Not seen from .+ to .+\. Not seen since .+\.$/u),
+			canvas.getByText(/^Seen since .+\. Not seen from .+ to .+\. Not seen after .+\.$/u),
 		).toBeVisible();
 	},
 });
 
-/** A type that this build does not know keeps its own name and a neutral icon. */
+/** A type that this build does not know keeps its own name, in words, and a neutral icon. */
 export const UnknownType = meta.story({
-	args: { events: github.events.slice(0, 1).map((event) => ({ ...event, type: "github.pinned" })) },
+	args: {
+		events: github.events
+			.slice(0, 1)
+			.map((event) => ({ ...event, type: "github.merge_queue.entry_added" })),
+	},
 	play: async ({ canvas }) => {
-		await expect(eventsOf(canvas)[0]).toMatch(/^Pinned.*Dune Lark/u);
+		await expect(eventsOf(canvas)[0]).toMatch(/^Merge queue entry added · .*Dune Lark/u);
+	},
+});
+
+/**
+ * The reader cannot see who did it, or what a field names now. The event stays.
+ * It names no person, and the field says that its value is not available.
+ */
+export const NotAvailable = meta.story({
+	args: {
+		events: github.events.slice(3, 4).map((event) => ({
+			...event,
+			actor: { availability: "UNAVAILABLE" as const },
+			changes: [
+				{ field: "reviewer", new: { reference: { availability: "UNAVAILABLE" as const } } },
+			],
+		})),
+	},
+	play: async ({ canvas }) => {
+		const events = eventsOf(canvas);
+		await expect(events).toHaveLength(1);
+		await expect(events[0]).toMatch(/^Review requested.*Reviewer: not available$/u);
+		await expect(events[0]).not.toMatch(/·|Work unavailable/u);
+	},
+});
+
+/** Nothing happened since Hephaestus follows the work. The sentence stands alone. */
+export const SeenSinceAndNothingYet = meta.story({
+	args: { events: [], coverage: { followedSince: daysBefore(3) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^Seen since .+\.$/u)).toBeVisible();
+		await expect(canvas.queryByRole("list")).toBeNull();
 	},
 });
 
 export const Missing = meta.story({
 	args: { events: [], missing: "incomplete" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This is not read to the end yet.")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus has not read all of this yet.")).toBeVisible();
 		await expect(canvas.queryByRole("list")).toBeNull();
 	},
 });

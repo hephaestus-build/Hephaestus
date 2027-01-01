@@ -1,13 +1,8 @@
+import { LockKeyholeIcon } from "lucide-react";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { NOTICE_TRAITS } from "@/domain/items/ladder";
 import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
-import {
-	missingText,
-	sameEnd,
-	wordsOf,
-	type ContextRelation,
-	type ContextWords,
-	type WordsFor,
-} from "./context";
+import { missingText, sameEnd, wordsOf, type ContextRelation, type WordsFor } from "./context";
 import { fieldLabel, relationWords } from "./relation-defs";
 
 export interface ItemPeopleProps {
@@ -26,19 +21,15 @@ export interface ItemPeopleProps {
  * A team is one entry: the tool asks its members, and the list does not name them.
  */
 export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeopleProps) {
-	const roles = new Map<
-		string,
-		{ relation: ContextRelation; words?: ContextWords; other: ContextRelation["to"] }[]
-	>();
+	const roles = new Map<string, { relation: ContextRelation; other: ContextRelation["to"] }[]>();
 	for (const relation of relations) {
 		const outgoing = sameEnd(relation.from, here);
-		const words = wordsOf(relation.from, wordsFor);
-		const named = relationWords(relation.type, words);
-		if (named.group !== "people") {
+		const named = relationWords(relation.type, wordsOf(relation.from, wordsFor));
+		if (named.group !== "people" || outgoing === sameEnd(relation.to, here)) {
 			continue;
 		}
-		const role = outgoing ? named.from : named.to;
-		const entry = { relation, words, other: outgoing ? relation.to : relation.from };
+		const role = outgoing ? named.from : (named.to ?? named.from);
+		const entry = { relation, other: outgoing ? relation.to : relation.from };
 		roles.set(role, [...(roles.get(role) ?? []), entry]);
 	}
 	if (roles.size === 0 && missing === undefined) {
@@ -62,25 +53,38 @@ export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeoplePro
 							{Array.from(roles, ([role, entries]) => (
 								<div key={role} className="col-span-full grid grid-cols-subgrid gap-y-0.5">
 									<dt className="text-xs/5 text-muted-foreground">{role}</dt>
-									<dd className="grid min-w-0 gap-1">
-										{entries.map(({ relation, words, other }, index) => (
-											<span key={index} className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-												<ItemReference to={other.reference} level="named" />
-												{isVisibleReference(other.reference) &&
-													other.reference.traits?.map(({ code, name }) => (
-														<span key={code} className="text-xs text-muted-foreground">
-															{name}
-														</span>
-													))}
-												{Object.entries(relation.fields).map(([name, value]) => (
-													<span key={name} className="text-xs text-muted-foreground">
-														{fieldLabel(name, words)}:{" "}
-														<bdi className="text-foreground">{value}</bdi>
-													</span>
-												))}
-											</span>
-										))}
-									</dd>
+									{entries.map(({ relation, other }, index) => (
+										<dd
+											key={index}
+											className="col-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3 @sm/people:col-start-2"
+										>
+											{isVisibleReference(other.reference) ? (
+												<>
+													<ItemReference to={other.reference} level="named" />
+													{other.reference.traits
+														?.filter(({ code }) => !NOTICE_TRAITS.includes(code))
+														.map(({ code, name }) => (
+															<span key={code} className="text-xs text-muted-foreground">
+																{name}
+															</span>
+														))}
+												</>
+											) : (
+												<span className="text-muted-foreground">
+													<LockKeyholeIcon
+														aria-hidden
+														className="me-1 inline size-3.5 align-text-bottom"
+													/>
+													Not available
+												</span>
+											)}
+											{Object.entries(relation.fields).map(([name, value]) => (
+												<span key={name} className="text-xs text-muted-foreground">
+													{fieldLabel(name)}: <bdi className="text-foreground">{value}</bdi>
+												</span>
+											))}
+										</dd>
+									))}
 								</div>
 							))}
 						</dl>

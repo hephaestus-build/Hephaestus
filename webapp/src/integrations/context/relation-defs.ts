@@ -1,6 +1,6 @@
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { capitalise } from "@/lib/text";
-import type { ContextWords, RelationWords } from "./context";
+import { ownName, type ContextWords, type RelationWords } from "./context";
 
 /** The relation types that two tools or more have, each read from both of its ends. */
 const RELATION_DEFS = {
@@ -26,19 +26,28 @@ const RELATION_DEFS = {
 	member_of: { group: "people", from: "Member of", to: "Member" },
 } as const satisfies Record<string, RelationWords>;
 
-/** A type that neither the tool nor the common list names is still shown, under its own name. */
-export function relationWords(type: string, words?: ContextWords): RelationWords {
+/**
+ * A type that neither the tool nor the common list names keeps its own name, read from its start.
+ * Nobody knows its words from the other end, so `to` is absent and the row says "Linked from".
+ */
+export function relationWords(
+	type: string,
+	words?: ContextWords,
+): Omit<RelationWords, "to"> & { to?: string } {
 	const common = definitionFor<RelationWords, undefined>(RELATION_DEFS, type, undefined);
-	const native = definitionFor(words?.relations ?? {}, type, undefined);
-	const name = capitalise(type.slice(type.indexOf(".") + 1).replaceAll("_", " "));
+	const native = definitionFor<Partial<RelationWords>, undefined>(
+		words?.relations ?? {},
+		type,
+		undefined,
+	);
 	return {
 		group: native?.group ?? common?.group ?? "work",
-		from: native?.from ?? common?.from ?? name,
-		to: native?.to ?? common?.to ?? name,
+		from: native?.from ?? common?.from ?? capitalise(ownName(type)),
+		to: native?.to ?? common?.to,
 	};
 }
 
-/** A field as the tool labels it, or its own name in words. */
-export function fieldLabel(name: string, words?: ContextWords) {
-	return definitionFor(words?.fields ?? {}, name, capitalise(name.replaceAll("_", " ")));
+/** The name of a field in words: `review_state` is "Review state". */
+export function fieldLabel(name: string) {
+	return capitalise(name.replaceAll("_", " "));
 }
