@@ -18,13 +18,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.File;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Files;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.net.URI;
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -86,15 +83,6 @@ class GitHubTransport implements ProviderTransport {
                                     Revision.class,
                                     "/repos/" + at.repository() + (at.review() ? "/pulls/" : "/issues/") + at.number())
                             .getBody());
-                if (operation == GitHubWorkRequests.FILES && request instanceof Files files)
-                    return (R) List.of(Objects.requireNonNull(access.read(
-                                    TIMEOUT,
-                                    File[].class,
-                                    "/repos/" + files.pull().repository()
-                                            + "/pulls/{number}/files?per_page=100&page={page}",
-                                    files.pull().number(),
-                                    files.page())
-                            .getBody()));
                 return requests.read(access, operation, request);
             }
 

@@ -129,7 +129,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1449,23 +1448,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(issue);
         assertThat(stored.changesNumbered(repository, mentions.numbers())).isEmpty();
 
-        var commits = new ArrayList<String>();
-        assertThat(sources.readCommits(
-                        pinned, commit -> commits.add(commit.path("message").asString())))
-                .isTrue();
-        assertThat(commits).containsExactly("Fixes #11");
-
-        // A person of the commits is not known any more: nobody can tell who must agree.
+        assertThat(sources.changeAuthors(pinned)).isPresent();
         commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
-        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
-                .isFalse();
-
+        assertThat(sources.changeAuthors(pinned)).isEmpty();
         commitsNameTheirAuthor(address);
         mirrorHolds(false);
-        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
-                .as("no clone on this server holds the commits")
-                .isFalse();
-        assertThat(commits).hasSize(1);
+        assertThat(sources.changeAuthors(pinned)).isEmpty();
         assertThat(sources.issueMentions(pinned, true)).hasValueSatisfying(words -> {
             assertThat(words.commits()).isFalse();
             assertThat(words.numbers()).containsExactly(7, 9);

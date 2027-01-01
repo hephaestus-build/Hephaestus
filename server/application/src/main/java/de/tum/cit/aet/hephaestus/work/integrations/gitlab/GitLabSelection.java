@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -109,8 +111,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             return new Subject(projectId, iid, ItemKind.GITLAB_MERGE_REQUEST.equals(kind));
         }
 
-        GitLabDiffs.Merge merge(String sha) {
-            return new GitLabDiffs.Merge(receiver, subject(), nativeId, sha, writers);
+        GitChanges.Change change() {
+            return new GitChanges.Change(receiver, IntegrationKind.GITLAB, repositoryId, path, iid, base, version, writers);
         }
 
         @Override

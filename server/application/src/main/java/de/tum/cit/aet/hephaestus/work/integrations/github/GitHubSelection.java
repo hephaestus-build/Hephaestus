@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -9,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
@@ -94,9 +95,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
 
-        GitHubChanges.Pull pull(String sha) {
-            return new GitHubChanges.Pull(
-                    receiver, new Conversation(repository, number, true, Optional.empty()), node, sha, writers);
+        GitChanges.Change change() {
+            return new GitChanges.Change(receiver, IntegrationKind.GITHUB, repositoryId, repository, number, base, version, writers);
         }
 
         @Override

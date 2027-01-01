@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_MERGE_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_WORK_ITEM;
 
@@ -105,7 +106,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                 new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()), row.version(), row.writers());
     }
 
-    private final GitLabDiffs changes;
+    private final GitChanges changes;
     private final GitLabChecks checks;
     private final GitLabDiscussionReads discussion;
     private final GitLabIntegrationSyncRunner sync;
@@ -241,7 +242,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (address.part().equals("checks"))
             return checks.open(row, access.parameters().origin(), address.version());
         if (address.part().equals("change"))
-            return changes.open(row.merge(address.version().orElse(row.version())), address);
+            return changes.open(row.change(), address);
         if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
         return new Content(description(row), row.writers(), Optional.empty());
     }
@@ -324,7 +325,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     report.gap().isPresent() ? Optional.empty() : Optional.of(version));
         }
         if (query instanceof Search search && root.part().equals("change"))
-            return changes.search(row.merge(root.version().orElse(row.version())), search);
+            return changes.search(row.change(), search);
         String version = root.part().equals("change") ? row.version() : row.updated();
         if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
         var page = query.page();

@@ -1,0 +1,68 @@
+package de.tum.cit.aet.hephaestus;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
+import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GuardedGitTransport;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.function.BooleanSupplier;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Primary;
+
+/** Only the remote URL changes. The course fetches and reads real Git objects with the production mirror. */
+@Primary
+final class RecordedGit extends GitRepositoryManager {
+    private final String origin;
+    private final String local;
+    final String base;
+    final String head;
+
+    RecordedGit(GitRepositoryProperties properties, GitRepositoryLockManager locks, FabricLayout layout,
+            GuardedGitTransport transports, MeterRegistry meters, @Value("${recording.git.origin}") String origin)
+            throws IOException, GitAPIException {
+        super(properties, locks, layout, transports, meters);
+        this.origin = origin;
+        var remote = layout.root().resolveSibling("remote");
+        local = remote.toString();
+        var author = new PersonIdent("Writer", origin.startsWith("https://github.com/")
+                ? "42+writer@users.noreply.github.com" : "writer@example.org");
+        try (var source = Git.init().setInitialBranch("main").setDirectory(remote.toFile()).call()) {
+            GitTestFixtures.disableSigning(source.getRepository());
+            base = source.commit().setMessage("Base").setAllowEmpty(true).setAuthor(author).setCommitter(author).call().name();
+            source.checkout().setCreateBranch(true).setName("limit").call();
+            Files.writeString(remote.resolve("limits.ts"), "const limit = input || 10;\n");
+            source.add().addFilepattern("limits.ts").call();
+            head = source.commit().setMessage("Set the default limit").setAuthor(author).setCommitter(author).call().name();
+        }
+    }
+
+    private String recording(String url) {
+        if (!origin.equals(url)) throw new IllegalArgumentException("Unrecorded Git remote");
+        return local;
+    }
+
+    @Override
+    public void ensureRepository(RepositoryKey repository, String url, @Nullable GitCredential credential) {
+        super.ensureRepository(repository, recording(url), null);
+    }
+
+    @Override
+    public void ensureRepository(RepositoryKey repository, String url, @Nullable GitCredential credential, BooleanSupplier abandoned) {
+        super.ensureRepository(repository, recording(url), null, abandoned);
+    }
+
+    @Override
+    public boolean fetchRemoteCommit(RepositoryKey repository, String url, String ref, String sha, @Nullable GitCredential credential) {
+        return super.fetchRemoteCommit(repository, recording(url), ref, sha, null);
+    }
+}

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import de.tum.cit.aet.hephaestus.work.git.CommitMessages;
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -36,9 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -83,24 +82,6 @@ public class PullRequestContentSource {
      * verify citations of commit messages.
      */
     public static final String COMMITS_FILE = OUTPUT_PREFIX + "commits.json";
-
-    /**
-     * What names people, such as {@code Co-authored-by: Name <address>}, with the lines that continue it: Git reads an
-     * indented line as a part of the trailer before it. A squashed commit has such lines in the middle of its message too.
-     */
-    private static final Pattern TRAILER =
-            Pattern.compile("(?im)^(?<key>[ \\t]*(?:[a-z0-9-]+-by|cc)[ \\t]*:)(?<people>.*(?:\\R[ \\t]+\\S.*)*+)");
-
-    /**
-     * A word that is an address: its domain ends in letters. A package with its version, a handle and a link are none.
-     */
-    private static final String ADDRESS_WORD = "(?<![^\\s<>,;()\\[\\]\"])(?![^\\s<>,;()\\[\\]\"]*://)"
-            + "[^\\s<>@,;()\\[\\]\"]++@[^\\s<>@,;:()\\[\\]\"/]++"
-            + "(?<=\\.(?:\\p{L}{2,63}|xn--[a-zA-Z0-9-]{1,59})\\.?)(?![@:/]\\S)";
-
-    private static final Pattern ADDRESS =
-            Pattern.compile(" ?+(?:<(?![^<>]*://)(?=[^<>\\r\\n]*+>)[^<>\\r\\n]*[^<>\\s]@[^<>\\r\\n]*+>|\\("
-                    + ADDRESS_WORD + "\\)|" + ADDRESS_WORD + ")");
 
     private static final Pattern NAME_THAT_IS_AN_ADDRESS = Pattern.compile("<?(?:\"[^\"]*+\"|[^\\s@]++)@[^\\s@]++");
 
@@ -333,13 +314,6 @@ public class PullRequestContentSource {
         }
     }
 
-    /** Hands each commit of {@code range} to {@code consumer} as {@link #COMMITS_FILE} holds it, in no promised order. */
-    public void readCommits(
-            ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work, Consumer<ObjectNode> consumer) {
-        gitRepositoryManager.forEachCommitBetween(
-                range.key(), range.base(), range.head(), commit -> consumer.accept(commitRecord(commit, work)));
-    }
-
     private void storeCommits(
             Map<String, byte[]> files, ReviewRepositoryPreparer.PreparedReview prepared, ScmCaptureContext capture) {
         var root = objectMapper.createObjectNode();
@@ -363,7 +337,7 @@ public class PullRequestContentSource {
     private ObjectNode commitRecord(CommitDetails commit, ScmCapturedWork work) {
         var record = objectMapper.createObjectNode();
         record.put("sha", commit.sha());
-        var message = withoutTrailerAddresses(commit.rawMessage());
+        var message = CommitMessages.withoutTrailerAddresses(commit.rawMessage());
         record.put("message", message);
         var references = new IssueReferences(work);
         references.collect("message", message);
@@ -399,12 +373,6 @@ public class PullRequestContentSource {
     /** Git lets a person use an address as their name. The record then has no name for them. */
     private static void putName(ObjectNode record, String field, String name) {
         if (!NAME_THAT_IS_AN_ADDRESS.matcher(name.strip()).matches()) record.put(field, name);
-    }
-
-    static String withoutTrailerAddresses(String message) {
-        return TRAILER.matcher(message)
-                .replaceAll(trailer -> Matcher.quoteReplacement(trailer.group("key")
-                        + ADDRESS.matcher(trailer.group("people")).replaceAll("")));
     }
 
     /**

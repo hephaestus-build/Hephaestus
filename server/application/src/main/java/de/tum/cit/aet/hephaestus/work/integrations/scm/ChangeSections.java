@@ -7,11 +7,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -34,10 +31,6 @@ import tools.jackson.databind.node.ObjectNode;
 public class ChangeSections {
     private static final int MAX_SECTION_BYTES = 16 * 1024 * 1024;
     private static final int DECISIONS = 50;
-    private static final SourceOperations.Section NO_COMMITS = new SourceOperations.Section(
-            "commits", "unavailable", List.of(), List.of("The commits between the base and the reviewed commit"));
-
-    private final ScmItemService items;
     private final ObjectMapper mapper;
 
     /** The connection, the grant and the version that an entry's identity depends on. */
@@ -49,49 +42,6 @@ public class ChangeSections {
             return new SourceOperations.Entry(
                     source, version.value(), path, text, author, null, null, List.of(), kind, null, writers);
         }
-    }
-
-    public static List<SourceOperations.Section> unavailable(String head) {
-        return List.of(NO_COMMITS, ChangeFiles.UNAVAILABLE, noRepository(head));
-    }
-
-    /**
-     * The commits and changed files of {@code pinned}. A repository search has its own coverage.
-     *
-     * @param authors the people of the commits. Git names them for the whole change, not for each file
-     */
-    public List<SourceOperations.Section> change(Place place, ItemSnapshot pinned, List<PersonIdentity> authors) {
-        var capture = items.captureChange(pinned, ItemSource.recordRequest(PullRequestContentSource.DIFF, null));
-        List<SourceOperations.Section> change;
-        var cleanup = capture.cleanup();
-        try (cleanup) {
-            change = ChangeFiles.sections(place, capture, mapper, authors);
-        } catch (Exception failure) {
-            throw new IllegalStateException("Cannot read the captured change", failure);
-        }
-        var result = new ArrayList<SourceOperations.Section>();
-        result.add(commits(place, pinned, authors));
-        result.addAll(change);
-        if (change.stream().noneMatch(section -> section.scope().equals("repository"))) {
-            result.add(noRepository(ScmVersion.reviewedHead(place.version())));
-        }
-        return result;
-    }
-
-    /** One entry for each commit: its message, its people as Git names them, its parents and its files. */
-    private SourceOperations.Section commits(Place place, ItemSnapshot pinned, List<PersonIdentity> authors) {
-        var entries = new Bounded(List.of(), "commits");
-        boolean whole = items.readCommits(pinned, commit -> {
-            // A reader must see that a message names no issue. Without the list it cannot know who looked.
-            if (!commit.has("references")) commit.putArray("references");
-            entries.add(place.entry(
-                    PullRequestContentSource.CORE,
-                    "item/commits/" + commit.path("sha").asString() + ".json",
-                    mapper.writeValueAsString(commit),
-                    null,
-                    authors));
-        });
-        return whole ? entries.section("commits") : NO_COMMITS;
     }
 
     /** Says if the author merged the change. The logins of the two people stay out of the record. */
@@ -124,11 +74,6 @@ public class ChangeSections {
                     writer == null ? List.of() : List.of(writer)));
         }
         return entries.section("issues");
-    }
-
-    private static SourceOperations.Section noRepository(String head) {
-        return new SourceOperations.Section(
-                "repository", "unavailable", List.of(), List.of("The repository at commit " + head));
     }
 
     public SourceOperations.Entry decisions(Place place, List<ChangeDiscussion.Decision> decisions) {

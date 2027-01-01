@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
@@ -63,12 +62,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
@@ -108,7 +105,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             new GitLabChanges(
                     mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
-            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mock(), inventory, mapper);
+            new GitLabSourceReader(activity, items, new ChangeSections(mapper), mock(), inventory, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
@@ -281,7 +278,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void readsTheDiscussionTheRepositoryAndThePipelineOfAMergeRequest() {
+    void readsTheDiscussionAndThePipelineOfAMergeRequest() {
         connect(HOST);
         var head = "b".repeat(40);
         var version = ScmVersion.pullRequest("a".repeat(40), head, "A title", null);
@@ -336,12 +333,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 new ItemLabel(2, "!18", "A title", "merge request", 18, null, null, IntegrationKind.GITLAB));
         when(items.pin(ITEM, new ItemVersion(version.value(), null))).thenReturn(pinned);
         when(items.changeAuthors(pinned)).thenReturn(Optional.of(Set.of(committer)));
-        when(items.captureChange(any(), any())).thenReturn(CaptureContribution.empty());
-        when(items.readCommits(eq(pinned), any())).thenAnswer(call -> {
-            call.<Consumer<ObjectNode>>getArgument(1)
-                    .accept(mapper.createObjectNode().put("sha", head).put("message", "Read the file once"));
-            return true;
-        });
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(grant);
         when(linked.read(eq(pinned), eq(change), any(), any(), eq(true), eq(true)))
                 .thenReturn(new LinkedIssues.Linked(
@@ -381,14 +372,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
         assertThat(sections.apply("tests").omissions())
                 .containsExactly("The result of the check \"e2e\", which has not finished");
-        var commits = sections.apply("commits");
-        assertThat(commits.status()).isEqualTo("complete");
-        assertThat(commits.entries()).singleElement().satisfies(entry -> {
-            assertThat(entry.path()).isEqualTo("item/commits/" + head + ".json");
-            assertThat(mapper.readTree(entry.text()).path("references").isArray())
-                    .isTrue();
-            assertThat(entry.writers()).containsExactly(committer);
-        });
         var issues = sections.apply("issues");
         assertThat(issues.omissions()).containsExactly("1 issue that Hephaestus has not read");
         assertThat(issues.entries()).extracting(Entry::path).containsExactly("item/issues.json", "item/issues/12.md");
@@ -408,9 +391,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                     assertThat(SourceAdmissions.ofChange(ITEM.kind(), List.of(section)))
                             .contains(List.of(section));
                 });
-        var repository = sections.apply("repository");
-        assertThat(repository.status()).isEqualTo("unavailable");
-        assertThat(repository.omissions()).containsExactly("The repository at commit " + head);
+        assertThat(read).extracting(Section::scope).doesNotContain("change", "commits", "repository");
 
         var whole = reader.standing(review, ITEM).orElseThrow();
 
