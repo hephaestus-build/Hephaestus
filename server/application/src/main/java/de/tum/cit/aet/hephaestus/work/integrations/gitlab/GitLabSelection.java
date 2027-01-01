@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
@@ -48,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
+    private final PublicRepositoryVisibility visibility;
 
     record Scope(
             long workspaceId,
@@ -229,6 +231,17 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                         visible(access, files, " AND CAST(i.id AS text)=?").param(id))
                 .stream()
                 .findFirst();
+    }
+
+    boolean visibleToProjectReaders(ItemAccess<Scope> grant, long project, Address target) {
+        // The system grant alone says nothing about who can open the project's issues or files.
+        var query = visible(grant, false, """
+                AND i.id=? AND r.id=? AND i.kind=?
+                AND r.feature_access_read_at BETWEEN now() - make_interval(secs => ?) AND now()
+                AND CASE WHEN i.kind='gitlab.work_item' THEN r.issues_access='ENABLED'
+                         ELSE r.merge_requests_access='ENABLED' AND r.repository_access='ENABLED' END
+                """).params(Long.parseLong(target.item()), project, target.kind(), visibility.maxAgeSeconds());
+        return !rows(receiver(grant), query).isEmpty();
     }
 
     public Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {

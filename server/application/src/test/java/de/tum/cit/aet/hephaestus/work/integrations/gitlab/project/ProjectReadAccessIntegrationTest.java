@@ -178,7 +178,19 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(relations.follow(view, follow).items())
                 .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
+        fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
+        var review = readers.review(
+                space, source, description.kind(), description.item(), description.version().orElseThrow());
+        assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
+        assertThat(relations.follow(review.reader(), follow).items())
+                .extracting(item -> item.address().item())
+                .containsExactly(target.item());
+        fixtureRows.update("UPDATE gitlab.project SET issues_access='DISABLED' WHERE id=?", project.getId());
+        assertThat(review.reader().open(target)).isEqualTo(ItemParts.Gap.REFUSED);
+        fixtureRows.update("UPDATE gitlab.project SET issues_access='ENABLED' WHERE id=?", project.getId());
+        assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
+        assertThat(review.reader().open(target)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(relations.follow(view, follow).items()).isEmpty();
         assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page))
                         .items())

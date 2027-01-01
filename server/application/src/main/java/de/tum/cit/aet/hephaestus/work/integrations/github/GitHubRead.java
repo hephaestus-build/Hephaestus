@@ -185,6 +185,13 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     @Override
+    public boolean visibleToReadersOf(ItemAccess<Scope> access, Address destination, Address target) {
+        return selected(access, destination)
+                .flatMap(root -> selected(access, target).filter(row -> row.repositoryId() == root.repositoryId()))
+                .isPresent();
+    }
+
+    @Override
     public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
         return selected(access, address).map(row -> {
             CapturedReferences.repository(row.repositoryId());

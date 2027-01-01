@@ -172,6 +172,13 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(relations.follow(view, follow).items())
                 .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
+        fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
+        var review = readers.review(
+                space, source, description.kind(), description.item(), description.version().orElseThrow());
+        assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
+        assertThat(relations.follow(review.reader(), follow).items())
+                .extracting(item -> item.address().item())
+                .containsExactly(target.item());
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.find(body).items()).isEmpty();
