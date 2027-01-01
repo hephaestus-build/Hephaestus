@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
+package de.tum.cit.aet.hephaestus.accounts.sessions.grants;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -36,7 +35,8 @@ import org.jspecify.annotations.Nullable;
 public class McpClientGrant {
 
     /** The client's resource URIs are URLs, and URLs on the web are capped near this length in practice. */
-    static final int URL_LENGTH = 2048;
+    public static final int URL_LENGTH = 2048;
+    public static final int CLIENT_NAME_LENGTH = 80;
 
     /**
      * A grant lasts until it is revoked or goes unused this long (ADR 0110 decision 8). Each refresh moves its client
@@ -76,7 +76,7 @@ public class McpClientGrant {
     private String clientId;
 
     /** Self-declared by the client and shown only as plain text below the client's host. */
-    @Column(name = "client_name", nullable = false, length = ClientMetadataResolver.CLIENT_NAME_LENGTH)
+    @Column(name = "client_name", nullable = false, length = CLIENT_NAME_LENGTH)
     private String clientName;
 
     @Column(name = "redirect_uri", nullable = false, length = URL_LENGTH)
@@ -132,7 +132,7 @@ public class McpClientGrant {
     @Column(name = "last_used_at")
     private @Nullable Instant lastUsedAt;
 
-    McpClientGrant(
+    public McpClientGrant(
             UUID id,
             Long workspaceId,
             Long accountId,
@@ -158,18 +158,18 @@ public class McpClientGrant {
         this.expiresAt = expiresAt;
     }
 
-    void approve(Instant now) {
+    public void approve(Instant now) {
         this.status = Status.APPROVED;
         this.approvedAt = now;
     }
 
-    void approveWithPasskey(Instant now, Instant verifiedAt, String credentialId) {
+    public void approveWithPasskey(Instant now, Instant verifiedAt, String credentialId) {
         approve(now);
         this.passkeyVerifiedAt = verifiedAt;
         this.passkeyCredentialId = credentialId;
     }
 
-    void refuse(Instant now) {
+    public void refuse(Instant now) {
         this.status = Status.REFUSED;
         this.endedAt = now;
     }
@@ -180,7 +180,7 @@ public class McpClientGrant {
         this.lastUsedAt = now;
     }
 
-    void revoke(Instant now) {
+    public void revoke(Instant now) {
         this.status = Status.REVOKED;
         this.endedAt = now;
     }
@@ -191,12 +191,12 @@ public class McpClientGrant {
     }
 
     /** Keeps only the scopes that the account chose on the consent page. */
-    void narrowTo(List<McpScope> chosen) {
+    public void narrowTo(List<McpScope> chosen) {
         this.scopes = McpScope.format(chosen);
     }
 
     /** The scopes whose tools the client may call. */
-    Set<McpScope> allowedScopes() {
+    public Set<McpScope> allowedScopes() {
         return McpScope.withIncluded(McpScope.parse(scopes));
     }
 }

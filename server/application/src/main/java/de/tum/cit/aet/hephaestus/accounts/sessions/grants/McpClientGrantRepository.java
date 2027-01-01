@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
+package de.tum.cit.aet.hephaestus.accounts.sessions.grants;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
@@ -46,7 +46,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
 
     /** The live grants of a workspace: a grant whose session reached its deadline has lapsed and is not listed. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository$ActiveGrant(
+        SELECT new de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpClientGrantRepository$ActiveGrant(
                g.id, g.clientId, g.clientName, g.accountId, g.scopes, g.approvedAt, g.passkeyVerifiedAt,
                g.lastUsedAt, s.sessionExpiresAt)
           FROM McpClientGrant g JOIN ClientSession s ON s.id = g.clientSessionId
@@ -97,7 +97,7 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
     record Target(String resource, String scopes) {}
 
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository$Target(g.resource, g.scopes)"
+            "SELECT new de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpClientGrantRepository$Target(g.resource, g.scopes)"
                     + " FROM McpClientGrant g WHERE g.id = :id")
     @WorkspaceAgnostic("The token endpoint reads a code's grant by id before a workspace context exists")
     Optional<Target> findTarget(@Param("id") UUID id);

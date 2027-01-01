@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.learning.practice.mcp;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;

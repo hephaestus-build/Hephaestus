@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.config;
+package de.tum.cit.aet.hephaestus.accounts.clients.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

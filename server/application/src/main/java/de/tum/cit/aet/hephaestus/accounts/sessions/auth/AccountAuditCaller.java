@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.accounts.account.access;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpCallGrant;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditCaller;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActor;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;

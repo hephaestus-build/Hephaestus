@@ -1,16 +1,7 @@
 # debt: shrink-only
-accounts.account.access.AccountAuditCaller -> accounts.clients.authorization.McpCallGrant | Accounts
 accounts.account.auth.AccountDirectoryService -> accounts.sessions.jwt.IssuedJwtRepository | Accounts
 accounts.identities.auth.PeopleRegistryService -> accounts.privacy.adapter.RowSweepAdmission | Accounts
 accounts.identities.auth.PeopleRegistryService -> accounts.signin.oauth.VerifiedAccountClaim | Accounts
-accounts.sessions.auth.SessionRevocation -> accounts.clients.authorization.McpClientGrantRepository | Accounts
-accounts.sessions.clientsession.ClientHostSessions -> accounts.clients.spi.HostSessions | Accounts
-accounts.sessions.clientsession.ClientSessionService -> accounts.clients.authorization.McpClientGrant | Accounts
-accounts.sessions.clientsession.ClientSessionService -> accounts.clients.authorization.McpClientGrantRepository | Accounts
-accounts.signin.config.AuthSecurityConfig -> accounts.clients.authorization.McpChallenges | Accounts
-accounts.signin.config.AuthSecurityConfig -> accounts.clients.authorization.McpResources | Accounts
-accounts.signin.config.AuthSecurityConfig -> accounts.clients.authorization.McpTokenValidators | Accounts
-accounts.signin.webauthn.PasskeyAssurancePolicy -> accounts.clients.authorization.McpCallGrant | Accounts
 context.access.spi.ToolRepositoryAccess -> context.queries.workspace.MonitoredReadersProof | Context
 context.commands.adapter.DeliveryDataOwner -> context.privacy.commands.ActionPersonDataCatalog | Context
 context.connections.connection.ConnectionsDataOwner -> context.privacy.connections.ConnectionAuditAccountErasureAdapter | Context

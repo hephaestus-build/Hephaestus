@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.config;
+package de.tum.cit.aet.hephaestus.accounts.clients.config;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;

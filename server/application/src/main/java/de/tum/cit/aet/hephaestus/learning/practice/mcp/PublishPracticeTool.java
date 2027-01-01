@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.practice.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeChanges;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeDraftController;
 import de.tum.cit.aet.hephaestus.learning.version.PracticePublication;

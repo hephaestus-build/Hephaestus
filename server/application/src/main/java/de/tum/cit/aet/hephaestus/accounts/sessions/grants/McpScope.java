@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
+package de.tum.cit.aet.hephaestus.accounts.sessions.grants;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The scopes of the workspace MCP endpoint (ADR 0110 decision 14). Each tool names one of them in its
- * {@link McpToolFor}.
+ * {@code McpToolFor}.
  */
+@NamedInterface("mcp-spi")
 public enum McpScope {
     PRACTICES_READ("practices:read"),
     /** Includes {@link #PRACTICES_READ}. */

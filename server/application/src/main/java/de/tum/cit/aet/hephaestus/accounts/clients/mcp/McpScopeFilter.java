@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

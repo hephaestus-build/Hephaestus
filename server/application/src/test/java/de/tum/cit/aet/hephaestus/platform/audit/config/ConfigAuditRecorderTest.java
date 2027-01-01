@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.accounts.account.access.AccountAuditCaller;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AccountAuditCaller;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.WorkspaceElevationRecorder;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;

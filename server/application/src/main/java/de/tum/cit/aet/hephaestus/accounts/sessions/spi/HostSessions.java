@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.spi;
+package de.tum.cit.aet.hephaestus.accounts.sessions.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;

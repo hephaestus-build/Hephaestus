@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInHandoffRepository;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.spi.AccountSessionRevocationContributor;

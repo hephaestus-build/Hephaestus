@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpOfferedScopes;
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import io.swagger.v3.oas.annotations.Operation;

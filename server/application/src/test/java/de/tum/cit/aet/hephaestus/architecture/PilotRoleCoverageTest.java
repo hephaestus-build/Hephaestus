@@ -58,7 +58,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Connection readers check each person's AI choice before they return work.
             "accounts.privacy.LinkedPersonAiChoices",
             // Configuration changes need an audit actor in each role.
-            "accounts.account.access.AccountAuditCaller",
+            "accounts.sessions.auth.AccountAuditCaller",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "platform.audit.config.ConfigAuditRecorder",
             "platform.audit.config.ConfigAuditService",

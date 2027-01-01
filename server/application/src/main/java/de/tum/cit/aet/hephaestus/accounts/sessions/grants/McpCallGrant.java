@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
+package de.tum.cit.aet.hephaestus.accounts.sessions.grants;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -31,7 +30,7 @@ public record McpCallGrant(
     }
 
     /** The request attribute that holds the checked grant. */
-    public static final String ATTRIBUTE = "de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant";
+    public static final String ATTRIBUTE = "de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpCallGrant";
 
     /** The grant of the current request, if it is a workspace MCP request that passed the guard. */
     public static Optional<McpCallGrant> current() {

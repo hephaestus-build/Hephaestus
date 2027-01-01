@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
+import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpClientGrant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -24,8 +25,6 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 public class ClientMetadataResolver {
-
-    static final int CLIENT_NAME_LENGTH = 80;
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of("127.0.0.1", "[::1]", "localhost");
     private static final Pattern UNPRINTABLE = Pattern.compile("[\\p{Cc}\\p{Cf}]");
@@ -105,8 +104,8 @@ public class ClientMetadataResolver {
                 .replaceAll("")
                 .strip();
         String clientName = name.isEmpty() ? clientId.getHost() : name;
-        if (clientName.length() > CLIENT_NAME_LENGTH) {
-            clientName = clientName.substring(0, CLIENT_NAME_LENGTH);
+        if (clientName.length() > McpClientGrant.CLIENT_NAME_LENGTH) {
+            clientName = clientName.substring(0, McpClientGrant.CLIENT_NAME_LENGTH);
         }
         return Optional.of(new ClientMetadata(clientId.toString(), clientName, redirects));
     }
