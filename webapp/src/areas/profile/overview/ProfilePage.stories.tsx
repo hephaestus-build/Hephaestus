@@ -87,14 +87,13 @@ export const FirstVisit = meta.story({
 	},
 });
 
-/** One section fails alone. The other two stay in view and in use. */
+/**
+ * One section fails alone. The other two stay in view and in use. The page still holds the
+ * competencies of an earlier read, and shows no count from them.
+ */
 export const OneSectionFailed = meta.story({
 	args: {
-		areas: {
-			...areas,
-			competencies: [],
-			state: { status: "error", pending: false, error: null, onRetry: fn() },
-		},
+		areas: { ...areas, state: { status: "error", pending: false, error: null, onRetry: fn() } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the competencies")).toBeVisible();
