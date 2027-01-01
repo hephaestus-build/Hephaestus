@@ -130,6 +130,12 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 body);
     }
 
+    /** Slack opens the address of an app and its interactivity address. */
+    @Override
+    boolean opensEveryAddressBelow() {
+        return false;
+    }
+
     /** An admin stores the signing secret of each Slack app. Row security needs the organization to read it. */
     @Override
     Set<String> keyReads() {
