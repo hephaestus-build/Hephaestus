@@ -1,20 +1,4 @@
 {
-	"docker/agents/practice-scripts/pnpm-lock.yaml": {
-		"envPackages": 0,
-		"packages": 6,
-		"importers": {
-			".": {
-				"direct": {
-					"prod": 3,
-					"dev": 0
-				},
-				"transitive": {
-					"prod": 6,
-					"all": 6
-				}
-			}
-		}
-	},
 	"pnpm-lock.yaml": {
 		"envPackages": 15,
 		"packages": 1804,
@@ -72,11 +56,11 @@
 			"runtime": {
 				"direct": {
 					"prod": 5,
-					"dev": 8
+					"dev": 6
 				},
 				"transitive": {
 					"prod": 214,
-					"all": 259
+					"all": 244
 				}
 			},
 			"scripts/api-generator": {

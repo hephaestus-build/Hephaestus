@@ -616,7 +616,6 @@ jobs:
               - 'security/advisory-database.json'
               # gate:dependency-baseline finds every pnpm lockfile by name.
               - '**/pnpm-lock.yaml'
-              - 'docker/agents/**'
               # The feedback evaluation of this leg reads these files.
               - 'server/application/src/main/resources/agent/**'
               # test:tooling renders this chart with the real Helm CLI on this leg. For a
@@ -661,8 +660,6 @@ jobs:
               - 'docs/**'
               # The docs build checks the web app's docs targets against its output.
               - 'webapp/src/lib/doc-targets.ts'
-              - 'tsconfig.node.json'
-              - 'tsconfig.json'
               - '.oxlintrc.json'
               - 'oxlint.react.jsonc'
               - 'oxlint.app.jsonc'
@@ -740,7 +737,6 @@ jobs:
               - '!webapp/src/test/**'
               - '.oxfmtrc.json'
               - 'patches/**'
-              - 'docker/agents/**'
               - 'scripts/review-engine-build.ts'
               - 'webapp/public/**'
               - 'webapp/tools/**'
@@ -1287,10 +1283,11 @@ jobs:
               - 'scripts/check-gradle-verification-metadata.ts'
             # The deterministic corpus checks and the feedback workflow contract.
             feedback-eval:
-              - 'docker/agents/practice-scripts/**'
+              - 'runtime/src/contract/**'
+              - 'runtime/test/review.test.ts'
               - 'server/application/src/main/resources/agent/feedback-style.md'
               - 'server/application/src/main/resources/agent/review-feedback-*.md'
-              - 'server/application/src/main/resources/workflows/feedback.ts'
+              - 'scripts/feedback-eval-live.test.ts'
               - 'server/application/src/main/resources/practices/**'
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
@@ -1432,7 +1429,7 @@ jobs:
         run: node scripts/feedback-eval-gate.ts --output "$RUNNER_TEMP/feedback-eval-gate"
 
       - name: Test the feedback workflow contract
-        run: node --test docker/agents/practice-scripts/review.test.ts
+        run: node --test runtime/test/review.test.ts scripts/feedback-eval-live.test.ts
 
       - name: Keep the gate result
         if: ${{ !cancelled() }}

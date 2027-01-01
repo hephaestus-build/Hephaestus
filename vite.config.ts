@@ -241,7 +241,6 @@ export default defineConfig({
 				"typecheck:webapp",
 				"typecheck:extension",
 				"gate:scripts-typecheck",
-				"gate:agents-typecheck",
 				"gate:runtime-typecheck",
 			]),
 			"lint:java": run(`${gradlew} :application:pmdMain :application:pmdTest --quiet`),
@@ -259,7 +258,6 @@ export default defineConfig({
 			"typecheck:webapp": group(["gate:webapp"]),
 			"typecheck:extension": group(["gate:extension"]),
 			"typecheck:scripts": group(["gate:scripts-typecheck"]),
-			"typecheck:agents": group(["gate:agents-typecheck"]),
 			"check:webapp": run("vp -C webapp check"),
 			"fix:webapp": run("vp -C webapp check --fix"),
 			"check:extension": group(extensionGates),
@@ -390,7 +388,6 @@ export default defineConfig({
 			"gate:agents-format": cached(`vp fmt --check ${agentSources}`),
 			"gate:config-format": cached(configFormatCommand("--check")),
 			"gate:agents-lint": run(`vp exec oxlint ${oxlintFormat}${oxlintTargets.join(" ")}`),
-			"gate:agents-typecheck": tsc("tsconfig.node.json"),
 			"gate:runtime-typecheck": tsc("runtime/tsconfig.json"),
 			"gate:scripts-typecheck": tsc("scripts/tsconfig.json"),
 			"gate:figma-plugin-typecheck": tsc("figma-plugin/tsconfig.json"),
@@ -409,7 +406,7 @@ export default defineConfig({
 			]),
 			"gate:agent-tests": group(["test:agents"]),
 			"test:agents": run(
-				`node --test ${nodeTestFiles} docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/catalog/*.test.ts`,
+				`node --test ${nodeTestFiles} runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/catalog/*.test.ts`,
 			),
 			// The chart suites alone, for a chart change. test:tooling already runs both in the normal
 			// graph; the render suite needs the Helm CLI that .github/actions/setup-helm pins.
