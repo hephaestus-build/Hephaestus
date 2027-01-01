@@ -104,7 +104,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var pinned = ItemFixtures.snapshot(new ItemRef(ws, item(), s.item().getKind(), null), Map.of())
                 .version(new ItemVersion(version(), null))
                 .build();
-        var occasion = Set.of(new ItemEventName("scm.pull_request.closed"));
+        var occasion = Set.of(new ItemEventName("github.pull_request.closed"));
         var current = Map.of(earlier.getId(), Currentness.CURRENT);
         var definition = versions.definitionOf(s.practice().getCurrentVersion());
         versions.append(s.practice(), DefinitionTestFixtures.withLineNotes(definition, false), developer);

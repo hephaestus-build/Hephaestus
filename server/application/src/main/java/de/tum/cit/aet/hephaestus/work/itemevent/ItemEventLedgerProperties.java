@@ -41,15 +41,14 @@ public record ItemEventLedgerProperties(
         @DurationMin(nanos = 0) @DefaultValue("PT30M") Duration pullRequestQuietWindow,
         @DurationMin(nanos = 1) @DefaultValue("PT60M") Duration pullRequestQuietWindowCap)
         implements ItemEventTiming {
-    private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
 
     @Override
     public Duration quietWindowFor(ItemKind kind) {
-        return PULL_REQUEST.equals(kind) ? pullRequestQuietWindow : quietWindow;
+        return kind.isChange() ? pullRequestQuietWindow : quietWindow;
     }
 
     @Override
     public Duration quietWindowCapFor(ItemKind kind) {
-        return PULL_REQUEST.equals(kind) ? pullRequestQuietWindowCap : quietWindowCap;
+        return kind.isChange() ? pullRequestQuietWindowCap : quietWindowCap;
     }
 }

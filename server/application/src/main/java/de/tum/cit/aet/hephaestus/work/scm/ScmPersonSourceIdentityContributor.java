@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
@@ -53,11 +56,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
 
     @Override
     public Set<String> itemKinds() {
-        return Set.of(
-                ScmItemEvents.ISSUE.value(),
-                ScmItemEvents.PULL_REQUEST.value(),
-                ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                ScmItemEvents.REPOSITORY.value());
+        return ScmItemEvents.ALL.stream().map(ItemKind::value).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -68,7 +67,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     @Override
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
         // Tree captures omit Git authorship; person attribution stays with the source work.
-        if (itemKind.equals(ScmItemEvents.REPOSITORY.value())) return List.of();
+        if (new ItemKind(itemKind).isRepository()) return List.of();
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value())) {
             var review = work.reviews(List.of(sourceId)).get(sourceId);
@@ -82,7 +81,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                         AND p.id=v.pull_request_id
                     WHERE child.workspace_id=? AND child.kind='github.pull_request_review' AND v.id=?
                         AND parent.kind='github.pull_request' AND p.id=?
-                    """, (rs, row) -> rs.getLong(1), workspaceId, sourceId, review.changeId());
+                    """,(rs,row)->rs.getLong(1),workspaceId,sourceId,review.changeId());
             return parents.isEmpty()
                     ? List.of()
                     : identitiesForSource(workspaceId, ScmItemEvents.PULL_REQUEST.value(), parents.getFirst());
@@ -104,7 +103,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     /** {@link #subjectsForSource} of each of {@code sourceIds}, keyed by source id; every id has an entry. */
     public Map<Long, List<PersonIdentity>> subjectsForSources(
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
-        if (itemKind.equals(ScmItemEvents.ISSUE.value()) || itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+        if (new ItemKind(itemKind).isIssue() || new ItemKind(itemKind).isChange())
             return rolesForSources(Set.of(Part.AUTHOR), workspaceId, itemKind, sourceIds);
         // A repository or a file attributes no one; see identitiesForSource.
         Map<Long, List<PersonIdentity>> subjects = new LinkedHashMap<>();
@@ -126,7 +125,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         var pulls = pullsOf(itemKind, sourceIds);
         var people =
-                rolesForSources(CHANGE, workspaceId, ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
+                rolesForSources(CHANGE, workspaceId, new ItemKind(itemKind).isChange() ? itemKind : ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
         Map<Long, List<PersonIdentity>> subjects = new HashMap<>();
         pulls.forEach((id, pull) -> subjects.put(id, Objects.requireNonNull(people.get(pull))));
         return subjects;
@@ -159,7 +158,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     /** The pull request whose change each source holds: itself, or that of a submitted review. No other kind has one. */
     private Map<Long, Long> pullsOf(String itemKind, Collection<Long> sourceIds) {
         Map<Long, Long> pulls = new HashMap<>();
-        if (itemKind.equals(ScmItemEvents.PULL_REQUEST.value())) sourceIds.forEach(id -> pulls.put(id, id));
+        if (new ItemKind(itemKind).isChange()) sourceIds.forEach(id -> pulls.put(id, id));
         else if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
             work.reviews(sourceIds).forEach((id, review) -> pulls.put(id, review.changeId()));
         return pulls;
@@ -175,7 +174,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     public Map<Long, List<PersonIdentity>> identitiesForSources(
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
-        if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+        if (!new ItemKind(itemKind).isIssue() && !new ItemKind(itemKind).isChange())
             return SourcePeople.super.identitiesForSources(workspaceId, itemKind, sourceIds);
         return rolesForSources(EnumSet.allOf(Part.class), workspaceId, itemKind, sourceIds);
     }
@@ -222,7 +221,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                             .filter(StoredReview::authorErased)
                             .map(StoredReview::id)
                             .toList());
-        if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+        if (!new ItemKind(itemKind).isIssue() && !new ItemKind(itemKind).isChange())
             return Set.of();
         var erased = work.stored(sourceIds).values().stream()
                 .filter(item -> item.authorErased() && item.change() == isChange(itemKind))
@@ -236,13 +235,13 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     }
 
     private static boolean isChange(String itemKind) {
-        return itemKind.equals(ScmItemEvents.PULL_REQUEST.value());
+        return new ItemKind(itemKind).isChange();
     }
 
     /** Those of the sources that the workspace holds an item of. */
     private Set<Long> indexed(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return Set.of();
-        return selections.held(workspaceId, itemKind, sourceIds.toArray(Long[]::new));
+        return selections.held(workspaceId,itemKind,sourceIds.toArray(Long[]::new));
     }
 
     /** The issues and pull requests among {@code items} whose repository is connected to the workspace. */

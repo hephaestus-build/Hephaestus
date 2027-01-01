@@ -61,8 +61,8 @@ class ReviewOccasionWorkerCaptureTest {
     private static final long WORKSPACE = 7L;
     private static final long ITEM = 11L;
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
-    private static final ItemEventName PUSHED = new ItemEventName("scm.pull_request.synchronized");
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemEventName PUSHED = new ItemEventName("github.pull_request.synchronized");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
 
     private final ReviewOccasions events = mock(ReviewOccasions.class);
     private final ProductItemQuery items = mock(ProductItemQuery.class);

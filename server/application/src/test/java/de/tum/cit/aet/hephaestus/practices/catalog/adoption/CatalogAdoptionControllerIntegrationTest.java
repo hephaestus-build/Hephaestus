@@ -243,7 +243,7 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .findFirst()
                 .orElseThrow();
         String slug = "still-has-a-script";
-        var kind = new ItemKind("scm.pull_request");
+        var kind = new ItemKind("github.pull_request");
         var definition = DefinitionTestFixtures.definition();
         var scripted = new CatalogEntry(CatalogEntryType.PRACTICE, slug);
         scripted.setKind(PracticeKind.of(kind));

@@ -219,7 +219,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         stored.add(practice(5, withEvents(DefinitionTestFixtures.definition(), "submitted")));
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).events())
-                .containsExactly("new_version", "opened", "ready_for_review");
+                .containsExactly("change.new_version", "change.opened", "change.ready_for_review");
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {

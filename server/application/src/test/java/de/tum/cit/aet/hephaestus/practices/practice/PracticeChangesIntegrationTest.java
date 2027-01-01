@@ -76,7 +76,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
 
     @Autowired
     ReviewIntegrationData data;

@@ -45,14 +45,14 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var event = mock(ItemEventDefinition.class);
         lenient().when(sources.current()).thenReturn(catalog);
         lenient()
-                .when(catalog.sourcesFor("scm.pull_request"))
+                .when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
         lenient().when(options.all()).thenReturn(List.of(descriptor));
-        lenient().when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        lenient().when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
         lenient().when(descriptor.reviewable()).thenReturn(true);
         lenient().when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         lenient().when(descriptor.events()).thenReturn(List.of(event));
-        lenient().when(event.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
+        lenient().when(event.name()).thenReturn(new ItemEventName("github.pull_request.opened"));
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
@@ -103,7 +103,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 new ItemDescriptorRegistry(
                         List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
         lenient()
-                .when(catalog.sourcesFor("scm.pull_request_review"))
+                .when(catalog.sourcesFor("github.pull_request_review"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
         var pullRequest = new PracticeKind("change");
         var review = new PracticeKind("review");
@@ -165,7 +165,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void shouldAllowARepositorySource() {
         var checkout = new SourceKind("scm.repository.tree");
-        when(catalog.sourcesFor("scm.pull_request"))
+        when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));

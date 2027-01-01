@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources;
@@ -124,15 +127,18 @@ class ToolWorkTypesTest extends BaseUnitTest {
                 new ThreadItemDescriptor(),
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
+                new GitLabProjectDescriptor(),
+                new GitLabMergeRequestDescriptor(),
+                new GitLabWorkItemDescriptor(),
                 new RepositoryItemDescriptor(),
                 new IssueItemDescriptor())));
         var rows = types.of(new GitLabManifest());
         var merge = rows.stream()
-                .filter(row -> row.kind().equals("scm.pull_request"))
+                .filter(row -> row.kind().equals("gitlab.merge_request"))
                 .findFirst()
                 .orElseThrow();
         assertThat(rows.stream()
-                        .filter(row -> row.kind().equals("scm.repository"))
+                        .filter(row -> row.kind().equals("gitlab.project"))
                         .findFirst()
                         .orElseThrow()
                         .name()
@@ -145,7 +151,7 @@ class ToolWorkTypesTest extends BaseUnitTest {
         assertThat(merge.onWork()).containsExactly(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE);
         assertThat(merge.events())
                 .extracting(WorkEventDTO::key)
-                .contains(ScmItemEvents.PULL_REQUEST_OPENED.value())
+                .contains(ScmItemEvents.MERGE_REQUEST_OPENED.value())
                 .doesNotContain(ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED.value());
         var thread = types.of(new SlackManifest(mock())).getFirst();
         assertThat(thread.peopleRoles()).containsExactly("AUTHOR", "PARTICIPANT");

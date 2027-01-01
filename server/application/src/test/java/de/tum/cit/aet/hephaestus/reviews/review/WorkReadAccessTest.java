@@ -58,12 +58,12 @@ class WorkReadAccessTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(items.findAlsoRemoved(eq(WORKSPACE), anyLong())).thenReturn(Optional.empty());
-        item(REPOSITORY_ITEM, "scm.repository");
+        item(REPOSITORY_ITEM, "github.repository");
     }
 
     @Test
     void shouldAskForTheRepositoryThatHoldsThePullRequest() {
-        item(PULL_REQUEST, "scm.pull_request");
+        item(PULL_REQUEST, "github.pull_request");
 
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
@@ -79,8 +79,8 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldAskForAGrantOnTheSameRepositoryFromAnyConnectionThatReadsIt() {
-        var request = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 23L);
-        var repository = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 23L);
+        var request = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("github.pull_request"), 23L);
+        var repository = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 23L);
         when(items.findAlsoRemoved(WORKSPACE, PULL_REQUEST)).thenReturn(Optional.of(request));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(repository));
         var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
@@ -113,22 +113,22 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldRejectACycleAndAParentFromAnotherImport() {
-        item(PULL_REQUEST, "scm.pull_request");
+        item(PULL_REQUEST, "github.pull_request");
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL, new Source(22, REPOSITORY), Feature.ALL));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 22L)));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 22L)));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
 
-        item(REPOSITORY_ITEM, "scm.pull_request_review");
+        item(REPOSITORY_ITEM, "github.pull_request_review");
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
     }
 
     @Test
     void shouldRefuseAPullRequestWithoutAKnownRepositoryAndUnknownWork() {
-        item(PULL_REQUEST, "scm.pull_request");
+        item(PULL_REQUEST, "github.pull_request");
 
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
@@ -144,9 +144,9 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldUseTheSameImportAndKindForCasesAndResults() {
-        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
-        var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 7L);
-        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 7L);
+        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 7L);
+        var issue = new ItemRef(WORKSPACE, 52, new ItemKind("github.issue"), 7L);
+        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("github.pull_request"), 7L);
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
         when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(REPOSITORY_ITEM, root, PULL_REQUEST, pull, 52L, issue));
         var cases = new CaseRepositoryAccess(repositories, mock(ProductReferenceQuery.class), descriptors);
@@ -182,11 +182,11 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
-        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 7L);
         when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
         when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));
-        item(PULL_REQUEST, "scm.pull_request");
+        item(PULL_REQUEST, "github.pull_request");
         var source = new Source(7, REPOSITORY);
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(source, Set.of(Feature.CHANGES, Feature.FILES)));
@@ -206,7 +206,7 @@ class WorkReadAccessTest extends BaseUnitTest {
                 copy(afterUnknown, PULL_REQUEST, null),
                 copy(otherWork, REPOSITORY_ITEM, alone));
         when(reviews.readCopies(eq(WORKSPACE), anyCollection())).thenReturn(copies);
-        when(rows.idsOfKinds(WORKSPACE, Set.of("scm.issue"))).thenReturn(List.of(52L));
+        when(rows.idsOfKinds(WORKSPACE, Set.of("github.issue"))).thenReturn(List.of(52L));
         when(copied.without(WORKSPACE, Set.of(alone, linked), List.of(52L))).thenReturn(Set.of(alone));
         var requested = Set.of(
                 proven,

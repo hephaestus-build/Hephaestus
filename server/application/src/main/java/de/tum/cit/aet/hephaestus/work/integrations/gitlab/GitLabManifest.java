@@ -43,7 +43,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
 
     @Override
     public Optional<Reader> reader(ItemKind kind) {
-        if (!kind.equals(ScmItemEvents.ISSUE) && !kind.equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
+        if (!kind.equals(ScmItemEvents.WORK_ITEM) && !kind.equals(ScmItemEvents.MERGE_REQUEST)) return Optional.empty();
         return operations.get();
     }
 
@@ -90,7 +90,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
 
     @Override
     public String nativeNumber(ItemKind kind, int number) {
-        return (kind.equals(ScmItemEvents.ISSUE) ? "#" : "!") + number;
+        return (kind.equals(ScmItemEvents.WORK_ITEM) ? "#" : "!") + number;
     }
 
     /**
@@ -115,11 +115,11 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
         return switch (segments.get(marker + 1)) {
             case "merge_requests" ->
                 tail.isEmpty() || (tail.size() == 1 && TABS.contains(tail.get(0)))
-                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.PULL_REQUEST, number.get()))
+                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.MERGE_REQUEST, number.get()))
                         : Optional.empty();
             case "issues", "work_items" ->
                 tail.isEmpty()
-                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.ISSUE, number.get()))
+                        ? Optional.of(new WorkAddress(repositoryName, ScmItemEvents.WORK_ITEM, number.get()))
                         : Optional.empty();
             default -> Optional.empty();
         };
@@ -150,24 +150,21 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     public List<WorkType> workTypes() {
         return List.of(
                 new WorkType(
-                        "merge_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Pipeline failed")),
-                ScmManifest.issues(),
-                new WorkType("merge_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
-                new WorkType("project", ScmItemEvents.REPOSITORY));
+                        "merge_request", ScmItemEvents.MERGE_REQUEST, ScmManifest.changeStatuses("Pipeline failed")),
+                ScmManifest.issues(ScmItemEvents.WORK_ITEM),
+                new WorkType("project", ScmItemEvents.PROJECT));
     }
 
     @Override
     public List<ActivityWord> activityWords() {
-        return ScmManifest.activityWords(new ItemDescriptor.Words("merge request", "merge requests"));
+        return ScmManifest.activityWords(ScmItemEvents.MERGE_REQUEST, ScmItemEvents.WORK_ITEM, new ItemDescriptor.Words("merge request", "merge requests"));
     }
 
     @Override
     public ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
-        if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST))
+        if (descriptor.kind().equals(ScmItemEvents.MERGE_REQUEST))
             return new ItemDescriptor.Words("merge request", "merge requests");
-        if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
-            return new ItemDescriptor.Words("merge request review", "merge request reviews");
-        if (descriptor.kind().equals(ScmItemEvents.REPOSITORY)) return new ItemDescriptor.Words("project", "projects");
+        if (descriptor.kind().equals(ScmItemEvents.PROJECT)) return new ItemDescriptor.Words("project", "projects");
         return ScmManifest.super.nameFor(descriptor);
     }
 
@@ -175,27 +172,22 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(
                 Set.of(
-                        ScmItemEvents.PULL_REQUEST,
-                        ScmItemEvents.PULL_REQUEST_REVIEW,
-                        ScmItemEvents.ISSUE,
-                        ScmItemEvents.REPOSITORY),
+                        ScmItemEvents.MERGE_REQUEST,
+                        ScmItemEvents.WORK_ITEM,
+                        ScmItemEvents.PROJECT),
                 Set.of(
-                        ScmItemEvents.PULL_REQUEST_OPENED,
-                        ScmItemEvents.PULL_REQUEST_READY,
-                        ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
-                        ScmItemEvents.PULL_REQUEST_EDITED,
-                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
-                        ScmItemEvents.PULL_REQUEST_MERGED,
-                        ScmItemEvents.PULL_REQUEST_CLOSED,
-                        ScmItemEvents.ISSUE_OPENED,
-                        ScmItemEvents.ISSUE_UPDATED,
-                        ScmItemEvents.ISSUE_CLOSED,
-                        // Only a comment on a diff line has a version: GitLab does not name the commit of an approval.
-                        ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED),
+                        ScmItemEvents.MERGE_REQUEST_OPENED,
+                        ScmItemEvents.MERGE_REQUEST_READY,
+                        ScmItemEvents.MERGE_REQUEST_SYNCHRONIZED,
+                        ScmItemEvents.MERGE_REQUEST_EDITED,
+                        ScmItemEvents.MERGE_REQUEST_LINKED_ISSUE_UPDATED,
+                        ScmItemEvents.MERGE_REQUEST_MERGED,
+                        ScmItemEvents.MERGE_REQUEST_CLOSED,
+                        ScmItemEvents.WORK_ITEM_OPENED,
+                        ScmItemEvents.WORK_ITEM_UPDATED,
+                        ScmItemEvents.WORK_ITEM_CLOSED),
                 Map.of(
-                        ScmItemEvents.PULL_REQUEST,
-                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),
-                        ScmItemEvents.PULL_REQUEST_REVIEW,
+                        ScmItemEvents.MERGE_REQUEST,
                         Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
     }
 }

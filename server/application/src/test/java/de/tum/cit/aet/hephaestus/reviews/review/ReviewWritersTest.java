@@ -56,12 +56,12 @@ class ReviewWritersTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheAuthorOfAPullRequestAndNobodyWhoOnlyHoldsAnotherRole() {
-        assertThat(writers.refusing(source, work("scm.pull_request", holder(AboutRole.AUTHOR, WRITER))))
+        assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
                 .containsExactly(5L);
         assertThat(writers.refusing(
                         source,
                         work(
-                                "scm.pull_request",
+                                "github.pull_request",
                                 holder(AboutRole.AUTHOR, COLLEAGUE),
                                 holder(AboutRole.MERGER, WRITER))))
                 .isEmpty();
@@ -72,14 +72,14 @@ class ReviewWritersTest extends BaseUnitTest {
         assertThat(writers.refusing(
                         source,
                         work(
-                                "scm.pull_request_review",
+                                "github.pull_request_review",
                                 holder(AboutRole.AUTHOR, COLLEAGUE),
                                 holder(AboutRole.REVIEWER, WRITER))))
                 .containsExactly(5L);
         assertThat(writers.refusing(
                         source,
                         work(
-                                "scm.pull_request_review",
+                                "github.pull_request_review",
                                 holder(AboutRole.AUTHOR, WRITER),
                                 holder(AboutRole.REVIEWER, COLLEAGUE))))
                 .isEmpty();
@@ -91,7 +91,7 @@ class ReviewWritersTest extends BaseUnitTest {
         when(identities.accountFor(WRITER)).thenReturn(Optional.empty());
         when(identities.accountsAtOtherAddresses(WRITER)).thenReturn(List.of(5L));
 
-        assertThat(writers.refusing(source, work("scm.pull_request", holder(AboutRole.AUTHOR, WRITER))))
+        assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
                 .containsExactly(5L);
     }
 
@@ -99,7 +99,7 @@ class ReviewWritersTest extends BaseUnitTest {
     void shouldNameNobodyWhenAnIdentityHasMoreThanOneOwner() {
         when(identities.accountFor(WRITER)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
 
-        assertThat(writers.refusing(source, work("scm.pull_request", holder(AboutRole.AUTHOR, WRITER))))
+        assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
                 .isEmpty();
     }
 
@@ -131,7 +131,7 @@ class ReviewWritersTest extends BaseUnitTest {
     /** An attempt asks about its own model, whatever else is ready in the workspace. */
     @Test
     void shouldAskTheGivenQuestionInsteadOfTheReadyModels() {
-        var work = work("scm.pull_request", holder(AboutRole.AUTHOR, COLLEAGUE));
+        var work = work("github.pull_request", holder(AboutRole.AUTHOR, COLLEAGUE));
 
         assertThat(writers.refusing(source, work, account -> account == 6L)).containsExactly(6L);
         assertThat(writers.refusing(source, work, account -> account == 5L)).isEmpty();

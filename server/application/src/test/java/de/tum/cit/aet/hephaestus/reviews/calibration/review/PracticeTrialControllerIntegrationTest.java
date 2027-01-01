@@ -373,13 +373,13 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
+    @ValueSource(strings = {"github.pull_request", "chat.thread", "docs.document"})
     void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(
             String kind,
             @Autowired OpenWork openWork,
             @Autowired SavedTrialInputs inputs,
             @Autowired WorkReadAccess access) {
-        if (!kind.equals("scm.pull_request"))
+        if (!kind.equals("github.pull_request"))
             scenario = data.onOtherWork(
                     scenario, new ItemKind(kind), scenario.item().getId() + 1_000_000_000_000L);
         var opening = AopTestUtils.<OpenWork>getUltimateTargetObject(openWork);

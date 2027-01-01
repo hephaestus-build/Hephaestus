@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
 
     @Autowired
     PracticeVersionService versions;

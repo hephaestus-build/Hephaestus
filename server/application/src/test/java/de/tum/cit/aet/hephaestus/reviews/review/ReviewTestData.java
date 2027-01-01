@@ -30,7 +30,7 @@ public final class ReviewTestData {
 
     public static PracticeFacts practice(
             long workspaceId, long practiceId, String slug, PracticeDefinition definition) {
-        return practice(workspaceId, practiceId, slug, definition, new ItemKind("scm.pull_request"));
+        return practice(workspaceId, practiceId, slug, definition, new ItemKind("github.pull_request"));
     }
 
     public static PracticeFacts practice(

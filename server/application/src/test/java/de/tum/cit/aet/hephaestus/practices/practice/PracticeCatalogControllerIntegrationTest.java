@@ -86,7 +86,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "reviews",
-                        "scm.pull_request",
+                        "change",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
                         null))
@@ -136,7 +136,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 false,
                 new PracticeGuidance(null, null, null, null, null));
         var request = new CreatePracticeRequestDTO(
-                "code-changes", "scm.pull_request", DefinitionTestFixtures.authoring(definition), null, null);
+                "code-changes", "change", DefinitionTestFixtures.authoring(definition), null, null);
         ObjectNode old = JsonMapper.builder().build().valueToTree(request);
         ((ObjectNode) old.at("/definition/reads")).put("contract", "3.0.0");
         client.post()
@@ -178,7 +178,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .isOk()
                 .expectBody()
                 .jsonPath("$.kind")
-                .isEqualTo("scm.pull_request")
+                .isEqualTo("change")
                 .jsonPath("$.currentVersion.definition.reads.contract")
                 .doesNotExist()
                 .jsonPath("$.currentVersion.definition.reads.sources[0].source")
@@ -208,7 +208,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
-                        "team-decisions", "scm.pull_request", DefinitionTestFixtures.authoring(definition), null, null))
+                        "team-decisions", "change", DefinitionTestFixtures.authoring(definition), null, null))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -580,7 +580,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "slug-in-use",
-                        "scm.pull_request",
+                        "change",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
                         null))
@@ -918,7 +918,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "move-practice",
-                        "scm.pull_request",
+                        "change",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
                         null))

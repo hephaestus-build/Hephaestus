@@ -65,7 +65,7 @@ public class ReviewWriters {
     }
 
     static boolean isReview(ItemKind kind) {
-        return kind.value().equals("scm.pull_request_review");
+        return kind.common().equals("review");
     }
 
     /** Also through a link that the person disconnected: the work is still theirs. */

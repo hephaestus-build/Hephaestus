@@ -29,7 +29,7 @@ class CatalogInputDTOTest extends BaseUnitTest {
     @Test
     void shouldKeepPracticeCreateFieldsFlatWhenBindingSharedUpdateContent() {
         var update = new CatalogPracticeUpdateDTO(
-                "scm.pull_request", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), null);
+                "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), null);
         var json = (ObjectNode) mapper.valueToTree(update);
         json.put("slug", "quality");
         var input = mapper.treeToValue(json, CatalogPracticeInputDTO.class);
