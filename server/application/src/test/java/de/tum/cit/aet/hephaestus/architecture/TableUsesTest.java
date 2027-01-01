@@ -25,6 +25,7 @@ class TableUsesTest {
             "Accounts\topen",
             "Practices\tclosed",
             "Mentoring\topen",
+            "platform\tplatform",
             "accounts\tAccounts",
             "practices\tPractices",
             "mentoring\tMentoring"));
@@ -318,6 +319,17 @@ class TableUsesTest {
         assertThat(TableUses.wrongContracts(Map.of("raise", "Mentoring"), bodies, MODULES, SCHEMA))
                 .as("a wrong owner")
                 .containsExactly("raise");
+    }
+
+    @Test
+    void shouldAcceptOnlyDeclaredPlatformTablesInAPlatformContract() {
+        var schema = new Schema(Map.of("audit", name("platform.audit"), "other", name("unknown")), Map.of());
+        var bodies = Map.of(
+                "record_event", "INSERT INTO audit VALUES (1)",
+                "copy_event", "INSERT INTO audit SELECT * FROM other");
+        assertThat(TableUses.wrongContracts(
+                        Map.of("record_event", "platform", "copy_event", "platform"), bodies, MODULES, schema))
+                .containsExactly("copy_event");
     }
 
     @Test

@@ -94,9 +94,14 @@ record TargetModules(
         return Optional.of(name);
     }
 
+    /** The declared owner, including the platform. A package without a declaration has no owner. */
+    Optional<String> ownerOf(String type) {
+        return lineOf(type).map(packages::get);
+    }
+
     /** One of the ten modules, or empty for the platform and for code that belongs to no module. */
     Optional<String> moduleOf(String type) {
-        return lineOf(type).map(packages::get).filter(order::contains);
+        return ownerOf(type).filter(order::contains);
     }
 
     /** Whether a top-level class has a line of its own that publishes it. */

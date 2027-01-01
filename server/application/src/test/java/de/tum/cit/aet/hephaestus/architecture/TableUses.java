@@ -140,8 +140,8 @@ final class TableUses {
     static final Map<String, String> CONTRACTS = Map.of(
             "scm_credential_is_active", "Connections",
             "release_artifacts", "Work",
-            "audit_silent_stop", "Accounts",
-            "audit_restore_stop", "Accounts",
+            "audit_silent_stop", "platform",
+            "audit_restore_stop", "platform",
             "withdraw_item_actions", "Actions",
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
             "delete_owned_moment", "Reviews");
@@ -398,7 +398,7 @@ final class TableUses {
             called.remove(function);
             var tables = tables(body, schema.tables().keySet());
             boolean own = tables.stream()
-                    .allMatch(table -> modules.moduleOf(schema.tables().getOrDefault(table.table(), ""))
+                    .allMatch(table -> modules.ownerOf(schema.tables().getOrDefault(table.table(), ""))
                             .filter(owner::equals)
                             .isPresent());
             if (tables.isEmpty() || !own || !called.isEmpty()) wrong.add(function);
