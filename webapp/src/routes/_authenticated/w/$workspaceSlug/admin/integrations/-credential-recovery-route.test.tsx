@@ -1528,6 +1528,8 @@ describe("Slack", () => {
 					return HttpResponse.json({ ...designChannel, consent: "activating" });
 				},
 			),
+			// The activation dialog asks whether a model serves reviews.
+			http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json([])),
 		);
 		const channelsKey = listConnectionChannelsQueryKey({
 			path: { ...acme.path, connectionId: 7 },
