@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -47,6 +48,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
+    @UnboundEntryPoint
     @Test
     void shouldRemoveTheActorOfEveryWorkspacesConnectionAuditAfterItsRetention() {
         var owner = persistUser("retention-owner");

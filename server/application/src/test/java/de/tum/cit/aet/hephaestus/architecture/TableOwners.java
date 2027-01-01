@@ -27,6 +27,8 @@ final class TableOwners {
     static final Map<String, String> NATIVE_TABLES = Map.ofEntries(
             Map.entry("event_publication", "platform"),
             Map.entry("shedlock", "platform"),
+            Map.entry("artifact_trace", "work"),
+            Map.entry("first_admin", "accounts"),
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
             Map.entry("restore_barrier", "actions"),
@@ -48,6 +50,7 @@ final class TableOwners {
             Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
             Map.entry("slack.team_member", "mentoring.integrations.slack.domain"),
             Map.entry("personal_message_delivery", "mentoring"),
+            Map.entry("personal_message_place", "mentoring"),
             Map.entry("card_command", "mentoring"));
 
     /** Each mapped table and its owner module. */

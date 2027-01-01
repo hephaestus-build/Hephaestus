@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SUBMITTED;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubWorkRowsRepository.SUBMITTED;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import java.time.Instant;

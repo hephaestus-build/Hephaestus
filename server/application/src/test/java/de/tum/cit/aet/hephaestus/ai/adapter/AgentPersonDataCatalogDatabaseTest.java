@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPerson
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
@@ -58,6 +59,17 @@ class AgentPersonDataCatalogDatabaseTest {
         return new SourceItemsAdapter(jdbc, new OutlineDocumentImportsAdapter(jdbc));
     }
 
+    /** The request in the history fixture has a review that is no longer selected. Select it through the same connection. */
+    private static List<Long> reviewedSources(NamedParameterJdbcTemplate jdbc) {
+        var source = Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource());
+        new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(tx -> {
+            var review =
+                    WorkFixtures.supply(992101, 992700, new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW), "119", 4L);
+            assertThat(review.itemId()).isEqualTo(5L);
+        });
+        return List.of(992109L);
+    }
+
     @Test
     void shouldMatchWorkspaceItemsAndTheirImmediateSelectedChildrenOnly() throws Exception {
         var database = PracticeDatabase.withHistory("prod");
@@ -65,31 +77,34 @@ class AgentPersonDataCatalogDatabaseTest {
         var jdbc = new NamedParameterJdbcTemplate(dataSource);
         var sources = sources(jdbc);
         var reviews = new ReviewPersonalSources(jdbc, sources);
-        var reviewed = List.of(4L, 5L);
+        var reviewed = reviewedSources(jdbc);
         assertThat(reviews.reviewIds(null, reviewed, List.of(), List.of()))
                 .containsExactlyInAnyOrderElementsOf(reviewIds(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
-        assertThat(reviews.reviewIds(null, List.of(992109L), List.of(), List.of()))
-                .as("a provider row ID is not a workspace item")
+        assertThat(reviews.reviewIds(null, List.of(4L, 5L), List.of(), List.of()))
+                .as("workspace item IDs cannot identify provider rows")
                 .isEmpty();
         assertThat(reviews.reviewIds(null, List.of(), reviewed, reviewed)).isEmpty();
 
         new TransactionTemplate(new DataSourceTransactionManager(dataSource)).executeWithoutResult(tx -> {
             var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
-            var parent = WorkFixtures.supply(992101, 992700, issue, "993700", null);
-            var child = WorkFixtures.supply(992101, 992700, issue, "993701", parent.itemId());
+            var repository = new StoredWorkFixtures.Place(
+                    true, 992108, 992102, 108, "cutover/project", "https://practice-v1.example/cutover/project");
+            var first = StoredWorkFixtures.work(jdbc.getJdbcTemplate(), repository, false, 2, "Parent", null);
+            var second = StoredWorkFixtures.work(jdbc.getJdbcTemplate(), repository, false, 3, "Child", null);
+            var parent = first.select(992101, 992700);
+            var child = StoredWorkFixtures.selectWork(992101, parent.itemId(), second.id());
             var grandchild = WorkFixtures.supply(992101, 992700, issue, "993702", child.itemId());
             var direct = new Match(992101, parent.itemId(), true);
-            assertThat(sources.find(List.of(parent.itemId()), List.of(), List.of()))
+            assertThat(sources.find(List.of(first.id()), List.of(), List.of()))
                     .containsExactlyInAnyOrder(direct, new Match(992101, child.itemId(), false));
-            assertThat(sources.find(List.of(parent.itemId(), child.itemId()), List.of(), List.of()))
+            assertThat(sources.find(List.of(first.id(), second.id()), List.of(), List.of()))
                     .containsExactlyInAnyOrder(
                             direct,
                             new Match(992101, child.itemId(), true),
                             new Match(992101, grandchild.itemId(), false));
             assertThat(WorkFixtures.withdraw(992101, 992700, child.itemId())).isTrue();
-            assertThat(sources.find(List.of(parent.itemId()), List.of(), List.of()))
-                    .containsExactly(direct);
-            assertThat(sources.find(List.of(child.itemId()), List.of(), List.of()))
+            assertThat(sources.find(List.of(first.id()), List.of(), List.of())).containsExactly(direct);
+            assertThat(sources.find(List.of(second.id()), List.of(), List.of()))
                     .containsExactly(new Match(992101, child.itemId(), true));
         });
     }
@@ -144,7 +159,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var catalog = catalog(jdbc, sources(jdbc));
-        var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), List.of(4L, 5L));
+        var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), reviewedSources(jdbc));
         UUID report = UUID.randomUUID();
         UUID settled = UUID.randomUUID();
         UUID unused = UUID.randomUUID();

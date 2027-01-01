@@ -24,6 +24,10 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
     @Query("SELECT s FROM InstanceLlmSettings s WHERE s.id = :id")
     Optional<InstanceLlmSettings> findByIdForUpdate(@Param("id") Short id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "SELECT monthly_usd FROM llm_budget WHERE purse = 'INSTALLATION' FOR SHARE", nativeQuery = true)
+    Optional<BigDecimal> lockInstallationLimit();
+
     record PersonalCaps(
             @Nullable BigDecimal shared, @Nullable BigDecimal account) {
         public static final PersonalCaps NONE = new PersonalCaps(null, null);
@@ -31,20 +35,21 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
 
     @Query(
             value =
-                    "SELECT monthly_usd, account_limit_usd FROM llm_budget WHERE workspace_id IS NULL AND purse = 'PERSONAL'",
+                    "SELECT monthly_usd, account_limit_usd FROM llm_budget WHERE organization_id = current_organization() AND workspace_id IS NULL AND purse = 'PERSONAL'",
             nativeQuery = true)
     Optional<PersonalCaps> personalCaps();
 
     @Query(
-            value = "SELECT purse FROM llm_budget WHERE workspace_id IS NULL AND purse = 'PERSONAL' FOR UPDATE",
+            value =
+                    "SELECT purse FROM llm_budget WHERE organization_id = current_organization() AND workspace_id IS NULL AND purse = 'PERSONAL' FOR UPDATE",
             nativeQuery = true)
     Optional<String> lockPersonalBudget();
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-            INSERT INTO llm_budget (id, purse, monthly_usd, account_limit_usd, version)
-            VALUES (gen_random_uuid(), 'PERSONAL', :shared, :account, 0)
+            INSERT INTO llm_budget (id, organization_id, purse, monthly_usd, account_limit_usd, version)
+            VALUES (gen_random_uuid(), current_organization(), 'PERSONAL', :shared, :account, 0)
             ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
             SET monthly_usd = excluded.monthly_usd, account_limit_usd = excluded.account_limit_usd,
                 version = llm_budget.version + 1

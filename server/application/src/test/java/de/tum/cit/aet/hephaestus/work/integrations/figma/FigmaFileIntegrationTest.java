@@ -216,6 +216,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
         opening.allowActions(Set.of(Integration.Operation.COMMENT, Integration.Operation.REPLY));
+        lifecycle.bindApp(opening);
         var connection = ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening));
         String setup = "/connections/" + connection.getId() + "/figma";
         String files = "/work/figma/files";
@@ -359,6 +360,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
+        lifecycle.bindApp(opening);
         var connection = ConnectionFixtures.connect(lifecycle, connections.saveAndFlush(opening));
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(member).orElseThrow());

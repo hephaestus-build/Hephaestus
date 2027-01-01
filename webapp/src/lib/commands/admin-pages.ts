@@ -1,6 +1,6 @@
 import { linkOptions } from "@tanstack/react-router";
 
-import { installations, connectionKeywords, generalKeywords } from "@/runtime/tool-navigation";
+import { installations, connectionKeywords } from "@/runtime/tool-navigation";
 
 import type { NavigationEntry } from "./navigation-entry";
 
@@ -117,7 +117,7 @@ export function workspaceAdminEntries({
 					id: "workspace-settings",
 					tab: "General",
 					link: settings,
-					keywords: ["workspace settings", "hidden people", "delete workspace", ...generalKeywords],
+					keywords: ["workspace settings", "hidden people", "delete workspace"],
 				},
 				...(isOwner
 					? [
@@ -209,6 +209,7 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					link: settings,
 					keywords: [
 						"instance settings",
+						"organizations",
 						"silent mode",
 						"emergency stop",
 						"public address",

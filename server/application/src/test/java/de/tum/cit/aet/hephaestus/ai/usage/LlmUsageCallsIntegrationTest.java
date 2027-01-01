@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -726,7 +727,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldHoldOnlyOneConcurrentDraftAndReportItsBoundApartFromMeasuredSpend() throws Exception {
-        BudgetFixtures.installation(jdbc, new BigDecimal("0.27"));
+        BudgetFixtures.installation(fixtureRows, new BigDecimal("1.27"));
         UUID probe = openProbe(null, Instant.now().plusSeconds(60));
         transactions.executeWithoutResult(
                 tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
@@ -738,9 +739,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 jdbc,
                 () -> assertThat(recorder.openInstallation(first, recorder.lockInstallationBudget()))
                         .isPresent());
-        var follower = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
+        var follower = CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(
                 tx -> assertThat(recorder.openInstallation(second, recorder.lockInstallationBudget()))
-                        .isEmpty()));
+                        .isEmpty())));
         holder.commitAfter(
                 follower, () -> assertThat(holder.blockedStatements()).anyMatch(sql -> sql.contains("llm_budget")));
         follower.get(10, TimeUnit.SECONDS);
@@ -757,15 +758,15 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(admin.getReport(month.minusMonths(1)).installation().resetsAt())
                 .isNull();
         assertThat(report.choice()).isEqualTo(AdminLlmUsageReportDTO.InstallationBudgetChoice.ADMIN);
-        assertThat(report.monthlyBudgetUsd()).isEqualByComparingTo("0.27");
+        assertThat(report.monthlyBudgetUsd()).isEqualByComparingTo("1.27");
         assertThat(report.confirmedCostUsd()).isEqualByComparingTo("0.02");
-        assertThat(report.unmeasured().upperBoundUsd()).isEqualByComparingTo("0.25");
+        assertThat(report.unmeasured().upperBoundUsd()).isEqualByComparingTo("1.25");
         assertThat(report.unknown()).isFalse();
     }
 
     @Test
     void shouldRefuseABoundedDraftWhenAnEarlierProbeHasUnknownCost() {
-        BudgetFixtures.installation(jdbc, new BigDecimal("10"));
+        BudgetFixtures.installation(fixtureRows, new BigDecimal("10"));
         openUnpricedProbe();
         var call = draftCall();
         transactions.executeWithoutResult(

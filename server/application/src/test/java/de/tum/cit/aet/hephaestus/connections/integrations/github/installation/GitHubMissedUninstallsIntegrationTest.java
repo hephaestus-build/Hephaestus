@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -42,6 +43,7 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @UnboundEntryPoint
     @Test
     void shouldCloseOnlyTheWorkspacesWhoseUninstallEventNeverArrived() {
         // An app of its own, so the comparison does not reach the workspaces of other tests.

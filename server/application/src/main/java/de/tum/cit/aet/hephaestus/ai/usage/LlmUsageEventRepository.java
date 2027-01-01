@@ -86,45 +86,30 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             nativeQuery = true)
     int deleteExpired(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
-    /** A personal call stays personal even when erasure clears its payer. */
-    @WorkspaceAgnostic("Only instance model tests and report drafts, with no workspace or personal calls")
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0) AS heldUsd,"
-                    + " COALESCE(SUM(" + CONFIRMED + "), 0) AS confirmedUsd,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.call_state = 'OPEN'), 0) AS openUsd,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED + "), 0) AS upperBoundUsd,"
-                    + " COUNT(*) FILTER (WHERE " + BOUNDED + ") AS unmeasuredCalls,"
-                    + " COALESCE(BOOL_OR(" + UNKNOWN + "), false) AS unknown"
-                    + " FROM llm_usage_event e WHERE e.funding_source = 'INSTANCE' AND e.workspace_id IS NULL"
-                    + " AND e.source_type IN ('PROBE', 'PRODUCT_FEEDBACK_DRAFT')"
-                    + " AND e.occurred_at >= :from AND e.occurred_at < :to",
-            nativeQuery = true)
-    InstallationSpend installationSpend(@Param("from") Instant from, @Param("to") Instant to);
+    @WorkspaceAgnostic("The first host receives only the monthly totals paid by the installation")
+    @Query(value = """
+            SELECT organization_id, confirmed_usd, upper_bound_usd, unmeasured_calls, unknown
+            FROM public.llm_organization_totals(:month) ORDER BY organization_id
+            """, nativeQuery = true)
+    List<OrganizationTotal> organizationTotals(@Param("month") LocalDate month);
 
-    interface InstallationSpend {
-        BigDecimal getHeldUsd();
-
-        BigDecimal getConfirmedUsd();
-
-        BigDecimal getOpenUsd();
-
-        BigDecimal getUpperBoundUsd();
-
-        long getUnmeasuredCalls();
-
-        boolean getUnknown();
-    }
+    record OrganizationTotal(
+            @Nullable Long organizationId,
+            BigDecimal confirmedUsd,
+            BigDecimal upperBoundUsd,
+            long unmeasuredCalls,
+            boolean unknown) {}
 
     /** The shared purse is a stored total. A single payer's share uses the index on payer and month. */
-    @WorkspaceAgnostic("The personal purse belongs to the installation")
+    @WorkspaceAgnostic("The personal purse belongs to the current organization")
     @Query(value = """
             SELECT COALESCE(b.confirmed_usd + b.upper_bound_usd, 0) AS shared,
                    COALESCE(b.unknown_calls > 0, false) AS unknown,
                    (SELECT COALESCE(SUM(""" + SPEND + """
-                   ),0) FROM llm_usage_event e WHERE e.workspace_id IS NULL AND e.payer_account_id = :accountId
+                   ),0) FROM llm_usage_event e WHERE e.organization_id = current_organization() AND e.workspace_id IS NULL AND e.payer_account_id = :accountId
                        AND e.source_type = 'PERSONAL_CONVERSATION' AND e.occurred_at >= :from AND e.occurred_at < :to) AS account
             FROM (VALUES (1)) singleton(id) LEFT JOIN llm_budget b
-              ON b.workspace_id IS NULL AND b.purse = 'PERSONAL'
+              ON b.organization_id = current_organization() AND b.workspace_id IS NULL AND b.purse = 'PERSONAL'
                  AND b.month_start = (CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date
             """, nativeQuery = true)
     PersonalSpend personalSpend(

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -134,7 +134,8 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         var notes = new ArrayList<String>();
         text.collect(request, notes::add);
         assertThat(notes).contains("A note");
-        assertThat(text.replace(request, note -> note.equals("A note") ? "[erased]" : note)).isOne();
+        assertThat(text.replace(request, note -> note.equals("A note") ? "[erased]" : note))
+                .isOne();
         notes.clear();
         text.collect(request, notes::add);
         assertThat(notes).contains("[erased]").doesNotContain("A note");

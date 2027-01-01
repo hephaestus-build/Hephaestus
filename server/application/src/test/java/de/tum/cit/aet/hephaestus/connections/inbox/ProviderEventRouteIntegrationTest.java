@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
@@ -101,6 +102,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void resolvesOldRowsWithoutSpendingTheirRetryWindowOrBlockingOtherWorkspaces() {
         var existing = handler("installation");
@@ -223,6 +225,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReportOnlyCompletedWorkspaceEventsEvenWhenTheReaderFails() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("event-notice"));

@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -519,6 +520,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(writes.stillActive(resumed)).isTrue();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldContinueTheSameVisibleFirstReadAndSkipFinishedAndPausedChannels() {
         var first = new Server();
@@ -587,6 +589,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         return ended;
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRetryTheFirstReadWhenTheFetchThrowsDuringShutdown() {
         var first = new Server();
@@ -602,6 +605,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isNotNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRetryTheDeletionCheckWhenTheFetchThrowsDuringShutdown() {
         var first = new Server();
@@ -625,6 +629,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isNotNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheFailureCountWhenTheFirstReadResumesOnAnotherChannel() {
         var first = new Server();
@@ -663,6 +668,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldContinueTheFirstReadWhenTheFailedChannelWasPausedBeforeTheErrorWrite() {
         pauseOnFailedRead(WATERMARK);
@@ -693,6 +699,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         verify(slack).fetchHistoryPage(eq(connection), eq("C2"), eq(DELETED), eq(DELETED), any(), anyInt());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStopTheFirstReadWhenAnAdminCancelsDuringAPage() {
         var server = new Server();
@@ -711,6 +718,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReadAChannelAddedDuringAJobRightAfterIt() {
         var server = new Server();
@@ -730,6 +738,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         verify(slack).fetchHistoryPage(eq(connection), eq("C2"), anyString(), anyString(), any(), anyInt());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStopRequestingFirstReadsWhenTheHistoryWindowHasNotOpened() {
         channel.setLastHistorySyncedTs(SlackTs.ofInstant(Instant.now().plus(Duration.ofDays(1))));
@@ -744,6 +753,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindOnlyUnreadChannelsOfTheConnectedTeamAfterAMissedEvent() {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
@@ -769,6 +779,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         verify(slack, never()).fetchHistoryPage(eq(connection), eq("C3"), anyString(), anyString(), any(), anyInt());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRollBackMembershipAndMessageWhenAnotherServerTakesTheJobDuringAdmission() {
         var first = new Server();

@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -63,6 +64,7 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void seed() {
+        jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Reader')", account);
         worked = workspace();
         other = workspace();
         copy(worked, account, LATER);
@@ -73,6 +75,11 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
                 owners.ofWorkspaceJob(workspace);
                 jdbc.update("INSERT INTO session(address,workspace_id) VALUES (?,?)", "shared:" + workspace, workspace);
             });
+    }
+
+    @AfterEach
+    void removeReader() {
+        jdbc.update("DELETE FROM account WHERE id=?", account);
     }
 
     @Test

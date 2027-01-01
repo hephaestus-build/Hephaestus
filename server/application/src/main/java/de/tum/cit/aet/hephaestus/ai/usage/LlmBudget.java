@@ -21,10 +21,13 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_llm_budget_purse",
-                        columnNames = {"workspace_id", "purse"}))
+                        columnNames = {"organization_id", "workspace_id", "purse"}))
 public class LlmBudget {
     @Id
     private UUID id;
+
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private @Nullable Long organizationId;
 
     @Column(name = "workspace_id", updatable = false)
     private @Nullable Long workspaceId;
@@ -99,6 +102,10 @@ public class LlmBudget {
         @Nullable
         LlmBudgetOrigin unlimitedOrigin() {
             return origin == null ? null : LlmBudgetOrigin.valueOf(origin);
+        }
+
+        public boolean blocked() {
+            return monthlyUsd != null && (unknown || LlmBudgetService.capReached(spent(), monthlyUsd));
         }
 
         boolean chosen() {

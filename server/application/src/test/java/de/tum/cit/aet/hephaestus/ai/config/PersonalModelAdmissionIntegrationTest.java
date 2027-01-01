@@ -27,8 +27,11 @@ import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalRoute;
+import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
@@ -66,7 +69,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Admission reads the committed account under its fence, the instance's caps and the personal assignment. The tier
- * slots and the caps belong to the whole instance, so each test sets both before it runs. The grant tests prove each
+ * slots and the caps belong to the organization, so each test sets both before it runs. The grant tests prove each
  * row of the dispatch grant, and each interleaving with two real transactions: one holds a lock until a latch lets it
  * commit, while the grant waits for it.
  */
@@ -92,6 +95,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     private AccountDirectoryService accounts;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -105,6 +109,9 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private LlmUsageEventRepository usage;
+
+    @Autowired
+    private LlmBudgetRepository budgets;
 
     @Autowired
     private LlmUsageRecorder recorder;
@@ -345,6 +352,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 "slot moved",
                 "tier edited in place",
                 "model disabled",
+                "workspace only",
                 "connection disabled",
                 "shared cap cleared",
                 "account share paused",
@@ -360,6 +368,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 jdbc.update("UPDATE personal_model_assignment SET llm_model_id = ? WHERE tier = 'CLOUD'", other);
             case "tier edited in place" ->
                 jdbc.update("UPDATE llm_model SET operated_by = 'OWN_ORGANISATION' WHERE id = ?", cloud.getId());
+            case "workspace only" ->
+                jdbc.update("UPDATE llm_model SET visibility = 'GRANTED' WHERE id = ?", cloud.getId());
             case "model disabled" -> jdbc.update("UPDATE llm_model SET enabled = false WHERE id = ?", cloud.getId());
             case "connection disabled" ->
                 jdbc.update(
@@ -473,6 +483,18 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     // Row 13: capacity.
+
+    @Test
+    void shouldChargeOnlyTheIncreaseOnReuseAndStopAtTheInstallationLimit() {
+        BudgetFixtures.installation(jdbc, ONE);
+        var first = credential(account);
+        UUID id = granted(grant(first, new BigDecimal("0.75"), null));
+        assertThat(granted(grant(first, ONE, id))).isEqualTo(id);
+        var second = credential(activeAccount());
+        assertThat(grant(second, ONE, null)).isEqualTo(refused(PersonalGrant.Reason.INSTALLATION_CAPACITY));
+        assertThat(callsOf(second)).isZero();
+        assertThat(admission.status(account)).isEqualTo(PersonalReadiness.INSTALLATION_LIMIT);
+    }
 
     @Test
     void sharedCapRefuses() {
@@ -732,6 +754,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 assignments,
                 prices,
                 dispatchGrant,
+                usage,
+                budgets,
                 beans.getBeanProvider(RunModelCalls.class),
                 new SimpleMeterRegistry());
     }

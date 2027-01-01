@@ -247,6 +247,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
     }
 
     private static Delivery delivery(String receipt) {
-        return new Delivery(5, new EntryKey(UUID.randomUUID(), "7", Place.PRIVATE), UUID.randomUUID(), receipt, Instant.EPOCH);
+        return new Delivery(
+                5, new EntryKey(UUID.randomUUID(), "7", Place.PRIVATE), UUID.randomUUID(), receipt, Instant.EPOCH);
     }
 }

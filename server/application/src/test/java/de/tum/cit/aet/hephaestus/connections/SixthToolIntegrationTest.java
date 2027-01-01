@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -175,6 +176,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() {
         var connected = connection(connect(workspace("sixth-a"), "team-a").id());
@@ -216,6 +218,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReportATokenThatTheNewToolRefusesUntilAnAdminReplacesIt() {
         var workspace = workspace("sixth-a");
@@ -245,6 +248,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(received.events()).as("the event waited for the new token").hasSize(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandleAnEventOnlyAfterTheTimeThatTheNewToolNames() {
         connect(workspace("sixth-a"), "team-a");

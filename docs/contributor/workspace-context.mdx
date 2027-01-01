@@ -64,6 +64,7 @@ If PostgreSQL reports that a query would be affected by a row security policy, c
 
 Bind the organization before you start the transaction.
 Only work on unassigned installations uses `InstallationWork`.
+
 The transaction manager enables row policies for the transaction and sets its scope in the same statement.
 Commit and rollback restore the pool settings.
 
@@ -74,41 +75,42 @@ The first migration of each table with an owner must enable row security and add
 Apply the policy to `hephaestus_app`. Check reads with `USING` and writes with `WITH CHECK`.
 Set `security_invoker` on each view over these rows.
 
-For a workspace, use `workspace_id = public.current_owner_workspace()`.
-For a team, make that policy restrictive and add a permissive policy for `team_id = public.current_owner_team()`.
-Two permissive policies would let either condition grant access.
+The host identifies an organization. People in two workspaces on the same host can have different permissions.
+After the membership check, `WorkspaceContextFilter` binds the workspace for a request to a
+`@WorkspaceScopedController`. For a job, use `OrganizationJobs.workspace` with the workspace from the stored job.
 
-An authorized job binds the workspace from its stored work with `OwnerScope.ofWorkspaceJob`.
-Use `ofBoardJob` to bind a board in its workspace.
-Each transaction binds one owner. The binding ends when the transaction commits or rolls back.
-The workspace policy above denies access when the transaction has no workspace.
+The transaction manager sets both IDs before the first statement, also in a nested transaction with its own connection.
+An account and a workspace can be bound together. A transaction cannot switch either ID.
+A board or a person-data operation has its own scope.
 
-Use `workspace_id = coalesce(public.current_owner_workspace(), workspace_id)` for both reads and writes
-only when all three conditions hold.
+Use `workspace_id = public.required_workspace()` for both reads and writes of workspace content.
+This includes Outline documents and memberships, Figma files and grants, and Slack rosters.
+It also includes repository access, review assignments, feedback plans, and session evidence.
 
-- A transaction that belongs to another owner writes the row.
-- The row contains no words and names no person.
-- The strict policy would require a function for each access.
+If no workspace is bound, the policy raises `no workspace is bound` when PostgreSQL evaluates it.
+An empty table can skip the check. A verified person or a link removal can use its own policy.
+Neither gets the workspace's permissions.
 
-`problem`, `finding`, `problem_absence` and `evidence` are the one exception, because they are parts of `result`.
-They contain words, and a quote can name its writers.
-`result` has no owner policy: it is on the list of older tables.
-Under the strict policy, a reader without a bound workspace would see a result without its problems and quotes.
-That result would look like one without a problem.
+Some operations must find the workspace before they can bind it.
+For example, the GitHub organization and GitLab group reservations identify the connection that holds the resource.
+The organization policy still applies. A personal export and a shared budget also have separate access rules.
+Use `current_owner_workspace()` to inspect an optional binding.
 
-So the policy alone does not separate workspaces here.
-An ordinary read of these tables names the workspace, also when it does not join `result`.
-A personal export or an erasure can cross workspaces, and selects by the person.
+`SHARED_WORKSPACE_TABLES` in `PersonTableRlsCompletenessTest` lists the rows that an operation can use across
+workspaces in one organization. For example, a provider change can affect several projects, and an erasure must
+remove a person's quotes from the proof of each Check.
+These tables use `workspace_id = coalesce(public.current_owner_workspace(), workspace_id)`.
+A bound workspace limits access to its own rows. Each ordinary query must also specify the workspace.
+An export or an erasure selects by person.
 
-The erasure of a person ends their quotes in every workspace while the account is bound.
-When `result` gets its strict policy, these three tables get it in the same change.
+To list all policies that require a workspace on an installed database, run this query.
 
-A bound workspace still limits access to its own rows.
-A change that must reach every workspace then runs in a database function with the rights of the owner.
-`gitlab.narrow_connected_projects` is an example: it can only take access away.
-Without a bound workspace, each statement must select the workspace explicitly.
-A missing binding under the strict policy can hide an existing comment and cause a second post.
-`SHARED_WORKSPACE_TABLES` in `PersonTableRlsCompletenessTest` lists the tables that use this form.
+```sql
+SELECT schemaname, tablename, policyname
+FROM pg_policies
+WHERE qual LIKE '%required_workspace()%' OR with_check LIKE '%required_workspace()%'
+ORDER BY schemaname, tablename, policyname;
+```
 
 `PersonTableRlsCompletenessTest` checks each owner policy against the migrated schema.
 The changelog check refuses additions to `legacy-owner-policies.txt`.

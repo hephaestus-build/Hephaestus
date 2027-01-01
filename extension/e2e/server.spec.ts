@@ -65,7 +65,7 @@ async function expectWork(frame: Frame, trace: string): Promise<void> {
 	await expectSafeLink(frame.getByRole("link", { name: /^Open in Hephaestus/u }).last(), trace);
 }
 
-/** The same loopback server under its other name: a distinct instance to the extension. */
+/** The other loopback name belongs to the second organization in seed.sql. */
 function otherLoopback(hostname: string): string {
 	return hostname === "localhost" ? "127.0.0.1" : "localhost";
 }
@@ -337,8 +337,7 @@ test.describe("inline review activity", () => {
 		await expect.poll(() => hold.hits.length).toBeGreaterThan(0);
 		const otherOrigin = new URL(SERVER_URL);
 		otherOrigin.hostname = otherLoopback(otherOrigin.hostname);
-		// The same isolated server through its other loopback hostname is a distinct instance
-		// identity for credential isolation, without adding a second backend or fabricating data.
+		// The second organization has no session for this account.
 		expect(
 			await sendAs(options, {
 				type: "configure-instance",

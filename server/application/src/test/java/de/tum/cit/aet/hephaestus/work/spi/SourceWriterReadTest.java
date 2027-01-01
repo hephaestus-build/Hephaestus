@@ -75,7 +75,9 @@ class SourceWriterReadTest extends BaseUnitTest {
 
     private void pullRequest() {
         store(PULL);
+        when(items.rowId(PULL)).thenReturn(5L);
         store(ROOT);
+        when(items.rowId(ROOT)).thenReturn(3L);
         when(items.parent(PULL, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
         when(stored.repository(3L)).thenReturn(Optional.of(new StoredRepository(3L, 7L, 3L, "owner/repo", null, null)));
         when(stored.monitors(1L, CONNECTION_ID, 3L, false)).thenReturn(true);
@@ -173,6 +175,7 @@ class SourceWriterReadTest extends BaseUnitTest {
         pullRequest();
         var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, CONNECTION_ID);
         store(review);
+        when(items.rowId(review)).thenReturn(7L);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
         var elsewhere = new StoredReview(
                 7L,
@@ -205,6 +208,7 @@ class SourceWriterReadTest extends BaseUnitTest {
         assertThat(scm.permits(nested, PURPOSE)).isFalse();
         verifyNoInteractions(stored, people);
         store(ROOT);
+        when(items.rowId(ROOT)).thenReturn(3L);
         assertThat(scm.permits(ROOT, PURPOSE)).isFalse();
         verify(stored).repository(3L);
     }

@@ -11,10 +11,10 @@ public final class BudgetFixtures {
     public static void installation(JdbcTemplate jdbc, @Nullable BigDecimal limit) {
         jdbc.update("""
                 INSERT INTO llm_budget(id, organization_id, purse, monthly_usd, origin, version)
-                VALUES (gen_random_uuid(), NULL, 'INSTALLATION', ?, ?, 0)
+                VALUES (gen_random_uuid(), NULL, 'INSTALLATION', ?, 'ADMIN', 0)
                 ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
                 SET monthly_usd = excluded.monthly_usd, origin = excluded.origin
-                """, limit, "ADMIN");
+                """, limit);
     }
 
     static void choose(JdbcTemplate jdbc, long workspace, String purse, @Nullable BigDecimal limit) {

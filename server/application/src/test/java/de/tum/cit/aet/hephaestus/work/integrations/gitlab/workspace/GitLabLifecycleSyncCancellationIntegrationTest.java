@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
@@ -735,6 +736,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 new SimpleMeterRegistry());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldContinueTheSameGitLabJobAtItsCursorAfterAPause() {
         groupSync = groups;
@@ -787,6 +789,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         return jobRepository.findById(job.getId()).orElseThrow();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldResumeSubIssuesWithoutReadingIssuesAgainWhenTheServerStopsAfterTheProjectRead() {
         connectedProjects.delete(monitor(second));
@@ -836,6 +839,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .isEqualTo(SyncJobStatus.PENDING);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFinishANewProjectWhenThePreviousServerStoppedAfterBothItemReads() {
         connectedProjects.delete(monitor(second));
@@ -926,6 +930,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .noneMatch(target -> target.id() == monitorId);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReadOnlyTheProjectAddedDuringTheJobRightAfterIt() {
         connectedProjects.delete(monitor(second));
@@ -972,6 +977,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCatchUpOnceAfterTheServerMissedTwoDailyGitLabReads() {
         groupSync = groups;
@@ -992,6 +998,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(lastJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAPendingGitLabJobCancelledWhenTheConnectionEnds() {
         var job = requests.request(initialRequest(), null).orElseThrow();

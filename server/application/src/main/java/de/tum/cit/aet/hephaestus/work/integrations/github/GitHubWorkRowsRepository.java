@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SUBMITTED;
-
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -18,6 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** The queries of {@link GitHubWorkRows} and {@link GitHubWorkHistory}. */
 @Transactional(readOnly = true)
 interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
+    /** The comment {@code c} in the code belongs to a submitted review of its own pull request. */
+    String SUBMITTED = """
+             EXISTS (SELECT 1 FROM github.review linked WHERE linked.id=c.review_id
+                AND linked.provider_id=c.provider_id AND linked.pull_request_id=c.pull_request_id
+                AND linked.state NOT IN ('PENDING','UNKNOWN'))
+            """;
+
     /** The issue or the pull request of this id. */
     String WORK = """
         WITH work AS (

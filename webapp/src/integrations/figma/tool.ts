@@ -6,4 +6,5 @@ export const tool = {
 	name: "Figma",
 	mark: Mark,
 	order: 4,
+	connectionKeywords: ["FigJam"],
 } satisfies Tool;

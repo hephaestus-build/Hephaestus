@@ -12,9 +12,8 @@ import {
 	CodeBlockLine,
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
-import { useWorkGlyph } from "@/integrations/artwork";
+import { evidenceArtwork, useWorkGlyph } from "@/integrations/artwork";
 import { byProvider } from "@/integrations/registry";
-import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -68,13 +67,7 @@ function PassageIcon({
 	reference?: ProviderReference;
 }) {
 	const source = "sourceKind" in citation ? evidenceSourceDef(citation.sourceKind) : undefined;
-	const kind = source?.workKind;
-	const provider =
-		isAvailableReference(reference) &&
-		kind !== undefined &&
-		reference.kind.split(".")[0] === kind.split(".")[0]
-			? reference.origin.provider
-			: undefined;
+	const { kind, provider } = evidenceArtwork(reference, source);
 	const Glyph = useWorkGlyph(kind ?? "", provider);
 	const Icon = provider === undefined && source ? source.icon : Glyph;
 	const tool = provider === undefined ? undefined : byProvider.get(provider);

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -58,11 +59,13 @@ class SourceReadConditionsTest extends BaseUnitTest {
         var item = new ItemRef(7, 1, kind, null);
         assertThat(board.permits(new ItemRef(7, 1, kind, null), PURPOSE)).isFalse();
         assertThat(board.permits(item, PURPOSE, HUMAN)).isFalse();
-        verifyNoInteractions(captured);
+        verify(captured).boardId(item);
+        when(captured.boardId(item)).thenReturn(Optional.of(2L));
         when(captured.ofWorks(7, List.of(2L)))
                 .thenReturn(List.of(new CapturedVersionFacts.Fact(2, "other.kind", 4, UUID.randomUUID(), 1, true)));
         assertThat(board.permits(item, PURPOSE)).isFalse();
         verify(captured).ofWorks(7, List.of(2L));
+        verify(captured, times(2)).boardId(item);
         verifyNoMoreInteractions(captured);
     }
 
@@ -70,6 +73,7 @@ class SourceReadConditionsTest extends BaseUnitTest {
     void shouldRequireANonblankTeamBeforeReadingTurns() {
         var item = new ItemRef(7, 1, ThreadEvents.THREAD, 1L);
         SlackThreadRepository.SettledCandidateRow candidate = mock();
+        when(threads.threadId(item)).thenReturn(2L);
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
         when(connections.findUse(7, 1)).thenReturn(new MessageUse(messageTeam(" ", null), false));
         assertThat(thread.permits(item, PURPOSE, HUMAN)).isFalse();
@@ -89,6 +93,7 @@ class SourceReadConditionsTest extends BaseUnitTest {
     private ItemRef connectedThread() {
         var item = new ItemRef(7, 1, ThreadEvents.THREAD, 1L);
         SlackThreadRepository.SettledCandidateRow candidate = mock();
+        when(threads.threadId(item)).thenReturn(2L);
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
         when(candidate.getConnectionId()).thenReturn(1L);
         when(candidate.getSlackChannelId()).thenReturn("C1");
@@ -104,6 +109,7 @@ class SourceReadConditionsTest extends BaseUnitTest {
     void shouldStopBeforeCountingVisibleTurnsWhenNoLiveTurnRemains() {
         var item = connectedThread();
         assertThat(thread.permits(item, PURPOSE, HUMAN)).isFalse();
+        verify(threads).threadId(item);
         verify(threads).findConsentedCandidateRow(7, 2);
         verify(connections).findUse(7, 1);
         verify(messages).countLiveTurns(7, "T1", "C1", "1.0");

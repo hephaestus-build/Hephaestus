@@ -38,10 +38,12 @@ class CaseText implements TextErasure.Store {
     public void collect(Request request, Consumer<String> words) {
         var account = request.person().accountId();
         if (account == null) return;
-        transactions.read(() -> {
-            owners.ofJob(account);
-            return store.notes(request.workspaceId(), account);
-        }).forEach(words);
+        transactions
+                .read(() -> {
+                    owners.ofJob(account);
+                    return store.notes(request.workspaceId(), account);
+                })
+                .forEach(words);
     }
 
     @Override
@@ -59,7 +61,8 @@ class CaseText implements TextErasure.Store {
                 long count = 0;
                 for (var id : cases.captureIds(ws, account)) {
                     var material = store.material(ws, account, id);
-                    if (material.filter(text -> !text.equals(redact.apply(text))).isPresent()) {
+                    if (material.filter(text -> !text.equals(redact.apply(text)))
+                            .isPresent()) {
                         if (cases.delete(ws, account, id)) count++;
                         continue;
                     }

@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -73,6 +75,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     private final long workspace = positiveId();
     private final long other = positiveId();
     private final long person = positiveId();
+    private final long writerAccount = positiveId();
     private final UUID review = UUID.randomUUID();
     private final UUID detail = UUID.randomUUID();
     private final InMemoryEvidenceObjects objects = new InMemoryEvidenceObjects();
@@ -80,6 +83,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     /** The bucket has the object, but the run died before it could publish it. */
     @BeforeEach
     void keepAnUnpublishedDetailInTwoWorkspaces() {
+        jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Author')", person);
         for (long id : List.of(workspace, other)) {
             String slug = "proof-" + id;
             jdbc.update("""
@@ -102,6 +106,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void removeTheWorkspaces() {
+        jdbc.update("DELETE FROM account WHERE id IN (?,?)", person, writerAccount);
         for (long id : List.of(workspace, other)) {
             transactions.executeWithoutResult(_ -> {
                 owners.ofWorkspaceJob(id);
@@ -111,6 +116,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFinishADeletionThatStoppedBeforeTheSweep() {
         records.retireDetails(workspace, List.of(review));
@@ -152,6 +158,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndOnlyTheNamedStep() {
         records.retireRequests(workspace, List.of("another step"));
@@ -166,6 +173,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         assertUntouched(other);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRemoveAnAbandonedDetailAfterTheRecoveryWindow() {
         sweep(objects);
@@ -181,6 +189,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         assertUntouched(other);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRemoveAnUnpublishedDetailAtOnceWhenThePersonIsErased() {
         var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
@@ -253,6 +262,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The writer of a comment had no account when the review captured it, so the copies name only the identity. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRemoveTheTextsOfAWriterWithoutAnAccountAtCapture(boolean linkedLater) {
@@ -284,7 +294,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         pin,
                         new StepDetails.DetailPart(step, step, 1, 1, "text"));
         var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
-        Long account = linkedLater ? positiveId() : null;
+        if (linkedLater) jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Writer')", writerAccount);
+        Long account = linkedLater ? writerAccount : null;
         var scope = new PersonScope(account, List.of(writer), List.of());
 
         var named = transactions.execute(_ -> {
@@ -313,7 +324,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveTheTextsOfARunThatGotTheWordsOfAWriterBesideItsCopy() {
         var writer = new PersonIdentity(positiveId(), "42", null);
-        long account = positiveId();
+        long account = writerAccount;
+        jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Writer')", account);
         var sources = mock(SourceOperations.class);
         when(sources.permits(any(), any(), any(), any())).thenReturn(true);
         when(sources.capture(any(), any(), any()))
@@ -384,6 +396,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A saved case keeps its copy for up to 30 days. Each of these ends removes the words before that. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(End.class)
     void shouldRemoveTheCopyOfASavedCaseWithItsPersonItsSourceAndItsConnection(End end) {
@@ -439,6 +452,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRemoveAnUnpublishedDetailAtOnceWhenTheWorkspaceIsErased() {
         transactions.executeWithoutResult(_ -> {
@@ -460,7 +474,15 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         when(spaces.allIds())
                 .thenReturn(
                         jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other));
-        new ArtifactExpiry(records, bucket, _ -> mock(CleanupRuns.Cleanup.class), fence, spaces).sweep();
+        new ArtifactExpiry(
+                        records,
+                        bucket,
+                        _ -> mock(CleanupRuns.Cleanup.class),
+                        fence,
+                        spaces,
+                        Clock.systemUTC(),
+                        new Retention(24, 90))
+                .sweep();
     }
 
     /** Nobody can open or publish it, and it names nobody, before the sweep reaches the bucket. */

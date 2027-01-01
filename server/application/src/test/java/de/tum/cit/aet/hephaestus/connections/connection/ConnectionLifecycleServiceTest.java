@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.Con
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
@@ -44,6 +45,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
@@ -96,6 +98,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
     private final IntegrationCatalog tools = mock(IntegrationCatalog.class);
+    private final SourceProviderNamespaces namespaces = mock(SourceProviderNamespaces.class);
     private Workspace workspace;
 
     @BeforeEach
@@ -115,7 +118,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 new ConnectionChangeLogWriter(connectionRepository, auditRepository),
                 credentialConverter,
                 eventPublisher,
-                mock(SourceProviderNamespaces.class),
+                namespaces,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ConnectionResources.class),
                 adoption,
@@ -123,7 +126,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 erasures,
                 tools,
                 mock(MemberConnections.class));
-        // This build cannot connect Figma. A stored connection of it can still end.
         lenient()
                 .when(tools.connectableKinds())
                 .thenReturn(TestTool.connectable().collect(Collectors.toSet()));
@@ -142,6 +144,20 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @AfterEach
     void clearSynchronization() {
         TransactionSynchronizationManager.clearSynchronization();
+    }
+
+    @Test
+    void shouldBindTheAppServerBeforeInsertionAndRejectADifferentServerOnReconnect() {
+        var config = new FigmaConfig(UUID.randomUUID(), "writer", false, null);
+        var opening = new Connection(7L, IntegrationKind.FIGMA, config);
+        when(namespaces.appServer(opening)).thenReturn(41L, 42L);
+
+        connectionLifecycle.bindApp(opening);
+
+        assertThat(opening.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(opening.getServerId()).isEqualTo(41L);
+        assertThatThrownBy(() -> connectionLifecycle.bindApp(opening)).isInstanceOf(IllegalStateException.class);
+        assertThat(opening.getServerId()).isEqualTo(41L);
     }
 
     @Test
