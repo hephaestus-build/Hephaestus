@@ -1918,7 +1918,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         .minus(CommitIdentityChangeRetentionJob.RETENTION)
                         .minus(Duration.ofHours(1))));
 
-        new CommitIdentityChangeRetentionJob(changes, Clock.systemUTC()).deleteExpired();
+        var retention = new CommitIdentityChangeRetentionJob(changes, Clock.systemUTC());
+        // The schedule binds each organization before it deletes.
+        fixtureSql.first().bind().run(retention::deleteExpired);
 
         assertThat(callerChanges.count()).isZero();
     }

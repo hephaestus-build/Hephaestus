@@ -157,9 +157,9 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
             @Override
             public @Nullable String stored() {
-                var archivedAt = documents
-                        .findByWorkspaceIdAndId(connection.getWorkspaceId(), row)
-                        .orElseThrow()
+                var archivedAt = asCaller(() -> documents
+                                .findByWorkspaceIdAndId(connection.getWorkspaceId(), row)
+                                .orElseThrow())
                         .getArchivedAt();
                 return archivedAt == null ? null : archivedAt.toString();
             }

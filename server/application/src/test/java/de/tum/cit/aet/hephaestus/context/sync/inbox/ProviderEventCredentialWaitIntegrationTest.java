@@ -674,7 +674,8 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private double oldestDue(IntegrationKind kind) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
-        new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
+        new ProviderEventBacklogSampler(
+                events, gauges, TestTool.tools(), StoredEventHandling.organizations(fixtureSql.first()));
         gauges.sample();
         return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)
                 .tag("provider", kind.path())

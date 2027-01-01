@@ -165,10 +165,11 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         group.setConnectionId(
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId()));
         this.workspace = workspace;
-        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+        this.project = OrganizationJobs.workspace(workspace.getId()).call(() -> {
             project.setGroup(groups.save(group));
-            this.project = projects.save(project);
-            connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(this.workspace.getId(), this.project));
+            var saved = projects.save(project);
+            connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(this.workspace.getId(), saved));
+            return saved;
         });
     }
 

@@ -63,7 +63,8 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private long workspace(@Nullable Instant deletedAt) {
-        long id = Objects.requireNonNull(workspaces
+        long id = Objects.requireNonNull(fixtureSql
+                .asCaller(workspaces)
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                         "deletion-" + UUID.randomUUID().toString().substring(0, 8)))
                 .getId());

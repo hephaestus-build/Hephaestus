@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -156,8 +157,8 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         var demotion = HeldTransaction.holdIn(
                 transactions, jdbc, () -> MembershipRows.demote(jdbc, workspace.getId(), account));
 
-        var reconnect = CompletableFuture.supplyAsync(
-                () -> admin.createInlineConnection(workspace.getId(), IntegrationKind.GITLAB, checked, account));
+        var reconnect = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> admin.createInlineConnection(workspace.getId(), IntegrationKind.GITLAB, checked, account)));
         demotion.commitAfter(reconnect);
 
         assertThat(reconnect)

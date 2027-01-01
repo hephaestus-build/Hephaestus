@@ -90,11 +90,13 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         double before = refused();
         Connection connection = connection();
         report(connection, false);
-        ConnectionFixtures.storeUnreadable(jdbc, connections, connection.getWorkspaceId(), null);
+        inWorkspaceOf(
+                connection,
+                () -> ConnectionFixtures.storeUnreadable(jdbc, connections, connection.getWorkspaceId(), null));
         try {
             assertThat(refused()).isEqualTo(before + 1);
         } finally {
-            ConnectionFixtures.deleteUnreadable(jdbc, connection.getWorkspaceId());
+            inWorkspaceOf(connection, () -> ConnectionFixtures.deleteUnreadable(jdbc, connection.getWorkspaceId()));
         }
     }
 

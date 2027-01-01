@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
@@ -140,10 +141,11 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .as("an earlier check is gone")
                 .isEqualTo(sealed);
 
-        assertThat(jdbc.sql("DELETE FROM review_check WHERE workspace_id = :ws AND id = :id")
-                        .param("ws", ws)
-                        .param("id", later.getId())
-                        .update())
+        assertThat(OrganizationJobs.workspace(ws)
+                        .call(() -> jdbc.sql("DELETE FROM review_check WHERE workspace_id = :ws AND id = :id")
+                                .param("ws", ws)
+                                .param("id", later.getId())
+                                .update()))
                 .isOne();
 
         assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -31,6 +32,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,6 +77,9 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private OrganizationJobAspect organizationJobs;
 
     @Autowired
     private ActionExecutor executor;
@@ -190,17 +195,19 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     /** The hourly pass, built here so that no scheduler lock skips it. The outbox sends through the bean. */
     private void pass() {
-        new ClosedWorkspaceEmails(
-                        closed,
-                        contacts,
-                        accounts,
-                        memberships,
-                        renderer,
-                        outbox,
-                        egress,
-                        transactionTemplate,
-                        Clock.systemUTC())
-                .requestDue();
+        var schedule = new AspectJProxyFactory(new ClosedWorkspaceEmails(
+                closed,
+                contacts,
+                accounts,
+                memberships,
+                renderer,
+                outbox,
+                egress,
+                transactionTemplate,
+                Clock.systemUTC()));
+        schedule.setProxyTargetClass(true);
+        schedule.addAspect(organizationJobs);
+        schedule.<ClosedWorkspaceEmails>getProxy().requestDue();
     }
 
     /** By the key, because an ended action keeps no payload. */
