@@ -36,7 +36,7 @@ const example = {
 	correction: "The next paragraph explains the limit. I missed that.",
 	discussion: "comments",
 } as const;
-const createdAt = new Date(Date.now() - 60000).toISOString();
+const createdAt = new Date(Date.now() - 60_000).toISOString();
 const document = {
 	id: randomUUID(),
 	collectionId: collection.id,
@@ -58,18 +58,25 @@ const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const missing = new Set<string>();
 const recorded = new Set<string>();
-const key = "ol_api_" + randomUUID();
+const key = `ol_api_${randomUUID()}`;
 const grant = randomUUID();
 
 function reply(path: string, authorization: string | undefined, raw: string): unknown {
-	if (path === "/model/v1/models")
+	if (path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
-	if (path === "/oauth/token")
+	}
+	if (path === "/oauth/token") {
 		return { access_token: grant, token_type: "Bearer", scope: "read", expires_in: 3600 };
-	if (path === "/api/auth.info" && authorization === "Bearer " + grant)
+	}
+	if (path === "/api/auth.info" && authorization === `Bearer ${grant}`) {
 		return { data: { team, user: author } };
-	assert.ok(authorization === "Bearer " + key, "Use the connection's key for workspace reads");
+	}
+	assert.ok(authorization === `Bearer ${key}`, "Use the connection's key for workspace reads");
 	const input = asRecord(parseJson(raw || "{}"), "Outline request");
+	return outline(path, input);
+}
+
+function outline(path: string, input: Record<string, unknown>) {
 	function page(rows: unknown[], data: unknown = rows) {
 		return {
 			data,
@@ -78,73 +85,99 @@ function reply(path: string, authorization: string | undefined, raw: string): un
 	}
 	recorded.add(path);
 	switch (path) {
-		case "/api/auth.info":
+		case "/api/auth.info": {
 			return { data: { team, user: writer } };
-		case "/api/apiKeys.list":
+		}
+		case "/api/apiKeys.list": {
 			return page([]);
-		case "/api/collections.info":
+		}
+		case "/api/collections.info": {
 			return { data: collection };
-		case "/api/collections.list":
+		}
+		case "/api/collections.list": {
 			return page([collection]);
-		case "/api/collections.documents":
+		}
+		case "/api/collections.documents": {
 			return page([{ id: document.id, title: document.title, url: document.url, children: [] }]);
+		}
 		case "/api/collections.memberships":
-		case "/api/documents.memberships":
+		case "/api/documents.memberships": {
 			return page([], { memberships: [], users: [] });
+		}
 		case "/api/collections.group_memberships":
-		case "/api/documents.group_memberships":
+		case "/api/documents.group_memberships": {
 			return page([], { groupMemberships: [], groups: [] });
-		case "/api/documents.users":
-			return page([author, writer].filter((user) => !input.userId || user.id === input.userId));
-		case "/api/documents.list":
-			return page(input.statusFilter ? [] : [document]);
-		case "/api/documents.info":
+		}
+		case "/api/documents.users": {
+			return page(
+				[author, writer].filter((user) => input.userId == null || user.id === input.userId),
+			);
+		}
+		case "/api/documents.list": {
+			return page(input.statusFilter == null ? [document] : []);
+		}
+		case "/api/documents.info": {
 			return { data: document };
-		case "/api/documents.export":
+		}
+		case "/api/documents.export": {
 			return { data: document.text };
-		case "/api/revisions.list":
+		}
+		case "/api/revisions.list": {
 			return page([]);
-		case "/api/webhookSubscriptions.list":
-			return page(subscription ? [subscription] : []);
-		case "/api/webhookSubscriptions.create": {
-			subscription = {
-				id: randomUUID(),
-				url: asString(input.url, "webhook address"),
-				name: asString(input.name, "subscription name"),
-				events: asArray(input.events, "events"),
-			};
-			signingKey = asString(input.secret, "signing key");
-			return { data: subscription };
 		}
-		case "/api/comments.list":
-			return page(comments);
-		case "/api/comments.info":
-			return { data: comments.find((row) => row.id === input.id) };
-		case "/api/comments.create": {
-			assert.equal(input.documentId, document.id);
-			assert.equal(input.anchorText, example.passage);
-			const now = new Date().toISOString();
-			const row = {
-				...input,
-				createdAt: now,
-				updatedAt: now,
-				createdById: writer.id,
-				reactions: [],
-			};
-			comments.push(row);
-			return { data: row, success: true };
+		default: {
+			return activity();
 		}
-		case "/api/comments.update": {
-			const row = comments[0];
-			assert.ok(row !== undefined && row.id === input.id && row.createdById === writer.id);
-			row.data = input.data;
-			row.updatedAt = new Date().toISOString();
-			edits.push(JSON.stringify(row.data));
-			return { data: row, success: true };
+	}
+
+	function activity() {
+		switch (path) {
+			case "/api/webhookSubscriptions.list": {
+				return page(subscription ? [subscription] : []);
+			}
+			case "/api/webhookSubscriptions.create": {
+				subscription = {
+					id: randomUUID(),
+					url: asString(input.url, "webhook address"),
+					name: asString(input.name, "subscription name"),
+					events: asArray(input.events, "events"),
+				};
+				signingKey = asString(input.secret, "signing key");
+				return { data: subscription };
+			}
+			case "/api/comments.list": {
+				return page(comments);
+			}
+			case "/api/comments.info": {
+				return { data: comments.find((row) => row.id === input.id) };
+			}
+			case "/api/comments.create": {
+				assert.equal(input.documentId, document.id);
+				assert.equal(input.anchorText, example.passage);
+				const now = new Date().toISOString();
+				const row = {
+					...input,
+					createdAt: now,
+					updatedAt: now,
+					createdById: writer.id,
+					reactions: [],
+				};
+				comments.push(row);
+				return { data: row, success: true };
+			}
+			case "/api/comments.update": {
+				const row = comments[0];
+				assert.ok(row !== undefined && row.id === input.id && row.createdById === writer.id);
+				row.data = input.data;
+				row.updatedAt = new Date().toISOString();
+				edits.push(JSON.stringify(row.data));
+				return { data: row, success: true };
+			}
+			default: {
+				missing.add(path);
+				return null;
+			}
 		}
-		default:
-			missing.add(path);
-			return undefined;
 	}
 }
 
@@ -164,17 +197,17 @@ async function notify(event: string, model: Record<string, unknown>, copies = 1)
 	for (let index = 0; index < copies; index += 1) {
 		const time = Date.now();
 		const signature = createHmac("sha256", signingKey)
-			.update(String(time) + "." + body)
+			.update(`${String(time)}.${body}`)
 			.digest("hex");
 		const response = await fetch(new URL(url.pathname, SERVER_URL), {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
-				"outline-signature": "t=" + String(time) + ",s=" + signature,
+				"outline-signature": `t=${String(time)},s=${signature}`,
 			},
 			body,
 		});
-		assert.ok(response.ok, "Webhook status " + String(response.status));
+		assert.ok(response.ok, `Webhook status ${String(response.status)}`);
 	}
 }
 
@@ -189,7 +222,8 @@ async function linkAuthor(owner: Person) {
 	const result = new URL("/api/login/oauth2/code/outline", SERVER_URL);
 	result.searchParams.set("code", "one-time-authorization");
 	result.searchParams.set("state", asString(login.searchParams.get("state"), "OAuth state"));
-	assert.equal((await redirect(result)).pathname, "/settings");
+	const settings = await redirect(result);
+	assert.equal(settings.pathname, "/settings");
 	const identities = asArray(await owner.json("GET", "/user/identities"), "identities");
 	assert.ok(
 		identities.some((value) => {
@@ -204,10 +238,10 @@ async function course() {
 	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
 	const slug = "outline-course";
-	const place = "/workspaces/" + slug;
+	const place = `/workspaces/${slug}`;
 	await owner.json("POST", "/workspaces", { workspaceSlug: slug, displayName: "Outline Course" });
 	const result = asRecord(
-		await owner.json("POST", place + "/connections", {
+		await owner.json("POST", `${place}/connections`, {
 			kind: "OUTLINE",
 			serverUrl: origin,
 			apiKey: key,
@@ -215,9 +249,9 @@ async function course() {
 		"connection result",
 	);
 	const connectionId = String(asRecord(result.connection, "connection").id);
-	const endpoint = place + "/connections/" + connectionId;
+	const endpoint = `${place}/connections/${connectionId}`;
 	const available = asRecord(
-		await owner.json("GET", endpoint + "/collections/available"),
+		await owner.json("GET", `${endpoint}/collections/available`),
 		"available",
 	);
 	const candidate = asRecord(
@@ -226,21 +260,20 @@ async function course() {
 	);
 	assert.equal(candidate.nativeId, collection.id);
 	const selection = asRecord(
-		await owner.json("POST", endpoint + "/collections", {
+		await owner.json("POST", `${endpoint}/collections`, {
 			collections: [{ nativeId: collection.id }],
 		}),
 		"selection",
 	);
 	const added = asRecord(asArray(selection.results, "results")[0], "included collection");
 	assert.equal(added.nativeId, collection.id);
-	if (!added.collection) {
-		const selected = asRecord(await owner.json("GET", endpoint + "/collections"), "selection");
+	if (added.collection == null) {
+		const selected = asRecord(await owner.json("GET", `${endpoint}/collections`), "selection");
 		const rows = asArray(selected.collections, "collections");
 		assert.fail(
-			"Outline refused a listed collection. Registered collections: " +
-				String(rows.length) +
-				". " +
-				asString(added.refusal, "refusal"),
+			`Outline refused a listed collection. Registered collections: ${String(
+				rows.length,
+			)}. ${asString(added.refusal, "refusal")}`,
 		);
 	}
 	assert.equal(asRecord(added.collection, "collection").nativeId, collection.id);
@@ -248,9 +281,9 @@ async function course() {
 	await eventually(
 		"the first collection sync",
 		async () => {
-			const selected = asRecord(await owner.json("GET", endpoint + "/collections"), "selection");
+			const selected = asRecord(await owner.json("GET", `${endpoint}/collections`), "selection");
 			const current = asRecord(asArray(selected.collections, "collections")[0], "collection");
-			const status = asRecord(await owner.json("GET", endpoint + "/sync"), "sync");
+			const status = asRecord(await owner.json("GET", `${endpoint}/sync`), "sync");
 			const job = asRecord(status.activeJob ?? status.lastJob ?? {}, "job");
 			const state = [current.state, job.type, job.status, status.webhookRegistered].join(" ");
 			if (lastStatus !== state) {
@@ -262,7 +295,7 @@ async function course() {
 		},
 		{ seconds: 75, pause: 750 },
 	);
-	const docs = place + "/work/outline/documents";
+	const docs = `${place}/work/outline/documents`;
 	const item = await eventually(
 		"the first document in Work",
 		async () => {
@@ -272,7 +305,7 @@ async function course() {
 		},
 		{ seconds: 75 },
 	);
-	const open = asRecord(await owner.json("GET", docs + "/" + item), "Work page");
+	const open = asRecord(await owner.json("GET", `${docs}/${item}`), "Work page");
 	assert.equal(asRecord(open.document, "document").text, document.text);
 	await configureCourse(owner, place, port, {
 		kind: "document",
@@ -280,11 +313,11 @@ async function course() {
 		sources: ["docs.document.core"],
 		criteria: "Explain why the document recommends this fallback value.",
 	});
-	await owner.json("PUT", endpoint + "/reviews", { enabled: true });
-	assert.deepEqual(await owner.json("GET", endpoint + "/reviews"), { enabled: true });
+	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
+	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
 	await eventually("the Outline subscription", async () => (signingKey ? true : undefined));
 	document.revision += 1;
-	document.text = example.passage + "\n\n" + example.explanation;
+	document.text = `${example.passage}\n\n${example.explanation}`;
 	document.updatedAt = new Date().toISOString();
 	await notify("documents.update", document);
 	const reviewId = await firstReview(owner, place, connectionId, document.title);
@@ -321,7 +354,7 @@ const server = createServer((request, response) => {
 			const path = new URL(request.url ?? "/", "http://localhost").pathname;
 			const result = reply(path, request.headers.authorization, await text(request));
 			response
-				.writeHead(result === undefined ? 404 : 200, {
+				.writeHead(result === null ? 404 : 200, {
 					"content-type": "application/json",
 					connection: "close",
 				})
@@ -341,7 +374,9 @@ try {
 	assert.deepEqual([...missing], []);
 } finally {
 	console.info("Outline methods called", [...recorded]);
-	if (missing.size > 0) console.error("Missing Outline recordings", [...missing]);
+	if (missing.size > 0) {
+		console.error("Missing Outline recordings", [...missing]);
+	}
 	server.closeAllConnections();
 	server.close();
 }
