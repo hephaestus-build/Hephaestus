@@ -152,6 +152,20 @@ class GitHubScopeSyncTest extends BaseUnitTest {
         order.verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
     }
 
+    @Test
+    void shouldReadTheCurrentSelectionWhenAnInstallationEventOvertakesDiscovery() {
+        when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(session()));
+        when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                .thenReturn(false);
+        var handle = mock(SyncExecutionHandle.class);
+
+        scopeSync.syncNewConnection(WORKSPACE_ID, handle);
+
+        verify(handle).reportWarnings(any(SyncProgress.class));
+        verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
+    }
+
     /**
      * The deletion sweep is the only thing separating a RECONCILIATION from an INITIAL pass; these
      * tests pin that difference to the job type.
