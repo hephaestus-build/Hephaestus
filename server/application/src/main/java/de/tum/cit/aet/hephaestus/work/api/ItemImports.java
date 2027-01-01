@@ -157,7 +157,7 @@ public class ItemImports {
                 SELECT id FROM withdrawn WHERE removed_at IS NOT NULL ORDER BY id
                 """)
                 .params(connection, workspace, ids.toArray(Long[]::new))
-                .query(Long.class)
+                .query((row, index) -> row.getLong("id"))
                 .list();
         for (long id : removed) events.forgetEvidence(workspace, id);
         return true;
