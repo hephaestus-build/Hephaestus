@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
 
 /** Backfills missing commits across fetched branches without holding a transaction during Git I/O. */
 @Service
-@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
+@ConditionalOnProperty(name = {"hephaestus.integration.gitlab.enabled", "hephaestus.git.enabled"}, havingValue = "true")
 public class GitLabCommitBackfillService {
 
     private final GitLabProjectAdmission admission;
@@ -85,8 +85,7 @@ public class GitLabCommitBackfillService {
      * Backfills commits for a GitLab repository from its local git clone. Idempotent: a commit whose
      * details are captured is skipped, and a commit whose capture failed is retried next cycle.
      *
-     * @return sync result with the count of commits captured; an error result with count 0 when
-     *     local Git checkout is disabled
+     * @return sync result with the count of commits captured
      * @throws RepositoryFetchException if GitLab gave no Git objects
      */
     public SyncResult backfillCommits(Long scopeId, Project project) {
@@ -103,15 +102,6 @@ public class GitLabCommitBackfillService {
                         && syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))) {
             return SyncResult.abortedError(0);
         }
-        if (!gitRepositoryManager.isEnabled()) {
-            log.warn(
-                    "Skipped JGit commit backfill: reason=gitDisabled, repoId={}, repoName={} — caller should fall"
-                            + " through to REST commit sync",
-                    project.getId(),
-                    sanitizeForLog(project.getPathWithNamespace()));
-            return SyncResult.abortedError(0);
-        }
-
         Long repoId = project.getId();
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(project.getPathWithNamespace());
