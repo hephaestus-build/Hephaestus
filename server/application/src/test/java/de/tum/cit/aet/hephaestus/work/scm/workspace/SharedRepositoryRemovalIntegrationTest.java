@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -146,10 +146,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             FROM connection WHERE workspace_id=? AND id=? RETURNING id
             """, Long.class, workspace, first));
         importWithEvidence(workspace, first, repo.id());
-        var item = index.findSource(workspace, "scm.repository", repo.id()).orElseThrow();
-        assertThat(index.importRoot(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repo.id(), null), second))
-                .isEqualTo(item);
-        assertThat(index.findSource(workspace, "scm.repository", repo.id())).contains(item);
+        var item = StoredWorkFixtures.selectPlace(workspace, first, repo.id());
+        assertThat(StoredWorkFixtures.selectPlace(workspace, second, repo.id()).itemId()).isEqualTo(item.itemId());
+        assertThat(index.find(workspace, item.itemId()).orElseThrow().ref()).isEqualTo(item);
     }
 
     @Test
@@ -208,22 +207,15 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private long importWithEvidence(long workspaceId, long connectionId, long repositoryId) {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
-                .queryForObject("""
-            WITH root AS (
-                INSERT INTO item(workspace_id,source_tool,kind,source_id)
-                VALUES (?,'GITHUB','scm.repository',?) RETURNING workspace_id,id,source_id
-            ), connected AS (
-                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
-                SELECT id,workspace_id,?,'GITHUB' FROM root
-            ), imported AS (
-                INSERT INTO item(workspace_id,source_tool,kind,parent_id,source_id)
-                SELECT workspace_id,'GITHUB','scm.issue',id,source_id FROM root RETURNING workspace_id,id
-            )
-            INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
-            SELECT gen_random_uuid(),workspace_id,id,'scm.issue.updated',now(),'SYNC','v1','{"copy":true}'
-            FROM imported RETURNING item_id
-            """, Long.class, workspaceId, repositoryId, connectionId));
+        var root = StoredWorkFixtures.selectPlace(workspaceId, connectionId, repositoryId);
+        long issue = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM github.issue WHERE repository_id=?", Long.class, repositoryId));
+        var selected = StoredWorkFixtures.selectWork(workspaceId, root.itemId(), issue);
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+                INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
+                VALUES (gen_random_uuid(),?,?,'github.issue.updated',now(),'SYNC','v1','{"copy":true}')
+                RETURNING item_id
+                """, Long.class, workspaceId, selected.itemId()));
     }
 
     private long linkedTeam(long workspaceId, long connectionId, long providerId) {
@@ -354,9 +346,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
     private boolean isIndexed(Mirror mirror) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT FROM item WHERE kind = 'scm.repository' AND source_id = ? AND removed_at IS NULL)",
-                Boolean.class,
-                mirror.id()));
+                "SELECT EXISTS (SELECT FROM item WHERE kind='github.repository' AND server_id=? AND native_id=? AND removed_at IS NULL)",
+                Boolean.class, mirror.repository().getProviderId(), Long.toString(mirror.repository().getNativeId())));
     }
 
     private enum MonitorRemoval {

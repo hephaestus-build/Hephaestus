@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
@@ -391,11 +390,8 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** The merge request as the reader opens it from a list. */
     private Opened open(StoredWorkFixtures.Work work) {
         long space = Objects.requireNonNull(workspace.getId());
-        var root = index.importRoot(
-                new ItemRegistration(
-                        space, ScmItemEvents.REPOSITORY, work.place().id(), null),
-                WorkspaceTestFixtures.sourceId(space));
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        var root = StoredWorkFixtures.selectPlace(space, WorkspaceTestFixtures.sourceId(space), work.place().id());
+        var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         // A measured read is read-only, so it cannot create the account.
         long account = accountId(reader);
         var preview = Objects.requireNonNull(
