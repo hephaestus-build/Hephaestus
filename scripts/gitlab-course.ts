@@ -113,6 +113,7 @@ function graph(raw: string) {
 		id: "gid://gitlab/Ci::Pipeline/99",
 		sha: tested,
 		source: "merge_request_event",
+		ref: "refs/merge-requests/12/merge",
 		status: "FAILED",
 		updatedAt: now,
 		mergeRequestEventType: "MERGED_RESULT",
@@ -243,6 +244,9 @@ const unknown = new Set<string>();
 const hooks = new Map<string, Record<string, unknown>>();
 
 function reply(method: string, path: string, raw: string, login: boolean) {
+	if (method === "GET" && path === "/model/v1/models") {
+		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
+	}
 	if (path === "/api/graphql") {
 		return graph(raw);
 	}
