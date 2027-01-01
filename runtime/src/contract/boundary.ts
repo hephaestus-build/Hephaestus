@@ -18,6 +18,7 @@ import type {
 	Delivery,
 	Envelope,
 	History,
+	PlaceNews,
 	Owner as Durable,
 	Profile,
 	ProfileChange,
@@ -167,10 +168,15 @@ export interface Java extends WorkCalls {
 		{ accepted: boolean; outcome?: "finished" | "failed" | "canceled" }
 	>;
 	receipt: Pair<
-		{ owner: Durable; key: string },
+		{ owner: Durable; item?: string; key: string },
 		{ state: "missing" | "pending" | "confirmed" | "unconfirmed" | "stopped"; nativeId?: string }
 	>;
-	decided: Pair<{ owner: Durable; id: string; turn: string }, { recorded: boolean }>;
+	decided: Pair<{ owner: Durable; item?: string; id: string; turn: string }, { recorded: boolean }>;
+	// What the conversation of this thread has not heard of its place since `since`.
+	news: Pair<
+		{ owner: Durable; item: string; thread: string; message: string; since?: string },
+		PlaceNews
+	>;
 	watch: Pair<
 		{ owner: Run; step: string; cause: string; until: string; selector: Selector },
 		{
@@ -284,12 +290,14 @@ export interface Java extends WorkCalls {
 	>;
 	// What a shared session can do on its item now, as the integrations declare it. What Java fills in itself is
 	// not an input here. `own` names the earlier actions of Hephaestus that the action can address.
+	// `reach`: where an answer can show besides its thread.
 	offers: Pair<
-		{ owner: Durable },
+		{ owner: Durable; item?: string },
 		{
 			offers: readonly {
 				name: string;
 				operation?: string;
+				reach?: readonly ("TOP" | "BOTH")[];
 				words: string;
 				inputs: readonly { name: string; words: string; required: boolean }[];
 				own: readonly { key: string; name: string; at: string; thread?: string; text?: string }[];

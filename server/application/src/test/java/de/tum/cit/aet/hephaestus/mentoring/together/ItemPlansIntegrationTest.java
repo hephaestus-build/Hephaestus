@@ -102,11 +102,20 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void aReplayedRefusalDoesNotCountAsAnotherAnswer() {
-        var wake = SessionWoken.from(ws, work, "inbox:1", Instant.EPOCH, true);
+        var wake = SessionWoken.from(ws, work, "inbox:1", Instant.EPOCH, item);
         transactions.executeWithoutResult(_ -> {
             owners.ofWorkspaceJob(ws);
             var input = new SessionDeliveries.Input(
-                    2, new ProviderVersion("rev"), Effect.TURN, new MessageId("m"), null, "t", null, List.of());
+                    2,
+                    new ProviderVersion("rev"),
+                    Effect.TURN,
+                    new MessageId("m"),
+                    null,
+                    "t",
+                    null,
+                    List.of(),
+                    false,
+                    false);
             lock.lock(ws, item).observed(wake, input, "question", List.of(), Stops.ONCE);
         });
         for (String call : List.of("first", "first", "next")) {

@@ -87,6 +87,8 @@ export const envelope = z
 					messageMember: id.optional(),
 					messageVersion: id.optional(),
 					thread: id.optional(),
+					changed: z.literal(true).optional(),
+					onItem: z.literal(true).optional(),
 					parent: id.optional(),
 					findings: z.array(z.strictObject({ check: id, finding: id, version: id })),
 				}),
@@ -114,7 +116,8 @@ export const envelope = z
 			body.kind !== "wake" ||
 			(body.cause === origin.root &&
 				origin.source === "event" &&
-				(body.effect === "WAKE" || to === `shared:${body.item}`)),
+				// A place can hold any of its items. Java knows which.
+				(body.effect === "WAKE" || to === `shared:${body.item}` || /^shared:[1-9]\d*\//u.test(to))),
 	) satisfies z.ZodType<Envelope>;
 export const history = z.union([
 	z.strictObject({

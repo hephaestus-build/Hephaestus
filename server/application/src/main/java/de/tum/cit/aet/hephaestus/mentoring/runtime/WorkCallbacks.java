@@ -4,10 +4,13 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What the session of one work item asks of Java. It acts for nobody: it goes on while the workspace is active and has
@@ -51,6 +55,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final BoardFeedbackDesk boards;
     private final OnWork work;
     private final SessionDeliveries deliveries;
+    private final ObservedItems items;
     private final TransactionTemplate transactions;
 
     @Override
@@ -67,9 +72,12 @@ class WorkCallbacks implements SessionCallbacks {
         Long requester = asked == null ? null : asked.accountId();
         if (asked != null && (requester == null || !asked.current())) throw new SecurityException();
         var audience = requester == null ? new Members.Nobody() : new Members.Board(requester);
-        var answer =
-                members.mayServeHeld(new Members.Work(workspace, audience, ServingUse.STARTED_REVIEW, clock.instant()));
-        return new Held(requester, SessionCalls.go(answer));
+        return new Held(requester, serving(workspace, audience));
+    }
+
+    private ServingAnswer.Go serving(long workspace, Members.Audience audience) {
+        return SessionCalls.go(members.mayServeHeld(
+                new Members.Work(workspace, audience, ServingUse.STARTED_REVIEW, clock.instant())));
     }
 
     private ModelRoute route(long workspace, Held held) {
@@ -84,14 +92,20 @@ class WorkCallbacks implements SessionCallbacks {
     @Transactional
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
-        return charge.apply(route(b.workspace(), hold(b.workspace(), session(b))));
+        String address = b.owner().substring(OWNER.length());
+        // A place that several items share is no board, so nobody in particular pays for it.
+        var held = address.indexOf('/') < 0
+                ? hold(b.workspace(), address)
+                : new Held(null, serving(b.workspace(), new Members.Nobody()));
+        return charge.apply(route(b.workspace(), held));
     }
 
     @Override
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
-        String session = session(b);
+        String session = session(b, body);
+        if (op.equals("news")) return news(workspace, session, body);
         if (op.equals("receipt")) {
             String key = SessionCalls.text(body, "key");
             return Objects.requireNonNull(transactions.execute(status -> {
@@ -137,7 +151,7 @@ class WorkCallbacks implements SessionCallbacks {
 
     private JsonNode invokePrepared(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
-        String session = session(b);
+        String session = session(b, body);
         if (op.equals("together") && body.path("op").asString("").equals("say")) {
             var request = body.path("request");
             var thread = request.path("action").path("input").path("thread");
@@ -155,7 +169,7 @@ class WorkCallbacks implements SessionCallbacks {
 
     private JsonNode invokeSession(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
-        String session = session(b);
+        String session = session(b, body);
         return calls.invoke(
                 new SessionCalls.Caller(
                         workspace,
@@ -174,8 +188,60 @@ class WorkCallbacks implements SessionCallbacks {
                 body);
     }
 
-    private static String session(Binding b) {
-        return b.owner().substring(OWNER.length());
+    /**
+     * The shared session of the item that this call is about. People talk in the place, and the plan, the sends and the
+     * locks belong to the item. So a question names its item, and only an item of this place.
+     */
+    private String session(Binding b, JsonNode body) {
+        String address = b.owner().substring(OWNER.length());
+        if (!body.has("item") && address.indexOf('/') < 0) return address;
+        String item = SessionCalls.text(body, "item");
+        String session = ITEM + item;
+        if (!address.equals(session)
+                && !Boolean.TRUE.equals(transactions.execute(
+                        status -> address.equals(Sessions.place(items.place(b.workspace(), Long.parseLong(item)))))))
+            throw new SecurityException();
+        return session;
+    }
+
+    /** What the conversation of a question has not heard. The tool can answer slowly, so nothing stays locked meanwhile. */
+    private JsonNode news(long workspace, String session, JsonNode body) {
+        transactions.executeWithoutResult(status -> hold(workspace, session));
+        var found = work.news(
+                workspace,
+                item(session),
+                SessionCalls.text(body, "thread"),
+                SessionCalls.text(body, "message"),
+                body.has("since") ? Optional.of(SessionCalls.text(body, "since")) : Optional.empty());
+        transactions.executeWithoutResult(status -> hold(workspace, session));
+        var answer = JsonNodeFactory.instance.objectNode();
+        if (found.isEmpty()) return answer.put("state", "unavailable");
+        var news = found.get();
+        answer.put("state", "read")
+                .put("read", news.read())
+                .put("more", news.more())
+                .put("fromTop", news.fromTop());
+        var items = answer.putArray("items");
+        news.items().forEach(items::add);
+        var here = answer.putArray("here");
+        news.here().forEach(line -> line(here.addObject(), line));
+        var top = answer.putArray("top");
+        news.top().forEach(line -> line(top.addObject(), line));
+        var others = answer.putArray("others");
+        news.others().forEach(other -> {
+            var one = others.addObject()
+                    .put("thread", other.thread())
+                    .put("item", other.item())
+                    .put("messages", other.messages());
+            line(one.putObject("first"), other.first());
+            line(one.putObject("last"), other.last());
+        });
+        return answer;
+    }
+
+    private static void line(ObjectNode into, PlaceNews.Line line) {
+        if (line.by() != null) into.put("by", line.by());
+        into.put("at", line.at().toString()).put("text", line.text());
     }
 
     private static long item(String session) {
@@ -191,6 +257,10 @@ class WorkCallbacks implements SessionCallbacks {
             var one = offers.addObject().put("name", offer.name()).put("words", offer.words());
             var inputs = one.putArray("inputs");
             offer.operation().ifPresent(operation -> one.put("operation", operation.name()));
+            if (!offer.reach().isEmpty()) {
+                var reach = one.putArray("reach");
+                offer.reach().stream().sorted().forEach(place -> reach.add(place.name()));
+            }
             offer.inputs()
                     .forEach(input -> inputs.addObject()
                             .put("name", input.name())

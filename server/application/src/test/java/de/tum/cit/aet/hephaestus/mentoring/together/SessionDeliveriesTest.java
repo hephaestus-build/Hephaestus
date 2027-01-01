@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -38,7 +39,7 @@ class SessionDeliveriesTest {
         when(news.observed(1, 11, "inbox:1")).thenAnswer(call -> saved.stream().findFirst());
         var plans = new PlanLock(
                 mock(), mock(), numbers, news, mock(), mock(), mock(), mock(), mock(), mock(), events::add);
-        var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, true);
+        var wake = SessionWoken.from(1, "shared:11", "inbox:1", Instant.EPOCH, 11L);
         var finding = new Finding("check", "finding", new ProviderVersion("rev"));
         var input = new SessionDeliveries.Input(
                 2,
@@ -48,7 +49,9 @@ class SessionDeliveriesTest {
                 new MessageId("review:1"),
                 "1",
                 null,
-                List.of(finding));
+                List.of(finding),
+                false,
+                false);
         for (int repeat = 0; repeat < 2; repeat++)
             plans.lock(1, 11).observed(wake, input, "question", List.of(), Stops.ONCE);
         assertThat(events).containsExactly(wake);
@@ -64,14 +67,38 @@ class SessionDeliveriesTest {
                                         new MessageId("review:1"),
                                         "1",
                                         null,
-                                        List.of()),
+                                        List.of(),
+                                        false,
+                                        false),
                                 "question",
                                 List.of(),
                                 Stops.ONCE))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("same cause with different content");
-        assertThat(SessionWoken.from(2, "shared:11", "inbox:1", Instant.EPOCH, true)
+        assertThat(SessionWoken.from(2, "shared:11", "inbox:1", Instant.EPOCH, 11L)
                         .id())
                 .isNotEqualTo(wake.id());
+    }
+
+    /** News that stops no send waits, but a transcript must not keep the old words of a message. */
+    @Test
+    void aChangedMessageReachesTheSessionAlsoWhenItAsksNothing() {
+        var events = new ArrayList<Object>();
+        var numbers = mock(ItemNumberRepository.class);
+        var news = mock(ItemNewsRepository.class);
+        var number = mock(ItemNumber.class);
+        when(numbers.lock(1, 11)).thenReturn(Optional.of(number));
+        when(number.getItemId()).thenReturn(11L);
+        when(number.getWorkspaceId()).thenReturn(1L);
+        when(news.observed(eq(1L), eq(11L), any())).thenReturn(Optional.empty());
+        var plans = new PlanLock(
+                mock(), mock(), numbers, news, mock(), mock(), mock(), mock(), mock(), mock(), events::add);
+        for (boolean changed : List.of(false, true)) {
+            var wake = SessionWoken.from(1, "shared:1/3/T1/C1", "inbox:" + changed, Instant.EPOCH, 11L);
+            var input = new SessionDeliveries.Input(
+                    2, null, Effect.NOTE, new MessageId("m"), null, "t", null, List.of(), changed, false);
+            plans.lock(1, 11).observed(wake, input, "MESSAGE_EDITED", List.of(), Stops.NEVER);
+            assertThat(events).isEqualTo(changed ? List.of(wake) : List.of());
+        }
     }
 }

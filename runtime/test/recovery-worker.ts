@@ -1,6 +1,4 @@
-import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import { cx } from "#src/session/index.ts";
 import { questionRequests } from "#src/session/question.ts";
 import { Session } from "#src/session/session.ts";
 import { envelope } from "#src/session/wire.ts";
@@ -24,31 +22,59 @@ export class Room extends Session {
 	async nextAlarm() {
 		return this.ctx.storage.getAlarm();
 	}
-	async remembers() {
+	// Every row of every transcript.
+	async remembers(words: string) {
 		await this.control(at, "status");
-		const current = await this.session;
-		const room = await current?.harness.conversation(ROOT_CONVERSATION_ID, cx);
-		const entries = await room?.entries({}, 100, undefined, cx);
-		const text = JSON.stringify(entries?.items ?? []);
+		const { sql } = this.ctx.storage;
+		const tables = sql
+			.exec<{ name: string }>(
+				"SELECT name FROM sqlite_master WHERE name GLOB 'pi_*' AND type='table'",
+			)
+			.toArray();
+		const text = tables
+			.flatMap(({ name }) => sql.exec(`SELECT * FROM "${name}"`).toArray())
+			.flatMap((row) => Object.values(row))
+			.map((value) =>
+				value instanceof ArrayBuffer ? new TextDecoder().decode(value) : String(value),
+			)
+			.join("\n");
 		if (text.includes("One sentence, please.")) {
 			throw new Error("The conversation keeps how a person wants feedback");
 		}
-		return text.includes("CI passed.");
+		return text.includes(words);
 	}
 	async admit(content: string) {
 		const parsed = envelope.safeParse(JSON.parse(content));
 		if (!parsed.success) {
 			return "invalid";
 		}
-		const result = await this.accept(at, parsed.data.cause.id, parsed.data);
+		const { to } = parsed.data;
+		const result = await this.accept({ ...at, address: to }, parsed.data.cause.id, parsed.data);
 		return "value" in result ? result.value.position : result.reason;
 	}
 }
 const call = z.object({
-	op: z.enum(["reserve", "dispatch", "settle", "open", "offers", "receipt", "together", "decided"]),
+	op: z.enum([
+		"reserve",
+		"dispatch",
+		"settle",
+		"open",
+		"offers",
+		"receipt",
+		"together",
+		"decided",
+		"news",
+	]),
 	key: z.string(),
 	body: z.object({
-		owner: z.strictObject({ kind: z.literal("session"), address: z.literal("shared:42") }),
+		owner: z.strictObject({
+			kind: z.literal("session"),
+			address: z.enum(["shared:42", "shared:17/3/T1/C1"]),
+		}),
+		item: z.literal("42").optional(),
+		thread: z.string().optional(),
+		message: z.string().optional(),
+		since: z.string().optional(),
 		key: z.string().optional(),
 		id: z.string().optional(),
 		request: z.unknown().optional(),
@@ -97,7 +123,7 @@ function requestOf(raw: string) {
 		JSON.stringify(messages.at(question) ?? "").includes("Try until done.") &&
 		messages.slice(question).filter((m) => m.role === "tool").length === questionRequests - 2;
 	const repair = JSON.stringify(messages.at(question)).includes("Your answer was refused");
-	if (names !== (last || repair ? "end" : "end,find,follow,open,practices,search")) {
+	if (names !== (last || repair ? "end,reply" : "end,find,follow,open,practices,reply,search")) {
 		throw new Error("Wrong tools for an addressed question");
 	}
 	if (last && !JSON.stringify(messages.at(-1)).includes("Final request.")) {
@@ -158,6 +184,17 @@ function answer(raw: string, image: typeof png) {
 	if (content.includes("Check the image.")) {
 		return { name: "open", arguments: { item: "item:42", part: "image" } };
 	}
+	if (content.includes("Did the nightly build pass?")) {
+		return {
+			name: "end",
+			arguments: { reason: "I answered." },
+			words: "The nightly build passed.",
+		};
+	}
+	const elsewhere = placed(content, messages);
+	if (elsewhere !== undefined) {
+		return elsewhere;
+	}
 	if (content.includes("No answer needed.")) {
 		return { name: "end", arguments: { reason: "They asked for silence." } };
 	}
@@ -170,9 +207,11 @@ function answerFromChecks(content: string, messages: { role: string }[]) {
 	if (content.includes("Did CI pass?")) {
 		return { words: "CI passed." };
 	}
-	const previous = messages.some(
-		(m) => m.role === "assistant" && JSON.stringify(m).includes("CI passed."),
-	);
+	// The other thread is a conversation of its own. Its answer comes here as news.
+	const previous =
+		messages.every((m) => m.role !== "assistant" || !JSON.stringify(m).includes("CI passed.")) &&
+		content.includes("You: ") &&
+		content.includes("CI passed.");
 	if (previous && content.includes("Which check passed?")) {
 		return { words: "CI." };
 	}
@@ -180,6 +219,55 @@ function answerFromChecks(content: string, messages: { role: string }[]) {
 		return { words: "No." };
 	}
 	throw new Error("Missing addressed question or previous answer");
+}
+// Where the model writes, by what the person asks.
+function placed(content: string, messages: unknown[]) {
+	const refused = JSON.stringify(messages.at(-1));
+	const write = (place: string, more: object = {}) => ({
+		name: "reply",
+		arguments: { place, text: `Said ${place}.`, ...more },
+	});
+	if (content.includes("Tell the people of the other thread.")) {
+		return refused.includes("have not heard of this thread")
+			? write("thread", { thread: "10" })
+			: write("thread", { thread: "99" });
+	}
+	if (content.includes("Please tell the whole channel.")) {
+		return write("top", { asked: "tell the whole channel" });
+	}
+	if (content.includes("Is the door open?")) {
+		return refused.includes("Nobody asked you to tell everybody")
+			? { words: "It is open." }
+			: write("both", { asked: "tell the whole channel" });
+	}
+	if (content.includes("Everybody sees this question.")) {
+		return write("top");
+	}
+}
+function heard({ thread, since }: z.infer<typeof call>["body"], everybody: boolean) {
+	const said = (by: string | undefined, text: string) => ({
+		...(by === undefined ? {} : { by }),
+		at: "2026-04-04T12:00:00Z",
+		text,
+	});
+	return ok({
+		state: "read",
+		read: `2026-04-04T12:00:00Z|${String(thread)}`,
+		more: false,
+		fromTop: everybody,
+		items: ["42"],
+		here: [],
+		top: since === undefined ? [said("Mia", "The release is today.")] : [],
+		others: [
+			{
+				thread: thread === "9" ? "10" : "9",
+				item: "42",
+				messages: 2,
+				first: said("Jonas", "About the build"),
+				last: said(undefined, thread === "9" ? "CI." : "CI passed."),
+			},
+		],
+	});
 }
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const receiver = env.RECEIVER.getByName("test");
@@ -221,7 +309,6 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		await scheduler.wait(1000);
 	}
 	if (input.version === "stop-send" || input.version === "remove-copy") {
-		await receiver.record("permission", key, "allowed");
 		await receiver.record(
 			"cancelReply",
 			z.object({ id: z.uuid() }).parse(body.cause).id,
@@ -239,9 +326,12 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	if (["budget", "unbound", "workspacePaused", "early"].includes(input.version)) {
 		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, input.version);
 	}
-	if (["ambiguous", "blocked", "misnamed", "revoked", "unavailable"].includes(input.version)) {
-		await receiver.record("permission", key, input.version);
-	}
+	const unable = ["ambiguous", "blocked", "misnamed", "revoked", "unavailable"];
+	await receiver.record(
+		"permission",
+		key,
+		unable.includes(input.version) ? input.version : "allowed",
+	);
 	if (input.version === "withdrawn") {
 		return ok({ state: "gap", reason: "refused" });
 	}
@@ -254,6 +344,11 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		empty: "Why is this empty?",
 		repeated: "Try until done.",
 		silent: "No answer needed.",
+		beside: "Did the nightly build pass?",
+		elsewhere: "Tell the people of the other thread.",
+		wide: "The codeword is heron. Please tell the whole channel.",
+		unasked: "The codeword is heron. Is the door open?",
+		everybody: "Everybody sees this question.",
 	};
 	return ok({
 		...input,
@@ -329,6 +424,7 @@ async function available(env: Env) {
 		text: `Earlier on thread ${thread}.`,
 	}));
 	const answerThread = {
+		reach: ["TOP", "BOTH"],
 		name: "slack.reply",
 		operation: "REPLY",
 		words: "Answer the thread.",
@@ -406,7 +502,10 @@ async function control(request: Request, env: Env) {
 		return Response.json(await env.ROOM.getByName("test").nextAlarm());
 	}
 	if (new URL(request.url).pathname === "/remembers") {
-		return Response.json(await env.ROOM.getByName("test").remembers());
+		const { searchParams } = new URL(request.url);
+		return Response.json(
+			await env.ROOM.getByName("test").remembers(searchParams.get("words") ?? "CI passed."),
+		);
 	}
 	if (new URL(request.url).pathname === "/resume") {
 		const state = await receiver.inspect();
@@ -424,7 +523,9 @@ async function control(request: Request, env: Env) {
 	}
 	return Response.json(
 		request.method === "POST"
-			? await env.ROOM.getByName("test").admit(await request.text())
+			? await env.ROOM.getByName(
+					new URL(request.url).pathname === "/place" ? "place" : "test",
+				).admit(await request.text())
 			: await receiver.inspect(),
 	);
 }
@@ -448,6 +549,11 @@ const worker = {
 			if (op === "offers") {
 				return available(env);
 			}
+			if (op === "news") {
+				await env.RECEIVER.getByName("test").record("news", key, JSON.stringify(body));
+				const { question } = await env.RECEIVER.getByName("test").inspect();
+				return heard(body, question?.at(-1)?.details.includes("everybody") === true);
+			}
 			if (op === "open") {
 				return open(env, key, body);
 			}
@@ -461,12 +567,6 @@ const worker = {
 				const state = await receiver.inspect();
 				if (state.stopping?.some((row) => row.key === key) === true) {
 					await record(env, "stopConfirm", key, body.id);
-				}
-				if (
-					state.cancelReply?.some((row) => row.key === key && row.details === "remove-copy") ===
-					true
-				) {
-					await record(env, "removalConfirm", key, body.id);
 				}
 				await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
 				return ok({ recorded: true });

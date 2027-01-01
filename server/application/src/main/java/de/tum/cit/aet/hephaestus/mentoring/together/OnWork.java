@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
@@ -36,9 +37,15 @@ public interface OnWork {
     record Quote(@Nullable String path, @Nullable Integer line, String text) {}
 
     /** An action that the integration, the account and the setting of the workspace allow on the item now. */
-    record Offer(String name, String words, List<Input> inputs, List<Own> own, Optional<Operation> operation) {
+    record Offer(
+            String name,
+            String words,
+            List<Input> inputs,
+            List<Own> own,
+            Optional<Operation> operation,
+            Set<ActionInput.Reach> reach) {
         public Offer(String name, String words, List<Input> inputs, List<Own> own) {
-            this(name, words, inputs, own, Optional.empty());
+            this(name, words, inputs, own, Optional.empty(), Set.of());
         }
     }
 
@@ -62,6 +69,12 @@ public interface OnWork {
             List<Offered> offers,
             Set<String> readableLinks,
             String call) {}
+
+    /**
+     * What the conversation of this thread has not heard of its place. Empty when the tool cannot say now. It asks the
+     * tool, so it runs in no transaction.
+     */
+    Optional<PlaceNews> news(long workspaceId, long itemId, String thread, String question, Optional<String> since);
 
     Optional<Intent> receipt(long workspaceId, long itemId, String key);
 

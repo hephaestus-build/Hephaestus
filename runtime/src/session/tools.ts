@@ -1,5 +1,7 @@
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
 	defineTool,
+	LiveDoc,
 	type ToolExecutionApi,
 	type ToolExecutionResult,
 	type ToolRegistration,
@@ -17,6 +19,7 @@ import { readWork, workTools } from "./reads.ts";
 import { sha } from "#src/transport.ts";
 
 import { learn, type Conversations, type Turn } from "./conversations.ts";
+import { cx } from "./index.ts";
 import { parts, recorded, type Java } from "./java.ts";
 import { RefusedError } from "./refused.ts";
 import { history } from "./wire.ts";
@@ -38,6 +41,49 @@ export interface Desk {
 }
 export function report(text: string, terminate = false): ToolExecutionResult {
 	return { output: [{ type: "text", text }], control: { terminate } };
+}
+// What the model says to the person with this message. Words beside `end` are an answer too: the model often writes its
+// answer and ends the turn in one step.
+export function answerOf(message: AssistantMessage | undefined) {
+	const calls = message?.content.filter((part) => part.type === "toolCall") ?? [];
+	if (
+		!message ||
+		(message.stopReason !== "stop" &&
+			(calls.length === 0 || calls.some((call) => call.name !== "end")))
+	) {
+		return "";
+	}
+	return message.content
+		.filter((part) => part.type === "text")
+		.map((part) => part.text)
+		.join("")
+		.trim();
+}
+// The message of the model that made this call.
+async function callerOf(api: ToolExecutionApi) {
+	return api.commit(async (tx) => {
+		const { run } = await tx.doc(LiveDoc, api.conversationId);
+		let cursor: Awaited<ReturnType<typeof tx.scanEntries>>["next"];
+		do {
+			const page = await tx.scanEntries(
+				{ conversationId: api.conversationId, minEntryId: run?.first },
+				64,
+				cursor,
+			);
+			for (const entry of page.items) {
+				for (const message of entry.model ?? []) {
+					if (
+						message.role === "assistant" &&
+						message.content.some((part) => part.type === "toolCall" && part.id === api.callId)
+					) {
+						return message;
+					}
+				}
+			}
+			cursor = page.next;
+		} while (cursor !== undefined);
+		return undefined;
+	}, cx);
 }
 // The turn that a transcript works on. A turn that no longer stands gets no tool.
 export function placed({ storage, conversations }: Desk, api: ToolExecutionApi) {
@@ -336,6 +382,12 @@ export function shared(desk: Desk) {
 					return report(
 						`Not ended. You took these and have not told them:\n${held.join("\n")}\nTell them with reply. To tell none of them now, call end again: they stay in the plan.`,
 					);
+				}
+				const text =
+					turn.asked && java.person !== undefined ? answerOf(await callerOf(api)) : undefined;
+				if (text !== undefined && text !== "") {
+					// The turn stays open, so its settlement sends the text as it sends every other answer.
+					return returned(desk, turn, text) ?? report("The turn ended with this text.", true);
 				}
 				storage.transactionSync(() => conversations.finish(turn, { state: "quiet", reason }));
 				return report("The turn ended.", true);

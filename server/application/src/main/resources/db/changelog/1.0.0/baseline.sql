@@ -4334,7 +4334,7 @@ CREATE TABLE public.session (
     copies_gone_items bigint[],
     CONSTRAINT ck_session_address CHECK (
 CASE
-    WHEN (account_id IS NULL) THEN (address ~ '^shared:[1-9][0-9]{0,18}$'::text)
+    WHEN (account_id IS NULL) THEN ((address ~ '^shared:[1-9][0-9]{0,18}$'::text) OR (address ~ (('^shared:'::text || (workspace_id)::text) || '/[^[:space:]]{1,180}$'::text)))
     ELSE (address = ((('personal:'::text || (workspace_id)::text) || '/'::text) || (account_id)::text))
 END),
     CONSTRAINT ck_session_copies_gone CHECK (

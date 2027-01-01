@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Wakes a session after something was written for it. */
 @Component
@@ -64,20 +66,38 @@ public class SessionWakes {
             owners.ofWorkspaceJob(workspace);
             var body = deliveries.load(woken);
             if (body.isEmpty()) return null;
+            // A note only ends copies. A place where Hephaestus never talked has none.
+            if (body.orElseThrow().path("effect").asString("").equals("NOTE")
+                    && !sessions.existsByWorkspaceIdAndAddress(workspace, session)) return null;
             sessions.record(session, workspace, person, clock.instant());
             return body.orElseThrow();
         });
         // The workspace is closed, or the person left it. A later wake finds what still waits.
         if (input == null) return;
         if (input.path("effect").asString("").equals("RECHECK")) {
-            if (recheck(woken, input)) return;
-            input.put("effect", "TURN");
+            boolean started = recheck(woken, input);
+            if (started && !input.path("changed").asBoolean(false)) return;
+            input.put("effect", started ? "NOTE" : "TURN");
         }
+        send(woken, session, input);
+        var item = woken.item();
+        // The session that writes on the item can have read the changed message too.
+        if (item == null
+                || session.equals(Sessions.shared(item))
+                || !input.path("changed").asBoolean(false)
+                || !Boolean.TRUE.equals(transactions.execute(status -> {
+                    owners.ofWorkspaceJob(workspace);
+                    return sessions.existsByWorkspaceIdAndAddress(workspace, Sessions.shared(item));
+                }))) return;
+        send(woken, Sessions.shared(item), input.put("effect", "NOTE"));
+    }
+
+    private void send(SessionWoken woken, String session, ObjectNode input) {
         String id = woken.id().toString();
         try {
             PersonalSessionOperations.value(runtime.post(
                     "event",
-                    workspace,
+                    woken.workspaceId(),
                     "session:" + session,
                     "system",
                     id,
@@ -89,9 +109,9 @@ public class SessionWakes {
     }
 
     private boolean recheck(SessionWoken wake, JsonNode input) {
-        long item = Long.parseLong(input.path("item").asString());
+        var item = wake.item();
         var findings = input.path("findings");
-        if (!wake.session().equals("shared:" + item) || findings.size() != 1)
+        if (item == null || findings.size() != 1)
             throw new IllegalStateException("An objection must identify one Finding on this item");
         var finding = findings.path(0);
         // Keep references only. The Review reads the reply from the work under its own access check.
@@ -105,7 +125,7 @@ public class SessionWakes {
         var look = new AnotherLook.Look(
                 wake.workspaceId(),
                 item,
-                wake.session(),
+                Sessions.shared(item),
                 wake.id().toString(),
                 new AnotherLook.Revision.Observed(
                         new ProviderVersion(input.path("version").asString())),

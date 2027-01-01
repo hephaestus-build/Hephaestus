@@ -44,14 +44,17 @@ async function restart() {
 	await exit;
 	host = await start();
 }
-async function request(body?: string) {
+async function request(body?: string, to = "") {
 	const r = await answered(async () =>
-		fetch(`http://127.0.0.1:${host.port}/`, body === undefined ? {} : { method: "POST", body }),
+		fetch(
+			`http://127.0.0.1:${host.port}/${to}`,
+			body === undefined ? {} : { method: "POST", body },
+		),
 	);
 	assert.ok(r.ok);
 	return r.json();
 }
-async function control(op: "status" | "erase" | "remembers" | "resume" | "alarm") {
+async function control(op: "status" | "erase" | `remembers${string}` | "resume" | "alarm") {
 	const response = await fetch(`http://127.0.0.1:${host.port}/${op}`);
 	assert.ok(response.ok);
 	return response.json();
@@ -59,10 +62,10 @@ async function control(op: "status" | "erase" | "remembers" | "resume" | "alarm"
 const attempts = z.array(z.object({ details: z.string(), key: z.string() })).default([]);
 const state = z.object({
 	question: attempts,
+	news: attempts,
 	stopping: attempts,
 	checking: attempts,
 	stopConfirm: attempts,
-	removalConfirm: attempts,
 	reserve: attempts,
 	dispatch: attempts,
 	provider: attempts,
@@ -286,6 +289,16 @@ for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.deepEqual(ended.reserve, parked.reserve);
 	assert.deepEqual(ended.reply, beforeStop.reply);
 }
+// One message for each turn, in the place that the tool allows. The model tries a wrong place first in two of them.
+const places: Record<
+	string,
+	{ text: string; thread: string; question?: string; reach?: string; requests: number }
+> = {
+	elsewhere: { text: "Said thread.", thread: "10", question: "9", requests: 2 },
+	wide: { text: "Said top.", thread: "9", reach: "TOP", requests: 1 },
+	unasked: { text: "It is open.", thread: "9", requests: 2 },
+	everybody: { text: "Said top.", thread: "9", reach: "TOP", requests: 1 },
+};
 for (const version of [
 	"stopping",
 	"stop-send",
@@ -294,6 +307,11 @@ for (const version of [
 	"privateLink",
 	"stale",
 	"silent",
+	"beside",
+	"elsewhere",
+	"wide",
+	"unasked",
+	"everybody",
 	"withdrawn",
 	"v2",
 	"truncated",
@@ -434,6 +452,28 @@ for (const version of [
 		assert.deepEqual(after.reply, previous.reply);
 		continue;
 	}
+	if (version === "beside") {
+		assert.equal(after.provider.length, previous.provider.length + 1);
+		assert.equal(after.reply.length, previous.reply.length + 1, "text beside end is an answer");
+		z.object({ text: z.literal("The nightly build passed.") }).parse(
+			JSON.parse(after.reply.at(-1)?.details ?? "null"),
+		);
+		continue;
+	}
+	if (version in places) {
+		const { text, thread, question: from, reach, requests } = places[version] ?? {};
+		assert.equal(after.provider.length, previous.provider.length + Number(requests), version);
+		assert.equal(after.reply.length, previous.reply.length + 1, version);
+		const { action } = z
+			.object({ action: z.object({ input: z.unknown() }) })
+			.parse(JSON.parse(after.reply.at(-1)?.details ?? "null"));
+		assert.deepEqual(
+			action.input,
+			JSON.parse(JSON.stringify({ text, message: "review:11", thread, question: from, reach })),
+			version,
+		);
+		continue;
+	}
 	if (version === "image") {
 		assert.equal(after.provider.length, previous.provider.length + 2);
 		assert.equal(after.open.length, previous.open.length + 2);
@@ -461,7 +501,8 @@ for (const version of [
 	assert.deepEqual(after.open, previous.open);
 	assert.deepEqual(after.reply, previous.reply);
 }
-const removeCopies = async (item: string, kill = false) => {
+const held = async (words: string) => control(`remembers?words=${words}`);
+const removeCopies = async (item: string) => {
 	const now = new Date().toISOString();
 	const input = JSON.stringify({
 		to: wake.to,
@@ -469,18 +510,42 @@ const removeCopies = async (item: string, kill = false) => {
 		cause: { source: "system", id: crypto.randomUUID(), at: now },
 		body: { kind: "uncopy", from: at, to: now, items: [item] },
 	});
-	if (kill) {
-		const interrupted = assert.rejects(request(input), TypeError);
-		await wait("removalConfirm", 1);
-		await restart();
-		await interrupted;
-	}
 	assert.equal(typeof (await request(input)), "number");
+};
+// A person changed or deleted a message. `effect` NOTE asks nothing. A corrected question is asked again.
+const change = async (effect: "NOTE" | "CLARIFY", messageVersion = "v1") => {
+	const event = crypto.randomUUID();
+	const sent = JSON.stringify({
+		...wake,
+		cause: { ...cause, id: event },
+		body: { ...wake.body, effect, changed: true, messageVersion },
+	});
+	assert.equal(typeof (await request(sent)), "number");
+	return { event, sent };
 };
 await restart();
 assert.equal(await control("remembers"), true);
 await removeCopies("77");
 assert.equal(await control("remembers"), true);
+
+// The old words of a changed message come back from nowhere: no question, no thought and no news holds them.
+assert.equal(await held("heron"), true);
+await change("NOTE");
+assert.equal(await held("heron"), false, "a changed message is gone from every transcript");
+assert.equal(await request(question), first);
+const beforeWide = state.parse(await request());
+const corrected = await change("CLARIFY", "wide");
+await wait("done", beforeWide.done.length + 1);
+assert.equal(await held("heron"), true);
+const beforeCorrection = state.parse(await request());
+await change("CLARIFY", "beside");
+const afterCorrection = await wait("done", beforeCorrection.done.length + 1);
+assert.equal(await held("heron"), false, "a correction drops the words that it replaces");
+assert.equal(afterCorrection.reply.length, beforeCorrection.reply.length + 1);
+// The new conversation hears its place from the start.
+assert.ok(!(afterCorrection.news.at(-1)?.details ?? "since").includes("since"));
+assert.equal(typeof (await request(corrected.sent)), "number");
+
 await restart();
 await removeCopies("42");
 await restart();
@@ -491,25 +556,52 @@ assert.equal(
 	"conflict",
 );
 assert.equal(await control("remembers"), false);
-const erasing = crypto.randomUUID();
-const whileSending = JSON.stringify({
-	...wake,
-	cause: { ...cause, id: erasing },
-	body: { ...wake.body, messageVersion: "remove-copy" },
-});
-const beforeRemoval = state.parse(await request());
-const admission = await request(whileSending);
-await wait("checking", beforeRemoval.checking.length + 1);
-await removeCopies("42", true);
-await restart();
-const afterRemoval = state.parse(await request());
-assert.deepEqual(afterRemoval.reply, beforeRemoval.reply);
-assert.equal(afterRemoval.done.at(-1)?.key, erasing);
-assert.deepEqual(
-	afterRemoval.removalConfirm.map((row) => row.key),
-	[erasing, erasing],
-);
-assert.equal(await request(whileSending), admission);
+
+// A question whose transcript goes before its answer is asked again, once, also after a stop of the process.
+for (const end of ["source", "change"]) {
+	const waiting = crypto.randomUUID();
+	const whileSending = JSON.stringify({
+		...wake,
+		cause: { ...cause, id: waiting },
+		body: { ...wake.body, messageVersion: "remove-copy" },
+	});
+	const before = state.parse(await request());
+	assert.equal(typeof (await request(whileSending)), "number");
+	await wait("checking", before.checking.length + 1);
+	await (end === "source" ? removeCopies("42") : change("NOTE"));
+	await restart();
+	const after = await wait("done", before.done.length + 1);
+	assert.equal(after.done.at(-1)?.key, waiting);
+	assert.equal(after.done.length, before.done.length + 1);
+	assert.deepEqual(
+		after.reply.slice(before.reply.length).map((row) => row.key),
+		[`reply:${waiting}`],
+	);
+	assert.equal(typeof (await request(whileSending)), "number");
+	assert.equal(state.parse(await request()).reply.length, after.reply.length);
+}
+
+// A channel holds many items. The question names its item, and everything that it writes belongs to that one.
+{
+	const before = state.parse(await request());
+	const event = crypto.randomUUID();
+	const sent = {
+		...wake,
+		to: "shared:17/3/T1/C1",
+		cause: { ...cause, id: event },
+		body: { ...wake.body, messageVersion: "beside", effect: "CLARIFY" },
+	};
+	assert.equal(typeof (await request(JSON.stringify(sent), "place")), "number");
+	const after = await wait("done", before.done.length + 1);
+	z.object({ item: z.literal("42"), by: z.literal("shared:42") }).parse(
+		JSON.parse(after.reply.at(-1)?.details ?? "null"),
+	);
+	z.object({
+		owner: z.object({ address: z.literal(sent.to) }),
+		item: z.literal("42"),
+		thread: z.literal("9"),
+	}).parse(JSON.parse(after.news.at(-1)?.details ?? "null"));
+}
 assert.deepEqual(await control("erase"), { ok: true, value: { state: "canceled" } });
 await restart();
 assert.equal(await request(question), "gone");

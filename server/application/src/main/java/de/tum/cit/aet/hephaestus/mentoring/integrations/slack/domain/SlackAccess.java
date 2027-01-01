@@ -193,6 +193,32 @@ public class SlackAccess {
         return rows.size() == 1 ? Optional.of(rows.getFirst()) : Optional.empty();
     }
 
+    /** A thread of the channel that holds this item's thread. An answer can go to another thread there. */
+    public Optional<Selection> inChannel(Principal principal, long item, String root) {
+        return addressed(principal, item, "", "")
+                .flatMap(own ->
+                        own.root().equals(root) ? Optional.of(own) : addressed(principal, 0, own.channel(), root));
+    }
+
+    /** The newest threads of the channel that the shared session of this item can read. */
+    public List<Selection> channel(ItemAccess<Scope> access, String channel, int limit) {
+        var scope = access.parameters();
+        return rows(base(
+                        scope.workspaceId(),
+                        scope.connectionId(),
+                        true,
+                        Set.of(),
+                        THREADS + """
+            AND k.lifecycle_generation=:life AND k.credentials_generation=:credential
+            AND t.slack_channel_id=:channel
+            """ + READABLE + " ORDER BY t.last_ts DESC,t.item_id DESC LIMIT :limit")
+                .param("life", scope.reader().version().lifecycle())
+                .param("credential", scope.reader().version().credential())
+                .param("channel", channel)
+                .param("filter", "")
+                .param("limit", limit));
+    }
+
     private JdbcClient.StatementSpec base(
             long workspace, long connection, boolean system, Set<String> subjects, String sql) {
         owners.ofWorkspaceJob(workspace);

@@ -46,7 +46,7 @@ import { javaRequest, sha, type Env } from "#src/transport.ts";
 import { Conversations, rejected, self, type Turn } from "./conversations.ts";
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
-import { activeQuestion, questions } from "./question.ts";
+import { activeQuestion, questions, type Waiting } from "./question.ts";
 import { RefusedError } from "./refused.ts";
 import { outdated, retries, type Posted } from "./timeline.ts";
 import { character, final, placed, refusable, repeat, returned, shared } from "./tools.ts";
@@ -458,7 +458,7 @@ export class Session extends Erasable<Env> {
 			this.session ??= this.open(new Java(this.env, at.workspace, at.address));
 		}
 		const current = await this.session;
-		// Transfer only receipt hashes and positions before dropping the transcript.
+		// Transfer only receipts, and the addresses of the questions that wait, before dropping the transcript.
 		const removal = onItem && current ? await current.question.removal(current.harness) : undefined;
 		await current?.harness.close(cx);
 
@@ -482,6 +482,10 @@ export class Session extends Erasable<Env> {
 			for (const [index, receipt] of Object.entries(removal?.receipts ?? {})) {
 				storage.kv.put(index, receipt);
 			}
+			// A question that still waits is asked again. Its receipt goes back with it.
+			for (const question of removal?.waiting ?? []) {
+				storage.kv.put(`asked:${question.index}`, question);
+			}
 			storage.kv.delete("reset");
 		});
 	}
@@ -490,7 +494,7 @@ export class Session extends Erasable<Env> {
 	private late(body: Envelope["body"]) {
 		return (
 			(this.ctx.storage.kv.get<boolean>("closed") === true &&
-				(body.kind === "said" || body.kind === "wake")) ||
+				(body.kind === "said" || (body.kind === "wake" && body.effect !== "NOTE"))) ||
 			(body.kind === "said" && this.conversations.forgot(body.message))
 		);
 	}
@@ -501,7 +505,19 @@ export class Session extends Erasable<Env> {
 			return refused("conflict");
 		}
 		this.bind(at);
+		const changed = entry.body.kind === "wake" && entry.body.changed === true;
+		const item = entry.body.kind === "wake" ? entry.body.item : undefined;
+		if (changed && item !== undefined && !this.revoked()) {
+			this.ctx.storage.transactionSync(() => {
+				this.conversations.changed(item);
+			});
+		}
 		await this.reset();
+		// Opening needs the input gate. So nothing behind the gate below may wait for it.
+		const current =
+			personOf(at.address) === undefined && !this.inactive()
+				? await (this.session ??= this.open(this.java(at)))
+				: undefined;
 		const result = await this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
 			const { kv } = storage;
@@ -536,9 +552,8 @@ export class Session extends Erasable<Env> {
 				return refused("gone");
 			}
 			await storage.setAlarm(Date.now() + 1);
-			if (personOf(at.address) === undefined) {
-				const java = this.java(at);
-				const { harness, question } = await (this.session ??= this.open(java));
+			if (current) {
+				const { harness, question } = current;
 				const position = await question.admit(harness, entry, index, digest);
 				if (typeof position === "string") {
 					return refused(position);
@@ -737,14 +752,12 @@ export class Session extends Erasable<Env> {
 		) {
 			// A pending read needs the input gate to finish before Pi can abort it.
 			const java = this.java(at);
-			const { harness } = await (this.session ??= this.open(java));
-			const { tasks } = await harness.inspect(cx);
-			if (tasks.some((t) => t.record.kind === "session.question")) {
+			const { harness, question } = await (this.session ??= this.open(java));
+			if (await question.working(harness)) {
 				if (op === "status") {
 					return success({ state: kv.get<boolean>("closed") === true ? "canceled" : "running" });
 				}
-				const root = await harness.root(cx);
-				await root.abort(cx, { background: true });
+				await question.stop(harness);
 			}
 			if (this.waiting) {
 				this.resume();
@@ -1027,14 +1040,14 @@ export class Session extends Erasable<Env> {
 							throw new Error("Session closed");
 						}
 						const current = await this.session;
-						const root = await current.harness.root(cx);
-						const { cause, turn } = await root.commit(
-							async (tx) => activeQuestion(tx, root.id),
-							cx,
-						);
-						if (question.checked.get(last) !== turn) {
+						const checked = question.checked.get(last);
+						const active =
+							checked &&
+							(await current.harness.commit(async (tx) => activeQuestion(tx, checked.room), cx));
+						if (!active || active.turn !== checked?.turn) {
 							throw new Error("Missing permission to answer this question");
 						}
+						const { cause, turn } = active;
 						try {
 							return await metered(this.env, storage, java.binding, call, cause, turn)(request);
 						} catch (error) {
@@ -1100,8 +1113,18 @@ export class Session extends Erasable<Env> {
 					}
 				},
 			},
-			!this.waiting && storage.kv.get<boolean>("reset") !== true,
+			false,
 		);
+		if (storage.kv.get<boolean>("reset") !== true) {
+			const asked = [...storage.kv.list<Waiting>({ prefix: "asked:" })];
+			for (const [name, waiting] of asked) {
+				await question.enter(harness, waiting);
+				storage.kv.delete(name);
+			}
+			if (!this.waiting) {
+				harness.resume();
+			}
+		}
 		return { harness, question, turns, configure };
 	}
 	// The turn that a transcript works on.
@@ -1291,9 +1314,8 @@ export class Session extends Erasable<Env> {
 		if (this.conversations.callbacks().length === 0) {
 			return false;
 		}
-		const { harness, question, turns } = await (this.session ??= this.open(java));
-		const room = java.person === undefined ? await question.root(harness) : await harness.root(cx);
-		await turns.acknowledge(room);
+		const { harness, turns } = await (this.session ??= this.open(java));
+		await turns.acknowledge(await harness.root(cx));
 		harness.resume();
 		return true;
 	}

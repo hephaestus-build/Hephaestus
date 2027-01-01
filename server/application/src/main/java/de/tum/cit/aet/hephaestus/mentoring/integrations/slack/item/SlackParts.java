@@ -51,6 +51,9 @@ public class SlackParts implements ItemParts<Scope> {
     private static final String KIND = ThreadEvents.THREAD.value();
     private static final String MESSAGES = "messages";
     private static final String FILES = "files";
+    /** More threads than a turn can use. Older ones stay one search away. */
+    private static final int THREADS = 20;
+
     private static final Pattern MENTION = Pattern.compile("<@[A-Z0-9]{1,32}(?:\\|[^<>\\r\\n]*)?>");
     private static final Pattern PERMALINK = Pattern.compile("/archives/([CG][A-Z0-9]{1,31})/p([0-9]{10})([0-9]{6})");
     private static final Pattern URL = Pattern.compile("https://[^<>|\\s]+");
@@ -155,16 +158,63 @@ public class SlackParts implements ItemParts<Scope> {
     }
 
     public Optional<State> current(Principal principal, long item, String root) {
+        // The version is that of the item, also when the message goes to another thread of its channel.
         return selections
-                .addressed(principal, item, "", root)
+                .addressed(principal, item, "", "")
                 .flatMap(row -> view(principal.workspace(), principal.connection(), row))
-                .map(v -> new State(
-                        new ProviderVersion(v.version()),
-                        selections
-                                .audience(principal.workspace(), principal.connection(), v.row(), principal.account())
-                                .version(),
-                        v.discussion().messages().getLast().ts(),
-                        "open"));
+                .flatMap(own -> (root.isEmpty() || root.equals(own.row().root())
+                                ? Optional.of(own)
+                                : selections
+                                        .inChannel(principal, item, root)
+                                        .flatMap(row -> view(principal.workspace(), principal.connection(), row)))
+                        .map(to -> new State(
+                                new ProviderVersion(own.version()),
+                                selections
+                                        .audience(
+                                                principal.workspace(),
+                                                principal.connection(),
+                                                to.row(),
+                                                principal.account())
+                                        .version(),
+                                to.discussion().messages().getLast().ts(),
+                                "open")));
+    }
+
+    @Override
+    public Optional<String> discussionPart(String kind) {
+        return sharedPart(kind);
+    }
+
+    /** The people of a channel read all its threads. So the talk there is the channel, not one thread. */
+    @Override
+    public Optional<ItemParts.Messages> discussion(ItemAccess<Scope> access, Address address) {
+        var own = checked(access, address.item()).orElse(null);
+        if (own == null) return Optional.empty();
+        var views = new ArrayList<View>(List.of(own));
+        var scope = access.parameters();
+        for (var row : selections.channel(access, own.row().channel(), THREADS)) {
+            if (row.item() == own.row().item()
+                    || access.permitted()
+                            .filter(ids -> !ids.contains(Long.toString(row.item())))
+                            .isPresent()) continue;
+            view(scope.workspaceId(), scope.connectionId(), row)
+                    // Slack confirms an old thread before anybody reads it again. Nobody asked for this one.
+                    .filter(v -> SlackTs.isAfter(v.row().root(), clock.instant().minus(SlackHistory.VISIBLE_HISTORY)))
+                    .ifPresent(views::add);
+        }
+        var messages = new ArrayList<ItemParts.Posted>();
+        for (var view : views)
+            for (var message : view.discussion().messages())
+                messages.add(new ItemParts.Posted(
+                        Long.toString(view.row().item()),
+                        view.row().root(),
+                        message.ts(),
+                        message.ts().equals(view.row().root()),
+                        byline(view, message).writer(),
+                        byline(view, message).name(),
+                        message.sentAt(),
+                        visibleText(message.text())));
+        return Optional.of(new ItemParts.Messages(messages));
     }
 
     private Optional<View> read(ItemAccess<Scope> access, String item) {

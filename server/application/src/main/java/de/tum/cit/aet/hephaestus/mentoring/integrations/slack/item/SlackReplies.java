@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performe
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.ReversibleAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput.Reach;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Usage;
@@ -55,7 +56,9 @@ public class SlackReplies {
                                 (input, state) -> new Post(
                                         input.address().item(),
                                         input.address().thread(),
-                                        input instanceof ActionInput.Reply r ? r.text() : ""))),
+                                        input instanceof ActionInput.Reply r ? r.text() : "",
+                                        input instanceof ActionInput.Reply r ? r.reach() : Reach.THREAD),
+                                Set.of(Reach.TOP, Reach.BOTH))),
                 new Act<>(
                         Operation.EDIT,
                         new ActionHandler.Edit<>(
@@ -75,7 +78,7 @@ public class SlackReplies {
                                 (input, state) -> Reaction.from(input))));
     }
 
-    public record Post(String item, Optional<String> thread, String text) implements Target {
+    public record Post(String item, Optional<String> thread, String text, Reach reach) implements Target {
         @Override
         public String toString() {
             return "Slack reply";
@@ -109,13 +112,20 @@ public class SlackReplies {
     }
 
     private SlackRequests.ChannelThread address(ReadClient client, Target target) {
-        var row = access.addressed(
+        var row = access.inChannel(
                         client.principal(),
                         Long.parseLong(target.item()),
-                        "",
                         target.thread().orElseThrow())
                 .orElseThrow(SecurityException::new);
         return new SlackRequests.ChannelThread(row.channel(), row.root());
+    }
+
+    /** An answer outside the thread of its question is the first message of its own thread. */
+    private static Optional<SlackRequests.ChannelThread> at(SlackRequests.ChannelThread address, Location location) {
+        return address.root().equals(location.place())
+                ? Optional.of(address)
+                : Optional.of(new SlackRequests.ChannelThread(address.channel(), location.place()))
+                        .filter(top -> location.object().equals(top.root()));
     }
 
     private static List<Message> messages(ReadClient client, SlackRequests.ChannelThread address) {
@@ -128,8 +138,8 @@ public class SlackReplies {
     }
 
     private static Optional<Message> own(ReadClient client, SlackRequests.ChannelThread address, Location location) {
-        if (!location.place().equals(address.root())) return Optional.empty();
-        return messages(client, address).stream()
+        return at(address, location).stream()
+                .flatMap(thread -> messages(client, thread).stream())
                 .filter(m -> location.object().equals(m.getTs())
                         && client.principal().account().equals(m.getUser()))
                 .findFirst();
@@ -165,7 +175,12 @@ public class SlackReplies {
     private final class Replies implements ActionHandler.Reversible<Post> {
         @Override
         public PerformResult perform(Action<Post, ActionClient> action) {
-            var destination = address(action.client(), action.target());
+            var thread = address(action.client(), action.target());
+            SlackRequests.Destination destination = switch (action.target().reach()) {
+                case THREAD -> thread;
+                case TOP -> new SlackRequests.Channel(thread.channel());
+                case BOTH -> new SlackRequests.ChannelThread(thread.channel(), thread.root(), true);
+            };
             var result = action.client()
                     .sendAtTransport(
                             SlackRequests.POST,
@@ -176,11 +191,15 @@ public class SlackReplies {
                                     action.marker(),
                                     hosts.of(action.client().principal().workspace()),
                                     guard));
-            return result.accepted() ? receipt(result.stamp(), destination.root()) : Failure.REFUSED;
+            return result.accepted()
+                    ? receipt(result.stamp(), action.target().reach() == Reach.TOP ? result.stamp() : thread.root())
+                    : Failure.REFUSED;
         }
 
         @Override
         public FindResult find(Action<Post, ConnectionClient> action) {
+            // Only a thread can be read again. Nothing proves that a message in the channel was not sent.
+            if (action.target().reach() == Reach.TOP) return Failure.UNKNOWN;
             var destination = address(action.client(), action.target());
             var matches = messages(action.client(), destination).stream()
                     .filter(m -> action.client().principal().account().equals(m.getUser())
@@ -197,7 +216,7 @@ public class SlackReplies {
         public UndoResult undo(PerformedAction<Post, ActionClient> action) {
             var destination = address(action.client(), action.original().target());
             var location = action.locations().getFirst();
-            if (!destination.root().equals(location.place())) return UndoResult.REFUSED;
+            if (at(destination, location).isEmpty()) return UndoResult.REFUSED;
             var result = action.client()
                     .sendAtTransport(
                             SlackRequests.DELETE, guard -> new Write(destination, location.object(), "", "", guard));
@@ -215,7 +234,7 @@ public class SlackReplies {
         public PerformResult perform(Action<Correction, ActionClient> action) {
             var target = action.target();
             var destination = address(action.client(), target);
-            if (!target.location().place().equals(destination.root())) return Failure.REFUSED;
+            if (at(destination, target.location()).isEmpty()) return Failure.REFUSED;
             var result = action.client()
                     .sendAtTransport(
                             SlackRequests.EDIT,
@@ -226,7 +245,7 @@ public class SlackReplies {
                                     "",
                                     hosts.of(action.client().principal().workspace()),
                                     guard));
-            return result.accepted() ? receipt(result.stamp(), destination.root()) : Failure.REFUSED;
+            return result.accepted() ? receipt(result.stamp(), target.location().place()) : Failure.REFUSED;
         }
 
         @Override

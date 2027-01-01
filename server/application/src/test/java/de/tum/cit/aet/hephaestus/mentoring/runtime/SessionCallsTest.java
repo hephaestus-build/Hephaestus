@@ -79,6 +79,7 @@ class SessionCallsTest {
             mock(BoardFeedbackDesk.class),
             mock(OnWork.class),
             mock(),
+            mock(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     @Test

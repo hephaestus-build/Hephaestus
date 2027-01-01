@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -24,13 +27,16 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Selection;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadMessages;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemText;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
@@ -144,5 +150,67 @@ class SlackPartsTest extends BaseUnitTest {
         parts.changed(new SlackThreadMessages.Changed(7, 21, selection));
         verify(index)
                 .stored(any(), eq("messages"), eq(opened.value().version()), anyList(), eq(Map.of(ts, part.content())));
+    }
+
+    private static final String ROOT = "1790000000.000001";
+    private static final String REPLY = "1790000000.000002";
+    private static final String OTHER = "1790000001.000001";
+    private static final String HIDDEN = "1790000002.000001";
+    private static final String OLD = "1700000000.000001";
+    private final SlackAccess selections = mock();
+    private final MessageTeams teams = mock();
+    private final ThreadProjection projection = mock();
+    private final ObjectMapper json = new ObjectMapper();
+    private final SlackParts parts = new SlackParts(
+            selections,
+            teams,
+            projection,
+            json,
+            mock(),
+            Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC),
+            mock(),
+            mock());
+
+    @Test
+    void theTalkOfAThreadIsItsChannel() {
+        ItemAccess<SlackAccess.Scope> access = mock();
+        var reader = new AccessRule.Reader(7, 21, 0, "https://slack.com", new ConnectionVersion(3, 4), Set.of());
+        when(access.parameters()).thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request("SHARED", Set.of())));
+        when(access.permitted()).thenReturn(Optional.of(Set.of("41", "42", "44")));
+        when(teams.findUse(7, 21))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21)));
+        var own = thread(41, ROOT, "Which limit?", REPLY);
+        when(selections.list(access, 41, 0, 1)).thenReturn(List.of(own));
+        var inChannel = List.of(
+                thread(43, HIDDEN, "Not permitted"), thread(42, OTHER, "Deploy is done"), own, thread(44, OLD, "Old"));
+        when(selections.channel(eq(access), eq("C1"), anyInt())).thenReturn(inChannel);
+
+        var address = new ItemParts.Address(
+                ThreadEvents.THREAD.value(), "41", "messages", Optional.empty(), Optional.empty());
+        assertThat(parts.discussion(access, address).orElseThrow().messages())
+                .extracting(
+                        ItemParts.Posted::item,
+                        ItemParts.Posted::thread,
+                        ItemParts.Posted::id,
+                        ItemParts.Posted::top,
+                        ItemParts.Posted::text)
+                .containsExactly(
+                        tuple("41", ROOT, ROOT, true, "Which limit?"),
+                        tuple("41", ROOT, REPLY, false, "reply"),
+                        tuple("42", OTHER, OTHER, true, "Deploy is done"));
+
+        when(selections.list(any(), eq(41L), anyInt(), anyInt())).thenReturn(List.of());
+        assertThat(parts.discussion(access, address)).isEmpty();
+    }
+
+    private Selection thread(long item, String root, String text, String... replies) {
+        when(projection.threadReadability(7, "T1", "C1", root)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        var payload = json.createObjectNode().put("truncated", false);
+        var messages = payload.putArray("messages");
+        messages.addObject().put("ts", root).put("author", "U1").put("text", text);
+        for (String reply : replies)
+            messages.addObject().put("ts", reply).put("author", "U2").put("text", "reply");
+        when(projection.threadPayload(7, "T1", "C1", root)).thenReturn(payload);
+        return new Selection(item, 3, "T1", "C1", root, root, true, true);
     }
 }

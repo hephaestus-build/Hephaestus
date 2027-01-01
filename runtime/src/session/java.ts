@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Java as Wire } from "#src/contract/boundary.ts";
-import type { Subject } from "#src/contract/session.ts";
+import type { PlaceNews, Subject } from "#src/contract/session.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Readers } from "#src/together/forms.ts";
@@ -8,6 +8,28 @@ import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.
 
 import { RefusedError } from "./refused.ts";
 
+const line = z.strictObject({ by: z.string().optional(), at: z.string(), text: z.string() });
+export const news = z.discriminatedUnion("state", [
+	z.strictObject({
+		state: z.literal("read"),
+		read: z.string(),
+		more: z.boolean(),
+		fromTop: z.boolean(),
+		items: z.array(id),
+		here: z.array(line),
+		top: z.array(line),
+		others: z.array(
+			z.strictObject({
+				thread: id,
+				item: id,
+				messages: z.int().positive(),
+				first: line,
+				last: line,
+			}),
+		),
+	}),
+	z.strictObject({ state: z.literal("unavailable") }),
+]) satisfies z.ZodType<PlaceNews>;
 const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
 	id,
@@ -31,6 +53,8 @@ export const offers = z.strictObject({
 		z.strictObject({
 			name: id,
 			operation: id.optional(),
+			// Where an answer can show besides its thread.
+			reach: z.array(z.enum(["TOP", "BOTH"])).optional(),
 			words: z.string(),
 			inputs: z.array(z.strictObject({ name: id, words: z.string(), required: z.boolean() })),
 			own: z.array(
@@ -72,8 +96,10 @@ export class Java {
 	readonly address: Address;
 	readonly binding: SessionBinding;
 	private readonly request: typeof javaRequest;
-	constructor(env: Env, workspace: string, address: Address, request = javaRequest) {
+	private readonly item?: string;
+	constructor(env: Env, workspace: string, address: Address, request = javaRequest, item?: string) {
 		this.request = request;
+		this.item = item;
 		this.env = env;
 		this.address = address;
 		const { kind, subject } = parts(address);
@@ -87,6 +113,10 @@ export class Java {
 			audience: kind === "personal" ? "PERSONAL" : "OPERATIONAL",
 		};
 	}
+	// People talk in a place that can hold several items. What a question reads and writes belongs to its item.
+	on(item: string) {
+		return new Java(this.env, this.binding.workspace, this.address, this.request, item);
+	}
 	// The person of a personal session. Every other session has none.
 	get person() {
 		const { kind, subject } = parts(this.address);
@@ -95,8 +125,11 @@ export class Java {
 	get owner() {
 		return { kind: "session" as const, address: this.address };
 	}
+	private get scope() {
+		return { owner: this.owner, ...(this.item === undefined ? {} : { item: this.item }) };
+	}
 	async call<T>(op: keyof Wire, input: object, schema: z.ZodType<T>, key?: string) {
-		const body = { owner: this.owner, ...input };
+		const body = { ...this.scope, ...input };
 		const response = await this.request(
 			this.env,
 			this.binding,
@@ -113,7 +146,7 @@ export class Java {
 	// operation's own: Java checked it, and the session gives it to the model as data.
 	async together<K extends keyof Together>(op: K, key: string, request: Together[K]["request"]) {
 		const response = await this.request(this.env, this.binding, "together", key, {
-			owner: this.owner,
+			...this.scope,
 			op,
 			key,
 			request,

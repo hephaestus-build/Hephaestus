@@ -21,6 +21,11 @@ public final class Sessions {
         return SHARED + itemId;
     }
 
+    /** The session that talks with the people of one place, as {@code ObservedItems.place} names it. */
+    public static String place(String name) {
+        return SHARED + name;
+    }
+
     /** The item of a shared session's address. Null for another kind of session. */
     static @Nullable Long itemOf(String session) {
         return session.startsWith(SHARED) ? Long.valueOf(session.substring(SHARED.length())) : null;

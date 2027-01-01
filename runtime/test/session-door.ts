@@ -519,6 +519,19 @@ console.log("ok the web app");
 	const canceled = await turnOf(heldId);
 	assert.equal(canceled.status, "STOPPED");
 	assert.equal(reservations(), known + 1);
+	world.script = (model, owner) =>
+		model.asked === "Did the nightly build pass?"
+			? { name: "end", arguments: { reason: "I answered." }, words: "The nightly build passed." }
+			: script(model, owner);
+	const beside = randomUUID();
+	await ask(beside, "Did the nightly build pass?");
+	await world.settled("text beside end", maya);
+	const besides = await list("stopped");
+	assert.equal(
+		besides.content.at(-1)?.text,
+		"The nightly build passed.",
+		"text beside end is an answer",
+	);
 	world.script = script;
 }
 console.log("ok a stopped answer holds up nothing");

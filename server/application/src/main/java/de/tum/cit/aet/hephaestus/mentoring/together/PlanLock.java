@@ -144,7 +144,9 @@ class PlanLock {
             var row = new ItemNews(workspaceId, itemId, head.raise(), wake.cause(), what, touches, stops, null);
             row.route(wake.id(), input);
             newsRows.save(row);
-            if (stops != Stops.NEVER && !gone.contains(wake.session())) events.publishEvent(wake);
+            // A changed message stops no send. A session that showed it must still drop its copy.
+            if ((stops != Stops.NEVER || input.changed()) && !gone.contains(Sessions.shared(itemId)))
+                events.publishEvent(wake);
         }
 
         /** Record a piece of news. The same id a second time changes nothing and returns the first number. */
@@ -190,7 +192,7 @@ class PlanLock {
             }
             for (String session : sessions) {
                 if (!session.equals(by) && !gone.contains(session) && woken.add(session)) {
-                    events.publishEvent(SessionWoken.from(workspaceId, session, id, clock.instant(), false));
+                    events.publishEvent(SessionWoken.from(workspaceId, session, id, clock.instant(), null));
                 }
             }
         }

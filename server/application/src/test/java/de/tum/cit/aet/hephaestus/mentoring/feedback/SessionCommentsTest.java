@@ -415,6 +415,50 @@ class SessionCommentsTest {
         verify(actions, never()).enqueue(any(), any(), any(), any(), any());
     }
 
+    /** The place is the decision of the turn. The question stays the authority for it. */
+    @Test
+    void answersInAnotherThreadAndForEverybodyOnlyWhereTheToolCan() {
+        var event = UUID.randomUUID();
+        var answer = new ItemSends.Send(
+                "reply:" + event,
+                Sessions.shared(4),
+                Intent.Kind.TELL,
+                List.of(),
+                List.of(),
+                3,
+                "The release is out.",
+                List.of(),
+                Map.of());
+        when(deliveries.question(1, 4, 2, event, new MessageId("m"), "asked", new ProviderVersion("head")))
+                .thenReturn(Optional.of(
+                        new SessionDeliveries.Question(event, "asked", Optional.empty(), Optional.empty())));
+        when(sends.notAllowed(eq(1L), eq(4L), eq(answer), anyString()))
+                .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
+        when(sends.send(1, 4, answer, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        var inputs = Map.of("message", "m", "thread", "t", "question", "asked", "reach", "TOP", "text", answer.text());
+        for (var reach : List.of(Set.<ActionInput.Reach>of(), Set.of(ActionInput.Reach.TOP))) {
+            var reply = new IntegrationActions.Offered("reply", Integration.Operation.REPLY, "Answer.", false, reach);
+            var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(), "first");
+            var result = ScopedValue.where(OnWork.CURRENT, current)
+                    .call(() -> comments.send(1, 4, answer, "reply", inputs, null));
+            if (reach.isEmpty()) {
+                assertThat(result).isInstanceOf(Answer.Refused.class);
+                verify(actions, never()).enqueue(any(), any(), isNull(), isNull(), any());
+            } else assertThat(result).isInstanceOf(Answer.Done.class);
+        }
+        verify(actions)
+                .enqueue(
+                        any(),
+                        eq(new ActionInput.Reply(
+                                new ActionInput.Address("4", thread),
+                                answer.text(),
+                                Optional.of("signature"),
+                                ActionInput.Reach.TOP)),
+                        isNull(),
+                        isNull(),
+                        any());
+    }
+
     @Test
     void asksForOneRepairThenSignsAndStoresOnlyTheTextWithReadableLinks() {
         var event = UUID.randomUUID();

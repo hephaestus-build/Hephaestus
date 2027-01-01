@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.Picture;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
 import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
@@ -309,6 +310,12 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
             why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
         }
         refused.leave(workspaceId, itemId, refusal, why);
+    }
+
+    @Override
+    public Optional<PlaceNews> news(
+            long workspaceId, long itemId, String thread, String question, Optional<String> since) {
+        return comments.news(workspaceId, itemId, thread, question, since);
     }
 
     @Override

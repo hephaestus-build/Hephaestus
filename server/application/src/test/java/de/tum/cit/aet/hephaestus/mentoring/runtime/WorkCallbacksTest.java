@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,10 +15,12 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -26,7 +29,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,6 +62,7 @@ class WorkCallbacksTest {
     private final BoardFeedbackDesk boards = mock(BoardFeedbackDesk.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final OnWork work = mock(OnWork.class);
+    private final ObservedItems items = mock(ObservedItems.class);
     private final WorkCallbacks callbacks = new WorkCallbacks(
             members,
             workspaces,
@@ -68,6 +74,7 @@ class WorkCallbacksTest {
             boards,
             work,
             mock(),
+            items,
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private final BooleanSupplier stands = mock(BooleanSupplier.class);
@@ -107,6 +114,48 @@ class WorkCallbacksTest {
                 .isEqualTo(json.readTree("{\"review\":\"" + review + "\"}"));
         assertThat(review("42", "\"cause\":{\"source\":\"event\",\"id\":\"event-1\"}"))
                 .isEqualTo(json.readTree("{\"refused\":\"Not now.\"}"));
+    }
+
+    /** A channel holds many items. A question there reads, writes and pays for its own item, and for no item elsewhere. */
+    @Test
+    void shouldLetThePlaceActOnlyForItsItems() {
+        var channel = new Binding(11, "session:shared:11/3/T1/C1", 0, 1, "OPERATIONAL");
+        when(items.place(11, 42)).thenReturn("11/3/T1/C1");
+        when(items.place(11, 43)).thenReturn("11/3/T1/C2");
+        var at = Instant.parse("2026-04-04T12:00:00Z");
+        var root = new PlaceNews.Line("Mia", at, "The release is today.");
+        var last = new PlaceNews.Line(null, at, "It is out.");
+        when(work.news(11, 42, "t", "m", Optional.of("before")))
+                .thenReturn(Optional.of(new PlaceNews(
+                        List.of(),
+                        List.of(root),
+                        List.of(new PlaceNews.Other("t2", "44", 1, root, last)),
+                        "after",
+                        new LinkedHashSet<>(List.of("42", "44")),
+                        false,
+                        true)));
+        Function<String, JsonNode> ask = item -> callbacks.invoke(channel, "news", json.readTree("""
+                {%s"thread":"t","message":"m","since":"before"}
+                """.formatted(item)));
+
+        assertThat(ask.apply("\"item\":\"42\",")).isEqualTo(json.readTree("""
+                {"state":"read","read":"after","more":false,"fromTop":true,"items":["42","44"],"here":[],
+                 "top":[{"by":"Mia","at":"2026-04-04T12:00:00Z","text":"The release is today."}],
+                 "others":[{"thread":"t2","item":"44","messages":1,
+                            "first":{"by":"Mia","at":"2026-04-04T12:00:00Z","text":"The release is today."},
+                            "last":{"at":"2026-04-04T12:00:00Z","text":"It is out."}}]}
+                """));
+        assertThatThrownBy(() -> ask.apply("\"item\":\"43\",")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> ask.apply("")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> callbacks.invoke(
+                        SESSION, "news", json.readTree("{\"item\":\"43\",\"thread\":\"t\",\"message\":\"m\"}")))
+                .isInstanceOf(SecurityException.class);
+
+        clearInvocations(members);
+        callbacks.pay(channel, "reserve", _ -> json.createObjectNode());
+        verify(members)
+                .mayServeHeld(argThat(
+                        w -> w.audience().equals(new Members.Nobody()) && w.use() == ServingUse.STARTED_REVIEW));
     }
 
     /** The words of a board are the words of the person who asked, so that person's choice of a model applies. */

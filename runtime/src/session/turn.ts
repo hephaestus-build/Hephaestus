@@ -14,7 +14,7 @@ import { z } from "zod";
 import { respond } from "#src/personal/kind.ts";
 import { undecided, type Turn } from "./conversations.ts";
 import { cx } from "./index.ts";
-import { unsaidNow, type Desk } from "./tools.ts";
+import { answerOf, unsaidNow, type Desk } from "./tools.ts";
 
 const turns = defineDoc<{
 	confirming?: TaskId;
@@ -166,14 +166,7 @@ export function turnsOf(desk: Desk) {
 					if (end.status === "done") {
 						const entry = await runtime.entry(end.answer, ctx);
 						const message = entry?.model?.find((m) => m.role === "assistant");
-						const text =
-							message?.stopReason === "stop"
-								? message.content
-										.filter((part) => part.type === "text")
-										.map((part) => part.text)
-										.join("")
-										.trim()
-								: "";
+						const text = answerOf(message);
 						if (turn.asked && java.person !== undefined && text) {
 							await respond(desk, turn, text);
 						} else if (

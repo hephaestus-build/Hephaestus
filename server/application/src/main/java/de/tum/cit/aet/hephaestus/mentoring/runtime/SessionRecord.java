@@ -44,7 +44,7 @@ public class SessionRecord {
         }
     }
 
-    /** {@code personal:<workspace>/<account>} or {@code shared:<item>}. */
+    /** {@code personal:<workspace>/<account>}, {@code shared:<item>} or {@code shared:<workspace>/<place>}. */
     @Id
     @Column(columnDefinition = "text")
     private String address;

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -36,8 +37,11 @@ public class SessionDeliveries {
             @Nullable MessageId parent,
             @Nullable String thread,
             @Nullable Address messageAddress,
-            List<Finding> findings) {
-        static Input of(Route route) {
+            List<Finding> findings,
+            boolean changed,
+            boolean onItem) {
+        /** @param onItem whether the thread of the message is a comment on the item itself */
+        static Input of(Route route, boolean onItem) {
             var event = route.source().event();
             return new Input(
                     route.source().cause().receiver().connectionId(),
@@ -51,15 +55,17 @@ public class SessionDeliveries {
                             .sorted(Comparator.comparing(Finding::check)
                                     .thenComparing(Finding::finding)
                                     .thenComparing(finding -> finding.version().value()))
-                            .toList());
+                            .toList(),
+                    event.kind() == Observation.Kind.MESSAGE_EDITED || event.kind() == Observation.Kind.MESSAGE_REMOVED,
+                    onItem);
         }
     }
 
     /** Re-read on retry. A withdrawn selection cannot deliver to the next connection of the same item. */
     public Optional<ObjectNode> load(SessionWoken wake) {
         var input = json.createObjectNode().put("kind", "wake").put("cause", wake.cause());
-        if (!wake.routed()) return Optional.of(input.put("effect", "WAKE"));
-        long item = Long.parseLong(wake.session().substring("shared:".length()));
+        Long item = wake.item();
+        if (item == null) return Optional.of(input.put("effect", "WAKE"));
         return news.pending(wake.workspaceId(), item, wake.cause(), wake.id()).map(row -> {
             input.put("seen", row.number()).put("item", Long.toString(item));
             var stored = Objects.requireNonNull(json.readValue(row.input(), Input.class));
@@ -75,6 +81,8 @@ public class SessionDeliveries {
             }
             if (stored.parent() != null) input.put("parent", stored.parent().value());
             if (stored.thread() != null) input.put("thread", stored.thread());
+            if (stored.changed()) input.put("changed", true);
+            if (stored.onItem()) input.put("onItem", true);
             input.set("findings", json.valueToTree(stored.findings()));
             return input;
         });

@@ -112,7 +112,12 @@ class SessionOperations {
                     "denied");
             return "personal";
         }
-        require(binding.audience().equals("OPERATIONAL") && address.matches("shared:[1-9][0-9]{0,18}"), "denied");
+        // A place that several items share names its workspace.
+        require(
+                binding.audience().equals("OPERATIONAL")
+                        && (address.matches("shared:[1-9][0-9]{0,18}")
+                                || address.startsWith("shared:" + binding.workspace() + "/")),
+                "denied");
         return "shared";
     }
 

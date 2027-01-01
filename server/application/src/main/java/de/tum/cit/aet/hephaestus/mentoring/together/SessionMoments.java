@@ -124,7 +124,7 @@ public class SessionMoments {
         var who = wake.account();
         if (who != null && members.activeRole(ws, who).isEmpty()) return false;
         String address = who == null ? Sessions.shared(wake.item()) : Sessions.personal(ws, who);
-        events.publishEvent(new SessionWoken(wake.instruction(), ws, address, wake.reason(), clock.instant(), false));
+        events.publishEvent(new SessionWoken(wake.instruction(), ws, address, wake.reason(), clock.instant(), null));
         return true;
     }
 }

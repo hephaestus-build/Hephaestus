@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -96,6 +97,7 @@ class IntegrationRoutingTest {
         var observed = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
         var current = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "msg", "open"));
         when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));
+        when(items.place(1, 4)).thenReturn("1/3/team/C1");
         var step = mock(PlanLock.Step.class);
         when(plans.lock(1, 4)).thenReturn(step);
         when(step.arrived(cause.id())).thenReturn(null, 1L);
@@ -107,8 +109,9 @@ class IntegrationRoutingTest {
         var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         var input = ArgumentCaptor.forClass(ActionInput.React.class);
         verify(actions).acknowledge(source.capture(), input.capture(), isNull(), isNull(), any());
-        var wake = SessionWoken.from(1, Sessions.shared(4), cause.id(), cause.at(), true);
+        var wake = SessionWoken.from(1, Sessions.place("1/3/team/C1"), cause.id(), cause.at(), 4L);
         assertThat(source.getValue().decision()).isEqualTo(wake.id().toString());
+        verify(step).observed(eq(wake), any(), any(), any(), any());
         assertThat(input.getValue().message().object()).isEqualTo("msg");
         var deliveries = mock(SessionDeliveries.class);
         var authority = new QuestionActions(deliveries, items);
@@ -125,7 +128,8 @@ class IntegrationRoutingTest {
         var accounts = mock(AccountIdentityQuery.class);
         var members = mock(WorkspaceMemberships.class);
         var plans = mock(PlanLock.class);
-        var routing = new IntegrationRouting(items, accounts, members, mock(), mock(), mock(), plans, mock(), mock());
+        var routing = new IntegrationRouting(
+                items, accounts, members, mock(), mock(), mock(), plans, mock(), mock(), Optional.empty());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var current = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "msg", "open"));
         when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));

@@ -143,6 +143,13 @@ const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: 
 // The stable UUID also addresses the delivery in the tool.
 export const replyId = (turn: Turn) =>
 	turn.asked?.surface.kind === "tool" ? (turn.replaces ?? turn.id) : `reply:${turn.position}`;
+const within = ({ from, to, items }: Copied, copied: Copied | undefined) =>
+	copied !== undefined &&
+	Date.parse(copied.from) <= Date.parse(to) &&
+	Date.parse(copied.to) >= Date.parse(from) &&
+	(items === undefined ||
+		copied.items === undefined ||
+		copied.items.some((item) => items.includes(item)));
 // All writes run inside one storage.transactionSync. Each entry, message and turn has its own row.
 export class Conversations {
 	private readonly kv: SyncKvStorage;
@@ -1013,14 +1020,26 @@ export class Conversations {
 	// Removes each answer and ends each note that was written after a look in this time. If the end names items,
 	// what rests only on other items stays.
 	private uncopy(gone: Copied) {
-		const { items } = gone;
-		const during = (copied: Copied | undefined) =>
-			copied !== undefined &&
-			Date.parse(copied.from) <= Date.parse(gone.to) &&
-			Date.parse(copied.to) >= Date.parse(gone.from) &&
-			(items === undefined ||
-				copied.items === undefined ||
-				copied.items.some((item) => items.includes(item)));
+		const told = this.lose(gone);
+		const named = this.rows<Posted>("message:").filter(
+			(m) => m.sender === self && within(gone, m.copied),
+		);
+		// A session that shows nothing of it keeps its transcripts and its open turns.
+		if (told || named.length > 0) {
+			this.remove(named, true);
+		}
+	}
+	// A person changed or deleted a message of this item in a tool. Its old words can be anywhere in a transcript, also
+	// in a thought. So the transcripts go. What Hephaestus said stays, as the reply of a person would.
+	changed(item: string) {
+		const gone = { from: new Date(0).toISOString(), to: new Date().toISOString(), items: [item] };
+		if (this.lose(gone)) {
+			this.reset();
+		}
+	}
+	// Ends the notes and the copies in open turns. Returns whether anything can have held the source.
+	private lose(gone: Copied) {
+		const during = (copied: Copied | undefined) => within(gone, copied);
 		let told =
 			[...this.kv.list<Copied>({ prefix: "pi:copied:" })].some(([, copied]) => during(copied)) ||
 			[...this.kv.list<string>({ prefix: "pi:question:" })].some(
@@ -1057,13 +1076,7 @@ export class Conversations {
 				told = true;
 			}
 		}
-		const named = this.rows<Posted>("message:").filter(
-			(m) => m.sender === self && during(m.copied),
-		);
-		// A session that shows nothing of it keeps its transcripts and its open turns.
-		if (told || named.length > 0) {
-			this.remove(named, true);
-		}
+		return told;
 	}
 	private withdraw(message: string, to: Surface) {
 		if (to.kind !== "tool") {
@@ -1200,7 +1213,10 @@ export class Conversations {
 				break;
 			}
 			case "wake": {
-				this.wakeUp(cause);
+				// A note only ends copies, and that happened before.
+				if (body.effect !== "NOTE") {
+					this.wakeUp(cause);
+				}
 				break;
 			}
 			case "erase": {

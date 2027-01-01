@@ -123,7 +123,7 @@ class IntegrationRouting implements EventRouter.Routing {
                 long account = route.account().orElseThrow();
                 if (route.effect() == Effect.TURN) {
                     events.publishEvent(
-                            SessionWoken.from(ws, Sessions.personal(ws, account), cause.id(), cause.at(), false));
+                            SessionWoken.from(ws, Sessions.personal(ws, account), cause.id(), cause.at(), null));
                 }
             }
             case REVIEW -> {
@@ -149,10 +149,15 @@ class IntegrationRouting implements EventRouter.Routing {
                     writer(source, principal).map(Touch::person).ifPresent(touches::add);
                 if (event.kind() == Observation.Kind.VERSION)
                     event.version().ifPresent(version -> step.head.revision(version.value()));
-                var wake = SessionWoken.from(ws, Sessions.shared(item), cause.id(), cause.at(), true);
+                // A review writes under the item. People talk in the place, which can hold other items too.
+                var wake = SessionWoken.from(ws, Sessions.place(items.place(ws, item)), cause.id(), cause.at(), item);
                 step.observed(
                         wake,
-                        SessionDeliveries.Input.of(route),
+                        SessionDeliveries.Input.of(
+                                route,
+                                event.thread()
+                                        .filter(thread -> items.onItem(ws, item, thread))
+                                        .isPresent()),
                         what,
                         touches,
                         route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE);

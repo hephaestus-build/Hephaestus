@@ -2,7 +2,8 @@ import type { Address, Id, Readers, Ref, Source } from "#src/together/forms.ts";
 
 import type { Cause, Detail, Ref as Stored } from "./review.ts";
 
-// The owner of a session on the wire. `personal:<workspace>/<person>` · `shared:<item>`.
+// The owner of a session on the wire. `personal:<workspace>/<person>` · `shared:<item>` · `shared:<workspace>/<place>`,
+// a place where people talk about more than one item, such as a channel.
 export interface Owner {
 	kind: "session";
 	address: Address;
@@ -70,6 +71,28 @@ export interface Said {
 	text: string;
 	attachments: readonly Stored[];
 }
+// A line without a name is Hephaestus's own.
+export interface Line {
+	by?: string;
+	at: string;
+	text: string;
+}
+// What one conversation of a place has not heard.
+export type PlaceNews =
+	| {
+			state: "read";
+			// What the conversation has heard after this.
+			read: string;
+			// Older messages were left out.
+			more: boolean;
+			// The question itself stands where everybody sees it.
+			fromTop: boolean;
+			items: readonly Id[];
+			here: readonly Line[];
+			top: readonly Line[];
+			others: readonly { thread: Id; item: Id; messages: number; first: Line; last: Line }[];
+	  }
+	| { state: "unavailable" };
 export type Delivery =
 	| { state: "confirmed"; nativeId: string }
 	| { state: "pending" | "uncertain" | "refused" | "failed"; reason: string };
@@ -105,6 +128,10 @@ export type Input =
 			messageMember?: Id;
 			messageVersion?: Id;
 			thread?: Id;
+			// This event changed or deleted a message. What the session copied of the item goes. A `NOTE` does only that.
+			changed?: true;
+			// The thread is a comment on the item itself. All of these are one conversation.
+			onItem?: true;
 			parent?: Id;
 			findings?: readonly { check: Id; finding: Id; version: Id }[];
 	  }

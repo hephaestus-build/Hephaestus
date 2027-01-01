@@ -1,6 +1,8 @@
 export interface Call {
 	name: string;
 	arguments: object;
+	// What the model writes beside the call.
+	words?: string;
 }
 // The model writes words and calls no tool.
 export interface Words {
@@ -17,9 +19,9 @@ export function modelStream(raw: string, call: Call | Words) {
 				index: 0,
 				delta: {
 					role: "assistant",
-					...("words" in call
-						? { content: call.words }
-						: {
+					...(call.words === undefined ? {} : { content: call.words }),
+					...("name" in call
+						? {
 								tool_calls: [
 									{
 										index: 0,
@@ -28,9 +30,10 @@ export function modelStream(raw: string, call: Call | Words) {
 										function: { name: call.name, arguments: JSON.stringify(call.arguments) },
 									},
 								],
-							}),
+							}
+						: {}),
 				},
-				finish_reason: "words" in call ? "stop" : "tool_calls",
+				finish_reason: "name" in call ? "tool_calls" : "stop",
 			},
 		],
 		usage: { prompt_tokens: Math.ceil(raw.length / 4), completion_tokens: 10 },

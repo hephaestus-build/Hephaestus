@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Current;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Input;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Offer;
 import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -72,6 +73,19 @@ class SessionComments implements PersonalFeedback.Delivery {
                 .isPresent();
     }
 
+    Optional<PlaceNews> news(long workspace, long item, String thread, String question, Optional<String> since) {
+        var connection = items.selected(workspace, item)
+                .filter(s -> actions.installed(s.provider()))
+                .flatMap(ObservedItems.Selected::connection);
+        if (connection.isEmpty()) return Optional.empty();
+        var account = clients.open(new Receiver(workspace, connection.get()))
+                .principal()
+                .account();
+        return tools.discussion(workspace, item)
+                .map(found -> PlaceNews.of(
+                        found.messages(), account, thread, items.onItem(workspace, item, thread), question, since));
+    }
+
     Optional<Current> current(long workspace, long item, Optional<String> thread, String text, String call) {
         var selected = items.selected(workspace, item)
                 .filter(s -> actions.installed(s.provider()))
@@ -105,7 +119,8 @@ class SessionComments implements PersonalFeedback.Delivery {
                         o.instructions(),
                         inputs(o),
                         o.operation() != Operation.EDIT ? List.of() : own(current, o.name()),
-                        Optional.of(o.operation())))
+                        Optional.of(o.operation()),
+                        o.reach()))
                 .forEach(result::add);
         correction(current).ifPresent(reply -> {
             var previous = own(current, reply.name());
@@ -204,7 +219,9 @@ class SessionComments implements PersonalFeedback.Delivery {
         return switch (offer.operation()) {
             case REPLY ->
                 List.of(
-                        new Input("thread", "The thread of the question.", true),
+                        new Input("thread", "The thread that gets the answer.", true),
+                        new Input("question", "The thread of the question, if it is another one.", false),
+                        new Input("reach", "TOP or BOTH to show the answer outside its thread.", false),
                         new Input("message", "The message to answer.", true),
                         new Input("text", "The answer.", true));
             case EDIT ->
@@ -289,6 +306,12 @@ class SessionComments implements PersonalFeedback.Delivery {
             }
         }
         var action = offer;
+        ActionInput.Reach reach;
+        try {
+            reach = ActionInput.Reach.valueOf(inputs.getOrDefault("reach", "THREAD"));
+        } catch (IllegalArgumentException unknown) {
+            return refuse(ws, item, send);
+        }
         IntegrationActions.Original original = null;
         SessionDeliveries.Question addressed = null;
         if (offer.operation() == Operation.EDIT || correcting.isPresent()) {
@@ -334,9 +357,11 @@ class SessionComments implements PersonalFeedback.Delivery {
                     current.owner().connection(),
                     event,
                     new MessageId(Objects.requireNonNull(inputs.get("message"))),
-                    current.thread().orElseThrow(),
+                    inputs.getOrDefault("question", current.thread().orElseThrow()),
                     current.seen().version());
-            if (question.isEmpty()) return refuse(ws, item, send);
+            if (question.isEmpty()
+                    || (reach != ActionInput.Reach.THREAD && !offer.reach().contains(reach)))
+                return refuse(ws, item, send);
             var asked = question.orElseThrow();
             addressed = asked;
             cause = asked.cause();
@@ -350,8 +375,16 @@ class SessionComments implements PersonalFeedback.Delivery {
                 var key = "reply:" + asked.firstDelivery().orElseThrow();
                 original = actions.confirmedMessage(current.owner(), Long.toString(item), action.name(), key)
                         .orElse(null);
+                // A correction stays where the answer is. Two places with two answers would contradict each other.
+                if (original != null && !original.source().thread().equals(current.thread()))
+                    return sends.notAllowed(
+                            ws,
+                            item,
+                            send,
+                            "You answered this question in thread "
+                                    + original.source().thread().orElse("")
+                                    + ". Give that thread to correct your answer there.");
                 if (original == null
-                        || !original.source().thread().equals(current.thread())
                         || !original.source()
                                 .requireState()
                                 .audience()
@@ -414,7 +447,7 @@ class SessionComments implements PersonalFeedback.Delivery {
         ActionInput input;
         if (original != null && action.operation() == Operation.EDIT) {
             input = new ActionInput.Edit(address, original.source().key(), original.location(), words, signed);
-        } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, words, signed);
+        } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, words, signed, reach);
         else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), words, signed);
         var source = new IntegrationActions.Source(
                 current.owner(),

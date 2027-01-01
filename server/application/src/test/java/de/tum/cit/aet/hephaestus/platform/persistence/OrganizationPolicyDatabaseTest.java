@@ -206,6 +206,7 @@ class OrganizationPolicyDatabaseTest {
                 """);
         var insert = "INSERT INTO session(address,workspace_id,account_id) VALUES (?,90,?)";
         owner.update(insert, Sessions.shared(123), null);
+        owner.update(insert, Sessions.place("90/3/T1/C1"), null);
         owner.update(insert, Sessions.personal(90, 41), 41);
         for (String invalid : List.of(
                 "work:123",
@@ -214,6 +215,9 @@ class OrganizationPolicyDatabaseTest {
                 "shared:-1",
                 "shared:1a",
                 "shared:10000000000000000000",
+                Sessions.place("91/3/T1/C1"),
+                Sessions.place("90/"),
+                Sessions.place("90/3/T1/C 1"),
                 Sessions.personal(90, 42))) {
             assertThatThrownBy(() -> owner.update(insert, invalid, null))
                     .as(invalid)

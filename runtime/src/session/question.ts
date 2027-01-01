@@ -3,6 +3,7 @@ import {
 	defineDoc,
 	defineExtension,
 	defineTask,
+	configure,
 	defineTool,
 	LiveDoc,
 	GenerationTask,
@@ -26,7 +27,8 @@ import { cause as source } from "#src/schema.ts";
 import { preferencesText } from "#src/together/render.ts";
 import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
-import { offers, parts, type Java } from "./java.ts";
+import { news, offers, type Java } from "./java.ts";
+import { addressed, destination, messageOf, newsText, told } from "./place.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
@@ -36,8 +38,12 @@ const instructions = `${character}
 The open message is the question. Its version can differ from the work version. Use it and the supplied feedback directly. Do not fetch them again.
 When someone asks why a Check gave feedback, explain the reason from the supplied finding alone. Attribute it to the Check.
 For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. If the link gives an incomplete result without a target, report the gap. Do not retry the link or ask for a copy.
-Give the answer in this thread as final text. Aim for three sentences. Link to the work that supports your answer. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
+Every thread here is a conversation of its own. You are told what you have not heard: in this thread, where everybody sees it, and in other threads. Use it. Open a thread before you rely on words that you were not shown.
+Give the answer in this thread as final text. To write in another place, call reply. One turn sends one message. Aim for three sentences. Link to the work that supports your answer. Cite a passage by placeName. Leave item, member, place and version IDs out of the answer. Omit all details of sources you could not open. Never report success without a receipt.
 Use at most ${questionRequests} requests including your answer. To leave the question unanswered, call end and give the reason.`;
+
+const sourcesGone =
+	"You wrote the earlier feedback from what you could see then. If you cannot find its source now, a person deleted or changed it. Say that it is no longer there. Do not say that you made it up.";
 
 // A continuation resets Pi's turn counter. Committed answers include the empty one.
 async function answered(api: HookApi, ctx: Context) {
@@ -65,15 +71,40 @@ interface Question {
 	thread: string;
 	version: string;
 	seen: number;
+	// A comment on the item itself. All of these are one conversation.
+	onItem?: true;
 	stopped?: true;
+	// Asked again after the transcripts went. The answer can be on its way already.
+	again?: true;
 }
+// A question whose transcript goes before its answer.
+export interface Waiting {
+	index: string;
+	digest: string;
+	input: Question;
+}
+const asking = z.object({
+	turn: z.uuid(),
+	cause: source,
+	item: z.string(),
+	message: z.string(),
+	address: z.object({ part: z.string(), member: z.string(), version: z.string() }),
+	thread: z.string(),
+	version: z.string(),
+	seen: z.number(),
+	onItem: z.literal(true).optional(),
+	stopped: z.literal(true).optional(),
+	again: z.literal(true).optional(),
+}) satisfies z.ZodType<Question>;
 const admissions = defineDoc<{
 	requests: Record<string, { digest: string; position: TaskId }>;
+	// One plain conversation for each thread. `read` is what it has heard of the place.
+	rooms: Record<string, { id: ConversationId; read?: string; threads: string[] }>;
 }>({
 	kind: "session.questions",
 	version: 1,
 	scope: "session",
-	initial: () => ({ requests: {} }),
+	initial: () => ({ requests: {}, rooms: {} }),
 	checkpointWhen: () => false,
 });
 const questionEntry = z.object({
@@ -85,8 +116,15 @@ const questionEntry = z.object({
 		action: z.string(),
 		repair: z.boolean(),
 		version: z.string(),
+		item: z.string(),
+		told,
 	}),
 });
+const threadsKept = 100;
+const roomOf = ({ item, thread, onItem }: Pick<Question, "item" | "thread" | "onItem">) =>
+	onItem === true ? item : `${item}/${thread}`;
+// A question reads and writes as the shared session of its item, also in a place with more than one.
+const itemSession = (item: string) => `shared:${item}` as const;
 // A follow-up can already be queued. Only the placed submission owns this tool call.
 export async function activeQuestion(tx: Tx, room: ConversationId) {
 	const { run } = await tx.doc(LiveDoc, room);
@@ -107,9 +145,9 @@ const receipt = z.strictObject({
 	nativeId: z.string().optional(),
 });
 
-function replyName({ offers: available }: z.infer<typeof offers>) {
+function replyOffer({ offers: available }: z.infer<typeof offers>) {
 	const replies = available.filter((offer) => offer.operation === "REPLY");
-	return replies.length === 1 ? replies[0]?.name : undefined;
+	return replies.length === 1 ? replies[0] : undefined;
 }
 
 async function question(java: Java, { item, address, cause, turn }: Question) {
@@ -128,17 +166,37 @@ async function question(java: Java, { item, address, cause, turn }: Question) {
 	) {
 		return;
 	}
-	const action = replyName(await java.call("offers", {}, offers));
-	if (action !== undefined) {
-		return { content: readText(result), action };
+	const offer = replyOffer(await java.call("offers", {}, offers));
+	if (offer !== undefined) {
+		return {
+			content: readText(result),
+			action: offer.name,
+			reach: offer.reach ?? [],
+			words: result.content.map((part) => part.content).join("\n"),
+		};
+	}
+}
+// The place is no part of the question. An answer without it says that it is missing.
+async function hear(java: Java, { thread, message }: Question, since: string | undefined) {
+	try {
+		return await java.call(
+			"news",
+			{ thread, message, ...(since === undefined ? {} : { since }) },
+			news,
+		);
+	} catch (error) {
+		if (error instanceof RefusedError) {
+			return { state: "unavailable" as const };
+		}
+		throw error;
 	}
 }
 
 async function reply(
 	java: Java,
-	{ cause, message, thread, seen }: Question,
+	{ cause, item, message, thread, seen }: Question,
 	name: string,
-	text: string,
+	{ text, to }: NonNullable<ReturnType<typeof messageOf>>,
 	repair: boolean,
 	signal: AbortSignal,
 ) {
@@ -149,30 +207,34 @@ async function reply(
 		return;
 	}
 	const result = await java.together("say", repair ? `repair:${cause.id}` : key, {
-		item: parts(java.address).subject,
-		by: java.address,
+		item,
+		by: itemSession(item),
 		key,
 		kind: "tell",
 		covers: [],
 		dependsOn: ["revision", `thread:${thread}`],
 		seen,
 		text,
-		action: { name, input: { text, message, thread } },
+		action: { name, input: { text, message, ...to } },
 	});
 	if (!result.ok) {
 		return result.why === undefined ? result.reason : `${result.reason}. ${result.why}`;
 	}
 }
+const confirms = (checkpoint: unknown) =>
+	z.looseObject({ phase: z.string() }).parse(checkpoint).phase === "confirm";
 type Outcome = "admitted" | "refused" | "unanswered";
 type Phase =
 	| { phase: "submit"; refusal?: string }
 	| { phase: "confirm"; outcome: Outcome }
 	| { phase: "settle"; action: string; signal: "end" | "repair" }
-	| { phase: "reply"; action: string; answer: EntryId; repair: boolean };
+	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
 export function questions(java: Java, conversations: Conversations) {
-	async function decided(id: string, turn: string) {
+	async function decided({ cause: { id }, item, turn }: Pick<Question, "cause" | "item" | "turn">) {
 		try {
-			await java.call("decided", { id, turn }, z.strictObject({ recorded: z.boolean() }), id);
+			await java
+				.on(item)
+				.call("decided", { id, turn }, z.strictObject({ recorded: z.boolean() }), id);
 		} catch (error) {
 			// A withdrawn delivery has no row to update.
 			if (!(error instanceof RefusedError)) {
@@ -191,16 +253,38 @@ export function questions(java: Java, conversations: Conversations) {
 				if (!room) {
 					throw new Error("Missing conversation");
 				}
-				const { cause, message, thread, version } = task.input;
+				const { cause, item, message, thread, version } = task.input;
 				const { refusal } = task.state.checkpoint;
+				const own = java.on(item);
+				const key = roomOf(task.input);
 				const repair = refusal !== undefined;
 				const signal = repair ? "repair" : "end";
+				const before = await runtime.snapshot(admissions, ctx);
+				const since = before?.rooms[key]?.read;
 				let opened: Awaited<ReturnType<typeof question>>;
+				let heard: Awaited<ReturnType<typeof hear>> | undefined;
 				try {
+					if (task.input.again === true) {
+						const sent = await own.call("receipt", { key: `reply:${cause.id}` }, receipt);
+						if (sent.state !== "missing") {
+							return runtime.commit(
+								() => ({
+									status: "running",
+									checkpoint: { phase: "confirm", outcome: "admitted" },
+								}),
+								ctx,
+							);
+						}
+					}
 					opened = await conversations.questionRead(
 						task.input.turn,
-						async () => question(java, task.input),
-						(value) => (value ? [task.input.item] : []),
+						async () => {
+							const found = await question(own, task.input);
+							// A repair goes on in the conversation that has heard it.
+							heard = found && !repair ? await hear(own, task.input, since) : undefined;
+							return found;
+						},
+						(found) => (found ? [item, ...(heard?.state === "read" ? heard.items : [])] : []),
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
@@ -217,10 +301,35 @@ export function questions(java: Java, conversations: Conversations) {
 					);
 				}
 				await runtime.commit(async (tx) => {
+					// Another thread can wait for its answer now. Its question is news here too.
+					const { items: others } = await tx.scanTasks(
+						{ kind: "session.question", order: "descending" },
+						64,
+					);
+					const answering = others.flatMap(({ id, conversationId, input, state }) =>
+						id !== task.id &&
+						conversationId !== runtime.conversationId &&
+						"checkpoint" in state &&
+						!confirms(state.checkpoint)
+							? [asking.parse(input).thread]
+							: [],
+					);
+					const state = await tx.doc(admissions);
+					const place = state.rooms[key];
+					if (!place) {
+						throw new Error("Missing conversation");
+					}
+					if (heard?.state === "read") {
+						place.read = heard.read;
+						const threads = new Set(heard.others.map((other) => other.thread));
+						place.threads = [...place.threads.filter((one) => !threads.has(one)), ...threads].slice(
+							-threadsKept,
+						);
+					}
 					await room.admit(tx, {
 						type: "input",
 						requestId: repair ? `repair:${cause.id}` : cause.id,
-						content: `Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refusal)}. Answer this question once more with that correction or call end.` : ""}`,
+						content: `${heard ? `${newsText(heard, since === undefined, opened.reach, answering)}\n\n` : ""}Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refusal)}. Answer this question once more with that correction or call end.` : ""}`,
 						entry: {
 							kind: "session.question",
 							data: {
@@ -229,8 +338,15 @@ export function questions(java: Java, conversations: Conversations) {
 								message,
 								thread,
 								version,
+								item,
 								action: opened.action,
 								repair,
+								told: {
+									words: opened.words,
+									fromTop: heard?.state === "read" && heard.fromTop,
+									reach: [...opened.reach],
+									threads: [...place.threads],
+								},
 							},
 						},
 						whenBusy: "followUp",
@@ -255,7 +371,13 @@ export function questions(java: Java, conversations: Conversations) {
 						status: "running",
 						checkpoint:
 							end.type === "input" && end.status === "done"
-								? { phase: "reply", answer: end.answer, action, repair: key === "repair" }
+								? {
+										phase: "reply",
+										answer: end.answer,
+										question: end.entry,
+										action,
+										repair: key === "repair",
+									}
 								: { phase: "confirm", outcome: key === "repair" ? "refused" : "unanswered" },
 					}),
 					ctx,
@@ -264,33 +386,39 @@ export function questions(java: Java, conversations: Conversations) {
 			async reply(task, runtime, ctx) {
 				const { repair, action } = task.state.checkpoint;
 				const entry = await runtime.entry(task.state.checkpoint.answer, ctx);
-				const answer = entry?.model?.find((m) => m.role === "assistant");
-				if (answer?.stopReason === "stop") {
-					const text = answer.content
-						.filter((block) => block.type === "text")
-						.map((block) => block.text)
-						.join("")
-						.trim();
-					if (text) {
-						let refusal: string | undefined;
-						try {
-							refusal = await reply(java, task.input, action, text, repair, runtime.signal);
-						} catch (error) {
-							if (!(error instanceof RefusedError)) {
-								return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
-							}
-							refusal = error.reason;
+				const asked = questionEntry.parse(
+					await runtime.entry(task.state.checkpoint.question, ctx),
+				).data;
+				const message = messageOf(
+					entry?.model?.find((m) => m.role === "assistant"),
+					{ ...asked.told, thread: asked.thread },
+				);
+				if (message) {
+					let refusal: string | undefined;
+					try {
+						refusal = await reply(
+							java.on(task.input.item),
+							task.input,
+							action,
+							message,
+							repair,
+							runtime.signal,
+						);
+					} catch (error) {
+						if (!(error instanceof RefusedError)) {
+							return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 						}
-						let checkpoint: Phase;
-						if (refusal === undefined) {
-							checkpoint = { phase: "confirm", outcome: "admitted" };
-						} else if (repair) {
-							checkpoint = { phase: "confirm", outcome: "refused" };
-						} else {
-							checkpoint = { phase: "submit", refusal };
-						}
-						return runtime.commit(() => ({ status: "running", checkpoint }), ctx);
+						refusal = error.reason;
 					}
+					let checkpoint: Phase;
+					if (refusal === undefined) {
+						checkpoint = { phase: "confirm", outcome: "admitted" };
+					} else if (repair) {
+						checkpoint = { phase: "confirm", outcome: "refused" };
+					} else {
+						checkpoint = { phase: "submit", refusal };
+					}
+					return runtime.commit(() => ({ status: "running", checkpoint }), ctx);
 				}
 				await runtime.commit(
 					() => ({
@@ -302,7 +430,7 @@ export function questions(java: Java, conversations: Conversations) {
 			},
 			async confirm(task, runtime, ctx) {
 				try {
-					await decided(task.input.cause.id, task.input.turn);
+					await decided(task.input);
 				} catch {
 					return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 				}
@@ -330,7 +458,7 @@ export function questions(java: Java, conversations: Conversations) {
 			}, ctx),
 	});
 	// Pi can skip a failed hook. Only a request checked against current offers can leave the session.
-	const checked = new WeakMap<object, string>();
+	const checked = new WeakMap<object, { room: ConversationId; turn: string }>();
 	const extension = defineExtension({
 		name: "questions",
 		tasks: [confirm],
@@ -370,7 +498,7 @@ export function questions(java: Java, conversations: Conversations) {
 						payload: {
 							...body,
 							messages: [...body.messages, last],
-							tools: body.tools.filter((tool) => tool.function.name === "end"),
+							tools: body.tools.filter((tool) => ["end", "reply"].includes(tool.function.name)),
 						},
 					};
 				},
@@ -381,24 +509,25 @@ export function questions(java: Java, conversations: Conversations) {
 						return;
 					}
 					const { data } = questionEntry.parse(await api.entry(first, ctx));
-					const currentOffers = await java.call("offers", {}, offers);
+					const own = java.on(data.item);
+					const currentOffers = await own.call("offers", {}, offers);
 					const last = messages.at(-1);
-					if (last === undefined || replyName(currentOffers) !== data.action) {
+					if (last === undefined || replyOffer(currentOffers)?.name !== data.action) {
 						return;
 					}
 					// The same comment may be offered for editing and removal. Show it once,
 					// only in its thread, without keeping a second copy in Pi's history.
 					const earlier = new Map<string, { at: string; text: string }>();
-					for (const { own } of currentOffers.offers) {
-						for (const { key, thread, at, text } of own) {
+					for (const offer of currentOffers.offers) {
+						for (const { key, thread, at, text } of offer.own) {
 							if (thread === data.thread && text !== undefined) {
 								earlier.set(key, { at, text });
 							}
 						}
 					}
-					const { item, preferences } = await java.together("look", `now:${data.turn}`, {
-						session: java.address,
-						matter: { kind: "item", id: parts(java.address).subject },
+					const { item, preferences } = await own.together("look", `now:${data.turn}`, {
+						session: itemSession(data.item),
+						matter: { kind: "item", id: data.item },
 					});
 					const findings =
 						item?.revision === data.version
@@ -408,11 +537,13 @@ export function questions(java: Java, conversations: Conversations) {
 										: [],
 								)
 							: [];
-					checked.set(last, data.turn);
+					checked.set(last, { room: api.conversationId, turn: data.turn });
 					const content = [
 						...(earlier.size === 0 && findings.length === 0
 							? []
 							: [JSON.stringify({ earlierFeedback: [...earlier.values()], findings })]),
+						// In the instructions, far from these words, the model followed such a line less often.
+						...(earlier.size === 0 ? [] : [sourcesGone]),
 						...preferencesText(preferences),
 					];
 					if (content.length === 0) {
@@ -463,9 +594,23 @@ export function questions(java: Java, conversations: Conversations) {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 				return conversations.questionRead(
 					`${active.turn}:${api.callId}`,
-					async () => readWork(java, active, op, input, api),
+					async () => readWork(java.on(active.item), active, op, input, api),
 					(result) => shownItems(input, result),
 				);
+			}),
+			defineTool({
+				name: "reply",
+				description:
+					"Write your one message of this turn in the place that you name, and end the turn. An answer in the thread of the question needs no call.",
+				parameters: destination,
+				replay: "safe",
+				execute: async (input, api) => {
+					const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
+					const message = addressed(input, { ...active.told, thread: active.thread });
+					return typeof message === "string"
+						? { ...report(message), isError: true }
+						: report("The turn ended.", true);
+				},
 			}),
 			defineTool({
 				name: "end",
@@ -476,34 +621,87 @@ export function questions(java: Java, conversations: Conversations) {
 			}),
 		],
 	});
-	const root = async (session: Harness) =>
-		session.root(cx, {
-			agent: {
-				model: { provider: "gw", modelId: "question" },
-				instructions,
-				extensions: [extension],
-				maxTurns: questionRequests,
-			},
-		});
+	const agent = {
+		model: { provider: "gw", modelId: "question" },
+		instructions,
+		extensions: [extension],
+		maxTurns: questionRequests,
+	};
+	// The receipt, the conversation of the thread and the task of the question come in one commit.
+	const enter = async (session: Harness, { index, digest, input }: Waiting) =>
+		session.commit(async (tx) => {
+			const state = await tx.doc(admissions);
+			const previous = state.requests[index];
+			if (previous) {
+				return previous.digest === digest ? previous.position : "conflict";
+			}
+			const key = roomOf(input);
+			let room = state.rooms[key]?.id;
+			if (room === undefined) {
+				({ id: room } = await tx.createConversation({ ownership: { kind: "ownerless" } }));
+				await configure(tx, room, agent);
+				state.rooms[key] = { id: room, threads: [] };
+			}
+			const id = await tx.createTask(confirm, input, {
+				ownership: { kind: "conversation" },
+				conversationId: room,
+				background: true,
+			});
+			state.requests[index] = { position: id, digest };
+			return id;
+		}, cx);
+	// The tasks that still hold a question. One that only confirms has its answer.
+	const open = async (session: Harness) => {
+		const { tasks } = await session.inspect(cx);
+		return tasks
+			.filter(({ record }) => record.kind === "session.question")
+			.map(({ record }) => ({
+				id: record.id,
+				room: record.conversationId,
+				input: asking.parse(record.input),
+				done: "checkpoint" in record.state && confirms(record.state.checkpoint),
+			}));
+	};
 	return {
-		root,
 		extension,
 		checked,
 		settings: { followUpMode: "one-at-a-time", afterFailedRun: "continue" } as const,
 		async removal(session: Harness) {
 			const stored = await session.snapshot(admissions, cx);
-			const { tasks } = await session.inspect(cx);
-			const pending = tasks
-				.filter(({ record }) => record.kind === "session.question")
-				.map(({ record }) => z.object({ cause: source, turn: z.uuid() }).parse(record.input));
+			const receipts = { ...stored?.requests };
+			const waiting: Waiting[] = [];
+			const decidedOnly: Question[] = [];
+			for (const { id, input, done } of await open(session)) {
+				const index = Object.keys(receipts).find((key) => receipts[key]?.position === id);
+				const receipt = index === undefined ? undefined : receipts[index];
+				if (done || input.stopped === true || index === undefined || !receipt) {
+					decidedOnly.push(input);
+				} else {
+					delete receipts[index];
+					waiting.push({ index, digest: receipt.digest, input: { ...input, again: true } });
+				}
+			}
 			return {
-				receipts: stored?.requests ?? {},
+				receipts,
+				waiting,
 				async confirm() {
-					for (const { cause, turn } of pending) {
-						await decided(cause.id, turn);
+					for (const input of decidedOnly) {
+						await decided(input);
 					}
 				},
 			};
+		},
+		enter,
+		async working(session: Harness) {
+			return (await open(session)).length > 0;
+		},
+		// Ends the answers that are being written. Each still clears its acknowledgment.
+		async stop(session: Harness) {
+			const rooms = new Set((await open(session)).map(({ room }) => room));
+			for (const id of rooms) {
+				const room = await session.conversation(id, cx);
+				await room?.abort(cx, { background: true });
+			}
 		},
 		async admit(session: Harness, event: Envelope, index: string, digest: string) {
 			const { body, cause, to } = event;
@@ -518,7 +716,6 @@ export function questions(java: Java, conversations: Conversations) {
 			if (
 				to !== java.address ||
 				body.item === undefined ||
-				to !== `shared:${body.item}` ||
 				body.message === undefined ||
 				body.messagePart === undefined ||
 				body.messageMember === undefined ||
@@ -536,7 +733,7 @@ export function questions(java: Java, conversations: Conversations) {
 				member: body.messageMember,
 				version: body.messageVersion,
 			};
-			const input = {
+			const input: Question = {
 				turn: crypto.randomUUID(),
 				cause,
 				item,
@@ -545,21 +742,9 @@ export function questions(java: Java, conversations: Conversations) {
 				thread,
 				version,
 				seen,
+				...(body.onItem === true ? { onItem: true } : {}),
 			};
-			const room = await root(session);
-			return room.commit(async (tx) => {
-				const state = await tx.doc(admissions);
-				const previous = state.requests[index];
-				if (previous) {
-					return previous.digest === digest ? previous.position : "conflict";
-				}
-				const id = await tx.createTask(confirm, input, {
-					ownership: { kind: "conversation" },
-					background: true,
-				});
-				state.requests[index] = { position: id, digest };
-				return id;
-			}, cx);
+			return enter(session, { index, digest, input });
 		},
 	};
 }
