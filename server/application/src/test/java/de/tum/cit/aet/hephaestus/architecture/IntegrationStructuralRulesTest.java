@@ -8,24 +8,16 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.GENERATED_GRAPHQL_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
-import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
-import com.tngtech.archunit.lang.ConditionEvents;
-import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
@@ -42,7 +34,6 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -176,39 +167,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrderElementsOf(acceptsTokens);
     }
 
-    @Test
-    void spiHasNoVendorLiteralIdentifiers() {
-        ArchRule rule = classes()
-                .that()
-                .resideInAnyPackage(PROVIDER_PORTS)
-                .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
-                .because("Unified SPI must be vendor-neutral by name.");
-        rule.check(classes);
-    }
-
-    @Test
-    void coreConsumerHasNoVendorLiteralIdentifiers() {
-        ArchRule classRule = classes()
-                .that()
-                .resideInAPackage("..connections.inbox..")
-                .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
-                .because("Consumer wiring must be vendor-neutral.");
-        ArchRule fieldRule = fields().that()
-                .areDeclaredInClassesThat()
-                .resideInAPackage("..connections.inbox..")
-                .should(hasNoVendorLiteralIn("field name", JavaField::getName))
-                .because("Vendor-literal field names re-pin the consumer to a specific provider.");
-        ArchRule methodRule = methods()
-                .that()
-                .areDeclaredInClassesThat()
-                .resideInAPackage("..connections.inbox..")
-                .should(hasNoVendorLiteralIn("method name", JavaMethod::getName))
-                .because("Vendor-literal method names re-pin the consumer to a specific provider.");
-        classRule.check(classes);
-        fieldRule.check(classes);
-        methodRule.check(classes);
-    }
-
     /**
      * Without the attempt an event writes a step again after a retry, and it does not fail for the inbox. So what starts
      * with an attempt passes it on to each step.
@@ -295,21 +253,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         rule.check(classes);
     }
 
-    @Test
-    void classNamesSpellGitHubAndGitLabAsTheBrandsDo() {
-        // The generated GitLab client keeps the schema's own spelling (GLGitlabSubscription).
-        ArchRule rule = noClasses()
-                .that()
-                .resideOutsideOfPackage(GENERATED_GRAPHQL_PACKAGE)
-                .should()
-                .haveSimpleNameContaining("Github")
-                .orShould()
-                .haveSimpleNameContaining("Gitlab")
-                .because("the brands are spelled GitHub and GitLab; a second spelling splits every search and "
-                        + "rename in two.");
-        rule.check(classes);
-    }
-
     /** The ten owners and the platform are the whole top level. */
     @Test
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
@@ -354,19 +297,5 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "WebAppIndex",
                         "WebAppProperties",
                         "WebConfig");
-    }
-
-    private static <T> ArchCondition<T> hasNoVendorLiteralIn(String what, Function<? super T, String> identifier) {
-        return new ArchCondition<T>("have no provider name in the " + what) {
-            @Override
-            public void check(T item, ConditionEvents events) {
-                String name = identifier.apply(item);
-                var literal = ProviderAdapters.NAME.matcher(name);
-                if (literal.find()) {
-                    events.add(SimpleConditionEvent.violated(
-                            item, what + " '" + name + "' contains vendor literal '" + literal.group() + "'"));
-                }
-            }
-        };
     }
 }

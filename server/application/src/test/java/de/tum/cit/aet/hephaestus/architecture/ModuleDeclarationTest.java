@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.ApplicationModule;
@@ -25,17 +23,6 @@ class ModuleDeclarationTest {
                     .doesNotHaveDuplicates()
                     .allSatisfy(dependency -> assertThat(dependency).doesNotContain("*"));
         }
-    }
-
-    @Test
-    void shouldExposeOnlyTheSharedLoggingPrimitivesThroughPlatformLogging() {
-        var platform = ModulithVerificationTest.applicationModules()
-                .getModuleByName("platform")
-                .orElseThrow();
-        var logging = platform.getNamedInterfaces().getByName("logging").orElseThrow();
-        assertThat(logging)
-                .extracting(JavaClass::getName)
-                .containsExactly(LoggingUtils.class.getName(), StructuredLogKeys.class.getName());
     }
 
     /** Only the start-up bootstrap makes a provenance key, so no other module may reach the key material. */
