@@ -13778,9 +13778,9 @@ CREATE TABLE figma.file_access (
     connection_id bigint NOT NULL,
     item_id bigint NOT NULL,
     identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
-    reader_subject varchar(255) NOT NULL,
+    figma_user_id varchar(255) NOT NULL,
     expires_at timestamptz NOT NULL,
-    CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,reader_subject),
+    CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,figma_user_id),
     FOREIGN KEY (workspace_id,connection_id,item_id)
         REFERENCES figma.file(workspace_id,connection_id,item_id) ON DELETE CASCADE,
     FOREIGN KEY (workspace_id,connection_id,identity_id)
