@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -45,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -346,7 +348,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     void shouldApplyADeliveryOnceWhenTheServerStopsBeforeItRecordsTheEnd() {
         databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
-        var change = change(connection);
+        var change = asCaller(() -> change(connection));
         String before = change.stored();
         var delivery = change.delivery(1, UUID.randomUUID().toString());
         assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
@@ -374,7 +376,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     void shouldApplyAReplayedDeliveryOnceUnderItsFirstIdentity() {
         databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
-        var change = change(connection);
+        var change = asCaller(() -> change(connection));
         String before = change.stored();
         var delivery = change.delivery(1, UUID.randomUUID().toString());
         assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
@@ -401,7 +403,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     void shouldKeepTheNewerStateWhenAnOlderDeliveryIsReplayedUnlessNoVersionIsStored() {
         databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
-        var change = change(connection);
+        var change = asCaller(() -> change(connection));
         assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
         long older = onlyEvent(connection).id();
         fail(older);
@@ -448,7 +450,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     private void replay(Connection connection, long event) {
         long operator = 1;
-        replays.replayWorkspace(connection.getWorkspaceId(), event, operator);
+        fixtureSql.asCaller(replays).replayWorkspace(connection.getWorkspaceId(), event, operator);
         handle(event);
     }
 
@@ -474,25 +476,36 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     protected final Connection connect(
             ConnectionState state, Function<Workspace, Connection> connecting, WebhookSet hooks) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inbound-" + UUID.randomUUID()));
-        workspace.setAccountLogin("inbound-" + workspace.getId());
-        return connect(state, connecting.apply(workspaces.save(workspace)), hooks);
+        return asCaller(() -> {
+            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inbound-" + UUID.randomUUID()));
+            workspace.setAccountLogin("inbound-" + workspace.getId());
+            return connect(state, connecting.apply(workspaces.save(workspace)), hooks);
+        });
     }
 
     protected final Connection connect(ConnectionState state, Connection connection, WebhookSet hooks) {
         ConnectionFixtures.reachState(connection, state);
-        var saved = connections.saveAndFlush(connection);
-        ConnectionWebhookFixtures.store(
-                transactions, connections, connectionWebhooks, saved.getWorkspaceId(), saved.getId(), hooks);
-        return saved;
+        return asCaller(() -> {
+            var saved = connections.saveAndFlush(connection);
+            // Activation registers the server. Without it, no delivery reaches the connection.
+            WorkFixtures.registerServer(saved.getWorkspaceId(), saved.getId());
+            ConnectionWebhookFixtures.store(
+                    transactions, connections, connectionWebhooks, saved.getWorkspaceId(), saved.getId(), hooks);
+            return saved;
+        });
+    }
+
+    /** The organization of the person or job that prepares the connection, also when the test itself has none. */
+    protected final <T> T asCaller(Supplier<T> step) {
+        return fixtureSql.first().bind().call(step::get);
     }
 
     protected final WebhookSet held(Connection connection) {
-        return connectionWebhooks.find(connection.getWorkspaceId(), connection.getId());
+        return asCaller(() -> connectionWebhooks.find(connection.getWorkspaceId(), connection.getId()));
     }
 
     protected final Workspace workspace(Connection connection) {
-        return workspaces.findById(connection.getWorkspaceId()).orElseThrow();
+        return asCaller(() -> workspaces.findById(connection.getWorkspaceId()).orElseThrow());
     }
 
     protected final Connection connection(Workspace workspace, ConnectionConfig config) {

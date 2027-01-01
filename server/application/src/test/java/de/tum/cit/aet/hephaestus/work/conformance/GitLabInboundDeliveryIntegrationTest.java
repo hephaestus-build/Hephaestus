@@ -146,9 +146,10 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Test
     void shouldApplyEachDeliveryToTheProjectOnItsOwnServerWhenTheIdsAreTheSame() {
         var first = connect(ConnectionState.ACTIVE);
-        var second = connect(ConnectionState.ACTIVE, connection(workspace(first), OTHER_SERVER), hooks());
-        var atFirst = change(first);
-        var atSecond = change(second);
+        var second =
+                asCaller(() -> connect(ConnectionState.ACTIVE, connection(workspace(first), OTHER_SERVER), hooks()));
+        var atFirst = asCaller(() -> change(first));
+        var atSecond = asCaller(() -> change(second));
         String id = UUID.randomUUID().toString();
 
         apply(first, atFirst.delivery(1, id));
@@ -165,7 +166,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 atSecond.delivery(3, id).body());
         assertThat(post(withTheTokenOfTheFirst)).isEqualTo(HttpStatus.UNAUTHORIZED);
 
-        disconnect(first);
+        asCaller(() -> disconnect(first));
         double refused = rejected("connection-not-active");
         assertThat(post(atFirst.delivery(3, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(rejected("connection-not-active")).isEqualTo(refused + 1);
@@ -174,16 +175,16 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         assertThat(atSecond.stored()).isEqualTo(atSecond.expected(3));
     }
 
-    private void disconnect(Connection connection) {
-        transactions.executeWithoutResult(status -> {
+    private Connection disconnect(Connection connection) {
+        return Objects.requireNonNull(transactions.execute(status -> {
             long id = Objects.requireNonNull(connection.getId());
             connections.acquireLifecycleLock(id, connection.getWorkspaceId());
             var ended = connections
                     .findByIdAndWorkspaceId(id, connection.getWorkspaceId())
                     .orElseThrow();
             ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
-            connections.saveAndFlush(ended);
-        });
+            return connections.saveAndFlush(ended);
+        }));
     }
 
     private Delivery signed(String key, Connection connection, String hook, String id, String body) {

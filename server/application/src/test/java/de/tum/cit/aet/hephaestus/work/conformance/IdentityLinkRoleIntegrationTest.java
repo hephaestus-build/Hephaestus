@@ -292,6 +292,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         provider.setRegistrationId(id);
         provider.setDisplayName(id);
         provider.setBaseUrl(origin);
+        provider.setServerId(namespace(provider));
         provider.setClientId("test-client");
         provider.replaceClientSecret("unused", secrets);
         provider.setScopes(scopes);
