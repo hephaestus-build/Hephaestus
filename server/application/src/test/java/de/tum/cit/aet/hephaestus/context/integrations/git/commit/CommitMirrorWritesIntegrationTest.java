@@ -146,7 +146,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheStoredUrlAndAuthorEmailWhenAPushNamesOthers() {
+    void shouldKeepTheStoredAuthorEmailWhenAPushNamesAnother() {
         String sha = sha();
         detailed(sha, "Subject", "Body", Instant.EPOCH, Instant.EPOCH, null).storeProviderCommit(commits, 1, 1, 1);
 
@@ -155,7 +155,6 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                         sha,
                         "Subject",
                         "Body",
-                        "https://example.com/pushed",
                         Instant.EPOCH,
                         Instant.EPOCH,
                         new CommitObservation.Actor(null, "pusher@example.com"),
@@ -163,7 +162,6 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                 .storePush(commits, false, 1);
 
         var commit = commits.findByShaAndRepositoryId(sha, repository.getId()).orElseThrow();
-        assertThat(commit.getHtmlUrl()).isEqualTo(repository.getHtmlUrl() + "/commit/" + sha);
         assertThat(commit.getAuthorEmail()).isEqualTo(email);
     }
 
@@ -194,7 +192,6 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                         sha,
                         null,
                         null,
-                        null,
                         pushed,
                         pushed,
                         new CommitObservation.Actor(null, null),
@@ -223,7 +220,6 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
                 sha,
                 message,
                 body,
-                repository.getHtmlUrl() + "/commit/" + sha,
                 authoredAt,
                 committedAt,
                 new CommitObservation.Actor(null, email),
@@ -256,7 +252,6 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         return new CommitObservation(
                 repository.getId(),
                 sha,
-                null,
                 null,
                 null,
                 Instant.EPOCH,
@@ -371,23 +366,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
     private long commit(String sha) {
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha,
-                "Work",
-                null,
-                repository.getHtmlUrl() + "/commit/" + sha,
-                now,
-                now,
-                0,
-                0,
-                0,
-                now,
-                repository.getId(),
-                null,
-                null,
-                email,
-                email,
-                null,
-                false);
+                sha, "Work", null, now, now, 0, 0, 0, now, repository.getId(), null, null, email, email, null, false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())
                 .orElseThrow()
                 .getId());

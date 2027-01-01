@@ -163,6 +163,7 @@ public class WorkspaceScopedTables {
             "commit_identity_resolution",
             "git_commit",
             "github.comment",
+            "github.commit",
             "github.deleted_item",
             "github.issue",
             "github.issue_assignee",

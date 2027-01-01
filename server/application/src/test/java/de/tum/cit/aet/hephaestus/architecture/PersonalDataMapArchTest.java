@@ -206,6 +206,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.issue_type",
             "github.label",
             "github.organization",
+            "github.commit",
             "github.pull_request_commit",
             "github.pull_request_label",
             "github.repository",

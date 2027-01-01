@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPe
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
@@ -140,9 +139,8 @@ class GitLabPushCommits {
         }
 
         RepositoryKey key = new RepositoryKey(scopeId, project.getId());
-        String serverUrl;
         try {
-            serverUrl = repositoryFetch.fetch(
+            repositoryFetch.fetch(
                     key, project.getPathWithNamespace(), read.connection().connectionId());
         } catch (GitOperationException
                 | CredentialUnreadableException
@@ -159,7 +157,6 @@ class GitLabPushCommits {
                 scopeId,
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITLAB,
-                sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
                 email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB));
         int[] failed = {0};
         try {
@@ -278,7 +275,6 @@ class GitLabPushCommits {
                 sha,
                 extractHeadline(commit.message(), commit.title()),
                 extractBody(commit.message()),
-                commit.url(),
                 authoredAt,
                 authoredAt,
                 new CommitObservation.Actor(null, authorEmail),

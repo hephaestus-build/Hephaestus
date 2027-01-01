@@ -587,7 +587,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 1L,
                 WEBHOOK,
                 IdentityProviderType.GITHUB,
-                value -> "https://example.com/commit/" + value,
                 email -> stored.getId(),
                 (commit, captured, author, committer) ->
                         contributors.upsertContributor(commit.getId(), author, "CO_AUTHOR", "A", EMAIL, 1),
@@ -619,7 +618,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         commits.upsertCommit(
                 sha,
                 "Provider update",
-                null,
                 null,
                 now,
                 now,
@@ -2145,7 +2143,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sha,
                 "Work",
                 null,
-                repository.url() + "/commit/" + sha,
                 now,
                 now,
                 0,

@@ -38,7 +38,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     static final String ERASED_LOGIN = "erased:";
 
     private static final String GIT_COMMIT_COLUMNS =
-            "id,sha,message,message_body,html_url,authored_at,committed_at,additions,deletions,changed_files,"
+            "id,sha,message,message_body,authored_at,committed_at,additions,deletions,changed_files,"
                     + "author_email,parent_count,last_sync_at,created_at,updated_at,repository_id,author_id,"
                     + "parent_shas,git_details_captured_at";
 

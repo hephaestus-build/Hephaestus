@@ -57,7 +57,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
             100L,
             DataSource.WEBHOOK,
             IdentityProviderType.GITHUB,
-            sha -> "https://example.com/" + sha,
             email -> email.equals("author@example.com") ? 10L : null);
 
     @BeforeEach
@@ -134,7 +133,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         eq(SHA),
                         message.capture(),
                         any(),
-                        eq("https://example.com/" + SHA),
                         any(),
                         any(),
                         eq(1),
@@ -189,7 +187,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         eq(SHA),
                         eq("subject"),
                         any(),
-                        anyString(),
                         any(),
                         any(),
                         any(),
@@ -227,7 +224,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        any(),
                         eq(true));
 
         assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
@@ -249,7 +245,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .upsertCommit(
                         anyString(),
                         anyString(),
-                        any(),
                         any(),
                         any(),
                         any(),

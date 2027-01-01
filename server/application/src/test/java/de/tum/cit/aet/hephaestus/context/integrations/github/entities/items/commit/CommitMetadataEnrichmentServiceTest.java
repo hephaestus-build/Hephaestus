@@ -59,6 +59,9 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     private CommitRepository commitRepository;
 
     @Mock
+    private GitHubCommitMetadata githubMetadata;
+
+    @Mock
     private PullRequestRepository pullRequests;
 
     @Mock
@@ -85,6 +88,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     void setUp() {
         service = new CommitMetadataEnrichmentService(
                 commitRepository,
+                githubMetadata,
                 pullRequests,
                 contributorRepository,
                 graphQlClientProvider,
@@ -102,7 +106,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldStoreEachActorsGitHubIdWhenAuthorCommitterAndOverflowAuthorAreEnriched() {
             String sha = "c".repeat(40);
             Long commitId = 44L;
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of(sha));
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
             when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
@@ -208,24 +212,14 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure).removeEmail(1L, "erased@example.com");
             verify(commitRepository)
                     .updateEnrichmentMetadata(
-                            eq(commit.getId()),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            isNull(),
-                            isNull(),
-                            any(),
-                            any(),
-                            any());
+                            eq(commit.getId()), any(), any(), any(), any(), any(), isNull(), isNull(), any(), any());
         }
 
         /** A removal reads every commit of the provider, so many commits of one person must not repeat it. */
         @Test
         void shouldRemoveAnErasedPersonsEmailOnceWhenSeveralCommitsNameIt() {
             List<String> shas = List.of("1".repeat(40), "2".repeat(40));
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(shas);
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(shas);
             when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
             when(commitRepository.serverIdOfCommit(anyLong())).thenReturn(1L);
             Map<String, Map<String, Object>> answers = new HashMap<>();
@@ -309,7 +303,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             "committer, FAILED",
             "associatedPullRequests, FAILED"
         })
-        void shouldStoreAnsweredActorsAndLinksAndRetryIncompleteReads(String field, Commit.MetadataState expected) {
+        void shouldStoreAnsweredActorsAndLinksAndRetryIncompleteReads(
+                String field, GitHubCommitMetadata.State expected) {
             String sha = "a".repeat(40);
             commitNeedingEnrichment(sha, 71L);
             when(commitRepository.serverIdOfCommit(71L)).thenReturn(1L);
@@ -340,7 +335,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(contributorRepository, times(field.equals("committer") ? 0 : 1))
                     .upsertContributorByNativeUserId(71L, null, "COMMITTER", "Committer", "committer@example.com", 0);
             verify(pullRequests).linkCommit(71L, 1L, List.of(7));
-            verify(commitRepository).recordMetadataState(1L, List.of(sha), expected);
+            verify(githubMetadata).recordMetadataState(1L, List.of(sha), expected);
             verifyTextWrites(71L, field.equals("authors") || field.equals("committer") ? 0 : 1, HEADLINE, null);
         }
 
@@ -593,7 +588,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verify(commitRepository).recordMetadataState(1L, List.of(sha), Commit.MetadataState.FAILED);
+            verify(githubMetadata).recordMetadataState(1L, List.of(sha), GitHubCommitMetadata.State.FAILED);
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
             verifyTextWrites(commitId, 1, null, null);
@@ -699,17 +694,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         private void verifyTextWrites(Long commitId, int writes, @Nullable String headline, @Nullable String body) {
             verify(commitRepository, times(writes))
                     .updateEnrichmentMetadata(
-                            eq(commitId),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            text(headline),
-                            text(body),
-                            any(),
-                            any(),
-                            any());
+                            eq(commitId), any(), any(), any(), any(), any(), text(headline), text(body), any(), any());
         }
 
         private static @Nullable String text(@Nullable String value) {
@@ -717,7 +702,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         }
 
         private Commit commitNeedingEnrichment(String sha, Long commitId) {
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of(sha));
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
             when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
@@ -755,12 +740,12 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             int result = service.enrichCommitMetadata(1L, "owner/repo", null);
 
             assertThat(result).isEqualTo(0);
-            verify(commitRepository, never()).findShasForMetadata(anyLong());
+            verify(githubMetadata, never()).findShasForMetadata(anyLong());
         }
 
         @Test
         void shouldReturnZeroWhenNoCommitsNeedEnrichment() {
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of());
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of());
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -769,7 +754,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenAllShasInvalid() {
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of("not-a-sha", "also-invalid", "ABC"));
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of("not-a-sha", "also-invalid", "ABC"));
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -778,7 +763,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenNameWithOwnerInvalid() {
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of("a".repeat(40)));
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of("a".repeat(40)));
 
             int result = service.enrichCommitMetadata(1L, "invalid-no-slash", 1L);
 
@@ -792,7 +777,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldFilterInvalidShas() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of("invalid-sha", validSha, "too-short"));
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of("invalid-sha", validSha, "too-short"));
 
             // GraphQL call will fail without a mocked client, returning 0 enriched
             // but the service should not crash
@@ -808,7 +793,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldAbortWhenRateLimitCriticalAndWaitFails() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of(validSha));
+            when(githubMetadata.findShasForMetadata(1L)).thenReturn(List.of(validSha));
 
             when(graphQlClientProvider.isRateLimitCritical(1L)).thenReturn(true);
             when(graphQlSyncCoordinator.waitForRateLimitIfNeeded(eq(1L), any(), any(), any(), any()))
@@ -834,7 +819,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 42L;
 
-            when(commitRepository.findShasForMetadata(repoId)).thenReturn(List.of(sha));
+            when(githubMetadata.findShasForMetadata(repoId)).thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
             Commit commit = new Commit();
@@ -896,7 +881,6 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             eq(Instant.parse("2025-01-15T11:00:00Z")),
                             eq("feat: add feature"),
                             eq("Detailed description here"),
-                            eq("https://github.com/owner/repo/commit/" + sha),
                             eq(1),
                             eq(null) // parentShas (parents has no nodes)
                             );
@@ -915,7 +899,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 43L;
 
-            when(commitRepository.findShasForMetadata(repoId)).thenReturn(List.of(sha));
+            when(githubMetadata.findShasForMetadata(repoId)).thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
             Commit commit = new Commit();
@@ -973,8 +957,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             eq(Instant.parse("2025-01-15T10:30:00Z")),
                             eq(Instant.parse("2025-01-15T10:30:00Z")),
                             eq("initial commit"),
-                            eq(null), // no message body
-                            eq("https://github.com/owner/repo/commit/" + sha),
+                            eq(null),
                             eq(0),
                             eq(null) // parentShas
                             );

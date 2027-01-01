@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -31,7 +29,6 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Entity representing a Git commit.
@@ -46,10 +43,14 @@ import org.springframework.modulith.NamedInterface;
 @Entity
 @Table(
         name = "git_commit",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uq_git_commit_sha_repository",
-                        columnNames = {"sha", "repository_id"}),
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uq_git_commit_id_repository",
+                    columnNames = {"id", "repository_id"}),
+            @UniqueConstraint(
+                    name = "uq_git_commit_sha_repository",
+                    columnNames = {"sha", "repository_id"})
+        },
         indexes = {
             @Index(name = "idx_git_commit_repository_id", columnList = "repository_id"),
             @Index(name = "idx_git_commit_author_id", columnList = "author_id"),
@@ -62,7 +63,6 @@ import org.springframework.modulith.NamedInterface;
 @ToString
 public class Commit {
     public static final int MESSAGE_LENGTH = 1024;
-    public static final int HTML_URL_LENGTH = 512;
     public static final int EMAIL_LENGTH = 255;
 
     /**
@@ -93,12 +93,6 @@ public class Commit {
     @Column(columnDefinition = "TEXT")
     @ToString.Exclude
     private @Nullable String messageBody;
-
-    /**
-     * The URL to view this commit on the Git provider's web interface.
-     */
-    @Column(length = HTML_URL_LENGTH)
-    private String htmlUrl;
 
     /**
      * The timestamp when the commit was authored.
@@ -214,21 +208,6 @@ public class Commit {
     protected void onUpdate() {
         updatedAt = Instant.now();
     }
-
-    @NamedInterface("spi")
-    public enum MetadataState {
-        PENDING,
-        FAILED,
-        COMPLETED,
-        PAGE_LIMIT
-    }
-
-    /** Older commits have no record of how far GitHub enrichment got. Only enrichment updates this column. */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "metadata_state", length = 16, insertable = false, updatable = false)
-    @ColumnDefault("'PENDING'")
-    @Setter(AccessLevel.NONE)
-    private @Nullable MetadataState metadataState;
 
     /** Set only after complete Git details and file changes have been persisted together. */
     @Column(name = "git_details_captured_at")

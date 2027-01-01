@@ -509,6 +509,10 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                 nativeRole(byName, "github.organization_member", "user_id"),
                                 IntegrationTable.internal("organization_id", "role"))
                         .ownedBy(List.of("organization_id", "user_id"), List.of("organization_id")),
+                IntegrationTable.child(
+                                "github.commit",
+                                IntegrationTable.internal("commit_id", "repository_id", "metadata_state"))
+                        .ownedBy(List.of("commit_id"), List.of("repository_id")),
                 // Only the change and commit keys are stored. Commit authors are handled on the commit.
                 IntegrationTable.child(
                                 "github.pull_request_commit", IntegrationTable.internal("commit_id", "pull_request_id"))

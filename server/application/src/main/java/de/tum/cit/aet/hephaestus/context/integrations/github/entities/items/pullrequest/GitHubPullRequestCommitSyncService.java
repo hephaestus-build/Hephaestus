@@ -317,7 +317,6 @@ public class GitHubPullRequestCommitSyncService {
                             commit.getOid(),
                             null,
                             null,
-                            CommitDetailsPersister.fit(commit.getUrl().toString(), Commit.HTML_URL_LENGTH),
                             instant(commit.getAuthoredDate()),
                             instant(commit.getCommittedDate()),
                             actor(repository, commit.getAuthor()),

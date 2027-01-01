@@ -53,6 +53,7 @@ enum TableScope {
                         "github.organization_member",
                         "github.pull_request",
                         "github.pull_request_assignee",
+                        "github.commit",
                         "github.pull_request_commit",
                         "github.pull_request_label",
                         "github.repository",

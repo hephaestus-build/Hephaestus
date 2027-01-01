@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPe
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
@@ -224,7 +223,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                         scopeId,
                         DataSource.WEBHOOK,
                         IdentityProviderType.GITHUB,
-                        sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
                         email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITHUB))
                 .authorizedBy(grant);
         int[] failed = {0};
@@ -278,9 +276,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             String message =
                     CommitDetailsPersister.fit(extractHeadline(webhookCommit.message()), Commit.MESSAGE_LENGTH);
             String messageBody = extractBody(webhookCommit.message());
-            // webhookCommit.url() returns the API URL (api.github.com/...),
-            // not the browser-facing HTML URL; build it ourselves.
-            String htmlUrl = buildCommitUrl(repository.getNameWithOwner(), webhookCommit.sha());
             Instant authoredAt = webhookCommit.timestamp() != null ? webhookCommit.timestamp() : Instant.now();
 
             int added = webhookCommit.added() != null ? webhookCommit.added().size() : 0;
@@ -296,7 +291,6 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     webhookCommit.sha(),
                     message,
                     messageBody,
-                    htmlUrl,
                     authoredAt,
                     authoredAt, // committedAt = authoredAt (webhook doesn't distinguish)
                     pushActor(webhookCommit.author(), serverId),
@@ -383,9 +377,5 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             return message.substring(newlineIndex + 1).trim();
         }
         return null;
-    }
-
-    private String buildCommitUrl(String nameWithOwner, String sha) {
-        return CommitUtils.buildCommitUrl(nameWithOwner, sha);
     }
 }

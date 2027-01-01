@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
@@ -93,6 +92,7 @@ public class CommitMetadataEnrichmentService {
             new ParameterizedTypeReference<>() {};
 
     private final CommitRepository commitRepository;
+    private final GitHubCommitMetadata metadata;
     private final PullRequestRepository pullRequests;
     private final CommitContributorRepository contributorRepository;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
@@ -195,14 +195,18 @@ public class CommitMetadataEnrichmentService {
             return authors.next() != null || pullRequests.next() != null || !actors.erasedEmails.isEmpty();
         }
 
-        Commit.MetadataState result(Commit.MetadataState authorResult, Commit.MetadataState prResult) {
-            if (!valid || authorResult == Commit.MetadataState.FAILED || prResult == Commit.MetadataState.FAILED) {
-                return Commit.MetadataState.FAILED;
+        GitHubCommitMetadata.State result(
+                GitHubCommitMetadata.State authorResult, GitHubCommitMetadata.State prResult) {
+            if (!valid
+                    || authorResult == GitHubCommitMetadata.State.FAILED
+                    || prResult == GitHubCommitMetadata.State.FAILED) {
+                return GitHubCommitMetadata.State.FAILED;
             }
-            if (authorResult == Commit.MetadataState.PAGE_LIMIT || prResult == Commit.MetadataState.PAGE_LIMIT) {
-                return Commit.MetadataState.PAGE_LIMIT;
+            if (authorResult == GitHubCommitMetadata.State.PAGE_LIMIT
+                    || prResult == GitHubCommitMetadata.State.PAGE_LIMIT) {
+                return GitHubCommitMetadata.State.PAGE_LIMIT;
             }
-            return Commit.MetadataState.COMPLETED;
+            return GitHubCommitMetadata.State.COMPLETED;
         }
     }
 
@@ -213,7 +217,7 @@ public class CommitMetadataEnrichmentService {
             return 0;
         }
 
-        List<String> unenrichedShas = commitRepository.findShasForMetadata(repositoryId);
+        List<String> unenrichedShas = metadata.findShasForMetadata(repositoryId);
 
         if (unenrichedShas.isEmpty()) {
             log.debug("No commits need metadata enrichment: repoId={}", repositoryId);
@@ -266,7 +270,7 @@ public class CommitMetadataEnrichmentService {
             SourceGrant batchGrant = sourceWrites.renewed(grant);
             ClientGraphQlResponse response = fetchBatch(owner, repoName, scopeId, batch, nameWithOwner);
             if (response == null) {
-                recordResult(batchGrant, repositoryId, batch, Commit.MetadataState.FAILED);
+                recordResult(batchGrant, repositoryId, batch, GitHubCommitMetadata.State.FAILED);
                 continue;
             }
 
@@ -278,7 +282,7 @@ public class CommitMetadataEnrichmentService {
                     ClientResponseField field = response.field("repository.commit" + i);
                     Map<String, Object> data = field.getValue() == null ? null : field.toEntity(MAP_TYPE_REF);
                     if (data == null) {
-                        recordResult(batchGrant, repositoryId, List.of(sha), Commit.MetadataState.FAILED);
+                        recordResult(batchGrant, repositoryId, List.of(sha), GitHubCommitMetadata.State.FAILED);
                         continue;
                     }
                     String alias = "commit" + i;
@@ -299,11 +303,11 @@ public class CommitMetadataEnrichmentService {
                             "Failed to store metadata for commit, retrying next run: sha={}, error={}",
                             sha,
                             e.getClass().getSimpleName());
-                    recordResult(batchGrant, repositoryId, List.of(sha), Commit.MetadataState.FAILED);
+                    recordResult(batchGrant, repositoryId, List.of(sha), GitHubCommitMetadata.State.FAILED);
                 }
             }
             for (StoredCommit stored : remaining) {
-                Commit.MetadataState state;
+                GitHubCommitMetadata.State state;
                 try {
                     for (String email : stored.actors().erasedEmails) {
                         if (!removedEmails.contains(email)) {
@@ -321,7 +325,7 @@ public class CommitMetadataEnrichmentService {
                             "Failed to store a commit page, retrying next run: sha={}, error={}",
                             stored.sha(),
                             e.getClass().getSimpleName());
-                    state = Commit.MetadataState.FAILED;
+                    state = GitHubCommitMetadata.State.FAILED;
                 }
                 // Each page has its own grant. Only a read under one credential proves both lists complete.
                 if (batchGrant.equals(sourceWrites.renewed(grant))) {
@@ -345,9 +349,10 @@ public class CommitMetadataEnrichmentService {
         return false;
     }
 
-    private void recordResult(SourceGrant grant, Long repositoryId, List<String> shas, Commit.MetadataState state) {
+    private void recordResult(
+            SourceGrant grant, Long repositoryId, List<String> shas, GitHubCommitMetadata.State state) {
         sourceWrites.write(grant, () -> {
-            commitRepository.recordMetadataState(repositoryId, shas, state);
+            metadata.recordMetadataState(repositoryId, shas, state);
             return null;
         });
     }
@@ -467,10 +472,9 @@ public class CommitMetadataEnrichmentService {
             erasedActors.remove(commitId, actors.authorErased, actors.coAuthorErased, actors.committerErased);
         }
         var stored = new StoredCommit(commitId, sha, actors, pending, authors, prs, valid);
-        // The first contributor can make an older commit ineligible for the initial read. Keep its next page due.
-        var state = valid ? Commit.MetadataState.COMPLETED : Commit.MetadataState.FAILED;
-        commitRepository.recordMetadataState(
-                repositoryId, List.of(sha), stored.needsFollowUp() ? Commit.MetadataState.PENDING : state);
+        var state = valid ? GitHubCommitMetadata.State.COMPLETED : GitHubCommitMetadata.State.FAILED;
+        metadata.recordMetadataState(
+                repositoryId, List.of(sha), stored.needsFollowUp() ? GitHubCommitMetadata.State.PENDING : state);
         return stored;
     }
 
@@ -556,7 +560,7 @@ public class CommitMetadataEnrichmentService {
         return prNumbers.size() == nodes.size();
     }
 
-    private Commit.MetadataState fetchRemainingAuthors(
+    private GitHubCommitMetadata.State fetchRemainingAuthors(
             SourceGrant grant,
             String owner,
             String repoName,
@@ -579,7 +583,7 @@ public class CommitMetadataEnrichmentService {
                             "Aborting author follow-up pagination due to rate limit: sha={}, fetched={}",
                             overflow.sha(),
                             totalFetched);
-                    return Commit.MetadataState.FAILED;
+                    return GitHubCommitMetadata.State.FAILED;
                 }
             }
 
@@ -593,7 +597,7 @@ public class CommitMetadataEnrichmentService {
                     nameWithOwner,
                     "author follow-up for " + overflow.sha().substring(0, 7));
 
-            if (authors.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            if (authors.nodes().isEmpty()) return GitHubCommitMetadata.State.FAILED;
             int offset = totalFetched;
             var actors = new Actors();
             boolean validAuthors = sourceWrites.write(pageGrant, () -> {
@@ -610,10 +614,10 @@ public class CommitMetadataEnrichmentService {
 
             cursor = authors.next();
         }
-        if (!valid) return Commit.MetadataState.FAILED;
+        if (!valid) return GitHubCommitMetadata.State.FAILED;
         if (cursor != null) {
             log.warn("Hit max follow-up pages for commit authors: sha={}, pages={}", overflow.sha(), page);
-            return Commit.MetadataState.PAGE_LIMIT;
+            return GitHubCommitMetadata.State.PAGE_LIMIT;
         }
         // Only a complete author list shows that the withheld text names no erased person.
         AuthoredText text = overflow.pendingText();
@@ -621,16 +625,16 @@ public class CommitMetadataEnrichmentService {
                 && text != null
                 && grant.equals(sourceWrites.renewed(grant))
                 && !writeAuthoredText(grant, overflow, text)) {
-            return Commit.MetadataState.FAILED;
+            return GitHubCommitMetadata.State.FAILED;
         }
-        return Commit.MetadataState.COMPLETED;
+        return GitHubCommitMetadata.State.COMPLETED;
     }
 
     /**
      * Fetches remaining associated pull requests for a single commit whose connection overflowed.
      * Issues cursor-based paginated queries until all PRs are fetched.
      */
-    private Commit.MetadataState fetchRemainingPullRequests(
+    private GitHubCommitMetadata.State fetchRemainingPullRequests(
             SourceGrant grant,
             String owner,
             String repoName,
@@ -652,7 +656,7 @@ public class CommitMetadataEnrichmentService {
                             "Aborting PR follow-up pagination due to rate limit: sha={}, fetched={}",
                             overflow.sha(),
                             totalFetched);
-                    return Commit.MetadataState.FAILED;
+                    return GitHubCommitMetadata.State.FAILED;
                 }
             }
 
@@ -666,20 +670,20 @@ public class CommitMetadataEnrichmentService {
                     nameWithOwner,
                     "PR follow-up for " + overflow.sha().substring(0, 7));
 
-            if (prs.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            if (prs.nodes().isEmpty()) return GitHubCommitMetadata.State.FAILED;
             if (!sourceWrites.write(
                     pageGrant, () -> linkPullRequests(prs.nodes(), overflow.commitId(), repositoryId))) {
-                return Commit.MetadataState.FAILED;
+                return GitHubCommitMetadata.State.FAILED;
             }
-            if (!prs.valid()) return Commit.MetadataState.FAILED;
+            if (!prs.valid()) return GitHubCommitMetadata.State.FAILED;
             totalFetched += prs.nodes().size();
             cursor = prs.next();
         }
         if (cursor != null) {
             log.warn("Hit max follow-up pages for commit PRs: sha={}, pages={}", overflow.sha(), page);
-            return Commit.MetadataState.PAGE_LIMIT;
+            return GitHubCommitMetadata.State.PAGE_LIMIT;
         }
-        return Commit.MetadataState.COMPLETED;
+        return GitHubCommitMetadata.State.COMPLETED;
     }
 
     /**
@@ -816,9 +820,6 @@ public class CommitMetadataEnrichmentService {
         Instant authoredAt = parseInstant(commitData.get("authoredDate"));
         Instant committedAt = parseInstant(commitData.get("committedDate"));
 
-        // URL
-        String url = normalizeString(commitData.get("url"));
-
         // R3: Parent count and parent SHAs
         Integer parentCount = null;
         String parentShas = null;
@@ -852,7 +853,6 @@ public class CommitMetadataEnrichmentService {
                 committedAt,
                 text == null ? null : text.headline(),
                 text == null ? null : text.body(),
-                url,
                 parentCount,
                 parentShas);
     }
@@ -875,7 +875,6 @@ public class CommitMetadataEnrichmentService {
                             null,
                             text.headline(),
                             text.body(),
-                            null,
                             null,
                             null);
                 }

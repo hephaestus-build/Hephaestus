@@ -23,7 +23,6 @@ class CommitObservationTest extends BaseUnitTest {
                 "sha",
                 "Subject",
                 null,
-                "https://example.com/commit/sha",
                 Instant.EPOCH,
                 Instant.EPOCH,
                 new CommitObservation.Actor(1L, "author@example.com"),

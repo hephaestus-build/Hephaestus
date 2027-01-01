@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -42,7 +41,7 @@ public class CommitDetailsPersister {
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * What only the provider adapter knows about the commits it hands over: the web URL scheme, how an
+     * What only the provider adapter knows about the commits it hands over: how an
      * email resolves to a user, and {@code enrichment} — rows only this provider writes, run inside the
      * commit's transaction once its row exists. With a {@code grant}, a commit is stored only while the connection that
      * supplied the clone's credential is still the workspace's connection. A caller without one checks that itself, in
@@ -52,7 +51,6 @@ public class CommitDetailsPersister {
             Long scopeId,
             DataSource dataSource,
             IdentityProviderType provider,
-            UnaryOperator<String> commitUrl,
             Function<String, @Nullable Long> userIdByEmail,
             Enrichment enrichment,
             @Nullable SourceGrant grant) {
@@ -60,20 +58,12 @@ public class CommitDetailsPersister {
                 Long scopeId,
                 DataSource dataSource,
                 IdentityProviderType provider,
-                UnaryOperator<String> commitUrl,
                 Function<String, @Nullable Long> userIdByEmail) {
-            this(
-                    scopeId,
-                    dataSource,
-                    provider,
-                    commitUrl,
-                    userIdByEmail,
-                    (commit, details, author, committer) -> {},
-                    null);
+            this(scopeId, dataSource, provider, userIdByEmail, (commit, details, author, committer) -> {}, null);
         }
 
         public Origin authorizedBy(SourceGrant used) {
-            return new Origin(scopeId, dataSource, provider, commitUrl, userIdByEmail, enrichment, used);
+            return new Origin(scopeId, dataSource, provider, userIdByEmail, enrichment, used);
         }
     }
 
@@ -121,7 +111,6 @@ public class CommitDetailsPersister {
                 details.sha(),
                 fit(details.message(), Commit.MESSAGE_LENGTH),
                 details.messageBody(),
-                fit(origin.commitUrl().apply(details.sha()), Commit.HTML_URL_LENGTH),
                 details.authoredAt(),
                 details.committedAt(),
                 new CommitObservation.Actor(authorId, fit(details.authorEmail(), Commit.EMAIL_LENGTH)),

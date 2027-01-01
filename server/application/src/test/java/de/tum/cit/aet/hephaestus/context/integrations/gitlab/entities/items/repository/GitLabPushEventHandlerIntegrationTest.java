@@ -218,7 +218,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         String sha = Objects.requireNonNull(first.id());
         long repositoryId = project.getId();
         var actor = new CommitObservation.Actor(null, null);
-        new CommitObservation(repositoryId, sha, "Captured", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
+        new CommitObservation(repositoryId, sha, "Captured", null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
         assertThat(fixtureRows.update(
                         "UPDATE git_commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
@@ -257,7 +257,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
                 Objects.requireNonNull(push.commits()).getFirst().id());
         long repositoryId = project.getId();
         var actor = new CommitObservation.Actor(null, null);
-        new CommitObservation(repositoryId, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
+        new CommitObservation(repositoryId, sha, "Stored", null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
         assertThat(fixtureRows.update(
                         "UPDATE git_commit SET author_erased=true WHERE repository_id=? AND sha=?", repositoryId, sha))

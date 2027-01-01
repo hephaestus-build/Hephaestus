@@ -45,6 +45,7 @@ figma.selection
 finding
 git_commit
 github.comment
+github.commit
 github.deleted_item
 github.issue
 github.issue_assignee

@@ -149,23 +149,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
-                sha,
-                "Work",
-                null,
-                repository.url() + "/commit/" + sha,
-                now,
-                now,
-                0,
-                0,
-                0,
-                now,
-                repository.id(),
-                null,
-                null,
-                email,
-                email,
-                null,
-                false);
+                sha, "Work", null, now, now, 0, 0, 0, now, repository.id(), null, null, email, email, null, false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());

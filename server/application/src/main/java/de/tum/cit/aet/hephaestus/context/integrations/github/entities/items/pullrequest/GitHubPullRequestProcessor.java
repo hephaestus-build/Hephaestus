@@ -729,14 +729,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         Long authorId = commitAuthorResolver.resolveByLogin(info.authorLogin(), serverId);
         Long committerId = commitAuthorResolver.resolveByLogin(info.committerLogin(), serverId);
 
-        String htmlUrl = "https://github.com/" + repository.getNameWithOwner() + "/commit/" + info.sha();
-
         var observation = new CommitObservation(
                 repository.getId(),
                 info.sha(),
                 info.message(),
                 info.messageBody(),
-                htmlUrl,
                 info.authoredDate(),
                 info.committedDate(),
                 new CommitObservation.Actor(authorId, info.authorEmail()),

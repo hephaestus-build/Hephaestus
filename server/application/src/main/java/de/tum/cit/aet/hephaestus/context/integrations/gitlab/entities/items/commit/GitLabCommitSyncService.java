@@ -179,7 +179,6 @@ public class GitLabCommitSyncService {
     private void processCommit(Map<String, Object> commitData, Project project, Long serverId, Long scopeId) {
         String sha = (String) commitData.get("id");
         String message = (String) commitData.get("message");
-        String webUrl = (String) commitData.get("web_url");
         String authorName = (String) commitData.get("author_name");
         String authorEmail = (String) commitData.get("author_email");
         String committerName = (String) commitData.get("committer_name");
@@ -206,7 +205,6 @@ public class GitLabCommitSyncService {
                 sha,
                 headline,
                 body,
-                webUrl,
                 authoredAt,
                 committedAt,
                 new CommitObservation.Actor(authorId, authorEmail),

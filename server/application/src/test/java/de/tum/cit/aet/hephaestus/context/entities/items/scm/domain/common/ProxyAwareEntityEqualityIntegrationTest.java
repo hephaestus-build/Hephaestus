@@ -82,7 +82,6 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
                 sha,
                 "Proxy equality",
                 null,
-                "https://github.com/owner/proxy-equality/commit/" + sha,
                 now,
                 now,
                 0,

@@ -164,6 +164,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "github.pull_request_label",
                         "github.pull_request_assignee",
                         "github.pull_request_commit",
+                        "github.commit",
                         "github.requested_reviewer",
                         "github.requested_team",
                         "github.comment",
@@ -354,7 +355,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 contributor,
                 "body",
                 WORDS);
-        seedCommit(id, contributor);
+        long commit = seedCommit(id, contributor);
+        insert("github.commit", Map.of("commit_id", commit, "repository_id", id, "metadata_state", "COMPLETED"));
 
         long organization = row("github.organization", provider, "login", "acme");
         WorkspaceTestFixtures.linkOrganization(
@@ -483,12 +485,13 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         return request;
     }
 
-    private void seedCommit(long repository, long author) {
+    private long seedCommit(long repository, long author) {
+        long commit = nextId++;
         insert(
                 "git_commit",
                 Map.of(
                         "id",
-                        nextId++,
+                        commit,
                         "repository_id",
                         repository,
                         "author_id",
@@ -497,6 +500,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "0123456789abcdef0123456789abcdef01234567",
                         "message",
                         WORDS));
+        return commit;
     }
 
     private long gitHubRepository(IdentityProvider provider, String path) {

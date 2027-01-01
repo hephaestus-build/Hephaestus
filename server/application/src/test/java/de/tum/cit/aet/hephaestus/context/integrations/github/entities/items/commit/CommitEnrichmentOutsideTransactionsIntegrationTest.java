@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
@@ -55,6 +55,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
@@ -84,6 +85,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
     @Autowired
     private CommitRepository commits;
+
+    @Autowired
+    private GitHubCommitMetadata githubMetadata;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -150,6 +154,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private CommitMetadataEnrichmentService service(ErasedCommitActors erasedActors) {
         return new CommitMetadataEnrichmentService(
                 commits,
+                githubMetadata,
                 context.getBean(PullRequestRepository.class),
                 context.getBean(CommitContributorRepository.class),
                 clients,
@@ -178,6 +183,19 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     @Test
+    void shouldRefuseMetadataWhenTheCommitBelongsToAnotherRepository() {
+        var other = newRepository();
+        long id = commit(sha());
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO github.commit(commit_id, repository_id, metadata_state) VALUES (?, ?, 'FAILED')",
+                        id,
+                        other.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("sfk_commit_git_commit");
+    }
+
+    @Test
     void shouldReadAndFinishOnlyTheRequestedRepositoryEvenWhenAnotherHasTheSameSha() {
         var other = newRepository();
         String sha = sha();
@@ -191,8 +209,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
         assertThat(state(local)).isEqualTo("COMPLETED");
         assertThat(state(foreign)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId())).isEmpty();
-        assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
+        assertThat(githubMetadata.findShasForMetadata(repository.getId())).isEmpty();
+        assertThat(githubMetadata.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
     }
 
     @Test
@@ -210,7 +228,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         verify(clients).forScope(eq(SCOPE_ID), any());
         assertThat(state(firstId)).isEqualTo("PENDING");
         assertThat(state(secondId)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactlyInAnyOrder(first, second);
+        assertThat(githubMetadata.findShasForMetadata(repository.getId())).containsExactlyInAnyOrder(first, second);
         answer(first, commitData(first));
         answer(second, commitData(second));
         sync();
@@ -235,7 +253,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         verify(clients, times(2)).forScope(eq(SCOPE_ID), any());
         assertThat(contributors(id)).containsExactly(author);
         assertThat(state(id)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(sha);
+        assertThat(githubMetadata.findShasForMetadata(repository.getId())).containsExactly(sha);
         pages.put("repository.object.authors/first", field(lastPage(List.of(Map.of("email", "next@example.com")))));
         sync();
         assertThat(state(id)).isEqualTo("COMPLETED");
@@ -245,16 +263,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private long storePush(String sha) {
         var actor = new CommitObservation.Actor(null, author);
         var now = Instant.now();
-        new CommitObservation(
-                        repository.getId(),
-                        sha,
-                        "Work",
-                        null,
-                        repository.getHtmlUrl() + "/commit/" + sha,
-                        now,
-                        now,
-                        actor,
-                        actor)
+        new CommitObservation(repository.getId(), sha, "Work", null, now, now, actor, actor)
                 .storePush(commits, false, 1);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())
                 .orElseThrow()
@@ -290,7 +299,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         answer(stored, commitData(stored));
         // PostgreSQL stores no NUL character: the metadata update of this commit fails.
         var unstorable = new HashMap<>(commitData(refused));
-        unstorable.put("url", "https://github.com/\u0000/commit");
+        unstorable.put("messageHeadline", "invalid\u0000subject");
         answer(refused, unstorable);
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
@@ -300,7 +309,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(authors(refusedId))
                 .as("the author row rolled back with the failed metadata update")
                 .isZero();
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(refused);
+        assertThat(githubMetadata.findShasForMetadata(repository.getId())).containsExactly(refused);
     }
 
     /** GitHub names an erased author on a commit without a link: their part goes, and the committer's row is stored. */
@@ -548,7 +557,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         data.put("authors", lastPage(List.of(Map.of("name", "No email"))));
         answer(sha, data);
         sync();
-        commits.recordMetadataState(repository.getId(), List.of(sha), Commit.MetadataState.FAILED);
+        githubMetadata.recordMetadataState(repository.getId(), List.of(sha), GitHubCommitMetadata.State.FAILED);
         sync();
         new CommitEnrichmentEventListener(service).onCommitCreated(pushed(id, sha));
         assertThat(state(id)).isEqualTo("COMPLETED");
@@ -630,42 +639,13 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     @Test
-    void shouldReadOnlyUntrackedCommitsWithoutContributorsAndKeepTheResult() {
-        String missing = sha();
-        long missingId = commit(missing);
-        long stored = commit(sha());
-        // An earlier release read this commit, and an erasure then removed its only contributor.
-        long erased = commit(sha());
-        jdbc.update("UPDATE git_commit SET parent_count = 1 WHERE id = ?", erased);
-        context.getBean(CommitContributorRepository.class).upsertContributor(stored, null, "AUTHOR", null, author, 0);
-        jdbc.update("UPDATE git_commit SET metadata_state = NULL WHERE repository_id = ?", repository.getId());
-        var before = jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored);
-        assertThat(before).hasSize(1);
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(missing);
-        var data = new HashMap<>(commitData(missing));
-        data.put("authors", lastPage(List.of()));
-        answer(missing, data);
-
-        sync();
-        sync();
-
-        assertThat(askedInTransaction).hasSize(1);
-        assertThat(state(missingId)).isEqualTo("COMPLETED");
-        assertThat(state(stored)).isNull();
-        assertThat(state(erased)).isNull();
-        assertThat(jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored))
-                .isEqualTo(before);
-        assertThat(commits.findShasForMetadata(repository.getId())).isEmpty();
-    }
-
-    @Test
     void shouldReadNewCommitsBeforeFailedCommits() {
         String fresh = sha();
         commit(fresh);
         String failed = sha();
         commit(failed);
-        commits.recordMetadataState(repository.getId(), List.of(failed), Commit.MetadataState.FAILED);
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(fresh, failed);
+        githubMetadata.recordMetadataState(repository.getId(), List.of(failed), GitHubCommitMetadata.State.FAILED);
+        assertThat(githubMetadata.findShasForMetadata(repository.getId())).containsExactly(fresh, failed);
     }
 
     private void sync() {
@@ -673,7 +653,10 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     private @Nullable String state(long id) {
-        return jdbc.queryForObject("SELECT metadata_state FROM git_commit WHERE id = ?", String.class, id);
+        return jdbc.queryForObject(
+                "SELECT coalesce(g.metadata_state, 'PENDING') FROM git_commit c LEFT JOIN github.commit g ON g.commit_id = c.id WHERE c.id = ?",
+                String.class,
+                id);
     }
 
     private List<@Nullable String> contributors(long id) {
@@ -711,7 +694,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 IdentityProviderType.GITHUB,
                 null);
         var data = new ScmEventPayload.CommitData(
-                commitId, sha, "Work", Instant.now(), 0, 0, 0, null, null, null, repository.getId());
+                commitId, sha, "Work", Instant.now(), 0, 0, 0, null, null, repository.getId());
         return new ScmDomainEvent.CommitCreated(data, eventContext);
     }
 
@@ -756,7 +739,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 sha,
                 "Work",
                 null,
-                repository.getHtmlUrl() + "/commit/" + sha,
                 now,
                 now,
                 0,

@@ -371,9 +371,6 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                     .upsertPushedCommit(
                             argThat(pushed -> Objects.equals(pushed.sha(), "abc123def456789012345678901234567890abcd")
                                     && Objects.equals(pushed.message(), "feat: add feature")
-                                    && Objects.equals(
-                                            pushed.htmlUrl(),
-                                            "https://github.com/owner/repo/commit/abc123def456789012345678901234567890abcd")
                                     && Objects.equals(pushed.repositoryId(), 100L)),
                             eq(2),
                             any());
@@ -716,8 +713,6 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             assertThat(origin.getValue().grant()).isEqualTo(GRANT);
             assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.WEBHOOK);
             assertThat(origin.getValue().provider()).isEqualTo(IdentityProviderType.GITHUB);
-            assertThat(origin.getValue().commitUrl().apply("abc"))
-                    .isEqualTo("https://github.com/owner/repo/commit/abc");
             assertThat(origin.getValue().userIdByEmail().apply("author@test.com"))
                     .isEqualTo(42L);
         }

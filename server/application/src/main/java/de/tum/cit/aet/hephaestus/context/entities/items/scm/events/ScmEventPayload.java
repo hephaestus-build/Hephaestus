@@ -110,7 +110,6 @@ public final class ScmEventPayload {
             int additions,
             int deletions,
             int changedFiles,
-            @Nullable String htmlUrl,
             @Nullable Long authorId,
             @Nullable Long committerId,
             @NonNull Long repositoryId) {
@@ -123,7 +122,6 @@ public final class ScmEventPayload {
                     commit.getAdditions(),
                     commit.getDeletions(),
                     commit.getChangedFiles(),
-                    commit.getHtmlUrl(),
                     commit.getAuthor() != null ? commit.getAuthor().getId() : null,
                     commit.getCommitter() != null ? commit.getCommitter().getId() : null,
                     commit.getRepositoryId());

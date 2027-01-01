@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CoAuthor;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
@@ -95,7 +94,7 @@ public class GitLabCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(project.getPathWithNamespace());
         try {
-            String serverUrl = repositoryFetch.fetch(
+            repositoryFetch.fetch(
                     key, project.getPathWithNamespace(), read.connection().connectionId());
 
             Long serverId = project.getServerId();
@@ -103,7 +102,6 @@ public class GitLabCommitBackfillService {
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
-                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
                     email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);

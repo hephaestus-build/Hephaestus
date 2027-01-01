@@ -342,8 +342,6 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         assertThat(origin.getValue().grant()).isEqualTo(grant);
         assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.GRAPHQL_SYNC);
         assertThat(origin.getValue().provider()).isEqualTo(IdentityProviderType.GITHUB);
-        assertThat(origin.getValue().commitUrl().apply("commit1"))
-                .isEqualTo("https://github.com/owner/repo/commit/commit1");
         assertThat(origin.getValue().userIdByEmail().apply("author@test.com")).isEqualTo(10L);
         assertThat(origin.getValue().userIdByEmail().apply("nobody@test.com")).isNull();
     }

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorRes
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
@@ -67,7 +66,6 @@ public class GitHubCommitBackfillService {
                         scopeId,
                         DataSource.GRAPHQL_SYNC,
                         IdentityProviderType.GITHUB,
-                        sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
                         email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITHUB))
                 .authorizedBy(grant);
         Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);

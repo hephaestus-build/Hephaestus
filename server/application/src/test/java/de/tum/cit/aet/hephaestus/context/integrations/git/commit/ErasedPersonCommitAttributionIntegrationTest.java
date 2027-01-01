@@ -143,14 +143,13 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnErasedAuthorOffAnExistingCommitWhenAPushArrives() {
         String sha = "a".repeat(40);
         var unknown = new CommitObservation.Actor(null, null);
-        new CommitObservation(repository, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, unknown, unknown)
+        new CommitObservation(repository, sha, "Stored", null, Instant.EPOCH, Instant.EPOCH, unknown, unknown)
                 .storeProviderCommit(commits, 0, 0, 0);
 
         new CommitObservation(
                         repository,
                         sha,
                         "Pushed",
-                        null,
                         null,
                         Instant.EPOCH,
                         Instant.EPOCH,

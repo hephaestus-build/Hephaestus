@@ -248,7 +248,6 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                 sha,
                 "Identity proof",
                 null,
-                "https://example.invalid/commit/" + sha,
                 now,
                 now,
                 0,

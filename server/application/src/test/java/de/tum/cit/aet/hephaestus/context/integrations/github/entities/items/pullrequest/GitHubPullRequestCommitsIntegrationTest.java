@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.CommitMetadataEnrichmentService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitMetadata;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
@@ -254,7 +255,15 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         var classifier = context.getBean(GitHubExceptionClassifier.class);
         service = service();
         metadata = new CommitMetadataEnrichmentService(
-                commits, pullRequests, contributors, clients, coordinator, classifier, sourceWrites, erased);
+                commits,
+                context.getBean(GitHubCommitMetadata.class),
+                pullRequests,
+                contributors,
+                clients,
+                coordinator,
+                classifier,
+                sourceWrites,
+                erased);
     }
 
     private Workspace workspace(long installationId) {
@@ -291,12 +300,11 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(linked(closed)).containsExactly(sha("a"), sha("b"));
         assertThat(sign(closed)).isEqualTo(sha("b"));
         assertThat(jdbc.queryForMap(
-                        "SELECT message, message_body, html_url, additions FROM git_commit WHERE sha = ? AND repository_id = ?",
+                        "SELECT message, message_body, additions FROM git_commit WHERE sha = ? AND repository_id = ?",
                         sha("a"),
                         repository.getId()))
                 .containsEntry("message", "Headline")
                 .containsEntry("message_body", "Body")
-                .containsEntry("html_url", "https://github.com/" + fullName + "/commit/" + sha("a"))
                 .containsEntry("additions", 7);
         assertThat(contributors(sha("a")))
                 .containsExactlyInAnyOrder("AUTHOR " + ada.login(), "COMMITTER " + grace.login());
@@ -905,7 +913,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
                         "Headline"),
                 repository.ref(),
                 new CommitDetailsPersister.Origin(
-                        workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
+                        workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, email -> null),
                 EventSteps.untracked());
     }
 
@@ -957,7 +965,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
                 commit.sha(),
                 "Headline",
                 "Body",
-                null,
                 NOW,
                 NOW,
                 1,

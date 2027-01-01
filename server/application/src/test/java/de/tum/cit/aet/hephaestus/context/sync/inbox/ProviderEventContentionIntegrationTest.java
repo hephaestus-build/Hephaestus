@@ -597,7 +597,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 target.getId(),
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITHUB,
-                value -> value,
                 email -> null,
                 (commit, captured, author, committer) -> monitors.saveAndFlush(connectedRepository(target, copy, 42)),
                 null);

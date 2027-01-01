@@ -663,7 +663,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 SHA,
                 "Headline",
                 "Body",
-                null,
                 AT,
                 AT,
                 new CommitObservation.Actor(null, authorEmail),
@@ -684,7 +683,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         repository,
                         sha,
                         "Later",
-                        null,
                         null,
                         AT,
                         AT,
@@ -709,7 +707,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         SHA,
                         "Headline",
                         "Body",
-                        null,
                         AT,
                         AT,
                         place == Place.AUTHOR
@@ -755,12 +752,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         "secret-plan.md", CommitFileChange.ChangeType.ADDED, 1, 0, 1, null)),
                 List.of(),
                 "Headline");
-        var origin = new CommitDetailsPersister.Origin(
-                1L,
-                DataSource.WEBHOOK,
-                IdentityProviderType.GITHUB,
-                sha -> "https://example.com/" + sha,
-                userIdByEmail);
+        var origin =
+                new CommitDetailsPersister.Origin(1L, DataSource.WEBHOOK, IdentityProviderType.GITHUB, userIdByEmail);
         return persister.persist(
                 details, new RepositoryRef(repository, "commits-stay/erased", "main"), origin, EventSteps.untracked());
     }
@@ -838,7 +831,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 SHA,
                 "Headline",
                 "Body",
-                null,
                 AT,
                 AT,
                 new CommitObservation.Actor(null, place == Place.AUTHOR ? ERASED : OTHER),
@@ -847,7 +839,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         read.storeProviderCommit(commits, 1, 1, 1);
         read.storePush(commits, false, 1);
         read.storeGitCapture(commits, 1, 1, 1);
-        commits.updateEnrichmentMetadata(commit, null, null, null, null, null, "Headline", "Body", null, null, null);
+        commits.updateEnrichmentMetadata(commit, null, null, null, null, null, "Headline", "Body", null, null);
         storeContributors(commit, place);
     }
 
@@ -858,7 +850,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         SHA,
                         "Headline",
                         "Body",
-                        null,
                         AT,
                         AT,
                         new CommitObservation.Actor(null, place == Place.AUTHOR ? ERASED : OTHER),

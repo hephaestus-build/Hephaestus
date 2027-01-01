@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -166,7 +165,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             String sha,
             String message,
             @Nullable String messageBody,
-            @Nullable String htmlUrl,
             @Nullable Instant authoredAt,
             @Nullable Instant committedAt,
             @Nullable Integer additions,
@@ -184,7 +182,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
                 sha,
                 message,
                 messageBody,
-                htmlUrl,
                 authoredAt,
                 committedAt,
                 additions,
@@ -204,11 +201,11 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, html_url, authored_at, committed_at,
+        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, authored_at, committed_at,
             additions, deletions, changed_files, last_sync_at, created_at, updated_at,
             repository_id, author_id, committer_id, author_email, committer_email, git_details_captured_at)
         VALUES (:#{#marks.author()}, :#{#marks.committer()}, :#{#marks.coAuthor()},
-            :sha, :message, :messageBody, :htmlUrl, :authoredAt, :committedAt,
+            :sha, :message, :messageBody, :authoredAt, :committedAt,
             COALESCE(:additions, 0), COALESCE(:deletions, 0), COALESCE(:changedFiles, 0),
             :lastSyncAt, NOW(), NOW(),
             :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
@@ -217,7 +214,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
                 ELSE :message END,
             message_body = COALESCE(:messageBody, git_commit.message_body),
-            html_url = COALESCE(EXCLUDED.html_url, git_commit.html_url),
             authored_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.authored_at
                 ELSE EXCLUDED.authored_at END,
             committed_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.committed_at
@@ -246,7 +242,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             @Param("sha") String sha,
             @Param("message") String message,
             @Param("messageBody") @Nullable String messageBody,
-            @Param("htmlUrl") @Nullable String htmlUrl,
             @Param("authoredAt") @Nullable Instant authoredAt,
             @Param("committedAt") @Nullable Instant committedAt,
             @Param("additions") @Nullable Integer additions,
@@ -284,12 +279,12 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, html_url, authored_at, committed_at,
+        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, authored_at, committed_at,
             additions, deletions, changed_files, last_sync_at, created_at, updated_at,
             repository_id, author_id, committer_id, author_email, committer_email)
         VALUES (:#{#marks.author()}, :#{#marks.committer()}, :#{#marks.coAuthor()},
             :#{#commit.sha()}, COALESCE(CAST(:#{#commit.message()} AS text), ''),
-            CAST(:#{#commit.messageBody()} AS text), CAST(:#{#commit.htmlUrl()} AS text),
+            CAST(:#{#commit.messageBody()} AS text),
             CAST(:#{#commit.authoredAt()} AS timestamptz), CAST(:#{#commit.committedAt()} AS timestamptz),
             0, 0, :changedFiles, :now, NOW(), NOW(), :#{#commit.repositoryId()},
             CAST(:#{#commit.author().userId()} AS bigint), CAST(:#{#commit.committer().userId()} AS bigint),
@@ -299,7 +294,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             message = CASE WHEN git_commit.message = '' AND git_commit.git_details_captured_at IS NULL
                 THEN EXCLUDED.message ELSE git_commit.message END,
             message_body = COALESCE(git_commit.message_body, EXCLUDED.message_body),
-            html_url = COALESCE(git_commit.html_url, EXCLUDED.html_url),
             changed_files = CASE WHEN git_commit.changed_files = 0 AND git_commit.git_details_captured_at IS NULL
                 THEN EXCLUDED.changed_files ELSE git_commit.changed_files END,
             last_sync_at = EXCLUDED.last_sync_at,
@@ -316,47 +310,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             @Param("changedFiles") int changedFiles,
             @Param("now") Instant now,
             @Param("marks") CommitAdmission.Marks marks);
-
-    default List<String> findShasForMetadata(Long repositoryId) {
-        var shas = new ArrayList<>(findPendingAndFailedShas(repositoryId));
-        shas.addAll(findUntrackedShasWithoutContributors(repositoryId));
-        return shas;
-    }
-
-    @Query(value = """
-        SELECT gc.sha FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IN ('PENDING', 'FAILED')
-        ORDER BY CASE WHEN gc.metadata_state = 'PENDING' THEN 0 ELSE 1 END, gc.id DESC
-        """, nativeQuery = true)
-    List<String> findPendingAndFailedShas(@Param("repositoryId") Long repositoryId);
-
-    /**
-     * The older commits that no sync read yet. For a GitHub commit, only this read stores the parent count. A commit
-     * that was read can have no contributor, for example after an erasure, and it is not read again.
-     */
-    @Query(value = """
-        SELECT gc.sha FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
-          AND gc.parent_count IS NULL
-          AND NOT EXISTS (
-              SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
-          )
-        """, nativeQuery = true)
-    List<String> findUntrackedShasWithoutContributors(@Param("repositoryId") Long repositoryId);
-
-    /** A concurrent webhook or sync that fails must not reopen a finished commit. */
-    @WorkspaceAgnostic("GitHub sync records the result for the requested SHAs within one shared repository")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        UPDATE git_commit SET metadata_state = :#{#state.name()}
-        WHERE repository_id = :repositoryId AND sha IN (:shas)
-          AND (metadata_state IS NULL OR metadata_state IN ('PENDING', 'FAILED'))
-        """, nativeQuery = true)
-    void recordMetadataState(
-            @Param("repositoryId") Long repositoryId,
-            @Param("shas") List<String> shas,
-            @Param("state") Commit.MetadataState state);
 
     /**
      * Bulk-update enrichment metadata fields on a commit.
@@ -377,7 +330,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             committed_at = COALESCE(:committedAt, git_commit.committed_at),
             message = COALESCE(:message, git_commit.message),
             message_body = COALESCE(:messageBody, git_commit.message_body),
-            html_url = COALESCE(:htmlUrl, git_commit.html_url),
             parent_count = COALESCE(:parentCount, git_commit.parent_count),
             parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
             updated_at = NOW()
@@ -392,7 +344,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdm
             @Param("committedAt") @Nullable Instant committedAt,
             @Param("message") @Nullable String message,
             @Param("messageBody") @Nullable String messageBody,
-            @Param("htmlUrl") @Nullable String htmlUrl,
             @Param("parentCount") @Nullable Integer parentCount,
             @Param("parentShas") @Nullable String parentShas);
 

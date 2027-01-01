@@ -56,6 +56,9 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     private CommitRepository commitRepository;
 
     @Mock
+    private GitHubCommitMetadata githubMetadata;
+
+    @Mock
     private CommitContributorRepository contributorRepository;
 
     @Mock
@@ -79,7 +82,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterRefusedMetadataBatches() {
         var service = metadataService();
-        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
+        when(githubMetadata.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -113,7 +116,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterARefusedAuthorFollowUp() {
         var service = metadataService();
-        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
+        when(githubMetadata.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -174,7 +177,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     }
 
     private CommitMetadataEnrichmentService metadataServiceWithCommit() {
-        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
+        when(githubMetadata.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -210,6 +213,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     private CommitMetadataEnrichmentService metadataService() {
         return new CommitMetadataEnrichmentService(
                 commitRepository,
+                githubMetadata,
                 mock(PullRequestRepository.class),
                 contributorRepository,
                 provider,
