@@ -111,7 +111,6 @@ enum TableScope {
                         "public_usage_policy",
                         "release_activation",
                         "restore_barrier",
-                        "review_history",
                         "shedlock",
                         "silent_mode",
                         "system_secret",

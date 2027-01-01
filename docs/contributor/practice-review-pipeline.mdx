@@ -845,23 +845,6 @@ The plan wakes the shared session for the item and each personal session that ha
 A trial gives no feedback, and a backfill can finish with its Checks alone.
 The conversation reads Checks and delivered feedback when the developer asks.
 
-### Review history start
-
-`review_history.since` holds the time of the upgrade that stopped reviews from reading the records of earlier reviews.
-A review reads no Check, feedback or note of another review that was created before that time.
-If the table has no row, no review is too old to be read.
-Only a migration writes the row.
-
-Records of those reviews can name people whose words no capture copied.
-A review that reads such a record names its people again on its own receipt, and so does the next review.
-A review that was created before the time and ends after it counts as an earlier one.
-Such a review still reads its own Checks and feedback.
-
-Only the context of a review has this limit.
-Withdrawal, erasure and the developer's own pages read every review.
-The model cannot correct an earlier comment that it does not read, so a later review does not edit it.
-An instance that had no review at the upgrade stores no time, and its reviews read everything.
-
 ### Board review at review end [#board-review-at-seal]
 
 The board rule belongs to the workspace, not to its members.

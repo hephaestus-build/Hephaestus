@@ -108,8 +108,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // event
             // records the admin.
             "emergency_stop",
-            // The time of an upgrade, from which a review is context for later reviews.
-            "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
             // A board that was sent for a review: a workspace, a kind, a random key and a time, no account. The sender

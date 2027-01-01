@@ -50,7 +50,6 @@ class OrganizationPolicyDatabaseTest {
             entry("provider_resource_operation", "The installation tracks remote resources after a connection ends."),
             entry("release_activation", "The installation activates one release."),
             entry("restore_barrier", "A restore holds the entire installation."),
-            entry("review_history", "The installation records when review history starts."),
             entry("shedlock", "Scheduled jobs coordinate across server replicas."),
             entry("system_secret", "The server protects its own keys."));
 

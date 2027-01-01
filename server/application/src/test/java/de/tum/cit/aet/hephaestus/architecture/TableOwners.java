@@ -33,7 +33,6 @@ final class TableOwners {
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
             Map.entry("restore_barrier", "actions"),
-            Map.entry("review_history", "reviews"),
             Map.entry("review_person", "reviews"),
             Map.entry("git_repository", "work"),
             Map.entry("github.pull_request_commit", "work"),

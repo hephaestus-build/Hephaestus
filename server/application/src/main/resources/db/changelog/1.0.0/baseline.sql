@@ -7807,12 +7807,6 @@ CREATE TABLE public.review_batch_target (
     workspace_id bigint NOT NULL
 );
 
-CREATE TABLE public.review_history (
-    id bigint NOT NULL,
-    since timestamp(6) with time zone NOT NULL,
-    CONSTRAINT ck_review_history_singleton CHECK ((id = 1))
-);
-
 CREATE TABLE public.review_item (
     workspace_id bigint NOT NULL,
     review_id uuid NOT NULL,
@@ -9299,9 +9293,6 @@ ALTER TABLE ONLY public.review_batch_target
 
 ALTER TABLE ONLY public.review_feedback
     ADD CONSTRAINT "review_feedbackPK" PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.review_history
-    ADD CONSTRAINT "review_historyPK" PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.review_item_copied_identity
     ADD CONSTRAINT "review_item_copied_identityPK" PRIMARY KEY (id);

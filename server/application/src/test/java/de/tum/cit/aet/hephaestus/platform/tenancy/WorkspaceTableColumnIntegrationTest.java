@@ -35,8 +35,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",
-            // From when a review is context for later reviews: one row for the instance, which only an upgrade writes.
-            "review_history",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 

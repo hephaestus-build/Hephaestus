@@ -38,11 +38,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextChecks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -101,9 +99,6 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     AssessmentPort assessments;
-
-    @Autowired
-    ReviewContextChecks contextChecks;
 
     @Autowired
     ReviewAdmissionData admissions;
@@ -523,19 +518,6 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 UUID.class,
                 check.getWorkspaceId(),
                 check.getId()));
-    }
-
-    /** The review's own creation decides, not when its checks or feedback came. A review reads its own records. */
-    @Test
-    void shouldReadAsContextTheResultsOfReviewsCreatedFromTheHistoryStart() {
-        var start = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
-        long workspaceId = scenario.workspace().getId();
-        var crossing = data.check(scenario, CheckOutcome.NOT_MET, start.minusSeconds(1), start.plusSeconds(1));
-        var later = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, start.plusSeconds(2));
-        ReviewHistoryStartRows.set(jdbc, start);
-
-        assertThat(contextChecks.readAsContext(workspaceId, UUID.randomUUID(), List.of(later, crossing)))
-                .containsExactly(later);
     }
 
     @Test

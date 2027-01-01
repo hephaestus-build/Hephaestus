@@ -13,14 +13,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextChecks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class CheckHistoryQueryService implements CheckHistoryQuery, ReviewContextChecks {
+public class CheckHistoryQueryService implements CheckHistoryQuery {
     private final CheckRepository checks;
     private final CheckContents contents;
     private final CheckMarkRepository marks;
@@ -134,28 +132,6 @@ public class CheckHistoryQueryService implements CheckHistoryQuery, ReviewContex
             long workspaceId, UUID problemId, long viewerAccountId, SourceUsePurpose purpose) {
         return contents.newestThatSaw(workspaceId, problemId)
                 .flatMap(checkId -> readable(workspaceId, checkId, viewerAccountId, purpose));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ReviewCheck> readAsContext(long workspaceId, UUID readerId, List<ReviewCheck> checks) {
-        return context(workspaceId, readerId, checks);
-    }
-
-    private List<ReviewCheck> context(long workspaceId, UUID readerId, List<ReviewCheck> rows) {
-        var context = contextReviews(
-                workspaceId,
-                readerId,
-                rows.stream().map(ReviewCheck::getReviewId).toList());
-        return rows.stream().filter(row -> context.contains(row.getReviewId())).toList();
-    }
-
-    private Set<UUID> contextReviews(long workspaceId, UUID readerId, Collection<UUID> reviewIds) {
-        var asked = Set.copyOf(reviewIds);
-        if (asked.isEmpty()) return asked;
-        var context = new HashSet<>(reviews.findIdsReadAsContext(workspaceId, asked));
-        if (asked.contains(readerId)) context.add(readerId);
-        return context;
     }
 
     private List<CheckHistoryEntry> history(long workspaceId, List<ReviewCheck> rows, SourceUsePurpose purpose) {
