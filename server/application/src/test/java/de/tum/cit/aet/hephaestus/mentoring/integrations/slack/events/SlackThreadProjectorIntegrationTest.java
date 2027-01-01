@@ -348,7 +348,6 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @Transactional("fixtureTransactionManager")
     void shouldExcludeAnErasedNativeAuthorFromEveryProjectionWithoutAliasingAnotherSlackTeam() {
         long workspace = newWorkspace();
         long otherWorkspace = newWorkspace();

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceActivityReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackActivityReader;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -94,6 +96,12 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SourceOperations evidence;
+
+    @Autowired
+    private ThreadItemSource sourceItems;
+
+    @Autowired
+    private ThreadDiscussion discussion;
 
     @Autowired
     private SlackActivityReader activity;
@@ -252,7 +260,10 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var access = new SourceOperations.Access(ws, reader, "review", "1", 1, "PERSONAL");
         var snapshot = evidence.capture(access, id, null).orElseThrow();
-        assertThat(snapshot.sections()).singleElement().satisfies(section -> {
+        assertThat(snapshot.sections()).isEmpty();
+        var pinned = sourceItems.pin(item, null);
+        assertThat(pinned.version().value()).isEqualTo(snapshot.revision());
+        assertThat(discussion.read(access, pinned)).singleElement().satisfies(section -> {
             assertThat(section.scope()).isEqualTo("discussion");
             assertThat(section.entries())
                     .extracting(SourceOperations.Entry::text)
@@ -262,6 +273,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
         var denied = new SourceOperations.Access(ws, former, "review", "1", 1, "PERSONAL");
         assertThat(evidence.capture(denied, id, null)).isEmpty();
+        assertThat(discussion.read(denied, pinned)).isEmpty();
         assertThat(evidence.permits(denied, id, snapshot.revision(), snapshot.dependencies()))
                 .isFalse();
     }
@@ -394,7 +406,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(memberships(silent, both))
                 .containsExactlyInAnyOrder("member." + silent + " " + channelId, "member." + author + " " + channelId);
         // A row is the person as the list of people gives them, with the account that is in the channel.
-        get(silent, members + "?q=MENT")
+        get(silent, members + "?q=PERS")
                 .expectBody()
                 .jsonPath("$.content.length()")
                 .isEqualTo(1)
