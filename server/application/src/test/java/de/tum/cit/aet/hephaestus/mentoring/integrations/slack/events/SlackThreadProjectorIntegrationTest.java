@@ -591,7 +591,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
 
         Long otherProvider = fixtureRows.queryForObject(
-                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) ON CONFLICT (organization_id, workspace_id, type, server_url)"
+                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) ON CONFLICT ON CONSTRAINT uq_integration_server"
                         + " DO UPDATE SET server_url = EXCLUDED.server_url RETURNING id",
                 Long.class,
                 type,

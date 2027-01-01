@@ -1888,7 +1888,7 @@ async function installSlack(base: string, token: string): Promise<void> {
 		},
 	]);
 	await psql(
-		`INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at) SELECT a.id, p.id, '${FAKE_MEMBER}', '${FAKE_TEAM.id}', 'MANUAL', now(), now() FROM account a JOIN identity_provider p ON p.type = 'SLACK' AND p.server_url = 'https://slack.com' WHERE a.display_name = '${ROLL_ADMIN}' ON CONFLICT DO NOTHING`,
+		`INSERT INTO identity (organization_id, account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at) SELECT a.organization_id, a.id, c.server_id, '${FAKE_MEMBER}', '${FAKE_TEAM.id}', 'MANUAL', now(), now() FROM account a JOIN workspace w ON w.organization_id=a.organization_id JOIN connection c ON c.workspace_id=w.id AND c.workspace_id=${ROLL_WORKSPACE_REF.id} AND c.kind='SLACK' AND c.state='ACTIVE' AND c.provider_team_id='${FAKE_TEAM.id}' WHERE a.display_name = '${ROLL_ADMIN}' ON CONFLICT DO NOTHING`,
 	);
 }
 

@@ -166,11 +166,14 @@ class WorkspaceAppsDatabaseTest {
                                 .param(id)
                                 .update())
                 .isInstanceOf(DataAccessException.class);
+        owner.sql("INSERT INTO organization(id,name,host) VALUES (978200,'Third','third.example.test')")
+                .update();
+        var gamma = workspace(owner, 978200, "gamma");
         long privateServer = owner.sql("""
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
-                VALUES (978000,?,'FIGMA','https://www.figma.com') RETURNING id
-                """).param(alpha).query(Long.class).single();
-        assertThatThrownBy(() -> choose(first, privateServer, id)).isInstanceOf(DataAccessException.class);
+                VALUES (978200,?,'FIGMA','https://www.figma.com') RETURNING id
+                """).param(gamma).query(Long.class).single();
+        assertThatThrownBy(() -> choose(owner, privateServer, id)).isInstanceOf(DataAccessException.class);
         owner.sql("DELETE FROM integration_app WHERE id=?").param(id).update();
         assertThat(two.select(beta, FIGMA)).isEmpty();
         assertThat(owner.sql(

@@ -4845,7 +4845,7 @@ CREATE VIEW public.workspace_source_provider WITH (security_invoker='true') AS
     c.repository_access_changed_at,
     public.repository_sync_problem((c.kind)::text, c.problems) AS sync_problem
    FROM (public.connection c
-     JOIN public.integration_server p ON ((((p.type)::text = (c.kind)::text) AND ((p.server_url)::text = (c.server_url)::text))))
+     JOIN public.integration_server p ON (p.id = c.server_id AND p.type = c.kind))
   WHERE (((c.kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'GITLAB'::character varying])::text[])) AND ((c.state)::text = 'ACTIVE'::text));
 
 COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now, and the access that it reads them with: the connection, the number and time of the last change of that access, and the problem that stops its sync. Connections owns it. Statements of other modules read it instead of the table connection. Compare the number to decide if something is still from this access. The time only orders an event that carries no number.';
@@ -9728,7 +9728,7 @@ ALTER TABLE ONLY public.git_repository
     ADD CONSTRAINT uq_git_repository_identity UNIQUE (id, provider_id, native_id);
 
 ALTER TABLE ONLY public.integration_server
-    ADD CONSTRAINT uq_integration_server UNIQUE NULLS NOT DISTINCT (organization_id, workspace_id, type, server_url);
+    ADD CONSTRAINT uq_integration_server UNIQUE (organization_id, type, server_url);
 
 ALTER TABLE ONLY public.issued_jwt
     ADD CONSTRAINT uq_issued_jwt_refresh_token_hash UNIQUE (refresh_token_hash);
@@ -13686,10 +13686,9 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     FROM bound b
     CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text, team text)
     JOIN public.integration_server p ON p.id=s.provider AND p.type=tool
-    JOIN public.connection c ON c.kind=p.type
+    JOIN public.connection c ON c.server_id=p.id AND c.kind=p.type
     JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=p.organization_id
         AND (p.workspace_id IS NULL OR p.workspace_id=w.id)
-        AND c.origin=coalesce(p.outline_origin,p.server_url)
         AND (s.team IS NULL OR c.provider_team_id=s.team)
     LEFT JOIN public.identity i ON i.provider_id=p.id AND i.provider_user_key=s.subject
         AND (i.provider_team_id='' OR i.provider_team_id=c.provider_team_id)
