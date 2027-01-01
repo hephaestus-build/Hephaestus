@@ -14107,3 +14107,10 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) TO hephaestus_app;
+
+ALTER TABLE public.finding ADD CONSTRAINT uk_finding_workspace UNIQUE (id,workspace_id);
+ALTER TABLE public.feedback_plan
+    ADD COLUMN finding_id uuid,
+    ADD CONSTRAINT sfk_feedback_plan_finding FOREIGN KEY (finding_id,workspace_id)
+        REFERENCES public.finding(id,workspace_id) ON DELETE SET NULL (finding_id);
+CREATE INDEX idx_feedback_plan_finding ON public.feedback_plan(finding_id,workspace_id) WHERE finding_id IS NOT NULL;
