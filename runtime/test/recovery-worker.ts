@@ -21,6 +21,9 @@ async function record(env: Env, kind: string, key: string, details: unknown) {
 }
 const at = { workspace: "17", address: "shared:42" } as const;
 export class Room extends Session {
+	async nextAlarm() {
+		return this.ctx.storage.getAlarm();
+	}
 	async remembers() {
 		await this.control(at, "status");
 		const current = await this.session;
@@ -362,6 +365,9 @@ async function control(request: Request, env: Env) {
 	const receiver = env.RECEIVER.getByName("test");
 	if (request.method === "DELETE") {
 		return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
+	}
+	if (new URL(request.url).pathname === "/alarm") {
+		return Response.json(await env.ROOM.getByName("test").nextAlarm());
 	}
 	if (new URL(request.url).pathname === "/remembers") {
 		return Response.json(await env.ROOM.getByName("test").remembers());

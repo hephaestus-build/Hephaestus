@@ -51,7 +51,7 @@ async function request(body?: string) {
 	assert.ok(r.ok);
 	return r.json();
 }
-async function control(op: "status" | "erase" | "remembers" | "resume") {
+async function control(op: "status" | "erase" | "remembers" | "resume" | "alarm") {
 	const response = await fetch(`http://127.0.0.1:${host.port}/${op}`);
 	assert.ok(response.ok);
 	return response.json();
@@ -347,14 +347,36 @@ for (const version of [
 		assert.deepEqual(waiting.reserve, initial.reserve, version);
 		assert.deepEqual(waiting.dispatch, previous.dispatch);
 		assert.deepEqual(waiting.done, previous.done);
+		const queued = version === "budget" ? crypto.randomUUID() : undefined;
+		if (queued !== undefined) {
+			await request(
+				JSON.stringify({
+					...wake,
+					cause: { ...cause, id: queued },
+					body: { ...wake.body, messageVersion: "silent", effect: "CLARIFY" },
+				}),
+			);
+			await delay(1200);
+			assert.deepEqual(state.parse(await request()).reserve, initial.reserve);
+		}
 		await restart();
 		z.object({ ok: z.literal(true) }).parse(await control("status"));
+		const today = new Date();
+		const month = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1);
+		assert.equal(await control("alarm"), version === "budget" ? month : null);
 		await delay(1250);
 		assert.deepEqual(state.parse(await request()).reserve, initial.reserve);
 		await control("resume");
 		await control("resume");
-		const resumed = await wait("done", previous.done.length + 1);
-		assert.equal(resumed.done.at(-1)?.key, next);
+		const expected = queued === undefined ? [next] : [next, queued];
+		const resumed = await wait("done", previous.done.length + expected.length);
+		assert.deepEqual(
+			resumed.done
+				.slice(previous.done.length)
+				.map((r) => r.key)
+				.toSorted(),
+			expected.toSorted(),
+		);
 		assert.equal(resumed.reply.length, previous.reply.length + 1);
 		const sent = z
 			.object({ action: z.object({ input: z.unknown() }) })
@@ -364,8 +386,11 @@ for (const version of [
 			message: "review:11",
 			text: "CI passed.",
 		});
-		assert.equal(resumed.dispatch.length, previous.dispatch.length + 2);
-		assert.equal(resumed.dispatch.at(-2)?.key, initial.reserve.at(-1)?.key);
+		assert.equal(
+			resumed.dispatch.length,
+			previous.dispatch.length + (queued === undefined ? 2 : 3),
+		);
+		assert.equal(resumed.dispatch[previous.dispatch.length]?.key, initial.reserve.at(-1)?.key);
 		continue;
 	}
 	const after = await wait("done", previous.done.length + 1);
