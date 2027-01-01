@@ -63,22 +63,26 @@ export default (async (kit) => {
 			(p) => p.path.split(":")[0],
 		);
 		for (const [sha, pages] of groups) {
-			const value = (field: string) => pages.find((p) => p.path === sha + ":" + field);
+			if (sha === undefined || sha === "") {
+				return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+			}
+			const value = (field: string) => pages.find((p) => p.path === `${sha}:${field}`);
 			const message = value("message");
 			const count = value("parentCount")?.text;
-			const part = series.find((r) => message && r.pages.includes(message));
+			const source = series.find((r) => message !== undefined && r.pages.includes(message));
 			if (
-				!sha ||
 				value("sha")?.text !== sha ||
-				!count ||
+				count === undefined ||
 				!/^[0-9]+$/u.test(count) ||
 				!message ||
-				!part
+				!source
 			) {
 				return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 			}
-			if (Number(count) > 1) continue;
-			if (!pages.some((p) => p.path === sha + ":file:0:path")) {
+			if (Number(count) > 1) {
+				continue;
+			}
+			if (!pages.some((p) => p.path === `${sha}:file:0:path`)) {
 				return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 			}
 			commits.push({

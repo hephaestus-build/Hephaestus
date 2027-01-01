@@ -76,7 +76,9 @@ export default (async (kit) => {
 		}
 		const pages = evidence.filter((r) => r.receipt.scope === "reviews").flatMap((r) => r.pages);
 		const rows: unknown[] = members(pages);
-		if (!rows.every(validDecision)) return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+		if (!rows.every(validDecision)) {
+			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+		}
 		const quotes = [
 			cite(record),
 			...description.filter((p) => p.path === "mergedAt" || p.path === "mergedByAuthor").map(cite),
@@ -97,8 +99,8 @@ export default (async (kit) => {
 		].map(([thread, notes]) => ({
 			thread,
 			comments: notes,
-			resolution: notes.find((c) => c.resolution)?.resolution,
-			resolvedAt: notes.find((c) => c.resolvedAt)?.resolvedAt,
+			resolution: notes.find((c) => c.resolution !== undefined)?.resolution,
+			resolvedAt: notes.find((c) => c.resolvedAt !== undefined)?.resolvedAt,
 		}));
 		const { gates, decisions, notes } = atReview(merge, threads, rows, comments);
 		const results = await kit.parallel(
@@ -140,16 +142,14 @@ function object(value: unknown): value is Record<string, unknown> {
 function members(pages: Page[]) {
 	const groups = Map.groupBy(pages, (p) => p.path.slice(0, p.path.lastIndexOf(":")));
 	return [...groups.values()].map((group) =>
-		Object.fromEntries(
+		Object.fromEntries<string | boolean | undefined>(
 			group.map((page) => {
 				const key = page.path.slice(page.path.lastIndexOf(":") + 1);
-				const value = ["bot", "byAuthor", "dismissed"].includes(key)
-					? page.text === "true"
-						? true
-						: page.text === "false"
-							? false
-							: undefined
-					: page.text;
+				if (!["bot", "byAuthor", "dismissed"].includes(key)) {
+					return [key, page.text] as const;
+				}
+				const value =
+					page.text === "true" || page.text === "false" ? page.text === "true" : undefined;
 				return [key, value] as const;
 			}),
 		),

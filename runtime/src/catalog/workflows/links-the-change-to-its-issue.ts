@@ -20,20 +20,20 @@ export default (async (kit) => {
 					? await kit.follow({ item: kit.pin.work, part: "description", relation: scope, ...at })
 					: await kit.open({ item: kit.pin.work, part: scope, ...at });
 			evidence.push(part);
-			if (part.result.state === "candidates") {
-				for (const link of part.result.items) {
-					if (!link.version) {
-						missing.push({ reason: "INCOMPLETE" });
-						break;
-					}
-					const opened = await kit.open({
-						item: link.item,
-						part: link.part,
-						member: link.member,
-						version: link.version,
-					});
-					evidence.push(opened);
-					if (opened.receipt.status !== "complete") missing.push(...opened.receipt.omitted);
+			for (const link of part.result.state === "candidates" ? part.result.items : []) {
+				if (link.version === undefined || link.version === "") {
+					missing.push({ reason: "INCOMPLETE" });
+					break;
+				}
+				const opened = await kit.open({
+					item: link.item,
+					part: link.part,
+					member: link.member,
+					version: link.version,
+				});
+				evidence.push(opened);
+				if (opened.receipt.status !== "complete") {
+					missing.push(...opened.receipt.omitted);
 				}
 			}
 			if (part.receipt.status === "complete") {

@@ -71,7 +71,7 @@ function page(path: string, body: unknown, author = "author"): Page {
 function fields(member: string, values: Record<string, unknown>) {
 	return Object.entries(values)
 		.filter(([, value]) => value != null)
-		.map(([field, value]) => page(member ? member + ":" + field : field, String(value)));
+		.map(([field, value]) => page(member ? `${member}:${field}` : field, String(value)));
 }
 const record = page("record.json", {
 	state: "MERGED",
@@ -142,9 +142,9 @@ async function run(
 		const scope = query.op === "follow" ? query.relation : query.part;
 		reads.push(scope);
 		const value =
-			query.item !== "work"
-				? (sources[query.item] ?? [])
-				: (sources[scope] ?? (scope === "description" ? [record] : []));
+			query.item === "work"
+				? (sources[scope] ?? (scope === "description" ? [record] : []))
+				: (sources[query.item] ?? []);
 		const all =
 			value === "withheld"
 				? []
@@ -698,18 +698,20 @@ await test("atomicity uses each commit's files, including renames and counts, se
 		"file:0:additions": 3,
 		"file:0:deletions": 1,
 	});
-	assert.equal((await run(atomic, { commits: merge })).outcome, "DOES_NOT_APPLY");
-	assert.equal((await run(atomic, { commits: commit.slice(0, 3) })).outcome, "partial");
+	const mergeOnly = await run(atomic, { commits: merge });
+	assert.equal(mergeOnly.outcome, "DOES_NOT_APPLY");
+	const truncated = await run(atomic, { commits: commit.slice(0, 3) });
+	assert.equal(truncated.outcome, "partial");
 	const result = await run(atomic, {
 		commits: [...merge, ...commit],
 		change: [page("final", "diff")],
 	});
 	assert.deepEqual(result.calls[0]?.pages, commit);
-	assert.match(result.calls[0]?.prompt ?? "", /final/u);
+	assert.match(result.calls[0].prompt, /final/u);
 });
 await test("follow distinguishes a closing reference from a mention and opens both targets", async () => {
-	const one = page("title", "Fix"),
-		two = page("title", "Other");
+	const one = page("title", "Fix");
+	const two = page("title", "Other");
 	const sources = {
 		closes: [page("one", "link")],
 		mentions: [page("two", "link")],
@@ -733,10 +735,10 @@ await test("follow distinguishes a closing reference from a mention and opens bo
 	}
 });
 await test("compare the issue date only if every commit is dated", async () => {
-	const issue = page("createdAt", "2026-01-02");
-	const late = page("b:authoredAt", "2026-01-03"),
-		early = page("a:authoredAt", "2026-01-01"),
-		missing = page("c:sha", "c");
+	const openedAt = page("createdAt", "2026-01-02");
+	const late = page("b:authoredAt", "2026-01-03");
+	const early = page("a:authoredAt", "2026-01-01");
+	const missing = page("c:sha", "c");
 	for (const [commits, expected] of [
 		[[late], true],
 		[[late, early], false],
@@ -744,13 +746,13 @@ await test("compare the issue date only if every commit is dated", async () => {
 	] as const) {
 		const result = await run(plans, {
 			closes: [page("one", "link")],
-			one: [issue],
+			one: [openedAt],
 			commits: [...commits],
 		});
 		assert.ok(
 			result.calls[0]?.prompt.includes(
 				`"openedNoLaterThanFirstCommit":${JSON.stringify(expected)}`,
-			),
+			) === true,
 		);
 	}
 });
@@ -876,14 +878,14 @@ const approved = {
 };
 const request = { ...approved, state: "CHANGES_REQUESTED", submittedAt: "2026-01-02T00:00:00Z" };
 const history = (rows: readonly Record<string, unknown>[]) =>
-	rows.flatMap((row, index) => fields("r:" + index, { dismissed: false, ...row }));
+	rows.flatMap((row, index) => fields(`r:${index}`, { dismissed: false, ...row }));
 const merged = fields("", {
 	state: "MERGED",
 	mergedAt: "2026-01-03T00:00:00Z",
 	mergedByAuthor: false,
 });
 const thread = (id: string, resolution: string, createdAt: string, resolvedAt: string | null) =>
-	fields("note:" + id, {
+	fields(`note:${id}`, {
 		thread: id,
 		resolution,
 		createdAt,
@@ -919,12 +921,12 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 		[false, /^The change merged/u],
 		["unknown", /^The change merged/u],
 	] as const) {
-		const merged = fields("", {
+		const mergeInfo = fields("", {
 			state: "MERGED",
 			mergedAt: "2026-01-03T00:00:00Z",
 			mergedByAuthor,
 		});
-		const { value } = await run(approval, { description: merged, reviews: [] });
+		const { value } = await run(approval, { description: mergeInfo, reviews: [] });
 		assert.ok(value?.kind === "check");
 		assert.match(value.judgment.summary, says);
 	}
@@ -968,7 +970,7 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		createdAt: "2026-01-02T21:30:00Z",
 	});
 	const result = await run(threads, {
-		reviews: reviews,
+		reviews,
 		description: merged,
 		discussion: [...threadsAtMerge.flat(), ...inline, ...waiver, ...answer],
 	});
@@ -981,7 +983,7 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		assert.ok([...inline, ...waiver].every((p) => call.pages.includes(p)));
 	}
 	const malformed = await run(threads, {
-		reviews: reviews,
+		reviews,
 		description: fields("", { state: "MERGED", mergedAt: "2026-01-02" }),
 	});
 	assert.equal(malformed.outcome, "COULD_NOT_DETERMINE");

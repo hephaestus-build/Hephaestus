@@ -20,20 +20,20 @@ export default (async (kit) => {
 					? await kit.follow({ item: kit.pin.work, part: "description", relation: scope, ...at })
 					: await kit.open({ item: kit.pin.work, part: scope, ...at });
 			evidence.push(part);
-			if (part.result.state === "candidates") {
-				for (const link of part.result.items) {
-					if (!link.version) {
-						missing.push({ reason: "INCOMPLETE" });
-						break;
-					}
-					const opened = await kit.open({
-						item: link.item,
-						part: link.part,
-						member: link.member,
-						version: link.version,
-					});
-					evidence.push(opened);
-					if (opened.receipt.status !== "complete") missing.push(...opened.receipt.omitted);
+			for (const link of part.result.state === "candidates" ? part.result.items : []) {
+				if (link.version === undefined || link.version === "") {
+					missing.push({ reason: "INCOMPLETE" });
+					break;
+				}
+				const opened = await kit.open({
+					item: link.item,
+					part: link.part,
+					member: link.member,
+					version: link.version,
+				});
+				evidence.push(opened);
+				if (opened.receipt.status !== "complete") {
+					missing.push(...opened.receipt.omitted);
 				}
 			}
 			if (part.receipt.status === "complete") {
@@ -64,7 +64,9 @@ export default (async (kit) => {
 		);
 		const earliest = times.length > 0 ? Math.min(...times) : Number.NaN;
 		const issues = evidence.flatMap((r) => {
-			if (r.receipt.query.op !== "open" || r.receipt.query.item === kit.pin.work) return [];
+			if (r.receipt.query.op !== "open" || r.receipt.query.item === kit.pin.work) {
+				return [];
+			}
 			const created = Date.parse(r.pages.find((p) => p.path === "createdAt")?.text ?? "");
 			return {
 				item: r.receipt.query.item,
@@ -74,8 +76,9 @@ export default (async (kit) => {
 		});
 		return kit.agent(
 			"judge",
-			"Compare the creation time of each linked issue with the earliest authored commit. If any authored date or the issue date is unknown, the order is unknown. Keep mentions and closing references distinct. Verify the source and the destination before drawing a conclusion. " +
-				JSON.stringify(issues),
+			`Compare the creation time of each linked issue with the earliest authored commit. If any authored date or the issue date is unknown, the order is unknown. Keep mentions and closing references distinct. Verify the source and the destination before drawing a conclusion. ${JSON.stringify(
+				issues,
+			)}`,
 			{
 				label: meta.name,
 				role: "judge",
