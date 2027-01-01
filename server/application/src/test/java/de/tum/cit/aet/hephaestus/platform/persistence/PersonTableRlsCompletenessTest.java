@@ -82,7 +82,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 FROM pg_class c
                 WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
                   AND c.relrowsecurity
-                  AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid=c.oid
+                  -- A restrictive policy can veto a write, but it does not grant access to an owner.
+                  AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid=c.oid AND p.polpermissive
                               AND p.polname NOT IN ('organization_scope','integration_app_owner'))
                   AND c.relkind IN ('r','p') AND NOT c.relispartition
                 """, String.class);
