@@ -1,11 +1,21 @@
+import { lazy } from "react";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
+import { designLink } from "./OpenDesign";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
 	workPage: "boards",
+	workLink: designLink,
+	memberAccess: {
+		Panel: lazy(async () => import("./FigmaAccess")),
+		finish: async (params) => {
+			const { finishAccess } = await import("./access");
+			return finishAccess(params);
+		},
+	},
 	item: async (path, signal, type) => {
 		if (type === "figma.file") {
 			const { readFile } = await import("./items/file/read-file");
