@@ -49,7 +49,6 @@ export const Default = meta.story({
 	},
 });
 
-/** A done milestone names the day, and the next one is the first that is still open. */
 /** Mentoring: Plans, as the app shows it: under the name and the tabs of Mentoring. */
 export const PlansOfMentoring = meta.story({
 	decorators: [asTabOf(MENTORING)],
@@ -62,6 +61,7 @@ export const PlansOfMentoring = meta.story({
 	},
 });
 
+/** A done milestone names the day, and the next one is the first that is still open. */
 export const MilestoneDone = meta.story({
 	args: { state: ready({ plans: [ownPlanWith({ status: "DONE", doneAt: DONE_AT })] }) },
 	play: async ({ canvas, userEvent }) => {

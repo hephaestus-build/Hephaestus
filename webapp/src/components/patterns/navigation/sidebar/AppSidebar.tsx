@@ -24,6 +24,7 @@ import {
 	problemStatusOf,
 } from "@/lib/problem-detail";
 
+import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import type { NavigationEntry } from "@/lib/commands/navigation-entry";
@@ -132,6 +133,7 @@ export function AppSidebar({
 						{...(hasText(workspaceSlug)
 							? linkOptions({ to: "/w/$workspaceSlug", params: { workspaceSlug } })
 							: linkOptions({ to: "/" }))}
+						data-agent-confirm={hasText(workspaceSlug) ? OPENS_WORKSPACE : undefined}
 						aria-label={`${areaTitle}: back to app`}
 					/>
 				}

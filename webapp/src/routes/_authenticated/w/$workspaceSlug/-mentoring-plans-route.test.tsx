@@ -70,6 +70,19 @@ function serve(...plans: OwnMentoringPlan[]): Held {
 const button = async (name: string) => screen.findByRole("button", { name }, ROUTE_RENDER_WAIT);
 
 describe("a person's own Mentoring Plans", () => {
+	it("leaves the Conversation tab to the person, because opening it records a read", async () => {
+		serve(ownPlanWith({ daysLater: 0, date: "2027-01-22" }));
+		renderRouteAt(PAGE);
+		const tabs = within(
+			await screen.findByRole("navigation", { name: "Mentoring" }, ROUTE_RENDER_WAIT),
+		);
+		const conversation = await tabs.findByRole("link", { name: "Conversation" }, ROUTE_RENDER_WAIT);
+		expect(conversation.dataset.agentConfirm).toBe(
+			"Opens your conversation with Hephaestus and marks its answers read.",
+		);
+		expect(tabs.getByRole("link", { name: "Plans" }).dataset.agentConfirm).toBeUndefined();
+	});
+
 	it("marks a milestone as done, and Undo puts back what was there before", async () => {
 		const held = serve(ownPlanWith({ daysLater: 3, date: "2027-01-25" }));
 		const user = userEvent.setup();

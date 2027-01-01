@@ -44,6 +44,15 @@ function useWorkspaceName(workspaceSlug: string): string | undefined {
 	return workspaces.find((workspace) => workspace.workspaceSlug === workspaceSlug)?.displayName;
 }
 
+/** Whether the workspace reviews practices, so the welcome claims a review only where one can come. */
+function usePracticeReviews(workspaceSlug: string): boolean {
+	const { workspaces } = useActiveWorkspaceSlug();
+	return (
+		workspaces.find((workspace) => workspace.workspaceSlug === workspaceSlug)?.practicesEnabled ??
+		false
+	);
+}
+
 /** Signs the developer's messages with the signed-in account. */
 function useDeveloper(): MessageAuthor {
 	const { userProfile, username, getUserProfilePictureUrl } = useAuth();
@@ -70,10 +79,12 @@ function emptyConversation(
 	canAsk: boolean,
 	onAsk: ((question: string) => void) | undefined,
 	workspaceSlug: string,
+	practiceReviews: boolean,
 ) {
 	return canAsk ? (
 		<Greeting
 			onAsk={onAsk}
+			practiceReviews={practiceReviews}
 			goalsLink={<Link to="/our-work" search={{ chromeWorkspace: workspaceSlug }} />}
 		/>
 	) : undefined;
@@ -117,6 +128,7 @@ export function MainConversation({
 }: MainConversationProps) {
 	const developer = useDeveloper();
 	const workspaceName = useWorkspaceName(workspaceSlug);
+	const practiceReviews = usePracticeReviews(workspaceSlug);
 	const state = useConversationTimeline(workspaceSlug, room);
 	const actions = useConversationActions(workspaceSlug, room);
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
@@ -145,7 +157,12 @@ export function MainConversation({
 			livePaused={livePaused}
 			jumpTo={jumpTo}
 			actions={offeredActions(actions, canAsk)}
-			empty={emptyConversation(canAsk, drafting ? undefined : askExample, workspaceSlug)}
+			empty={emptyConversation(
+				canAsk,
+				drafting ? undefined : askExample,
+				workspaceSlug,
+				practiceReviews,
+			)}
 			composer={
 				canAsk ? (
 					<ConversationComposer

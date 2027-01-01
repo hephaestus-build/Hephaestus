@@ -1,0 +1,7 @@
+/** What a browser assistant asks the person before it opens the conversation (ADR 0170 decision 3). */
+export const OPENS_CONVERSATION =
+	"Opens your conversation with Hephaestus and marks its answers read.";
+
+/** The workspace address opens the first page of Mentoring, which can be the conversation. */
+export const OPENS_WORKSPACE =
+	"Opens the workspace. If it opens on your conversation with Hephaestus, this marks its answers read.";

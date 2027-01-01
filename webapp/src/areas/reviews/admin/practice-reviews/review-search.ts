@@ -168,7 +168,7 @@ export const reviewsSearchSchema = z
 	})
 	.transform(canonicalDateRange);
 
-/** The overview applies none of the scope, but keeps it for the next tab. */
+/** The overview applies none of the scope of the lists. */
 export const overviewSearchSchema = z
 	.object({
 		...scope,

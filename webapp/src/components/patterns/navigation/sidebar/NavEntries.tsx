@@ -11,6 +11,7 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { currentEntry, type NavigationEntry } from "@/lib/commands/navigation-entry";
 import { entryLabel, type PageId } from "@/lib/navigation-labels";
 
@@ -58,11 +59,7 @@ export function NavEntries({
 							link={link}
 							active={current?.id === id}
 							mark={mark?.id === id ? mark : undefined}
-							agentConfirm={
-								id === "ask-hephaestus"
-									? "Opens your conversation with Hephaestus and marks its answers read."
-									: undefined
-							}
+							agentConfirm={id === "ask-hephaestus" ? OPENS_CONVERSATION : undefined}
 						/>
 					);
 				})}

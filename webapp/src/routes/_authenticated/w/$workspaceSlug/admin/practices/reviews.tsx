@@ -77,7 +77,6 @@ function ReviewsLayoutRoute() {
 	const selected = useReviewSelection(workspaceSlug, selectionScope);
 	// The shared scope is in every tab's own search too; each tab's count reads what its link carries.
 	const scope = useSearch({ strict: false, select: parseScopeSearch });
-	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const setSearch = useSearchState();
 	const matchRoute = useMatchRoute();
 	const onOverview =
@@ -86,6 +85,8 @@ function ReviewsLayoutRoute() {
 			params: { workspaceSlug },
 			includeSearch: false,
 		}) !== false;
+	// The overview has no tabs, so it needs no count.
+	const counts = useReviewTabCounts(workspaceSlug, scope, !onOverview);
 	const onFeedback =
 		matchRoute({
 			to: "/w/$workspaceSlug/admin/practices/reviews/feedback",

@@ -14,7 +14,7 @@ import { Greeting } from "./Greeting";
 const meta = preview.meta({
 	component: Greeting,
 	parameters: { layout: "centered" },
-	args: { onAsk: fn(), goalsLink: <Link to="/our-work" /> },
+	args: { onAsk: fn(), goalsLink: <Link to="/our-work" />, practiceReviews: true },
 });
 
 /**
@@ -105,6 +105,15 @@ export const MixedWork = meta.story({
 				name: "What does a piece of work that meets this workspace’s practices look like?",
 			}),
 		).toBeVisible();
+	},
+});
+
+/** A workspace that reviews no practices makes no claim about reviews of the person's work. */
+export const WithoutPracticeReviews = meta.story({
+	args: { practiceReviews: false },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/Hephaestus checks your work/u)).toBeNull();
+		await expect(canvas.getByText(/Ask why you got feedback/u)).toBeVisible();
 	},
 });
 

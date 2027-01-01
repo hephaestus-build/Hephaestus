@@ -16,6 +16,8 @@ export interface GreetingProps {
 	onAsk?: (question: string) => void;
 	/** The router link to the person's learning goals. Absent where the page has no way to them. */
 	goalsLink?: ReactElement;
+	/** Whether this workspace reviews work against its practices. The welcome says so only then. */
+	practiceReviews?: boolean;
 }
 
 /**
@@ -35,7 +37,7 @@ function exampleQuestions(work: WorkNoun): string[] {
  * Hephaestus's welcome on a conversation that has not started. The AI disclosure under the
  * conversation stays after the first message, so the welcome does not repeat it.
  */
-export function Greeting({ onAsk, goalsLink }: GreetingProps) {
+export function Greeting({ onAsk, goalsLink, practiceReviews = false }: GreetingProps) {
 	const options = useWorkOptions();
 	const work = workNames(options.map(({ kind, name }) => ({ key: kind, name })));
 	return (
@@ -45,8 +47,9 @@ export function Greeting({ onAsk, goalsLink }: GreetingProps) {
 				<div className="flex min-w-0 flex-col gap-2">
 					<p className="text-2xl type-display">Ask Hephaestus about your work</p>
 					<p className="max-w-prose text-sm text-muted-foreground">
-						Hephaestus checks your work against the practices of this workspace and says what to
-						improve and why. Ask why you got feedback, what a practice means, or what to try next.
+						{practiceReviews &&
+							"Hephaestus checks your work against the practices of this workspace and says what to improve and why. "}
+						Ask why you got feedback, what a practice means, or what to try next.
 					</p>
 					{onAsk !== undefined && (
 						<ul aria-label="Example questions" className="mt-2 flex flex-col items-start gap-2">

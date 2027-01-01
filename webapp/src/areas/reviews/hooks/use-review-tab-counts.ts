@@ -10,13 +10,15 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 /** Count reads refresh once a minute while the page is visible. */
 const COUNT_REFRESH_MS = 60_000;
 
-export function useReviewTabCounts(workspaceSlug: string, search: ReviewScope) {
+/** `enabled` is false on a page that shows no tabs, so it reads and polls nothing. */
+export function useReviewTabCounts(workspaceSlug: string, search: ReviewScope, enabled = true) {
 	const options = getReviewTabCountsOptions({
 		path: { workspaceSlug },
 		query: reviewTabCountsQuery(search),
 	});
 	const counts = useQuery({
 		...options,
+		enabled,
 		retry: retryQuery,
 		refetchInterval: COUNT_REFRESH_MS,
 	});

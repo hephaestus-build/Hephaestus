@@ -483,6 +483,8 @@ function onboardingWith(
 }
 
 const CONVERSATION = "/w/acme/conversation";
+/** Without the conversation, Mentoring opens the person's feedback in a workspace that reviews practices. */
+const FEEDBACK = "/w/acme/feedback";
 
 /** Where Mentoring in the sidebar leads: the conversation only while the reader can ask. */
 function mentoringAddress() {
@@ -557,7 +559,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 			await queryClient.invalidateQueries();
 		});
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(mentoringAddress()).not.toBe(CONVERSATION), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(mentoringAddress()).toBe(FEEDBACK), ROUTE_RENDER_WAIT);
 
 		await user.click(pickerOf(row("Ask Hephaestus", title)));
 		await user.click(await screen.findByRole("option", { name: modelName }));
@@ -569,7 +571,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 		await act(async () => router.navigate({ href: "/w/acme/admin/models" }));
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 		await user.click(clearButton(row("Ask Hephaestus", title)));
-		await waitFor(() => expect(mentoringAddress()).not.toBe(CONVERSATION), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(mentoringAddress()).toBe(FEEDBACK), ROUTE_RENDER_WAIT);
 		await act(async () => router.navigate({ href: "/w/acme/conversation" }));
 		await screen.findByRole(
 			"heading",

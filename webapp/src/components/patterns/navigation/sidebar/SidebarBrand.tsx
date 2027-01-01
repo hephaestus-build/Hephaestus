@@ -29,6 +29,8 @@ export interface ShellSearch {
 export interface SidebarBrandProps {
 	/** Where the mark and the name lead. */
 	home: LinkOptions;
+	/** What a browser assistant asks the person before it follows the home link, where the link writes. */
+	homeConfirm?: string;
 	/** The badge of a server that is not production. */
 	environment?: ReactNode;
 	search: ShellSearch;
@@ -39,7 +41,7 @@ export interface SidebarBrandProps {
  * button that opens the sidebar again, and turns into the sidebar icon on hover, focus and touch. Search has
  * no button there: its shortcut still opens it.
  */
-export function SidebarBrand({ home, environment, search }: SidebarBrandProps) {
+export function SidebarBrand({ home, homeConfirm, environment, search }: SidebarBrandProps) {
 	const { isMobile, state } = useSidebar();
 	const folded = state === "collapsed" && !isMobile;
 	return (
@@ -56,6 +58,7 @@ export function SidebarBrand({ home, environment, search }: SidebarBrandProps) {
 			{!folded && (
 				<Link
 					{...home}
+					data-agent-confirm={homeConfirm}
 					aria-label="Hephaestus home"
 					className={cn("flex h-8 shrink-0 items-center rounded-md ps-9 pe-1", FOCUS_RING)}
 				>

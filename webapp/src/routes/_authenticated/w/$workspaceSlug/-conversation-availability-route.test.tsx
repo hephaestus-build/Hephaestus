@@ -208,7 +208,7 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(membershipAnswered).toBe(true), ROUTE_RENDER_WAIT);
-	expect(mentoringAddress()).not.toBe("/w/acme/conversation");
+	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=acme");
 });
 
 it("offers Hephaestus in the navigation where a conversation model is ready, whatever the member chose", async () => {
@@ -275,5 +275,5 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 			).toBe("success"),
 		ROUTE_RENDER_WAIT,
 	);
-	expect(mentoringAddress()).not.toBe("/w/other/conversation");
+	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=other");
 });

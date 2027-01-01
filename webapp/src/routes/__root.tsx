@@ -61,6 +61,7 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
+import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { organizationPage } from "@/lib/commands/admin-pages";
 import { pageOf } from "@/lib/commands/page-view";
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
@@ -792,6 +793,7 @@ function AppSidebarContainer({
 			workspaceAccount={AccountRef}
 			brand={{
 				home: homeOf(chromeWorkspaceSlug),
+				homeConfirm: chromeWorkspaceSlug === undefined ? undefined : OPENS_WORKSPACE,
 				environment: environment.deployment.nameBesideProduction !== undefined && (
 					<EnvironmentBadge
 						name={environment.deployment.nameBesideProduction}

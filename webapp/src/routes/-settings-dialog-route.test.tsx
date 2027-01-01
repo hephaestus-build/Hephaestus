@@ -284,6 +284,18 @@ describe("the settings on their own", () => {
 		expect(router.state.location.pathname).toBe("/w/acme/conversation");
 	});
 
+	it("closes to Work for a member, because the workspace address would record a read", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		server.use(...new ConversationFake().handlers());
+		const user = userEvent.setup();
+		const router = openPage("/settings/general");
+		const settings = await dialog();
+		await user.click(settings.getByRole("button", { name: "Close" }));
+		await expectClosed();
+		expect(router.state.location.pathname).toBe("/w/acme/work");
+		expect(router.state.location.search).toStrictEqual({ view: "yours" });
+	});
+
 	it("closes to the start page, because no page is open below", async () => {
 		server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 		const user = userEvent.setup();

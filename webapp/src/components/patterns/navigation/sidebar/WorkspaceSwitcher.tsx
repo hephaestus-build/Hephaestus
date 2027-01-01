@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 
@@ -166,6 +167,7 @@ export function WorkspaceSwitcher({
 										key={workspace.workspaceSlug}
 										label={workspace.displayName}
 										aria-description={current ? "Current workspace" : undefined}
+										data-agent-confirm={OPENS_WORKSPACE}
 										onSelect={() => onWorkspaceChange?.(workspace)}
 										className="py-1.5"
 									>

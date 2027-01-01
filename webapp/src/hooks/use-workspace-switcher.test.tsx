@@ -174,7 +174,7 @@ describe("useWorkspaceSwitcher", () => {
 		await waitFor(() => expect(router.state.location.href).toBe("/w/beta"));
 		expect(toast.info).toHaveBeenCalledExactlyOnceWith("Switched to Beta workspace", {
 			description:
-				"The page you were on belongs to the previous workspace. We opened the home page of this one instead.",
+				"The page you were on belongs to the previous workspace. We opened the first page of this one instead.",
 		});
 	});
 
