@@ -70,6 +70,9 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 		"No practice could review on this event. Hephaestus does not always show the reason here.",
 	REVIEW_MODEL_UNBOUND: "No AI model is assigned to practice review.",
 	MEMBER_AI_DECLINED: "The developer’s AI choice does not allow an AI review.",
+	MEMBER_AI_NOT_CHOSEN: "The developer has not chosen yet whether AI may review their work.",
+	REQUESTER_UNLINKED:
+		"The person who asked has not linked an account from a tool that this workspace uses.",
 	PERSON_DATA_ERASED: "The person’s data was erased.",
 	FEEDBACK_MODE_OFF:
 		"Every practice that reviews on this event has feedback mode Off. Those practices record checks at a milestone of the work, such as when it is opened, marked ready or merged.",
